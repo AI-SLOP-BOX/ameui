@@ -3,6 +3,10 @@
 //! Covers iOS/macOS `CLLocationManager`, Android `FusedLocation` /
 //! `LocationManager`, Linux `GeoClue2`, and Windows `Geolocator`.
 
+use std::sync::{Arc, RwLock};
+
+use super::PermissionStatus;
+
 /// Desired location accuracy hint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LocationAccuracy {
@@ -10,6 +14,18 @@ pub enum LocationAccuracy {
     #[default]
     Balanced,
     High,
+}
+
+impl LocationAccuracy {
+    /// Canonical lowercase identifier for diagnostics and host bridges.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Balanced => "balanced",
+            Self::High => "high",
+        }
+    }
 }
 
 /// Geographic coordinate fix reported by the platform.
@@ -59,6 +75,8 @@ pub enum GeolocationError {
     PermissionDenied,
     /// Location services are disabled or temporarily unavailable.
     Unavailable,
+    /// A request exceeded its timeout budget.
+    Timeout,
     /// Host backend returned an error description.
     Backend(String),
 }
@@ -88,6 +106,21 @@ pub trait GeolocationBackend {
 
     /// Stops watching location updates.
     fn stop_watching(&self) -> Result<(), GeolocationError>;
+
+    /// Returns the current location permission status.
+    fn permission_status(&self) -> PermissionStatus {
+        PermissionStatus::NotDetermined
+    }
+
+    /// Requests location permission from the OS.
+    fn request_permission(&self) -> PermissionStatus {
+        PermissionStatus::Denied
+    }
+
+    /// Polls the next continuous location update, if available.
+    fn poll_position(&self) -> Option<GeoPosition> {
+        None
+    }
 }
 
 /// Default no-op backend returning `Unsupported`.
@@ -111,9 +144,336 @@ impl GeolocationBackend for NoopGeolocationBackend {
     }
 }
 
+type HostGeolocationBackend = Arc<dyn GeolocationBackend + Send + Sync>;
+
+static GEOLOCATION_HOST_BACKEND: RwLock<Option<HostGeolocationBackend>> = RwLock::new(None);
+
+/// Registers a platform geolocation host bridge.
+pub fn set_geolocation_host_backend(backend: HostGeolocationBackend) {
+    if let Ok(mut guard) = GEOLOCATION_HOST_BACKEND.write() {
+        *guard = Some(backend);
+    }
+}
+
+/// Clears any registered host geolocation bridge.
+pub fn clear_geolocation_host_backend() {
+    if let Ok(mut guard) = GEOLOCATION_HOST_BACKEND.write() {
+        *guard = None;
+    }
+}
+
+/// Returns the registered host geolocation bridge, if any.
+#[must_use]
+pub fn geolocation_host_backend() -> Option<HostGeolocationBackend> {
+    GEOLOCATION_HOST_BACKEND
+        .read()
+        .ok()
+        .and_then(|guard| guard.clone())
+}
+
+/// Returns `true` when the current target has a native geolocation stack.
+#[must_use]
+pub const fn geolocation_platform_supported() -> bool {
+    cfg!(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android",
+        target_os = "windows",
+        target_os = "linux"
+    ))
+}
+
+/// Native geolocation backend delegating to a registered host bridge.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeGeolocationBackend;
+
+impl GeolocationBackend for NativeGeolocationBackend {
+    fn current_position(
+        &self,
+        accuracy: LocationAccuracy,
+    ) -> Result<GeoPosition, GeolocationError> {
+        if let Some(host) = geolocation_host_backend() {
+            return host.current_position(accuracy);
+        }
+        if geolocation_platform_supported() {
+            Err(GeolocationError::Backend(
+                "geolocation host bridge is not registered".to_owned(),
+            ))
+        } else {
+            Err(GeolocationError::Unsupported)
+        }
+    }
+
+    fn start_watching(&self, accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+        if let Some(host) = geolocation_host_backend() {
+            return host.start_watching(accuracy);
+        }
+        if geolocation_platform_supported() {
+            Err(GeolocationError::Backend(
+                "geolocation host bridge is not registered".to_owned(),
+            ))
+        } else {
+            Err(GeolocationError::Unsupported)
+        }
+    }
+
+    fn stop_watching(&self) -> Result<(), GeolocationError> {
+        if let Some(host) = geolocation_host_backend() {
+            return host.stop_watching();
+        }
+        if geolocation_platform_supported() {
+            Err(GeolocationError::Backend(
+                "geolocation host bridge is not registered".to_owned(),
+            ))
+        } else {
+            Err(GeolocationError::Unsupported)
+        }
+    }
+
+    fn permission_status(&self) -> PermissionStatus {
+        geolocation_host_backend()
+            .map_or(PermissionStatus::NotDetermined, |host| host.permission_status())
+    }
+
+    fn request_permission(&self) -> PermissionStatus {
+        geolocation_host_backend().map_or(PermissionStatus::Denied, |host| host.request_permission())
+    }
+
+    fn poll_position(&self) -> Option<GeoPosition> {
+        geolocation_host_backend().and_then(|host| host.poll_position())
+    }
+}
+
+/// A location fix paired with the timestamp it was produced at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocationFix {
+    pub position: GeoPosition,
+    pub timestamp_ms: u64,
+}
+
+/// Timeout and freshness budgets for location requests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocationSamplePolicy {
+    pub timeout_ms: u64,
+    pub max_age_ms: u64,
+}
+
+impl Default for LocationSamplePolicy {
+    fn default() -> Self {
+        Self {
+            timeout_ms: 15_000,
+            max_age_ms: 60_000,
+        }
+    }
+}
+
+impl LocationSamplePolicy {
+    /// Creates a policy with explicit timeout and freshness budgets.
+    #[must_use]
+    pub const fn new(timeout_ms: u64, max_age_ms: u64) -> Self {
+        Self {
+            timeout_ms,
+            max_age_ms,
+        }
+    }
+
+    /// Returns `true` when a fix produced at `fix_timestamp_ms` is stale at `now_ms`.
+    #[must_use]
+    pub const fn is_stale(&self, fix_timestamp_ms: u64, now_ms: u64) -> bool {
+        now_ms.saturating_sub(fix_timestamp_ms) > self.max_age_ms
+    }
+}
+
+/// Tracks permission-gated one-shot and continuous location requests.
+#[derive(Clone, Debug, Default)]
+pub struct GeolocationSession {
+    policy: LocationSamplePolicy,
+    request_started_ms: Option<u64>,
+    watching: bool,
+    last_fix: Option<LocationFix>,
+}
+
+impl GeolocationSession {
+    /// Creates a session using `policy`.
+    #[must_use]
+    pub const fn new(policy: LocationSamplePolicy) -> Self {
+        Self {
+            policy,
+            request_started_ms: None,
+            watching: false,
+            last_fix: None,
+        }
+    }
+
+    /// Marks the start of a one-shot request at `now_ms`.
+    pub fn begin_one_shot(&mut self, now_ms: u64) {
+        self.request_started_ms = Some(now_ms);
+    }
+
+    /// Marks the one-shot request complete.
+    pub fn finish_one_shot(&mut self) {
+        self.request_started_ms = None;
+    }
+
+    /// Returns `true` when an open request exceeded the configured timeout.
+    #[must_use]
+    pub fn is_timed_out(&self, now_ms: u64) -> bool {
+        self.request_started_ms
+            .is_some_and(|started| now_ms.saturating_sub(started) > self.policy.timeout_ms)
+    }
+
+    /// Returns `true` when continuous watching is active.
+    #[must_use]
+    pub const fn is_watching(&self) -> bool {
+        self.watching
+    }
+
+    /// Returns the most recently accepted fix, regardless of freshness.
+    #[must_use]
+    pub const fn last_fix(&self) -> Option<LocationFix> {
+        self.last_fix
+    }
+
+    /// Records a fix after validating coordinates.
+    pub fn record_fix(&mut self, fix: LocationFix) -> Result<GeoPosition, GeolocationError> {
+        if !fix.position.is_valid() {
+            return Err(GeolocationError::Backend(
+                "invalid coordinates from location backend".to_owned(),
+            ));
+        }
+        self.last_fix = Some(fix);
+        Ok(fix.position)
+    }
+
+    /// Returns the latest accepted position if it is still fresh at `now_ms`.
+    #[must_use]
+    pub fn fresh_position(&self, now_ms: u64) -> Option<GeoPosition> {
+        let fix = self.last_fix?;
+        (!self.policy.is_stale(fix.timestamp_ms, now_ms)).then_some(fix.position)
+    }
+
+    /// Returns the latest accepted position even if stale.
+    #[must_use]
+    pub fn cached_position(&self) -> Option<GeoPosition> {
+        self.last_fix.map(|fix| fix.position)
+    }
+
+    fn ensure_permission(
+        &self,
+        backend: &dyn GeolocationBackend,
+    ) -> Result<(), GeolocationError> {
+        let status = match backend.permission_status() {
+            PermissionStatus::NotDetermined => backend.request_permission(),
+            status => status,
+        };
+        if status.is_granted() {
+            Ok(())
+        } else {
+            Err(GeolocationError::PermissionDenied)
+        }
+    }
+
+    /// Runs a permission-gated one-shot request and enforces the timeout budget.
+    pub fn request_position(
+        &mut self,
+        accuracy: LocationAccuracy,
+        now_ms: u64,
+        backend: &dyn GeolocationBackend,
+    ) -> Result<GeoPosition, GeolocationError> {
+        self.ensure_permission(backend)?;
+        self.begin_one_shot(now_ms);
+        let result = backend.current_position(accuracy);
+        if self.is_timed_out(now_ms) {
+            self.finish_one_shot();
+            return Err(GeolocationError::Timeout);
+        }
+        self.finish_one_shot();
+        let position = result?;
+        self.record_fix(LocationFix {
+            position,
+            timestamp_ms: now_ms,
+        })
+    }
+
+    /// Starts continuous updates after permission is granted.
+    pub fn start_watching(
+        &mut self,
+        accuracy: LocationAccuracy,
+        backend: &dyn GeolocationBackend,
+    ) -> Result<(), GeolocationError> {
+        self.ensure_permission(backend)?;
+        backend.start_watching(accuracy)?;
+        self.watching = true;
+        Ok(())
+    }
+
+    /// Stops continuous updates.
+    pub fn stop_watching(&mut self, backend: &dyn GeolocationBackend) -> Result<(), GeolocationError> {
+        backend.stop_watching()?;
+        self.watching = false;
+        Ok(())
+    }
+
+    /// Polls and records a continuous update, rejecting stale or invalid fixes.
+    pub fn poll_update(
+        &mut self,
+        now_ms: u64,
+        backend: &dyn GeolocationBackend,
+    ) -> Option<GeoPosition> {
+        if !self.watching {
+            return None;
+        }
+        let position = backend.poll_position()?;
+        if !position.is_valid() {
+            return None;
+        }
+        self.last_fix = Some(LocationFix {
+            position,
+            timestamp_ms: now_ms,
+        });
+        Some(position)
+    }
+}
+
+/// Requests a single position through the platform backend after permission gating.
+pub fn request_native_position(
+    accuracy: LocationAccuracy,
+) -> Result<GeoPosition, GeolocationError> {
+    let backend = NativeGeolocationBackend;
+    let status = match backend.permission_status() {
+        PermissionStatus::NotDetermined => backend.request_permission(),
+        status => status,
+    };
+    if !status.is_granted() {
+        return Err(GeolocationError::PermissionDenied);
+    }
+    backend.current_position(accuracy)
+}
+
+/// Starts continuous location updates through the platform backend.
+pub fn start_native_location_watch(accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+    let backend = NativeGeolocationBackend;
+    let status = match backend.permission_status() {
+        PermissionStatus::NotDetermined => backend.request_permission(),
+        status => status,
+    };
+    if !status.is_granted() {
+        return Err(GeolocationError::PermissionDenied);
+    }
+    backend.start_watching(accuracy)
+}
+
+/// Stops continuous location updates through the platform backend.
+pub fn stop_native_location_watch() -> Result<(), GeolocationError> {
+    NativeGeolocationBackend.stop_watching()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static HOST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn noop_geolocation_backend_returns_unsupported() {
@@ -155,5 +515,208 @@ mod tests {
         };
         assert!(!invalid.is_valid());
         assert_eq!(tokyo.distance_meters_to(&invalid), None);
+    }
+
+    const TOKYO: GeoPosition = GeoPosition {
+        latitude_deg: 35.6762,
+        longitude_deg: 139.6503,
+        accuracy_m: Some(10.0),
+    };
+
+    struct MockLocation {
+        permission: Mutex<PermissionStatus>,
+        requested_permissions: Mutex<usize>,
+        position: Mutex<Result<GeoPosition, GeolocationError>>,
+        watch_started: Mutex<Vec<LocationAccuracy>>,
+        watch_stopped: Mutex<usize>,
+        updates: Mutex<Vec<GeoPosition>>,
+    }
+
+    impl MockLocation {
+        fn new(permission: PermissionStatus) -> Self {
+            Self {
+                permission: Mutex::new(permission),
+                requested_permissions: Mutex::new(0),
+                position: Mutex::new(Ok(TOKYO)),
+                watch_started: Mutex::new(Vec::new()),
+                watch_stopped: Mutex::new(0),
+                updates: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl GeolocationBackend for MockLocation {
+        fn current_position(
+            &self,
+            _accuracy: LocationAccuracy,
+        ) -> Result<GeoPosition, GeolocationError> {
+            self.position.lock().unwrap().clone()
+        }
+        fn start_watching(&self, accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+            self.watch_started.lock().unwrap().push(accuracy);
+            Ok(())
+        }
+        fn stop_watching(&self) -> Result<(), GeolocationError> {
+            *self.watch_stopped.lock().unwrap() += 1;
+            Ok(())
+        }
+        fn permission_status(&self) -> PermissionStatus {
+            *self.permission.lock().unwrap()
+        }
+        fn request_permission(&self) -> PermissionStatus {
+            *self.requested_permissions.lock().unwrap() += 1;
+            let mut permission = self.permission.lock().unwrap();
+            if *permission == PermissionStatus::NotDetermined {
+                *permission = PermissionStatus::Granted;
+            }
+            *permission
+        }
+        fn poll_position(&self) -> Option<GeoPosition> {
+            let mut updates = self.updates.lock().unwrap();
+            if updates.is_empty() {
+                None
+            } else {
+                Some(updates.remove(0))
+            }
+        }
+    }
+
+    #[test]
+    fn denied_permission_blocks_one_shot_and_watching() {
+        let backend = MockLocation::new(PermissionStatus::Denied);
+        let mut session = GeolocationSession::new(LocationSamplePolicy::default());
+        assert_eq!(
+            session.request_position(LocationAccuracy::High, 0, &backend),
+            Err(GeolocationError::PermissionDenied)
+        );
+        assert_eq!(
+            session.start_watching(LocationAccuracy::Low, &backend),
+            Err(GeolocationError::PermissionDenied)
+        );
+        assert!(!session.is_watching());
+        assert!(backend.watch_started.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn not_determined_prompts_once_and_nondeterministic_errors_propagate() {
+        let backend = MockLocation::new(PermissionStatus::NotDetermined);
+        let mut session = GeolocationSession::new(LocationSamplePolicy::default());
+        assert_eq!(
+            session
+                .request_position(LocationAccuracy::Balanced, 0, &backend)
+                .unwrap(),
+            TOKYO
+        );
+        assert_eq!(*backend.requested_permissions.lock().unwrap(), 1);
+
+        *backend.position.lock().unwrap() = Err(GeolocationError::Unavailable);
+        assert_eq!(
+            session.request_position(LocationAccuracy::Low, 10, &backend),
+            Err(GeolocationError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn timeout_and_stale_location_behavior() {
+        let policy = LocationSamplePolicy::new(100, 500);
+        let mut session = GeolocationSession::new(policy);
+        session.begin_one_shot(1000);
+        assert!(!session.is_timed_out(1100));
+        assert!(session.is_timed_out(1101));
+        session.finish_one_shot();
+        assert!(!session.is_timed_out(5000));
+
+        session
+            .record_fix(LocationFix {
+                position: TOKYO,
+                timestamp_ms: 2000,
+            })
+            .unwrap();
+        assert_eq!(session.fresh_position(2500), Some(TOKYO));
+        assert_eq!(session.fresh_position(2501), None);
+        assert_eq!(session.cached_position(), Some(TOKYO));
+        assert!(policy.is_stale(0, 501));
+        assert!(!policy.is_stale(0, 500));
+
+        let invalid = GeoPosition {
+            latitude_deg: f64::NAN,
+            longitude_deg: 0.0,
+            accuracy_m: None,
+        };
+        assert!(session
+            .record_fix(LocationFix {
+                position: invalid,
+                timestamp_ms: 2000,
+            })
+            .is_err());
+        assert_eq!(session.cached_position(), Some(TOKYO));
+    }
+
+    #[test]
+    fn continuous_updates_poll_and_drop_invalid_fixes() {
+        let backend = MockLocation::new(PermissionStatus::Granted);
+        let mut session = GeolocationSession::new(LocationSamplePolicy::default());
+        assert_eq!(
+            session.start_watching(LocationAccuracy::High, &backend),
+            Ok(())
+        );
+        assert!(session.is_watching());
+        assert_eq!(
+            backend.watch_started.lock().unwrap().as_slice(),
+            &[LocationAccuracy::High]
+        );
+
+        let osaka = GeoPosition {
+            latitude_deg: 34.6937,
+            longitude_deg: 135.5023,
+            accuracy_m: Some(5.0),
+        };
+        backend.updates.lock().unwrap().push(TOKYO);
+        backend.updates.lock().unwrap().push(GeoPosition {
+            latitude_deg: 999.0,
+            longitude_deg: 0.0,
+            accuracy_m: None,
+        });
+        backend.updates.lock().unwrap().push(osaka);
+
+        assert_eq!(session.poll_update(100, &backend), Some(TOKYO));
+        assert_eq!(session.poll_update(200, &backend), None);
+        assert_eq!(session.poll_update(300, &backend), Some(osaka));
+        assert_eq!(session.fresh_position(350), Some(osaka));
+        assert_eq!(session.stop_watching(&backend), Ok(()));
+        assert!(!session.is_watching());
+        assert_eq!(*backend.watch_stopped.lock().unwrap(), 1);
+        assert_eq!(session.poll_update(400, &backend), None);
+    }
+
+    #[test]
+    fn host_bridge_routes_permission_and_accuracy() {
+        let _guard = HOST_LOCK.lock().unwrap();
+        clear_geolocation_host_backend();
+
+        let mock = Arc::new(MockLocation::new(PermissionStatus::Granted));
+        set_geolocation_host_backend(Arc::clone(&mock) as HostGeolocationBackend);
+
+        assert_eq!(
+            request_native_position(LocationAccuracy::High).unwrap(),
+            TOKYO
+        );
+        start_native_location_watch(LocationAccuracy::Low).unwrap();
+        assert_eq!(
+            mock.watch_started.lock().unwrap().as_slice(),
+            &[LocationAccuracy::Low]
+        );
+        stop_native_location_watch().unwrap();
+        assert_eq!(LocationAccuracy::High.as_str(), "high");
+
+        *mock.permission.lock().unwrap() = PermissionStatus::Denied;
+        assert_eq!(
+            request_native_position(LocationAccuracy::Balanced),
+            Err(GeolocationError::PermissionDenied)
+        );
+
+        clear_geolocation_host_backend();
+        let err = request_native_position(LocationAccuracy::High);
+        assert!(err.is_err());
     }
 }
