@@ -183,6 +183,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if let Err(error) = self.initialize(event_loop) {
             eprintln!("Ame UI could not start: {error}");
+            self.startup_error = Some(error.clone());
             if let Some(smoke) = self.smoke.as_mut() {
                 smoke.fail(format!("window launch failed: {error}"));
             }

@@ -178,6 +178,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) gpu_recovery: crate::platform::GpuRecoveryTracker,
     pub(crate) canvas_only_redraw: bool,
     pub(crate) window_occluded: bool,
+    pub(crate) startup_error: Option<String>,
     pub(crate) tray_standby: bool,
     pub(crate) window_suspended: bool,
     /// Expiry of the soonest `TextField` debounce window (`debounce_ms`).
