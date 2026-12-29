@@ -251,6 +251,8 @@ pub fn clamp_window_bounds_to_monitor(
     if !mw.is_finite() || !mh.is_finite() || mw <= 0.0 || mh <= 0.0 {
         return bounds;
     }
+    let mx = if mx.is_finite() { mx } else { 0.0 };
+    let my = if my.is_finite() { my } else { 0.0 };
     let w = if bounds.2.is_finite() {
         bounds.2.clamp(1.0, mw)
     } else {
@@ -279,6 +281,17 @@ pub fn clamp_window_bounds_to_monitor(
 #[cfg(test)]
 mod motion_and_monitor_tests {
     use super::*;
+
+    #[test]
+    fn non_finite_monitor_origin_does_not_panic() {
+        assert_eq!(
+            clamp_window_bounds_to_monitor(
+                (100.0, 100.0, 800.0, 600.0),
+                (f32::NAN, f32::INFINITY, 1920.0, 1080.0)
+            ),
+            (100.0, 100.0, 800.0, 600.0)
+        );
+    }
 
     #[test]
     fn reduced_motion_collapses_duration_to_zero() {
