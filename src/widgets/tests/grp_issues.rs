@@ -144,6 +144,67 @@ fn virtual_grid_resolves_columns_with_spacing() {
 }
 
 #[test]
+fn virtual_grid_trailing_spacer_reserves_partial_last_row() {
+    let items: Vec<(crate::view::StableKey, View)> = (0..21)
+        .map(|i| {
+            (
+                crate::view::StableKey::from(i as u64),
+                View::Text(format!("Item {i}")),
+            )
+        })
+        .collect();
+    let vlist = View::VirtualList {
+        height: 100,
+        row_height: 40,
+        overscan: 0,
+        total_count: 21,
+        start_index: 0,
+        source_id: None,
+        grid: Some(crate::view::AdaptiveGridSpec {
+            min_item_width: 180,
+            max_item_width: None,
+            max_columns: 8,
+            spacing: 10,
+        }),
+        variable_height: false,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
+        children: items,
+    }
+    .build()
+    .unwrap();
+    let ctx = StateContext::default();
+    let mut states = ctx.view_state_store();
+    let motion = states
+        .state_for(&vlist.tree.root.identity, ScrollMotion::default())
+        .unwrap();
+    motion.set(ScrollMotion {
+        offset: 100.0,
+        ..ScrollMotion::default()
+    });
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &vlist.tree,
+            crate::app::Viewport {
+                width: 600,
+                height: 500,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    assert_eq!(renderer.virtual_ranges[&vlist.tree.root.identity], 6..12);
+    let trailing = renderer.virtual_trailing_nodes[&vlist.tree.root.identity];
+    let trailing_height = renderer.layout_tree.layout(trailing).unwrap().size.height;
+    assert!(
+        (trailing_height - 250.0).abs() < 0.5,
+        "9 trailing items in 2 columns occupy 5 rows (250px), got {trailing_height}"
+    );
+}
+
+#[test]
 fn text_explicit_line_height_and_font_profile_apply_to_layout_measurement() {
     let mut renderer = WidgetRenderer::new();
     let (_, h_default) = renderer.measure_text_wrapped_weighted_with_line_height(

@@ -218,12 +218,12 @@ impl WidgetRenderer {
                 let global_start = start_index.saturating_add(range.start).min(*total_count);
                 let global_end = start_index.saturating_add(range.end).min(*total_count);
                 if let Some(leading) = self.virtual_leading_nodes.get(&node.identity).copied() {
-                    let lead_rows = global_start / cols;
+                    let lead_rows = global_start.div_ceil(cols);
                     changed |= layout
                         .set_height_and_min_height(leading, lead_rows as f32 * (row_h + spacing))?;
                 }
                 if let Some(trailing) = self.virtual_trailing_nodes.get(&node.identity).copied() {
-                    let trail_rows = total_count.saturating_sub(global_end) / cols;
+                    let trail_rows = total_count.saturating_sub(global_end).div_ceil(cols);
                     changed |= layout.set_height_and_min_height(
                         trailing,
                         trail_rows as f32 * (row_h + spacing),
