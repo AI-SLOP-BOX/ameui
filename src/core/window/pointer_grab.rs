@@ -266,6 +266,7 @@ impl<A: App> AmeApplication<A> {
             self.app.on_modifiers_changed(self.modifiers);
         }
         self.release_pointer_after_drag();
+        self.cancel_outbound_capture_on_focus_loss();
         self.cancel_canvas_pointer_capture();
         // One call cancels the whole gesture: no stale drag origin, slider
         // click suppression or touch state survives into the next focus.
@@ -305,6 +306,11 @@ impl<A: App> AmeApplication<A> {
     /// is best-effort on some window systems, so CursorLeft is a final guard.
     pub(crate) fn handle_pointer_left(&mut self) {
         self.update_canvas_hover(None);
+        if self.outbound_pointer_capture.is_active() {
+            // OS pointer capture keeps an outbound drag alive past the window
+            // edge; captured samples finish or cancel it later.
+            return;
+        }
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
         self.text_selection.selecting_text = false;

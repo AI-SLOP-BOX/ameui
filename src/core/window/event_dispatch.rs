@@ -466,6 +466,7 @@ impl<A: App> AmeApplication<A> {
                             self.notify_color_change(id, color);
                         }
                     }
+                    self.end_outbound_pointer_capture();
                     let (was_drag, drop_action, dragged_payload) =
                         self.widgets.end_pointer_drag(*x, *y);
                     // REQ-259: a released drag can leave a brief pseudo-stretch

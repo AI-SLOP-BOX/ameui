@@ -109,9 +109,6 @@ impl<A: App> AmeApplication<A> {
                 pressure,
                 tilt,
             } => {
-                let Some(window) = self.window.as_ref() else {
-                    return;
-                };
                 let event = AmeEvent::StylusPointer {
                     phase,
                     pointer_id,
@@ -130,7 +127,6 @@ impl<A: App> AmeApplication<A> {
                 if !self.pre_dispatch_primary_input(&event) {
                     self.dispatch_ame_event_pointer(event_loop, &event);
                 }
-                let _ = window;
             }
             RuntimeEvent::StateChanged => {
                 self.canvas_only_redraw = false;
