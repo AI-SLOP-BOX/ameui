@@ -49,6 +49,38 @@ impl NetworkReachabilityBackend for NoopNetworkReachabilityBackend {
     }
 }
 
+
+/// Native Linux reachability backend using `/proc/net/route` default-route state.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeNetworkReachabilityBackend;
+
+impl NetworkReachabilityBackend for NativeNetworkReachabilityBackend {
+    fn current_state(&self) -> NetworkState {
+        #[cfg(target_os = "linux")]
+        {
+            let route = std::fs::read_to_string("/proc/net/route").unwrap_or_default();
+            let online = route.lines().skip(1).any(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                fields.len() > 3
+                    && fields[1] == "00000000"
+                    && fields[7].parse::<u32>().is_ok_and(|flags| flags & 1 != 0)
+            });
+            NetworkState {
+                status: if online {
+                    NetworkStatus::Online
+                } else {
+                    NetworkStatus::Offline
+                },
+                is_metered: false,
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            NetworkState::default()
+        }
+    }
+}
+
 /// Queries the current network state via `backend`.
 #[must_use]
 pub fn current_network_state_with(backend: &dyn NetworkReachabilityBackend) -> NetworkState {
@@ -58,7 +90,14 @@ pub fn current_network_state_with(backend: &dyn NetworkReachabilityBackend) -> N
 /// Queries the current network state from the default backend.
 #[must_use]
 pub fn current_network_state() -> NetworkState {
-    current_network_state_with(&NoopNetworkReachabilityBackend)
+    #[cfg(target_os = "linux")]
+    {
+        current_network_state_with(&NativeNetworkReachabilityBackend)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        current_network_state_with(&NoopNetworkReachabilityBackend)
+    }
 }
 
 #[cfg(test)]
@@ -74,8 +113,8 @@ mod tests {
 
     #[test]
     fn reports_online_and_metered_state() {
-        assert!(!current_network_state().is_online());
-        assert!(!current_network_state().is_offline());
+        let native = current_network_state();
+        assert!(native.status != NetworkStatus::Unknown || cfg!(not(target_os = "linux")));
 
         let cellular = NetworkState {
             status: NetworkStatus::Online,
