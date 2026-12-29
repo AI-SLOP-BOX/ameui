@@ -1,6 +1,6 @@
 //! OS print dialog contract (`NSPrintOperation` / CUPS / `UIPrintInteractionController` / `PrintManager`) (#886).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Document payload passed to the OS print dialog.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,6 +11,45 @@ pub enum PrintSource {
     FilePath(PathBuf),
 }
 
+/// Optional print-job settings forwarded to the OS print bridge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PrintSettings {
+    /// Number of copies to print (must be at least 1).
+    pub copies: u32,
+    /// Print on both sides of the paper when supported.
+    pub duplex: bool,
+    /// Inclusive 1-based page range, when the caller wants a subset.
+    pub page_range: Option<(u32, u32)>,
+    /// Print in color; `false` requests monochrome/grayscale output.
+    pub color: bool,
+}
+
+impl Default for PrintSettings {
+    fn default() -> Self {
+        Self {
+            copies: 1,
+            duplex: false,
+            page_range: None,
+            color: true,
+        }
+    }
+}
+
+impl PrintSettings {
+    /// Validates copies and page-range bounds.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.copies == 0 {
+            return Err("print copies must be at least 1".to_string());
+        }
+        if let Some((first, last)) = self.page_range
+            && (first == 0 || last < first)
+        {
+            return Err(format!("invalid print page range {first}-{last}"));
+        }
+        Ok(())
+    }
+}
+
 /// Request parameters for printing a document via the OS dialog.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrintRequest {
@@ -18,6 +57,8 @@ pub struct PrintRequest {
     pub job_name: Option<String>,
     /// Document source to print.
     pub source: PrintSource,
+    /// Copies, duplex, page-range and color settings.
+    pub settings: PrintSettings,
 }
 
 impl PrintRequest {
@@ -27,6 +68,7 @@ impl PrintRequest {
         Self {
             job_name,
             source: PrintSource::PdfBytes(bytes),
+            settings: PrintSettings::default(),
         }
     }
 
@@ -36,7 +78,15 @@ impl PrintRequest {
         Self {
             job_name,
             source: PrintSource::FilePath(path.into()),
+            settings: PrintSettings::default(),
         }
+    }
+
+    /// Replaces the job settings.
+    #[must_use]
+    pub fn with_settings(mut self, settings: PrintSettings) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// Returns `true` when a non-blank job name is provided.
@@ -47,24 +97,54 @@ impl PrintRequest {
             .is_some_and(|name| !name.trim().is_empty())
     }
 
-    /// Validates that the print source is non-empty.
+    /// Validates that the print source and settings are usable.
     pub fn validate(&self) -> Result<(), String> {
         match &self.source {
             PrintSource::PdfBytes(bytes) if bytes.is_empty() => {
-                Err("print PDF payload must not be empty".to_string())
+                return Err("print PDF payload must not be empty".to_string());
             }
             PrintSource::FilePath(path) if path.as_os_str().is_empty() => {
-                Err("print file path must not be empty".to_string())
+                return Err("print file path must not be empty".to_string());
             }
-            _ => Ok(()),
+            _ => {}
         }
+        self.settings.validate()
+    }
+}
+
+/// Failure states reported by a print backend.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PrintError {
+    /// The user dismissed the print dialog without printing.
+    Cancelled,
+    /// The print request was rejected or the print command failed.
+    Failed(String),
+    /// No print backend is available on this host.
+    Unavailable(String),
+}
+
+impl std::fmt::Display for PrintError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Cancelled => f.write_str("print cancelled"),
+            Self::Failed(reason) => write!(f, "print failed: {reason}"),
+            Self::Unavailable(reason) => write!(f, "print unavailable: {reason}"),
+        }
+    }
+}
+
+impl std::error::Error for PrintError {}
+
+impl From<PrintError> for String {
+    fn from(error: PrintError) -> Self {
+        error.to_string()
     }
 }
 
 /// Host backend contract for presenting the OS print dialog.
 pub trait PrintBackend {
     /// Presents the native print dialog for `request`.
-    fn print(&self, request: &PrintRequest) -> Result<(), String>;
+    fn print(&self, request: &PrintRequest) -> Result<(), PrintError>;
 }
 
 /// Default no-op backend returning an explicit unsupported error.
@@ -72,8 +152,161 @@ pub trait PrintBackend {
 pub struct NoopPrintBackend;
 
 impl PrintBackend for NoopPrintBackend {
-    fn print(&self, _request: &PrintRequest) -> Result<(), String> {
-        Err("print_document is not connected on this platform".to_string())
+    fn print(&self, _request: &PrintRequest) -> Result<(), PrintError> {
+        Err(PrintError::Unavailable(
+            "print_document is not connected on this platform".to_string(),
+        ))
+    }
+}
+
+/// Native print backend using `lp` (CUPS) on macOS/Linux and the Windows shell
+/// print verb. It submits to the default queue without a modal dialog.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativePrintBackend;
+
+impl PrintBackend for NativePrintBackend {
+    fn print(&self, request: &PrintRequest) -> Result<(), PrintError> {
+        request.validate().map_err(PrintError::Failed)?;
+        let temp = match &request.source {
+            PrintSource::PdfBytes(bytes) => {
+                let path = temporary_pdf_path();
+                std::fs::write(&path, bytes).map_err(|error| {
+                    PrintError::Failed(format!("cannot stage print payload: {error}"))
+                })?;
+                Some(TempFile(path))
+            }
+            PrintSource::FilePath(path) => {
+                if !path.exists() {
+                    return Err(PrintError::Failed(format!(
+                        "print file does not exist: {}",
+                        path.display()
+                    )));
+                }
+                None
+            }
+        };
+        let path = match (&temp, &request.source) {
+            (Some(temp), _) => temp.0.as_path(),
+            (None, PrintSource::FilePath(path)) => path.as_path(),
+            (None, PrintSource::PdfBytes(_)) => unreachable!("PDF bytes are always staged"),
+        };
+        submit_print(request, path)
+    }
+}
+
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn temporary_pdf_path() -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!("ameui-print-{}-{serial}.pdf", std::process::id()))
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn build_lp_args(request: &PrintRequest, path: &Path) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(name) = request.job_name.as_deref().filter(|n| !n.trim().is_empty()) {
+        args.push("-t".to_string());
+        args.push(name.to_string());
+    }
+    if request.settings.copies > 1 {
+        args.push("-n".to_string());
+        args.push(request.settings.copies.to_string());
+    }
+    args.push("-o".to_string());
+    args.push(if request.settings.duplex {
+        "sides=two-sided-long-edge".to_string()
+    } else {
+        "sides=one-sided".to_string()
+    });
+    if let Some((first, last)) = request.settings.page_range {
+        args.push("-o".to_string());
+        args.push(format!("page-ranges={first}-{last}"));
+    }
+    if !request.settings.color {
+        args.push("-o".to_string());
+        args.push("print-color-mode=monochrome".to_string());
+    }
+    args.push(path.display().to_string());
+    args
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn powershell_print_command(path: &Path) -> String {
+    let escaped = path.display().to_string().replace('\'', "''");
+    format!(
+        "$p = Start-Process -FilePath '{escaped}' -Verb Print -PassThru -ErrorAction Stop; if ($p) {{ 'SUBMITTED' }} else {{ 'FAILED' }}"
+    )
+}
+
+fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        let args = build_lp_args(request, path);
+        match std::process::Command::new("lp").args(&args).output() {
+            Ok(output) if output.status.success() => Ok(()),
+            Ok(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                if stderr.to_ascii_lowercase().contains("cancel") {
+                    Err(PrintError::Cancelled)
+                } else {
+                    Err(PrintError::Failed(format!(
+                        "lp exited with {}: {}",
+                        output.status,
+                        stderr.trim()
+                    )))
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
+                PrintError::Unavailable("lp (CUPS) is not installed on this host".to_string()),
+            ),
+            Err(error) => Err(PrintError::Failed(format!("cannot launch lp: {error}"))),
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = request;
+        let script = powershell_print_command(path);
+        match std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Sta", "-Command", &script])
+            .creation_flags(0x0800_0000)
+            .output()
+        {
+            Ok(output) if output.status.success() => Ok(()),
+            Ok(output) => {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if text.trim().eq_ignore_ascii_case("CANCELLED") {
+                    Err(PrintError::Cancelled)
+                } else {
+                    let stderr = String::from_utf8_lossy(&output.stderr);
+                    Err(PrintError::Failed(format!(
+                        "Windows print verb failed: {}",
+                        stderr.trim()
+                    )))
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
+                PrintError::Unavailable("powershell is not available on this host".to_string()),
+            ),
+            Err(error) => Err(PrintError::Failed(format!(
+                "cannot launch powershell: {error}"
+            ))),
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = (request, path);
+        Err(PrintError::Unavailable(
+            "no native print bridge is available on this platform".to_string(),
+        ))
     }
 }
 
@@ -81,14 +314,14 @@ impl PrintBackend for NoopPrintBackend {
 pub fn print_document_with(
     request: &PrintRequest,
     backend: &dyn PrintBackend,
-) -> Result<(), String> {
-    request.validate()?;
+) -> Result<(), PrintError> {
+    request.validate().map_err(PrintError::Failed)?;
     backend.print(request)
 }
 
 /// Presents the OS print dialog using the default platform backend.
-pub fn print_document(request: &PrintRequest) -> Result<(), String> {
-    print_document_with(request, &NoopPrintBackend)
+pub fn print_document(request: &PrintRequest) -> Result<(), PrintError> {
+    print_document_with(request, &NativePrintBackend)
 }
 
 #[cfg(test)]
@@ -96,21 +329,31 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
-    struct RecordingPrint(RefCell<Vec<String>>);
+    #[derive(Default)]
+    struct RecordingPrint(RefCell<Vec<PrintRequest>>);
 
     impl PrintBackend for RecordingPrint {
-        fn print(&self, request: &PrintRequest) -> Result<(), String> {
-            self.0
-                .borrow_mut()
-                .push(request.job_name.clone().unwrap_or_default());
+        fn print(&self, request: &PrintRequest) -> Result<(), PrintError> {
+            self.0.borrow_mut().push(request.clone());
             Ok(())
+        }
+    }
+
+    struct FailingPrint(PrintError);
+
+    impl PrintBackend for FailingPrint {
+        fn print(&self, _request: &PrintRequest) -> Result<(), PrintError> {
+            Err(self.0.clone())
         }
     }
 
     #[test]
     fn validates_and_forwards_print_request() {
         let empty_pdf = PrintRequest::pdf_bytes(Some("Empty".to_string()), Vec::new());
-        assert!(print_document(&empty_pdf).is_err());
+        assert!(matches!(
+            print_document(&empty_pdf),
+            Err(PrintError::Failed(_))
+        ));
 
         let empty_path = PrintRequest::file_path(None, PathBuf::new());
         assert!(!empty_path.has_job_name());
@@ -118,10 +361,95 @@ mod tests {
 
         let valid = PrintRequest::pdf_bytes(Some("Invoice #42".to_string()), b"%PDF-1.7".to_vec());
         assert!(valid.has_job_name());
-        assert!(print_document(&valid).is_err());
 
-        let backend = RecordingPrint(RefCell::new(Vec::new()));
+        let backend = RecordingPrint::default();
         print_document_with(&valid, &backend).unwrap();
-        assert_eq!(backend.0.borrow().as_slice(), &["Invoice #42".to_string()]);
+        assert_eq!(backend.0.borrow().as_slice(), &[valid.clone()]);
+    }
+
+    #[test]
+    fn validates_settings_bounds() {
+        let mut request = PrintRequest::pdf_bytes(None, b"%PDF".to_vec());
+        assert!(request.validate().is_ok());
+
+        request.settings.copies = 0;
+        assert!(request.validate().is_err());
+
+        request.settings.copies = 2;
+        request.settings.duplex = true;
+        request.settings.color = false;
+        request.settings.page_range = Some((1, 3));
+        assert!(request.validate().is_ok());
+
+        request.settings.page_range = Some((3, 1));
+        assert!(request.validate().is_err());
+        request.settings.page_range = Some((0, 2));
+        assert!(request.validate().is_err());
+    }
+
+    #[test]
+    fn reports_cancellation_failure_and_unavailable() {
+        let request = PrintRequest::pdf_bytes(None, b"%PDF".to_vec());
+
+        let cancelled =
+            print_document_with(&request, &FailingPrint(PrintError::Cancelled)).unwrap_err();
+        assert_eq!(cancelled, PrintError::Cancelled);
+        assert_eq!(cancelled.to_string(), "print cancelled");
+
+        let failed = print_document_with(
+            &request,
+            &FailingPrint(PrintError::Failed("printer offline".into())),
+        )
+        .unwrap_err();
+        assert!(matches!(failed, PrintError::Failed(_)));
+
+        let unavailable = print_document_with(&request, &NoopPrintBackend).unwrap_err();
+        assert!(matches!(unavailable, PrintError::Unavailable(_)));
+        assert!(String::from(unavailable).contains("unavailable"));
+    }
+
+    #[test]
+    fn builds_platform_print_arguments() {
+        let mut settings = PrintSettings::default();
+        settings.copies = 3;
+        settings.duplex = true;
+        settings.color = false;
+        settings.page_range = Some((2, 5));
+        let request = PrintRequest::file_path(Some("Report".into()), "/tmp/report.pdf")
+            .with_settings(settings);
+        assert_eq!(
+            build_lp_args(&request, Path::new("/tmp/report.pdf")),
+            vec![
+                "-t",
+                "Report",
+                "-n",
+                "3",
+                "-o",
+                "sides=two-sided-long-edge",
+                "-o",
+                "page-ranges=2-5",
+                "-o",
+                "print-color-mode=monochrome",
+                "/tmp/report.pdf",
+            ]
+        );
+        let default_request = PrintRequest::file_path(None, "/tmp/plain.pdf");
+        assert_eq!(
+            build_lp_args(&default_request, Path::new("/tmp/plain.pdf")),
+            vec!["-o", "sides=one-sided", "/tmp/plain.pdf"]
+        );
+
+        let script = powershell_print_command(Path::new("/tmp/it's.pdf"));
+        assert!(script.contains("-Verb Print"));
+        assert!(script.contains("it''s.pdf"));
+    }
+
+    #[test]
+    fn native_backend_reports_missing_files_before_spawning() {
+        let missing = PrintRequest::file_path(None, "/nonexistent/ameui-print-test.pdf");
+        assert!(matches!(
+            print_document(&missing),
+            Err(PrintError::Failed(_))
+        ));
     }
 }

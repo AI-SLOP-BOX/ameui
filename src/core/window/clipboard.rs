@@ -44,10 +44,28 @@ impl ClipboardAccess for SystemClipboard {
     }
 
     fn set_html(&mut self, html: String) -> Result<(), String> {
+        use crate::platform::{
+            RichClipboardKind, html_to_plain_text, validate_rich_clipboard_payload,
+        };
+        validate_rich_clipboard_payload(RichClipboardKind::Html, &html)?;
+        let fallback = html_to_plain_text(&html);
         self.0
             .set()
-            .html(html, None)
+            .html(html, Some(fallback))
             .map_err(|error| error.to_string())
+    }
+
+    fn get_rtf(&mut self) -> Result<Option<String>, String> {
+        crate::platform::read_native_rtf()
+    }
+
+    fn set_rtf(&mut self, rtf: String) -> Result<(), String> {
+        use crate::platform::{
+            RichClipboardKind, rtf_to_plain_text, validate_rich_clipboard_payload, write_native_rtf,
+        };
+        validate_rich_clipboard_payload(RichClipboardKind::Rtf, &rtf)?;
+        let fallback = rtf_to_plain_text(&rtf);
+        write_native_rtf(&rtf, Some(&fallback))
     }
 }
 
