@@ -74,13 +74,74 @@ pub fn layout_layered_dag(
         }
     }
 
-    // Fallback for cycles: assign remaining nodes deterministically after max visited layer.
+    // Cycles: collapse strongly connected components, place each at or after
+    // the max visited layer, then rank condensation successors after them.
     if visited < node_ids.len() {
         let fallback_layer = layer_of.values().copied().max().unwrap_or(0) + 1;
-        for &id in node_ids {
-            if in_deg.get(&id).copied().unwrap_or(0) > 0 {
-                layer_of.insert(id, fallback_layer);
+        let remaining: Vec<u64> = node_ids
+            .iter()
+            .copied()
+            .filter(|id| in_deg.get(id).copied().unwrap_or(0) > 0)
+            .collect();
+        let allowed: std::collections::HashSet<u64> = remaining.iter().copied().collect();
+        let mut indices: HashMap<u64, usize> = HashMap::new();
+        let mut low: HashMap<u64, usize> = HashMap::new();
+        let mut on_stack: std::collections::HashSet<u64> = std::collections::HashSet::new();
+        let mut stack: Vec<u64> = Vec::new();
+        let mut next_index = 0_usize;
+        let mut components: Vec<Vec<u64>> = Vec::new();
+        for &id in &remaining {
+            if !indices.contains_key(&id) {
+                tarjan_strongconnect(
+                    id,
+                    &adj,
+                    &allowed,
+                    &mut next_index,
+                    &mut indices,
+                    &mut low,
+                    &mut stack,
+                    &mut on_stack,
+                    &mut components,
+                );
             }
+        }
+        let mut component_of: HashMap<u64, usize> = HashMap::new();
+        let mut component_layers: Vec<usize> = Vec::with_capacity(components.len());
+        for (component_index, component) in components.iter().enumerate() {
+            for &id in component {
+                component_of.insert(id, component_index);
+            }
+            let base = component
+                .iter()
+                .map(|id| layer_of.get(id).copied().unwrap_or(0))
+                .max()
+                .unwrap_or(0)
+                .max(fallback_layer);
+            component_layers.push(base);
+        }
+        let mut condensation: Vec<(usize, usize)> = Vec::new();
+        for &(u, v) in edges {
+            if let (Some(&from), Some(&to)) = (component_of.get(&u), component_of.get(&v))
+                && from != to
+            {
+                condensation.push((from, to));
+            }
+        }
+        for _ in 0..components.len() {
+            let mut changed = false;
+            for &(from, to) in &condensation {
+                let candidate = component_layers[from].saturating_add(1);
+                if candidate > component_layers[to] {
+                    component_layers[to] = candidate;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (&node, &component) in &component_of {
+            layer_of.insert(node, component_layers[component]);
         }
     }
 
@@ -104,6 +165,65 @@ pub fn layout_layered_dag(
     }
     out.sort_by_key(|p| (p.layer, p.id));
     out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tarjan_strongconnect(
+    v: u64,
+    adj: &HashMap<u64, Vec<u64>>,
+    allowed: &std::collections::HashSet<u64>,
+    next_index: &mut usize,
+    indices: &mut HashMap<u64, usize>,
+    low: &mut HashMap<u64, usize>,
+    stack: &mut Vec<u64>,
+    on_stack: &mut std::collections::HashSet<u64>,
+    components: &mut Vec<Vec<u64>>,
+) {
+    let v_index = *next_index;
+    *next_index += 1;
+    indices.insert(v, v_index);
+    low.insert(v, v_index);
+    stack.push(v);
+    on_stack.insert(v);
+    if let Some(nexts) = adj.get(&v) {
+        for &w in nexts {
+            if !allowed.contains(&w) {
+                continue;
+            }
+            if !indices.contains_key(&w) {
+                tarjan_strongconnect(
+                    w,
+                    adj,
+                    allowed,
+                    next_index,
+                    indices,
+                    low,
+                    stack,
+                    on_stack,
+                    components,
+                );
+                let w_low = low.get(&w).copied().unwrap_or(usize::MAX);
+                let v_low = low.get(&v).copied().unwrap_or(v_index);
+                low.insert(v, v_low.min(w_low));
+            } else if on_stack.contains(&w) {
+                let w_index = indices.get(&w).copied().unwrap_or(usize::MAX);
+                let v_low = low.get(&v).copied().unwrap_or(v_index);
+                low.insert(v, v_low.min(w_index));
+            }
+        }
+    }
+    let v_low = low.get(&v).copied().unwrap_or(v_index);
+    if v_low == v_index {
+        let mut component = Vec::new();
+        while let Some(w) = stack.pop() {
+            on_stack.remove(&w);
+            component.push(w);
+            if w == v {
+                break;
+            }
+        }
+        components.push(component);
+    }
 }
 
 #[cfg(test)]
