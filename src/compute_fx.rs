@@ -136,6 +136,26 @@ impl ParticlePool {
         } else {
             0.01
         };
+        let x = if x.is_finite() { x } else { 0.0 };
+        let y = if y.is_finite() { y } else { 0.0 };
+        let vx = if vx.is_finite() { vx } else { 0.0 };
+        let vy = if vy.is_finite() { vy } else { 0.0 };
+        let start_size = if start_size.is_finite() {
+            start_size.max(0.0)
+        } else {
+            0.0
+        };
+        let end_size = if end_size.is_finite() {
+            end_size.max(0.0)
+        } else {
+            0.0
+        };
+        let color = [
+            if color[0].is_finite() { color[0] } else { 0.0 },
+            if color[1].is_finite() { color[1] } else { 0.0 },
+            if color[2].is_finite() { color[2] } else { 0.0 },
+            if color[3].is_finite() { color[3] } else { 0.0 },
+        ];
         let len = self.particles.len();
         for _ in 0..len {
             let idx = self.cursor;

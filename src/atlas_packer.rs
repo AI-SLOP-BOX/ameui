@@ -15,10 +15,10 @@ impl AtlasRect {
         let aw = (atlas_w.max(1)) as f32;
         let ah = (atlas_h.max(1)) as f32;
         [
-            self.x as f32 / aw,
-            self.y as f32 / ah,
-            self.x.saturating_add(self.width) as f32 / aw,
-            self.y.saturating_add(self.height) as f32 / ah,
+            (self.x as f32 / aw).clamp(0.0, 1.0),
+            (self.y as f32 / ah).clamp(0.0, 1.0),
+            (self.x.saturating_add(self.width) as f32 / aw).clamp(0.0, 1.0),
+            (self.y.saturating_add(self.height) as f32 / ah).clamp(0.0, 1.0),
         ]
     }
 
