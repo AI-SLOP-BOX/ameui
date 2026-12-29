@@ -53,6 +53,99 @@ pub fn set_preferred_orientation_with(
     backend.set_orientation(orientation)
 }
 
+type HostOrientationHandler = Box<dyn Fn(ScreenOrientation) -> Result<(), String> + Send + Sync>;
+
+static HOST_ORIENTATION: std::sync::OnceLock<std::sync::Mutex<Option<HostOrientationHandler>>> =
+    std::sync::OnceLock::new();
+
+fn host_orientation_slot() -> &'static std::sync::Mutex<Option<HostOrientationHandler>> {
+    HOST_ORIENTATION.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers a host orientation-lock handler (for example Android
+/// `Activity.setRequestedOrientation` via JNI).
+pub fn register_host_orientation_handler(
+    handler: impl Fn(ScreenOrientation) -> Result<(), String> + Send + Sync + 'static,
+) {
+    if let Ok(mut slot) = host_orientation_slot().lock() {
+        *slot = Some(Box::new(handler));
+    }
+}
+
+/// Native orientation-lock backend.
+///
+/// - iOS: requests `UIWindowSceneGeometryPreferencesIOS` rotation on the key
+///   window scene.
+/// - Android: forwards to the host-registered `setRequestedOrientation` handler.
+/// - Desktop: `Auto` is a no-op; explicit locks return an unsupported error.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeOrientationBackend;
+
+impl OrientationBackend for NativeOrientationBackend {
+    fn set_orientation(&self, orientation: ScreenOrientation) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        {
+            return ios_set_orientation(orientation);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            if let Ok(slot) = host_orientation_slot().lock()
+                && let Some(handler) = slot.as_ref()
+            {
+                return handler(orientation);
+            }
+            if orientation == ScreenOrientation::Auto {
+                Ok(())
+            } else {
+                Err("orientation locking is not supported on this platform".to_string())
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
+    use objc2::ClassType;
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::{
+        UIApplication, UIInterfaceOrientationMask, UIWindowSceneGeometryPreferencesIOS,
+    };
+
+    let Some(marker) = MainThreadMarker::new() else {
+        return Err("orientation changes must run on the main thread".to_string());
+    };
+    let app = UIApplication::sharedApplication(marker);
+    let windows = app.windows();
+    let scene = windows
+        .iter()
+        .find_map(|window| {
+            // SAFETY: `windowScene` returns a weak AppKit/UIKit-owned reference.
+            unsafe { window.windowScene() }
+        })
+        .ok_or_else(|| "no connected UIWindowScene is available".to_string())?;
+    let mask = match orientation {
+        ScreenOrientation::Auto => UIInterfaceOrientationMask::All,
+        ScreenOrientation::Portrait => UIInterfaceOrientationMask::Portrait,
+        ScreenOrientation::Landscape => UIInterfaceOrientationMask::Landscape,
+        ScreenOrientation::LandscapeLeft => UIInterfaceOrientationMask::LandscapeLeft,
+        ScreenOrientation::LandscapeRight => UIInterfaceOrientationMask::LandscapeRight,
+    };
+    // SAFETY: geometry preferences are constructed and applied on the main thread.
+    unsafe {
+        let prefs = UIWindowSceneGeometryPreferencesIOS::initWithInterfaceOrientations(
+            UIWindowSceneGeometryPreferencesIOS::alloc(),
+            mask,
+        );
+        scene.requestGeometryUpdateWithPreferences_errorHandler(&prefs, None);
+    }
+    Ok(())
+}
+
+/// Applies the preferred orientation using the default platform backend.
+pub fn set_preferred_orientation(orientation: ScreenOrientation) -> Result<(), String> {
+    set_preferred_orientation_with(orientation, &NativeOrientationBackend)
+}
+
 /// Tracks the last applied orientation lock to avoid redundant backend calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OrientationTracker {
@@ -132,5 +225,33 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(ScreenOrientation::Auto, &b), Ok(true));
         assert_eq!(b.calls.get(), 3);
+    }
+
+    #[test]
+    fn native_orientation_uses_host_handler_and_falls_back_honestly() {
+        use std::sync::Mutex;
+        static TEST_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(not(target_os = "ios"))]
+        {
+            if let Ok(mut slot) = host_orientation_slot().lock() {
+                *slot = None;
+            }
+            assert!(set_preferred_orientation(ScreenOrientation::Auto).is_ok());
+            assert!(set_preferred_orientation(ScreenOrientation::Landscape).is_err());
+
+            register_host_orientation_handler(|orientation| {
+                if orientation == ScreenOrientation::Portrait {
+                    Ok(())
+                } else {
+                    Err("lock rejected".to_string())
+                }
+            });
+            assert!(set_preferred_orientation(ScreenOrientation::Portrait).is_ok());
+            assert!(set_preferred_orientation(ScreenOrientation::Landscape).is_err());
+            if let Ok(mut slot) = host_orientation_slot().lock() {
+                *slot = None;
+            }
+        }
     }
 }

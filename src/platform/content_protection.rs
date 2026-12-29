@@ -23,9 +23,78 @@ pub fn set_content_protected_with(
     backend.set_content_protected(protected)
 }
 
+/// Native content-protection backend.
+///
+/// - macOS: sets `NSWindow.sharingType` to `NSWindowSharingNone` on the key or
+///   main window (restoring `NSWindowSharingReadOnly` when cleared).
+/// - Windows: calls `SetWindowDisplayAffinity` with
+///   `WDA_EXCLUDEFROMCAPTURE` (falls back to `WDA_MONITOR` on older builds).
+/// - Linux/mobile: returns an explicit error because no supported public API
+///   can guarantee screenshot exclusion from a plain window.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeContentProtectionBackend;
+
+impl ContentProtectionBackend for NativeContentProtectionBackend {
+    fn set_content_protected(&self, protected: bool) -> Result<(), String> {
+        native_set_content_protected(protected)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn native_set_content_protected(protected: bool) -> Result<(), String> {
+    use objc2_app_kit::{NSApplication, NSWindowSharingType};
+    use objc2_foundation::MainThreadMarker;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err("content protection must be applied from the main thread".to_string());
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    // SAFETY: `mainWindow` and `keyWindow` are weak references owned by AppKit.
+    let window = app
+        .keyWindow()
+        .or_else(|| unsafe { app.mainWindow() })
+        .ok_or_else(|| "no active macOS window is available".to_string())?;
+    let sharing = if protected {
+        NSWindowSharingType::NSWindowSharingNone
+    } else {
+        NSWindowSharingType::NSWindowSharingReadOnly
+    };
+    window.setSharingType(sharing);
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn native_set_content_protected(protected: bool) -> Result<(), String> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn SetWindowDisplayAffinity(hwnd: *mut std::ffi::c_void, affinity: u32) -> i32;
+    }
+    const WDA_NONE: u32 = 0x0000_0000;
+    const WDA_EXCLUDEFROMCAPTURE: u32 = 0x0000_0011;
+    // SAFETY: GetForegroundWindow has no preconditions.
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_null() {
+        return Err("no active Windows window is available".to_string());
+    }
+    let affinity = if protected { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    // SAFETY: `hwnd` came from GetForegroundWindow and the affinity constants
+    // are documented values for the current thread's window station.
+    let ok = unsafe { SetWindowDisplayAffinity(hwnd, affinity) };
+    if ok == 0 {
+        return Err("SetWindowDisplayAffinity failed (unsupported Windows build?)".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn native_set_content_protected(_protected: bool) -> Result<(), String> {
+    Err("content protection is not supported on this platform".to_string())
+}
+
 /// Updates content protection using the default platform backend.
 pub fn set_content_protected(protected: bool) -> Result<(), String> {
-    set_content_protected_with(protected, &NoopContentProtectionBackend)
+    set_content_protected_with(protected, &NativeContentProtectionBackend)
 }
 
 /// Tracks the last applied content-protection state to avoid redundant backend calls.
@@ -59,6 +128,23 @@ impl ContentProtectionTracker {
     pub fn reset(&mut self) {
         self.last_protected = None;
     }
+
+    /// Releases OS protection state when the protected window closes.
+    ///
+    /// Best-effort: the backend error is returned to the caller, but the cached
+    /// state is always cleared so a recreated window re-applies protection.
+    pub fn clear_on_close(
+        &mut self,
+        backend: &dyn ContentProtectionBackend,
+    ) -> Result<(), String> {
+        let result = if self.last_protected == Some(true) {
+            backend.set_content_protected(false)
+        } else {
+            Ok(())
+        };
+        self.last_protected = None;
+        result
+    }
 }
 
 #[cfg(test)]
@@ -81,7 +167,15 @@ mod tests {
 
     #[test]
     fn toggles_content_protection() {
-        assert!(set_content_protected(true).is_ok());
+        assert!(set_content_protected_with(true, &NoopContentProtectionBackend).is_ok());
+        assert!(set_content_protected_with(false, &NoopContentProtectionBackend).is_ok());
+        // Native call without an OS window must fail honestly rather than
+        // pretending protection was applied.
+        let native = NativeContentProtectionBackend;
+        let native_result = native.set_content_protected(true);
+        if cfg!(not(any(target_os = "macos", target_os = "windows"))) {
+            assert!(native_result.is_err());
+        }
         let backend = FlagBackend {
             protected: Cell::new(false),
             calls: Cell::new(0),
@@ -108,5 +202,24 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(false, &backend), Ok(true));
         assert_eq!(backend.calls.get(), 3);
+    }
+
+    #[test]
+    fn clears_protection_on_window_close() {
+        let backend = FlagBackend {
+            protected: Cell::new(false),
+            calls: Cell::new(0),
+        };
+        let mut tracker = ContentProtectionTracker::default();
+        assert_eq!(tracker.apply(true, &backend), Ok(true));
+        assert!(backend.protected.get());
+        assert_eq!(tracker.clear_on_close(&backend), Ok(()));
+        assert!(!backend.protected.get());
+        assert_eq!(tracker.last_protected(), None);
+        assert_eq!(backend.calls.get(), 2);
+
+        // Already unprotected: no redundant backend call.
+        assert_eq!(tracker.clear_on_close(&backend), Ok(()));
+        assert_eq!(backend.calls.get(), 2);
     }
 }

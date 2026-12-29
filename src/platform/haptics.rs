@@ -60,7 +60,129 @@ pub fn trigger_haptic_if_enabled(enabled: bool, style: HapticStyle, backend: &dy
 }
 
 pub fn trigger_haptic(style: HapticStyle) {
-    trigger_haptic_with(style, &NoopHapticBackend);
+    trigger_haptic_with(style, &NativeHapticBackend);
+}
+
+type HostHapticHandler = Box<dyn Fn(HapticStyle) + Send + Sync>;
+
+static HOST_HAPTIC_HANDLER: std::sync::OnceLock<std::sync::Mutex<Option<HostHapticHandler>>> =
+    std::sync::OnceLock::new();
+
+fn host_haptic_slot() -> &'static std::sync::Mutex<Option<HostHapticHandler>> {
+    HOST_HAPTIC_HANDLER.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers a host callback used by [`NativeHapticBackend`] on platforms
+/// without a direct Rust native API (for example Android's `Vibrator`).
+pub fn register_host_haptic_handler(handler: impl Fn(HapticStyle) + Send + Sync + 'static) {
+    if let Ok(mut slot) = host_haptic_slot().lock() {
+        *slot = Some(Box::new(handler));
+    }
+}
+
+/// Native haptic backend.
+///
+/// - iOS: `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` /
+///   `UISelectionFeedbackGenerator`.
+/// - macOS: `NSHapticFeedbackManager` (trackpad feedback).
+/// - Android/other: forwards to a host-registered handler when present;
+///   otherwise no-op (haptics are a best-effort hint).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeHapticBackend;
+
+impl HapticBackend for NativeHapticBackend {
+    fn trigger(&self, style: HapticStyle) {
+        #[cfg(target_os = "ios")]
+        {
+            if ios_trigger(style) {
+                return;
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            if macos_trigger(style) {
+                return;
+            }
+        }
+        if let Ok(slot) = host_haptic_slot().lock()
+            && let Some(handler) = slot.as_ref()
+        {
+            handler(style);
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn ios_trigger(style: HapticStyle) -> bool {
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::{
+        UIImpactFeedbackGenerator, UIImpactFeedbackStyle, UINotificationFeedbackGenerator,
+        UINotificationFeedbackType, UISelectionFeedbackGenerator,
+    };
+
+    let Some(marker) = MainThreadMarker::new() else {
+        return false;
+    };
+    // SAFETY: feedback generators are created and used on the main thread.
+    unsafe {
+        match style {
+            HapticStyle::Light | HapticStyle::Medium | HapticStyle::Heavy => {
+                let impact_style = match style {
+                    HapticStyle::Light => UIImpactFeedbackStyle::Light,
+                    HapticStyle::Medium => UIImpactFeedbackStyle::Medium,
+                    _ => UIImpactFeedbackStyle::Heavy,
+                };
+                #[allow(deprecated)]
+                let generator = UIImpactFeedbackGenerator::initWithStyle(
+                    marker.alloc::<UIImpactFeedbackGenerator>(),
+                    impact_style,
+                );
+                generator.impactOccurred();
+            }
+            HapticStyle::Selection => {
+                let generator = UISelectionFeedbackGenerator::new(marker);
+                generator.selectionChanged();
+            }
+            HapticStyle::Success => {
+                let generator = UINotificationFeedbackGenerator::new(marker);
+                generator.notificationOccurred(UINotificationFeedbackType::Success);
+            }
+            HapticStyle::Warning => {
+                let generator = UINotificationFeedbackGenerator::new(marker);
+                generator.notificationOccurred(UINotificationFeedbackType::Warning);
+            }
+        }
+    }
+    true
+}
+
+#[cfg(target_os = "macos")]
+fn macos_trigger(style: HapticStyle) -> bool {
+    use objc2_app_kit::{
+        NSHapticFeedbackManager, NSHapticFeedbackPattern, NSHapticFeedbackPerformanceTime,
+        NSHapticFeedbackPerformer,
+    };
+    use objc2_foundation::MainThreadMarker;
+
+    if MainThreadMarker::new().is_none() {
+        return false;
+    }
+    let pattern = match style {
+        HapticStyle::Selection => NSHapticFeedbackPattern::Alignment,
+        HapticStyle::Success | HapticStyle::Warning => NSHapticFeedbackPattern::LevelChange,
+        HapticStyle::Light | HapticStyle::Medium | HapticStyle::Heavy => {
+            NSHapticFeedbackPattern::Generic
+        }
+    };
+    // SAFETY: fetches the shared performer and sends feedback synchronously.
+    unsafe {
+        let performer = NSHapticFeedbackManager::defaultPerformer();
+        performer.performFeedbackPattern_performanceTime(
+            pattern,
+            NSHapticFeedbackPerformanceTime::Now,
+        );
+    }
+    true
 }
 
 #[cfg(test)]
@@ -96,5 +218,27 @@ mod tests {
         assert!(!HapticStyle::Selection.is_impact());
         assert!(HapticStyle::Success.is_notification());
         assert_eq!(HapticStyle::Warning.as_str(), "warning");
+    }
+
+    #[test]
+    fn native_backend_forwards_to_host_handler_when_registered() {
+        use std::sync::{Arc, Mutex};
+        static TEST_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        register_host_haptic_handler(move |style| sink.lock().unwrap().push(style));
+        trigger_haptic_with(HapticStyle::Medium, &NativeHapticBackend);
+        #[cfg(target_os = "macos")]
+        {
+            // On non-main test threads macOS native feedback is skipped and
+            // the host handler receives the event.
+            assert_eq!(*seen.lock().unwrap(), vec![HapticStyle::Medium]);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = seen;
+        if let Ok(mut slot) = host_haptic_slot().lock() {
+            *slot = None;
+        }
     }
 }
