@@ -91,6 +91,9 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
 
     pub fn insert(&mut self, id: T, rect: SpatialRect) {
         self.remove(id);
+        if !rect_has_finite_bounds(rect) {
+            return;
+        }
         self.items.insert(id, rect);
         let (x0, y0, x1, y1) = self.cell_span(rect);
         for cy in y0..=y1 {
@@ -119,6 +122,9 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
     }
 
     pub fn query_rect(&self, region: SpatialRect) -> Vec<T> {
+        if !rect_has_finite_bounds(region) {
+            return Vec::new();
+        }
         let (x0, y0, x1, y1) = self.cell_span(region);
         let mut seen = HashSet::new();
         let mut out = Vec::new();
@@ -160,12 +166,30 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
 
     fn cell_span(&self, rect: SpatialRect) -> (i32, i32, i32, i32) {
         let inv = 1.0 / self.cell_size;
-        let x0 = (rect.x * inv).floor() as i32;
-        let y0 = (rect.y * inv).floor() as i32;
-        let x1 = ((rect.x + rect.width) * inv).floor() as i32;
-        let y1 = ((rect.y + rect.height) * inv).floor() as i32;
+        let cell = |value: f32| {
+            if value.is_finite() {
+                (value * inv)
+                    .floor()
+                    .clamp(i32::MIN as f32, i32::MAX as f32) as i32
+            } else {
+                0
+            }
+        };
+        let x0 = cell(rect.x);
+        let y0 = cell(rect.y);
+        let x1 = cell(rect.x + rect.width);
+        let y1 = cell(rect.y + rect.height);
         (x0, y0, x1, y1)
     }
+}
+
+fn rect_has_finite_bounds(rect: SpatialRect) -> bool {
+    rect.x.is_finite()
+        && rect.y.is_finite()
+        && rect.width.is_finite()
+        && rect.height.is_finite()
+        && (rect.x + rect.width).is_finite()
+        && (rect.y + rect.height).is_finite()
 }
 
 /// Projects a world-space rect into minimap-local coordinates.
@@ -191,6 +215,19 @@ pub fn project_to_minimap(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn non_finite_rects_do_not_iterate_or_register_cells() {
+        let mut grid = SpatialHashGrid::new(100.0);
+        grid.insert(1_u64, SpatialRect::new(f32::INFINITY, 0.0, 10.0, 10.0));
+        grid.insert(2_u64, SpatialRect::new(0.0, f32::NAN, 10.0, 10.0));
+        assert!(grid.cells.is_empty());
+        assert!(grid.items.is_empty());
+        assert!(
+            grid.query_rect(SpatialRect::new(f32::NEG_INFINITY, 0.0, 10.0, 10.0))
+                .is_empty()
+        );
+    }
 
     #[test]
     fn spatial_grid_queries_and_minimap_projects_accurately() {
