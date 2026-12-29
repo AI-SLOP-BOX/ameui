@@ -347,6 +347,7 @@ pub fn Image(source: impl Into<String>, width: u32, height: u32) -> View {
         height,
         fit: ImageFit::Contain,
         corner_radius: None,
+        tint: None,
     }
 }
 
@@ -359,6 +360,7 @@ pub fn ImageWithFit(source: impl Into<String>, width: u32, height: u32, fit: Ima
         height,
         fit,
         corner_radius: None,
+        tint: None,
     }
 }
 

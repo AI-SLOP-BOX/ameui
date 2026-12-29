@@ -260,6 +260,36 @@ redraw waiting, or display presentation, so they cannot attribute the reported
 one-second delay. That still requires per-click metrics from the affected
 native window.
 
+## Enforced stable-hardware performance baseline
+
+`tests/perf_baselines.rs` is the CI-enforced counterpart to the observation
+tables above. It drives the real `examples/workspace_catalog.ame` screen at
+500 and 2,000 rows through the headless Vello engine and records p50
+nanoseconds per phase: `tree_build`, `layout`, `scene`, `submit`, and `frame`.
+Budgets live in `tests/fixtures/perf_baselines.json` with a 15% tolerance ratio
+(`baseline * 1.15`); regressions outside that noise band fail the test with
+the measured/baseline ratio and allowed threshold.
+
+The gate runs in `.github/workflows/perf-baseline.yml` on the pinned
+self-hosted runner label set `[self-hosted, linux, x64, ameui-perf]`. That
+runner must be dedicated (no concurrent jobs), on the same CPU/GPU/kernel as
+the committed baseline, and use the same Rust toolchain. Run manually on it:
+
+```sh
+cargo test --locked --release --test perf_baselines -- --ignored --nocapture
+```
+
+Re-record the budgets only on the pinned runner after an intentional change,
+review the JSON diff, and commit it with the change:
+
+```sh
+AMEUI_UPDATE_PERF_BASELINES=1 cargo test --locked --release --test perf_baselines -- --ignored --nocapture
+```
+
+The workflow uploads `perf-report.txt` with every phase ratio. GitHub-hosted
+runners are intentionally not used for this gate because their shared hardware
+cannot provide a stable baseline.
+
 ## Pinned performance policy foundations (not measurements)
 
 Everything above is an observation from an actual benchmark run. The foundations

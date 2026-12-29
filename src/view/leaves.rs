@@ -358,6 +358,7 @@ pub(super) fn build_leaves(
             height,
             fit,
             corner_radius,
+            tint,
         } => {
             if width > 4096 || height > 4096 {
                 return Err(ViewBuildError::InvalidImageSize { width, height });
@@ -369,6 +370,7 @@ pub(super) fn build_leaves(
                     height,
                     fit,
                     corner_radius,
+                    tint,
                 },
                 Vec::new(),
             )

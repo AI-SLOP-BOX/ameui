@@ -72,6 +72,7 @@ pub(super) fn lower_text_display(
                         height: *size,
                         fit: crate::view::ImageFit::Contain,
                         corner_radius: None,
+                        tint: None,
                     },
                     None => View::Text(initials.clone()),
                 };
