@@ -57,6 +57,9 @@ impl SelectionMachine {
     /// selection info) when the machine transitioned `Pending → Active`;
     /// None otherwise (drag not yet past threshold / already Active).
     pub(crate) fn move_to(&mut self, end: [f64; 2]) -> Option<ActiveSelection> {
+        if !end[0].is_finite() || !end[1].is_finite() {
+            return None;
+        }
         match self {
             SelectionMachine::Pending { origin } => {
                 let (x0, y0) = (origin[0], origin[1]);
@@ -110,6 +113,9 @@ impl SelectionMachine {
     /// Extend the active selection to `end` (keeps `origin` fixed and updates
     /// direction when crossing back over `origin`).
     pub(crate) fn extend(&mut self, end: [f64; 2]) {
+        if !end[0].is_finite() || !end[1].is_finite() {
+            return;
+        }
         if let SelectionMachine::Active {
             origin,
             anchor,
