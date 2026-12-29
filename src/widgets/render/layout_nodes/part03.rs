@@ -267,8 +267,8 @@ impl WidgetRenderer {
             } else {
                 rows as f32 * row_height_f + (rows - 1) as f32 * spacing
             };
-            let lead_rows = global_start / cols;
-            let trail_rows = total_count.saturating_sub(global_end) / cols;
+            let lead_rows = global_start.div_ceil(cols);
+            let trail_rows = total_count.saturating_sub(global_end).div_ceil(cols);
             (
                 content,
                 lead_rows as f32 * (row_height_f + spacing),

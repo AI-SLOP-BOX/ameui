@@ -95,6 +95,7 @@ impl WidgetRenderer {
             heights: &HashMap<(crate::view::NodePath, usize), f32>,
             heights_like_widths: &HashMap<(crate::view::NodePath, usize), f32>,
             viewport_width: f32,
+            renderer: &WidgetRenderer,
         ) -> Result<(), String> {
             if let ViewKind::HorizontalVirtualList {
                 width,
@@ -186,6 +187,7 @@ impl WidgetRenderer {
                         heights,
                         heights_like_widths,
                         viewport_width,
+                        renderer,
                     )?;
                 }
                 return Ok(());
@@ -207,11 +209,20 @@ impl WidgetRenderer {
                     .map_err(|error| error.to_string())?;
                 // Grid virtualization wraps items into resolved columns, so the
                 // scroll extent is rows-of-grid × estimated item height.
-                let resolved_width = if viewport_width.is_finite() && viewport_width > 0.0 {
-                    viewport_width
-                } else {
-                    1200.0
-                };
+                let resolved_width = renderer
+                    .layout_nodes
+                    .get(&node.id)
+                    .copied()
+                    .and_then(|layout_node| renderer.layout_tree.layout(layout_node).ok())
+                    .map(|bounds| bounds.size.width)
+                    .filter(|width| width.is_finite() && *width > 0.0)
+                    .unwrap_or_else(|| {
+                        if viewport_width.is_finite() && viewport_width > 0.0 {
+                            viewport_width
+                        } else {
+                            1200.0
+                        }
+                    });
                 let columns = grid.as_ref().map_or(1, |spec| {
                     crate::layout::AdaptiveGridMetrics::resolve(
                         resolved_width,
@@ -325,6 +336,7 @@ impl WidgetRenderer {
                         heights,
                         heights_like_widths,
                         viewport_width,
+                        renderer,
                     )?;
                 }
                 return Ok(());
@@ -338,6 +350,7 @@ impl WidgetRenderer {
                     heights,
                     heights_like_widths,
                     viewport_width,
+                    renderer,
                 )?;
             }
             Ok(())
@@ -387,6 +400,7 @@ impl WidgetRenderer {
             &self.virtual_row_heights,
             &self.virtual_item_widths,
             viewport_width,
+            self,
         )?;
         let changed = ranges != self.last_virtual_ranges;
         self.virtual_ranges = ranges.clone();
@@ -402,7 +416,10 @@ impl WidgetRenderer {
         states: &mut ViewStateStore,
     ) -> Result<HashMap<String, std::ops::Range<usize>>, String> {
         if let Some(tree) = self.last_painted_tree.clone() {
-            self.prepare_virtual_ranges(&tree.root, states, 1200.0)?;
+            let viewport_width = self
+                .last_painted_viewport
+                .map_or(1200.0, |viewport| viewport.width as f32);
+            self.prepare_virtual_ranges(&tree.root, states, viewport_width)?;
         }
         Ok(self.requested_virtual_ranges.clone())
     }
