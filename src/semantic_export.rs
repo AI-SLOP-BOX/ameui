@@ -160,6 +160,8 @@ fn declared_role(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::Row => "row",
         AccessibilityRole::Cell => "cell",
         AccessibilityRole::ColumnHeader => "column_header",
+        AccessibilityRole::Tree => "tree",
+        AccessibilityRole::TreeItem => "tree_item",
     }
 }
 
@@ -344,17 +346,199 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
         }
     }
 
-    Some(json!({
-        "role": role,
-        "label": label,
-        "enabled": is_enabled(&node.kind),
-        "bounds": [
+    let properties = node.accessibility.as_ref();
+    let mut entry = serde_json::Map::new();
+    entry.insert("role".to_owned(), json!(role));
+    entry.insert("label".to_owned(), json!(label));
+    entry.insert("enabled".to_owned(), json!(is_enabled(&node.kind)));
+    entry.insert(
+        "bounds".to_owned(),
+        json!([
             physical(geometry.x, scale),
             physical(geometry.y, scale),
             physical(geometry.width, scale),
             physical(geometry.height, scale),
-        ],
-    }))
+        ]),
+    );
+    if let Some(description) = properties
+        .and_then(|p| p.description.as_deref())
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+    {
+        entry.insert("description".to_owned(), json!(description));
+    }
+    let live = match properties.and_then(|p| p.live) {
+        Some(crate::view::AccessibilityLive::Off) => Some("off"),
+        Some(crate::view::AccessibilityLive::Polite) => Some("polite"),
+        Some(crate::view::AccessibilityLive::Assertive) => Some("assertive"),
+        None if explicit_role == Some(AccessibilityRole::Status) => Some("polite"),
+        None => None,
+    };
+    if let Some(live) = live {
+        entry.insert("live".to_owned(), json!(live));
+    }
+    if let Some(selected) = properties.and_then(|p| p.selected) {
+        entry.insert("selected".to_owned(), json!(selected));
+    }
+    if let Some(expanded) = properties.and_then(|p| p.expanded) {
+        entry.insert("expanded".to_owned(), json!(expanded));
+    }
+    if let Some(level) = properties.and_then(|p| p.level) {
+        entry.insert("level".to_owned(), json!(level));
+    }
+    if let Some(row_index) = properties.and_then(|p| p.row_index) {
+        entry.insert("row_index".to_owned(), json!(row_index));
+    }
+    if let Some(column_index) = properties.and_then(|p| p.column_index) {
+        entry.insert("column_index".to_owned(), json!(column_index));
+    }
+    let mut row_count = properties.and_then(|p| p.row_count);
+    let mut column_count = properties.and_then(|p| p.column_count);
+    if role == "table"
+        && (row_count.is_none() || column_count.is_none())
+        && let Some((rows, cols)) = properties
+            .and_then(|p| p.description.as_deref())
+            .and_then(parse_table_counts)
+    {
+        row_count = row_count.or(Some(rows));
+        column_count = column_count.or(Some(cols));
+    }
+    if let Some(row_count) = row_count {
+        entry.insert("row_count".to_owned(), json!(row_count));
+    }
+    if let Some(column_count) = column_count {
+        entry.insert("column_count".to_owned(), json!(column_count));
+    }
+    let actions = semantic_actions(node, role);
+    entry.insert("actions".to_owned(), json!(actions));
+    if let Some(properties) = properties
+        && !properties.custom_actions.is_empty()
+    {
+        entry.insert(
+            "custom_actions".to_owned(),
+            json!(properties
+                .custom_actions
+                .iter()
+                .map(|action| json!({
+                    "name": action.name,
+                    "action_id": action.action_id,
+                }))
+                .collect::<Vec<_>>()),
+        );
+    }
+    Some(Value::Object(entry))
+}
+
+fn parse_table_counts(text: &str) -> Option<(u32, u32)> {
+    let rest = text.strip_prefix("Table, ")?;
+    let mut parts = rest.split(", ");
+    let rows = parts
+        .next()?
+        .strip_suffix(" rows")?
+        .parse::<u32>()
+        .ok()?;
+    let cols = parts
+        .next()?
+        .strip_suffix(" columns")?
+        .parse::<u32>()
+        .ok()?;
+    Some((rows, cols))
+}
+
+fn push_action(actions: &mut Vec<&'static str>, name: &'static str) {
+    if !actions.contains(&name) {
+        actions.push(name);
+    }
+}
+
+fn semantic_actions(node: &ViewNode, role: &'static str) -> Vec<&'static str> {
+    let mut actions = Vec::new();
+    let properties = node.accessibility.as_ref();
+    if let Some(level) = properties.and_then(|p| p.level)
+        && level > 0
+    {
+        push_action(&mut actions, "focus");
+    }
+    match &node.kind {
+        ViewKind::Button { disabled, .. }
+        | ViewKind::Checkbox { disabled, .. }
+        | ViewKind::Switch { disabled, .. }
+        | ViewKind::Select { disabled, .. } => {
+            if !disabled {
+                push_action(&mut actions, "click");
+                push_action(&mut actions, "focus");
+            }
+        }
+        ViewKind::AccessibleHitArea { action_id } => {
+            if action_id.is_some() {
+                push_action(&mut actions, "click");
+                push_action(&mut actions, "focus");
+            }
+        }
+        ViewKind::TextField {
+            disabled,
+            read_only,
+            ..
+        } => {
+            if !disabled {
+                push_action(&mut actions, "focus");
+                if !read_only {
+                    push_action(&mut actions, "set_value");
+                }
+            }
+        }
+        ViewKind::TextArea { read_only, .. } => {
+            push_action(&mut actions, "focus");
+            if !read_only {
+                push_action(&mut actions, "set_value");
+            }
+        }
+        ViewKind::Slider { disabled, .. }
+        | ViewKind::Stepper { disabled, .. }
+        | ViewKind::Timeline { disabled, .. } => {
+            if !disabled {
+                push_action(&mut actions, "focus");
+                push_action(&mut actions, "increment");
+                push_action(&mut actions, "decrement");
+            }
+        }
+        ViewKind::Pagination { .. }
+        | ViewKind::GradientPicker { .. }
+        | ViewKind::CurveEditor { .. }
+        | ViewKind::FontPicker { .. }
+        | ViewKind::ColorPicker {
+            action_id: Some(_), ..
+        } => {
+            push_action(&mut actions, "focus");
+            push_action(&mut actions, "increment");
+            push_action(&mut actions, "decrement");
+        }
+        ViewKind::SelectionItem { .. } => {
+            push_action(&mut actions, "click");
+            push_action(&mut actions, "focus");
+        }
+        _ => {}
+    }
+    if role == "radio_button"
+        && matches!(
+            &node.kind,
+            ViewKind::Button {
+                disabled: false,
+                ..
+            }
+        )
+    {
+        push_action(&mut actions, "click");
+        push_action(&mut actions, "focus");
+    }
+    if properties.and_then(|p| p.expanded).is_some() {
+        push_action(&mut actions, "expand");
+        push_action(&mut actions, "collapse");
+    }
+    if properties.is_some_and(|p| !p.custom_actions.is_empty()) {
+        push_action(&mut actions, "custom_action");
+    }
+    actions
 }
 
 fn walk(

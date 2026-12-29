@@ -388,6 +388,10 @@ pub fn TreeView(
 
     let rows = flattened.into_iter().map(|item| {
         let key = StableKey::String(item.id.clone());
+        let label = item.label.clone();
+        let depth = item.depth;
+        let has_children = item.has_children;
+        let expanded = item.expanded;
         let indent_width = (item.depth as u32) * 16;
 
         let mut row_items = Vec::new();
@@ -419,9 +423,18 @@ pub fn TreeView(
             .action_value(item.id);
         row_items.push(View::Button(select_button));
 
-        (key, View::HStack(row_items))
+        let mut row = View::accessible(
+            View::HStack(row_items),
+            AccessibilityRole::TreeItem,
+            label,
+        )
+        .with_accessibility_level(depth as u32);
+        if has_children {
+            row = row.with_accessibility_expanded(expanded);
+        }
+        (key, row)
     });
 
     let virtual_body = View::virtual_list(height, row_height, 2, rows);
-    View::accessible(virtual_body, AccessibilityRole::Group, "TreeView")
+    View::accessible(virtual_body, AccessibilityRole::Tree, "TreeView")
 }

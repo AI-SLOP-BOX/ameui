@@ -367,6 +367,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
             for (visible_offset, source_index) in
                 selected_indices[start_index..end_index].iter().enumerate()
             {
+                let row_index = (start_index + visible_offset + 1) as u32;
                 let item = &items[*source_index];
                 let Value::Record(fields) = item else {
                     return Err(format!(
@@ -435,7 +436,8 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                             View::Text(display_text.clone()),
                             crate::view::AccessibilityRole::Cell,
                             display_text,
-                        );
+                        )
+                        .with_accessibility_cell(row_index, column_index as u32);
                         if column_index == 0 && selected && select_action.is_some() {
                             // REQ-527: the selected-row accent bar is painted in
                             // the first 3 px of the row; inset the first column so
@@ -561,14 +563,21 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 } else {
                     row
                 };
-                let row = View::accessible(
+                let mut row = View::accessible(
                     row,
                     crate::view::AccessibilityRole::Row,
                     format!(
                         "Row {} of {filtered_count}",
                         start_index + visible_offset + 1
                     ),
-                );
+                )
+                .with_accessibility_row_index(row_index);
+                if let Some((depth, has_children, expanded, _)) = fold_row.as_ref() {
+                    let _ = has_children;
+                    row = row
+                        .with_accessibility_level(*depth as u32)
+                        .with_accessibility_expanded(*expanded);
+                }
                 rows.push((key, row));
             }
             let localized_columns = columns
@@ -611,6 +620,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                             label.clone(),
                         )
                     };
+                    let cell = cell.with_accessibility_cell(0, column_index as u32);
                     let header = if horizontal_scroll.is_some() {
                         View::Frame {
                             width: column.width,

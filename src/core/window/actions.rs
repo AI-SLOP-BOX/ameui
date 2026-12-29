@@ -236,8 +236,64 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             }
+            Action::Expand | Action::Collapse => {
+                let expanding = request.action == Action::Expand;
+                if let Some((target, action_id, value)) =
+                    self.accessibility_disclosure_target(id, expanding)
+                {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(crate::event::ActionValue::Text(value)),
+                    });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+            }
+            Action::CustomAction => {
+                if let Some(ActionData::CustomAction(index)) = request.data
+                    && let Some(node) = self
+                        .last_view_tree
+                        .as_ref()
+                        .and_then(|tree| tree.node(id))
+                    && let Some(custom) = node
+                        .accessibility
+                        .as_ref()
+                        .and_then(|props| props.custom_actions.get(index.max(0) as usize))
+                {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target: id,
+                        action_id: custom.action_id.clone(),
+                        value: None,
+                    });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+            }
             _ => {}
         }
+    }
+
+    fn accessibility_disclosure_target(
+        &self,
+        target_id: crate::view::ViewId,
+        expanding: bool,
+    ) -> Option<(crate::view::ViewId, String, String)> {
+        let tree = self.last_view_tree.as_ref()?;
+        let node = tree.node(target_id)?;
+        let key = match &node.kind {
+            crate::view::ViewKind::Button {
+                action_value: Some(value),
+                ..
+            } => value.clone(),
+            crate::view::ViewKind::SelectionItem { key, .. } => key.clone(),
+            _ => return None,
+        };
+        let expected = if expanding { "›" } else { "v" };
+        let (target, action_id) = super::find_tree_disclosure(&tree.root, &key, expected)?;
+        Some((target, action_id, key))
     }
 
     pub(crate) fn handle_clipboard_shortcut(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
