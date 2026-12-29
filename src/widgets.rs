@@ -99,6 +99,8 @@ pub(crate) mod control_interactions;
 pub(crate) mod drag_drop;
 #[path = "widgets/deck_switcher.rs"]
 pub(crate) mod deck_switcher;
+#[path = "widgets/bottom_sheet.rs"]
+pub(crate) mod bottom_sheet;
 #[path = "widgets/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
 pub use draw_pipeline::{effect_dispatch, media_dispatch};
@@ -370,6 +372,14 @@ pub struct WidgetRenderer {
     deck_source_counts: HashMap<crate::view::NodePath, usize>,
     deck_animation_clock: HashMap<crate::view::NodePath, Instant>,
     active_deck_drag: Option<crate::view::NodePath>,
+    auto_hide_target: f32,
+    auto_hide_progress: f32,
+    auto_hide_last_tick: Option<Instant>,
+    bottom_sheet_states: HashMap<crate::view::NodePath, crate::bottom_sheet::BottomSheetState>,
+    bottom_sheet_bounds: Vec<bottom_sheet::BottomSheetPanelBounds>,
+    bottom_sheet_ticks: HashMap<crate::view::NodePath, Instant>,
+    active_bottom_sheet: Option<(crate::view::NodePath, f64, f64)>,
+    bottom_sheet_pointer_samples: Vec<(Instant, f64, f64)>,
     deck_pointer_samples: Vec<(Instant, f64, f64)>,
     last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
@@ -402,6 +412,7 @@ pub struct WidgetRenderer {
     virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
     virtual_measure_signatures: HashMap<crate::view::NodePath, u64>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
+    native_surfaces: Vec<NativeSurfaceRecord>,
     /// Recorded host scenes per canvas slot, replayed while clean.
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
     canvas_revision_cache: HashMap<String, u64>,
@@ -665,6 +676,36 @@ pub struct WidgetRenderer {
     pipeline_guard: crate::retained_tree::FramePipelineGuard,
     last_reconcile_stats: crate::retained_tree::ReconcileStats,
     repaint_boundary_stats: RepaintBoundaryStats,
+}
+
+impl WidgetRenderer {
+    /// Advances the Safari-style scroll auto-hide transition toward its target.
+    pub(crate) fn advance_auto_hide_animation(&mut self) {
+        let now = self.animation_now();
+        let dt = self
+            .auto_hide_last_tick
+            .map(|last| now.saturating_duration_since(last).as_secs_f32())
+            .unwrap_or(0.0)
+            .clamp(0.0, 0.1);
+        self.auto_hide_last_tick = Some(now);
+        if dt <= 0.0 || self.reduced_motion {
+            self.auto_hide_progress = self.auto_hide_target;
+            return;
+        }
+        let delta = self.auto_hide_target - self.auto_hide_progress;
+        let step = dt / 0.18;
+        if delta.abs() <= step {
+            self.auto_hide_progress = self.auto_hide_target;
+        } else {
+            self.auto_hide_progress += delta.signum() * step;
+        }
+    }
+}
+
+/// Process-wide animation epoch for continuously spinning icons.
+pub(crate) fn spin_epoch() -> Instant {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *EPOCH.get_or_init(Instant::now)
 }
 
 /// Observable state of one opaque app-owned image asset in the widget renderer.

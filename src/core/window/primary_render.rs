@@ -211,6 +211,24 @@ impl<A: App> AmeApplication<A> {
             }
             return;
         }
+
+        let live_native_surfaces = self.widgets.native_surface_bounds();
+        for (surface_id, bounds) in &live_native_surfaces {
+            self.app.on_native_surface_layout(surface_id, *bounds);
+        }
+        let live_ids: std::collections::HashSet<&str> = live_native_surfaces
+            .iter()
+            .map(|(surface_id, _)| surface_id.as_str())
+            .collect();
+        for previous in self.last_native_surfaces.drain() {
+            if !live_ids.contains(previous.as_str()) {
+                self.app.on_native_surface_removed(&previous);
+            }
+        }
+        self.last_native_surfaces = live_native_surfaces
+            .into_iter()
+            .map(|(surface_id, _)| surface_id)
+            .collect();
         super::canvas_a11y::draw_focused_canvas_item_ring_for(
             &self.widgets,
             &self.app,

@@ -330,6 +330,58 @@ pub(crate) fn lower_containers_layout(
                 None => View::overlay(base, foreground),
             }
         }
+        Widget::AutoHide { child } => View::AutoHide {
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::BottomSheet {
+            id,
+            dismiss_action,
+            base,
+            content,
+        } => {
+            let is_active = match states.get(id) {
+                Some(Value::Bool(open)) => *open,
+                _ => match states.get(&format!("show_{id}")) {
+                    Some(Value::Bool(open)) => *open,
+                    _ => false,
+                },
+            };
+            let base_view = lower_widget(base, states, components, component_stack)?;
+            if !is_active {
+                base_view
+            } else {
+                let content_view = lower_widget(content, states, components, component_stack)?;
+                let safe_bottom = match states.get("safe_area_bottom") {
+                    Some(Value::Float(value)) if value.is_finite() => *value as f32,
+                    _ => 0.0,
+                };
+                let ime = match states.get("ime_height") {
+                    Some(Value::Float(value)) if value.is_finite() => *value as f32,
+                    _ => 0.0,
+                };
+                let bottom = crate::bottom_sheet::effective_bottom_inset(safe_bottom, ime)
+                    .round()
+                    .clamp(0.0, 4096.0) as u32;
+                let padded = View::Padding {
+                    insets: crate::view::EdgeInsets {
+                        bottom,
+                        ..Default::default()
+                    },
+                    child: Box::new(content_view),
+                };
+                let action_id = resolve_action_id(states, dismiss_action).into_owned();
+                let panel = View::BottomSheetPanel {
+                    dismiss_action: Some(action_id),
+                    child: Box::new(padded),
+                };
+                let foreground = View::VStack(vec![View::Spacer, panel]);
+                View::Overlay {
+                    base: Box::new(base_view),
+                    foreground: Box::new(foreground),
+                    dismiss_action_id: None,
+                }
+            }
+        }
         Widget::Ledger {
             kind,
             title,

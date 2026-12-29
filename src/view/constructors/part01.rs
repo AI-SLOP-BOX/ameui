@@ -274,6 +274,11 @@ impl View {
         Self::Canvas(id.into())
     }
 
+    /// Reserves a layout slot for a host-owned native view (WebView/GeckoView).
+    pub fn native_surface(id: impl Into<String>) -> Self {
+        Self::NativeSurface(id.into())
+    }
+
     /// Makes a view a drag source. Once a pointer drag crosses the platform
     /// threshold, the named action receives the stable payload string.
     pub fn drag_source(

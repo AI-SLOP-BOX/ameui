@@ -122,6 +122,11 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::Canvas({canvas_id:?}.to_owned())"
                 ));
             }
+            crate::view::ViewKind::NativeSurface { surface_id } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::NativeSurface({surface_id:?}.to_owned())"
+                ));
+            }
             crate::view::ViewKind::Markdown { spans } => {
                 let text = spans.iter().map(|s| s.text.as_str()).collect::<String>();
                 self.emit_leaf("Text", &text);
@@ -335,6 +340,9 @@ impl StaticViewEmitter {
             | crate::view::ViewKind::LevelMeter { .. }
             | crate::view::ViewKind::AccessibleHitArea { .. }
             | crate::view::ViewKind::Scale { .. }
+            | crate::view::ViewKind::Spin { .. }
+            | crate::view::ViewKind::AutoHide
+            | crate::view::ViewKind::BottomSheetPanel { .. }
             | crate::view::ViewKind::ZoomLod { .. }
             | crate::view::ViewKind::Pendulum { .. }
             | crate::view::ViewKind::MotionBlur { .. }

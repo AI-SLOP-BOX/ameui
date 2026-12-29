@@ -31,6 +31,7 @@ pub mod backup;
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
 pub mod blue_noise;
+pub mod bottom_sheet;
 // REQ-055/REQ-049〜057 residual: pure logical<->visual BiDi caret boundary map
 // and selection fold/caret positions for mixed-direction runs. No widget/paint
 // wiring here; hosts feed shaped runs in and map their boundaries through it.

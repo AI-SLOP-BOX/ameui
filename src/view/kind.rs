@@ -15,6 +15,11 @@ pub enum ViewKind {
     Canvas {
         canvas_id: String,
     },
+    /// Platform-native embed slot (WebView/GeckoView). AmeUI reserves layout
+    /// space and publishes the bounds through `App::on_native_surface_layout`.
+    NativeSurface {
+        surface_id: String,
+    },
     DragSource {
         action_id: String,
         payload: String,
@@ -266,6 +271,20 @@ pub enum ViewKind {
         factor: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animation: Option<AnimationSpec>,
+    },
+    /// Continuously rotates the wrapped subtree around its center (for
+    /// example a reload icon spin).
+    Spin {
+        duration_ms: u32,
+    },
+    /// Wrapper that slides its subtree away when the user scrolls down and
+    /// reveals it again when scrolling up (Safari-style auto-hide chrome).
+    AutoHide,
+    /// Spring bottom-sheet panel. The panel slides in from below, supports
+    /// swipe-down dismissal, and invokes `dismiss_action_id` when flung away.
+    BottomSheetPanel {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dismiss_action_id: Option<String>,
     },
     /// Cursor-proximity magnification, for dock-style hover effects. The
     /// subtree scale is recomputed each frame from the distance between the

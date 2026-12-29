@@ -49,6 +49,9 @@ impl WidgetRenderer {
             | ViewKind::Cursor { .. }
             | ViewKind::Tooltip { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Spin { .. }
+            | ViewKind::AutoHide
+            | ViewKind::BottomSheetPanel { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }

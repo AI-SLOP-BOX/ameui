@@ -112,7 +112,9 @@ impl WidgetRenderer {
                     theme,
                 })?;
             }
-            ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
+            ViewKind::Canvas { .. }
+            | ViewKind::NativeSurface { .. }
+            | ViewKind::Overlay { .. } => {
                 self.paint_viewport_container(ContainerPaintArgs {
                     scene,
                     layout,
@@ -223,6 +225,9 @@ impl WidgetRenderer {
             | ViewKind::Static
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Spin { .. }
+            | ViewKind::AutoHide
+            | ViewKind::BottomSheetPanel { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::ZoomLod { .. }
             | ViewKind::HoverAction { .. }

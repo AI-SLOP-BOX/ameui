@@ -73,7 +73,7 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
-            ViewKind::Canvas { .. } => self.upsert_layout_node(
+            ViewKind::Canvas { .. } | ViewKind::NativeSurface { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
