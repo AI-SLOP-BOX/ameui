@@ -90,6 +90,7 @@ impl super::StaticViewEmitter {
                 scrub: _,
                 leading_icon,
                 autofocus,
+                borderless,
             } => {
                 let mut expr =
                     format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
@@ -116,6 +117,9 @@ impl super::StaticViewEmitter {
                 }
                 if *autofocus {
                     expr.push_str(".autofocus(true)");
+                }
+                if *borderless {
+                    expr.push_str(".borderless(true)");
                 }
                 if let Some(ms) = debounce_ms {
                     expr.push_str(&format!(".with_debounce_ms({ms:?})"));

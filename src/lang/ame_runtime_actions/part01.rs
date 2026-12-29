@@ -53,7 +53,8 @@ impl AmeRuntime {
         let is_local_action =
             self.actions.contains_key(name) && !self.host_actions.contains(name);
         let result = self.invoke_action_with_context_inner(name, value, target, modifiers, false);
-        if result.is_err() || is_local_action {
+        let _ = is_local_action;
+        if result.is_err() {
             self.async_guards.finish(name);
         }
         if let Some(binding) = self.action_toasts.get(name).cloned() {

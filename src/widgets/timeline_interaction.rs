@@ -56,6 +56,33 @@ impl WidgetRenderer {
             navigation.offset
                 + (lx - f64::from(target.x + target.header_indent)) / f64::from(navigation.zoom)
         };
+        // Marker flags span the full track height, so hit-test them before
+        // deciding between ruler scrubbing and track gestures.
+        let mut hit_marker: Option<usize> = None;
+        for (index, marker) in target.markers.iter().enumerate().rev() {
+            let mx = time_to_x(marker.time);
+            if local_x >= mx - 4.0 && local_x <= mx + 40.0 {
+                hit_marker = Some(index);
+                break;
+            }
+        }
+        if let Some(marker_index) = hit_marker {
+            if is_double_click {
+                self.last_timeline_press = None;
+                return Some(TimelinePressOutcome::MarkerDelete {
+                    id: target.id,
+                    index: marker_index,
+                });
+            }
+            self.active_timeline = Some((
+                target.identity.clone(),
+                TimelineDragMode::MoveMarker { marker_index },
+            ));
+            return Some(TimelinePressOutcome::Drag {
+                id: target.id,
+                scrub_time: None,
+            });
+        }
         if local_y < f64::from(target.y + target.ruler_height) {
             if let Some((marker_index, start_time)) =
                 Self::hit_test_marker_end_edge(&target.markers, local_x, time_to_x)
@@ -72,33 +99,6 @@ impl WidgetRenderer {
                     scrub_time: None,
                 });
             }
-            // Hit test markers first (flag box: marker_x - 4px to marker_x + 40px)
-            let mut hit_marker: Option<usize> = None;
-            for (index, marker) in target.markers.iter().enumerate().rev() {
-                let mx = time_to_x(marker.time);
-                if local_x >= mx - 4.0 && local_x <= mx + 40.0 {
-                    hit_marker = Some(index);
-                    break;
-                }
-            }
-            if let Some(marker_index) = hit_marker {
-                if is_double_click {
-                    self.last_timeline_press = None;
-                    return Some(TimelinePressOutcome::MarkerDelete {
-                        id: target.id,
-                        index: marker_index,
-                    });
-                }
-                self.active_timeline = Some((
-                    target.identity.clone(),
-                    TimelineDragMode::MoveMarker { marker_index },
-                ));
-                return Some(TimelinePressOutcome::Drag {
-                    id: target.id,
-                    scrub_time: None,
-                });
-            }
-
             if let Some(mode) = Self::hit_test_region_edges(&target, local_x, &time_to_x) {
                 self.active_timeline = Some((target.identity.clone(), mode));
                 return Some(TimelinePressOutcome::Drag {
@@ -176,16 +176,11 @@ impl WidgetRenderer {
                     scrub_time: None,
                 });
             }
-            self.active_timeline = Some((
-                target.identity.clone(),
-                TimelineDragMode::Pan {
-                    start_x: local_x,
-                    start_offset: navigation.offset,
-                },
-            ));
+            self.active_timeline = Some((target.identity.clone(), TimelineDragMode::Scrub));
+            let time = self.timeline_scrub_to(states, &target, local_x)?;
             Some(TimelinePressOutcome::Drag {
                 id: target.id,
-                scrub_time: None,
+                scrub_time: Some(time),
             })
         }
     }

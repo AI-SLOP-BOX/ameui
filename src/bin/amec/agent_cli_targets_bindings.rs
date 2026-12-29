@@ -101,6 +101,14 @@ fn find_matching_paren(source: &str, open_idx: usize) -> Option<usize> {
                     i += 1;
                 }
             }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                i += 2;
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                i += 2;
+                continue;
+            }
             b'(' => depth += 1,
             b')' => {
                 depth -= 1;

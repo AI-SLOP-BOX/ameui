@@ -194,8 +194,8 @@ fn matches_ink(px: &image::Rgba<u8>, ink: Ink) -> bool {
     match ink {
         // The icon fixture is a pure red fill.
         Ink::Icon => r > 180 && g < 110 && b < 110,
-        // Theme::dark() body text is #f7f8f8; secondary is #d0d6e0.
-        Ink::Text => r > 190 && g > 190 && b > 190,
+        // Theme::dark() body text is #e6e8ec; secondary is #9ba1a9.
+        Ink::Text => r > 140 && g > 140 && b > 140,
     }
 }
 

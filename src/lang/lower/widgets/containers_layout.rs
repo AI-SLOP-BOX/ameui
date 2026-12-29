@@ -278,35 +278,44 @@ pub(crate) fn lower_containers_layout(
             background_color,
             border_color,
             radius,
+            corner_radii,
             border,
             border_width,
-        } => View::CardStyled {
-            children: children
-                .iter()
-                .map(|child| lower_widget(child, states, components, component_stack))
-                .collect::<Result<_, _>>()?,
-            padding: *padding,
-            spacing: *spacing,
-            hover_color: hover_color.clone(),
-            hover_border_color: hover_border_color.clone(),
-            hover_duration_ms: *hover_duration_ms,
-            hover_easing: *hover_easing,
-            hover_elevation: *hover_elevation,
-            hover_strength: *hover_strength,
-            hover_scale: *hover_scale,
-            background_color: resolve_surface_color("background", background_color, states)?,
-            border_color: resolve_surface_color("border_color", border_color, states)?,
-            radius: *radius,
-            border: *border,
-            border_width: *border_width,
-            // REQ-441 residual: no `.ame` modifier lowers this yet; the Rust
-            // `View::surface_smoothed` / `card_smoothed` constructors are the
-            // supported entry point until the DSL option is added.
-            corner_smoothing: None,
-            // REQ-449 residual: `.inner_shadow(...)` / `.shadow(...)` are not
-            // lowered from `.ame` yet; Rust view options are the entry point.
-            shadows: None,
-        },
+            on_tap,
+        } => {
+            let card = View::CardStyled {
+                children: children
+                    .iter()
+                    .map(|child| lower_widget(child, states, components, component_stack))
+                    .collect::<Result<_, _>>()?,
+                padding: *padding,
+                spacing: *spacing,
+                hover_color: hover_color.clone(),
+                hover_border_color: hover_border_color.clone(),
+                hover_duration_ms: *hover_duration_ms,
+                hover_easing: *hover_easing,
+                hover_elevation: *hover_elevation,
+                hover_strength: *hover_strength,
+                hover_scale: *hover_scale,
+                background_color: resolve_surface_color("background", background_color, states)?,
+                border_color: resolve_surface_color("border_color", border_color, states)?,
+                radius: *radius,
+                corner_radii: *corner_radii,
+                border: *border,
+                border_width: *border_width,
+                corner_smoothing: None,
+                shadows: None,
+            };
+            match on_tap {
+                Some(action) => View::accessible_hit_area(
+                    card,
+                    crate::view::AccessibilityRole::Button,
+                    "Tappable surface",
+                    resolve_action_id(states, action).into_owned(),
+                ),
+                None => card,
+            }
+        }
         Widget::Overlay {
             children,
             dismiss_action,
@@ -591,6 +600,7 @@ pub(crate) fn lower_containers_layout(
                     background_color: None,
                     border_color: None,
                     radius: None,
+                    corner_radii: None,
                     border: None,
                     border_width: None,
                     corner_smoothing: None,

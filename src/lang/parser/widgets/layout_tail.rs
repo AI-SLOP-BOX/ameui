@@ -73,8 +73,10 @@ impl Parser {
                     background_color,
                     border_color,
                     radius,
+                    corner_radii,
                     border,
                     border_width,
+                    on_tap,
                 ) = if self.at_symbol('(') {
                     self.expect_symbol('(')?;
                     let mut padding = None;
@@ -89,8 +91,11 @@ impl Parser {
                     let mut background_color = None;
                     let mut border_color = None;
                     let mut radius = None;
+                    let mut corner_radii: Option<[f32; 4]> = None;
+                    let mut corner_radii_seen = 0u8;
                     let mut border = None;
                     let mut border_width = None;
+                    let mut on_tap = None;
                     while !self.at_symbol(')') {
                         let property = self.take_ident("Card property")?;
                         self.expect_symbol(':')?;
@@ -221,6 +226,42 @@ impl Parser {
                                     );
                                 }
                             }
+                            "radius_top_left" | "radius_top_right" | "radius_bottom_left"
+                            | "radius_bottom_right" => {
+                                let value = self.take_f64("surface corner radius")? as f32;
+                                if !value.is_finite() || !(0.0..=256.0).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card corner radius must be between 0 and 256",
+                                    ));
+                                }
+                                let mut radii = corner_radii.unwrap_or([0.0; 4]);
+                                let index = match property.as_str() {
+                                    "radius_top_left" => 0,
+                                    "radius_top_right" => 1,
+                                    "radius_bottom_right" => 2,
+                                    _ => 3,
+                                };
+                                let bit = 1u8 << index;
+                                if corner_radii_seen & bit != 0 {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
+                                corner_radii_seen |= bit;
+                                radii[index] = value;
+                                corner_radii = Some(radii);
+                            }
+                            "on_tap" | "on_click" => {
+                                let action = self.take_ident("surface tap action")?;
+                                if action.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                                    return Err(self.error_here("action IDs with the `__ame_binding_update_` prefix are reserved"));
+                                }
+                                if on_tap.replace(action).is_some() {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
+                            }
                             "border" => {
                                 let value = self.take_bool("surface border flag")?;
                                 if border.replace(value).is_some() {
@@ -290,13 +331,15 @@ impl Parser {
                         background_color,
                         border_color,
                         radius,
+                        corner_radii,
                         border,
                         border_width,
+                        on_tap,
                     )
                 } else {
                     (
                         None, None, None, None, None, None, None, None, None, None, None, None,
-                        None, None,
+                        None, None, None, None,
                     )
                 };
                 let children = self.parse_widget_block_children()?;
@@ -319,8 +362,10 @@ impl Parser {
                         background_color,
                         border_color,
                         radius,
+                        corner_radii,
                         border,
                         border_width,
+                        on_tap,
                     })
                 } else if padding.is_some()
                     || spacing.is_some()
@@ -351,8 +396,10 @@ impl Parser {
                         background_color,
                         border_color,
                         radius,
+                        corner_radii,
                         border,
                         border_width,
+                        on_tap,
                     })
                 } else {
                     Ok(Widget::Card(children))

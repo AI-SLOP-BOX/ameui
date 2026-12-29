@@ -266,7 +266,6 @@ impl BidiMap {
                 invpos[byte] = position;
             }
         }
-        }
         Self {
             n,
             visual_cells,
