@@ -196,7 +196,14 @@ impl WidgetRenderer {
         }) else {
             return false;
         };
-        self.active_table_column_drag = Some((bounds.id, bounds.column, x, bounds.width));
+        let (local_x, _) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+        self.active_table_column_drag = Some((
+            bounds.id,
+            bounds.column,
+            local_x,
+            bounds.width,
+            bounds.paint_transform,
+        ));
         true
     }
 
@@ -207,8 +214,9 @@ impl WidgetRenderer {
         if !x.is_finite() {
             return None;
         }
-        let (id, column, start_x, start_width) = *self.active_table_column_drag.as_ref()?;
-        let width = (f64::from(start_width) + x - start_x).clamp(40.0, 2400.0) as f32;
+        let (id, column, start_x, start_width, transform) = *self.active_table_column_drag.as_ref()?;
+        let (local_x, _) = super::hit_test::paint_local_point(transform, x, 0.0);
+        let width = (f64::from(start_width) + local_x - start_x).clamp(40.0, 2400.0) as f32;
         if (width - start_width).abs() < 0.5 {
             return None;
         }

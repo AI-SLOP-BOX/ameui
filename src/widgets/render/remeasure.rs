@@ -145,7 +145,10 @@ impl WidgetRenderer {
                 &[],
             )?;
         }
-        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+        if matches!(
+            node.kind,
+            ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+        ) {
             let range = self
                 .virtual_ranges
                 .get(&node.identity)
@@ -320,7 +323,10 @@ impl WidgetRenderer {
                 }
             }
         }
-        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+        if matches!(
+            node.kind,
+            ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+        ) {
             let range = self
                 .virtual_ranges
                 .get(&node.identity)

@@ -129,7 +129,9 @@ impl RetainedTree {
                     && let Some(parent) = self.arena.get_mut(parent_id)
                 {
                     parent.children.retain(|&c| c != id);
-                    parent.child_lookup.remove(&removed.local_id);
+                    if parent.child_lookup.get(&removed.local_id) == Some(&id) {
+                        parent.child_lookup.remove(&removed.local_id);
+                    }
                     parent
                         .dirty
                         .insert(DirtyFlags::NEEDS_LAYOUT | DirtyFlags::NEEDS_PAINT);
