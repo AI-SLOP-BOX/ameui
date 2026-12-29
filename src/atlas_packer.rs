@@ -101,23 +101,23 @@ impl AtlasPacker {
         if w == 0 || h == 0 {
             return None;
         }
-        let pw = w.checked_add(self.padding)?;
-        let ph = h.checked_add(self.padding)?;
-        if pw > self.width || ph > self.height {
+        if w > self.width || h > self.height {
             return None;
         }
+        let pw = w.saturating_add(self.padding);
+        let ph = h.saturating_add(self.padding);
 
         // Best-height-fit among existing shelves
         let mut best_idx = None;
         let mut best_waste = u32::MAX;
         for (idx, shelf) in self.shelves.iter().enumerate() {
-            if shelf.height >= ph
+            if shelf.height >= h
                 && shelf
                     .next_x
-                    .checked_add(pw)
+                    .checked_add(w)
                     .is_some_and(|end| end <= self.width)
             {
-                let waste = shelf.height - ph;
+                let waste = shelf.height - h;
                 if waste < best_waste {
                     best_waste = waste;
                     best_idx = Some(idx);
@@ -133,7 +133,7 @@ impl AtlasPacker {
                 width: w,
                 height: h,
             };
-            shelf.next_x = shelf.next_x.saturating_add(pw);
+            shelf.next_x = shelf.next_x.saturating_add(w).saturating_add(self.padding);
             self.allocated_area = self
                 .allocated_area
                 .saturating_add(u64::from(w) * u64::from(h));
@@ -142,7 +142,7 @@ impl AtlasPacker {
 
         // Open a new shelf
         let next_used_y = self.used_y.checked_add(ph)?;
-        if next_used_y > self.height {
+        if self.used_y.checked_add(h)? > self.height {
             return None;
         }
         let rect = AtlasRect {
