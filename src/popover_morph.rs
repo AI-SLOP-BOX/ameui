@@ -56,31 +56,27 @@ impl From<MorphRect> for vello::kurbo::RoundedRect {
 }
 
 impl MorphRect {
-    pub fn new(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Self {
-        Self {
-            x: if x.is_finite() { x } else { 0.0 },
-            y: if y.is_finite() { y } else { 0.0 },
-            w: if w.is_finite() { w.max(0.0) } else { 0.0 },
-            h: if h.is_finite() { h.max(0.0) } else { 0.0 },
-            radius: if radius.is_finite() {
-                radius.max(0.0)
-            } else {
-                0.0
-            },
-        }
+    pub const fn new(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Self {
+        Self { x, y, w, h, radius }
     }
 
     /// Converts the box bounds into [`vello::kurbo::Rect`].
     pub fn to_kurbo(self) -> vello::kurbo::Rect {
-        let self_sanitized = Self::new(self.x, self.y, self.w, self.h, self.radius);
-        let x0 = f64::from(self_sanitized.x);
-        let y0 = f64::from(self_sanitized.y);
-        vello::kurbo::Rect::new(
-            x0,
-            y0,
-            x0 + f64::from(self_sanitized.w),
-            y0 + f64::from(self_sanitized.h),
-        )
+        let x = if self.x.is_finite() { self.x } else { 0.0 };
+        let y = if self.y.is_finite() { self.y } else { 0.0 };
+        let w = if self.w.is_finite() {
+            self.w.max(0.0)
+        } else {
+            0.0
+        };
+        let h = if self.h.is_finite() {
+            self.h.max(0.0)
+        } else {
+            0.0
+        };
+        let x0 = f64::from(x);
+        let y0 = f64::from(y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(w), y0 + f64::from(h))
     }
 
     /// Converts the rounded bounds into [`vello::kurbo::RoundedRect`].
