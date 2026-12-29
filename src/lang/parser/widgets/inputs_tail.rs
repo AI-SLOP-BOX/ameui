@@ -32,6 +32,7 @@ impl Parser {
                 let mut leading_icon = None;
                 let mut auto_focus = None;
                 let mut select_all_on_focus = None;
+                let mut borderless = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -67,6 +68,13 @@ impl Parser {
                             }
                             leading_icon = Some(icon_name);
                         }
+                        "border" if borderless.is_none() => {
+                            let border = self.take_bool("TextField border")?;
+                            borderless = Some(!border);
+                        }
+                        "borderless" if borderless.is_none() => {
+                            borderless = Some(self.take_bool("TextField borderless")?);
+                        }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
                             if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -98,7 +106,8 @@ impl Parser {
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
                         | "secure" | "debounce_ms" | "disabled" | "read_only" | "select_stem"
-                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" | "select_all_on_focus" => {
+                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" | "select_all_on_focus"
+                        | "border" | "borderless" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -131,6 +140,7 @@ impl Parser {
                     leading_icon,
                     auto_focus,
                     select_all_on_focus,
+                    borderless,
                 })
             }
             "DragValue" => {

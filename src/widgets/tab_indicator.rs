@@ -88,13 +88,21 @@ impl TabIndicatorMotion {
     }
 
     /// The rectangle the current frame paints, sampled at `now`.
-    fn sample(&self, _now: Instant) -> [f32; 4] {
+    fn sample(&self, now: Instant) -> [f32; 4] {
+        if self.elapsed_ms(now) >= self.duration_ms {
+            return [
+                self.x.position(),
+                self.y,
+                self.width.position(),
+                self.height,
+            ];
+        }
         let (x, width) = self.spring.rect();
         [x, self.y, width, self.height]
     }
 
-    fn is_settled(&self, _now: Instant) -> bool {
-        self.spring.is_settled()
+    fn is_settled(&self, now: Instant) -> bool {
+        self.elapsed_ms(now) >= self.duration_ms || self.spring.is_settled()
     }
 
     /// Returns `true` while the tab indicator glide has not settled at `now`.

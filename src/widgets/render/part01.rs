@@ -213,6 +213,26 @@ impl WidgetRenderer {
                 return Ok(());
             }
         }
+        if let ViewKind::Offset { x, y } = node.kind {
+            let bounds = cached_bounds
+                .ok_or_else(|| "missing computed layout node for Offset".to_owned())?;
+            let child = node
+                .children
+                .first()
+                .ok_or_else(|| "Offset requires a child".to_owned())?;
+            return self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x + bounds.location.x + x as f32,
+                parent_y + bounds.location.y + y as f32,
+                canvas,
+            );
+        }
         // REQ-463: a ZoomLOD container paints exactly one branch. When the
         // current zoom scale is outside [min_scale, max_scale] the detailed
         // child is skipped entirely (no ink, no hit targets) and the cheap

@@ -185,14 +185,71 @@ impl Parser {
             "Image" => {
                 self.expect_symbol('(')?;
                 let source = self.take_string("base64 image data URI")?;
-                self.expect_symbol(',')?;
-                let width = self.take_u32("image width")?;
-                let height = self.take_u32_after_comma("image height")?;
+                let mut width = 0u32;
+                let mut height = 0u32;
+                let mut fit = None;
+                let mut corner_radius = None;
+                let mut saw_dimensions = false;
+                while self.at_symbol(',') {
+                    let next_is_number = matches!(
+                        self.tokens.get(self.cursor + 1).map(|token| &token.kind),
+                        Some(TokenKind::Int(_))
+                    );
+                    if next_is_number && !saw_dimensions {
+                        self.expect_symbol(',')?;
+                        width = self.take_u32("image width")?;
+                        height = self.take_u32_after_comma("image height")?;
+                        saw_dimensions = true;
+                        continue;
+                    }
+                    self.expect_symbol(',')?;
+                    let option = self.take_ident("Image option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "fit" => {
+                            let value = self.take_ident("image fit")?;
+                            fit = Some(match value.as_str() {
+                                "cover" => crate::view::ImageFit::Cover,
+                                "contain" => crate::view::ImageFit::Contain,
+                                "fill" => crate::view::ImageFit::Fill,
+                                _ => return Err(self.error_here(
+                                    "Image fit must be cover, contain, or fill",
+                                )),
+                            });
+                        }
+                        "radius" | "corner_radius" => {
+                            if corner_radius.is_some() {
+                                return Err(self.error_here(format!(
+                                    "Image option `{option}` is repeated"
+                                )));
+                            }
+                            let value = self.take_f64("image corner radius")? as f32;
+                            if !value.is_finite() || !(0.0..=256.0).contains(&value) {
+                                return Err(self.error_here(
+                                    "Image radius must be between 0 and 256",
+                                ));
+                            }
+                            corner_radius = Some(value);
+                        }
+                        "fill" => {
+                            let _ = self.take_bool("Image fill")?;
+                        }
+                        "width" => width = self.take_u32("image width")?,
+                        "height" => height = self.take_u32("image height")?,
+                        _ => {
+                            return Err(
+                                self.error_here(format!("unknown Image option `{option}`"))
+                            );
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 Ok(Widget::Image {
                     source,
                     width,
                     height,
+                    fit,
+                    corner_radius,
                 })
             }
             "AssetImage" => {

@@ -170,22 +170,63 @@ impl WidgetRenderer {
                 ViewKind::Card => DEFAULT_CARD_CORNER_SMOOTHING,
                 _ => 0.0,
             };
-            let border_shape = super::squircle::smooth_rounded_rect_path(
-                f64::from(x),
-                f64::from(y),
-                f64::from(x + bounds.size.width),
-                f64::from(y + bounds.size.height),
-                radius,
-                corner_smoothing,
-            );
-            let card = super::squircle::smooth_rounded_rect_path(
-                f64::from(x + inset),
-                f64::from(y + inset),
-                f64::from(x + bounds.size.width - inset),
-                f64::from(y + bounds.size.height - inset),
-                (radius - f64::from(inset)).max(0.0),
-                corner_smoothing,
-            );
+            let corner_radii: Option<[f64; 4]> = match &node.kind {
+                ViewKind::CardStyled {
+                    corner_radii: Some(radii),
+                    ..
+                } => Some([
+                    f64::from(radii[0]),
+                    f64::from(radii[1]),
+                    f64::from(radii[2]),
+                    f64::from(radii[3]),
+                ]),
+                _ => None,
+            };
+            let (border_shape, card) = if let Some(radii) = corner_radii {
+                let inset_f64 = f64::from(inset);
+                (
+                    super::squircle::rounded_rect_path_radii(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height),
+                        radii,
+                        corner_smoothing,
+                    ),
+                    super::squircle::rounded_rect_path_radii(
+                        f64::from(x) + inset_f64,
+                        f64::from(y) + inset_f64,
+                        f64::from(x + bounds.size.width) - inset_f64,
+                        f64::from(y + bounds.size.height) - inset_f64,
+                        [
+                            (radii[0] - inset_f64).max(0.0),
+                            (radii[1] - inset_f64).max(0.0),
+                            (radii[2] - inset_f64).max(0.0),
+                            (radii[3] - inset_f64).max(0.0),
+                        ],
+                        corner_smoothing,
+                    ),
+                )
+            } else {
+                (
+                    super::squircle::smooth_rounded_rect_path(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height),
+                        radius,
+                        corner_smoothing,
+                    ),
+                    super::squircle::smooth_rounded_rect_path(
+                        f64::from(x + inset),
+                        f64::from(y + inset),
+                        f64::from(x + bounds.size.width - inset),
+                        f64::from(y + bounds.size.height - inset),
+                        (radius - f64::from(inset)).max(0.0),
+                        corner_smoothing,
+                    ),
+                )
+            };
             card_clip_shape = Some(card.clone());
             // REQ-449: shadow effects are an optional Rust view option
             // on CardStyled; absent means the original paint path.

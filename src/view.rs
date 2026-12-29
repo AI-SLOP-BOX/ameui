@@ -449,6 +449,7 @@ pub enum View {
         background_color: Option<String>,
         border_color: Option<String>,
         radius: Option<f32>,
+        corner_radii: Option<[f32; 4]>,
         border: Option<bool>,
         /// Optional border stroke width in logical pixels (`0.0..=32.0`).
         border_width: Option<f32>,
@@ -626,6 +627,7 @@ pub enum View {
         width: u32,
         height: u32,
         fit: ImageFit,
+        corner_radius: Option<f32>,
     },
     AssetImage {
         asset_id: String,

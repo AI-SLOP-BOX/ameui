@@ -311,9 +311,14 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
                     viewports.push(frame);
                 }
             } else {
+                let report = if entry["report"].is_object() {
+                    &entry["report"]
+                } else {
+                    entry
+                };
                 viewports.push(summarize_report(
                     entry,
-                    &entry["report"],
+                    report,
                     &entry["viewport"],
                     &entry["scale_factor"],
                     None,

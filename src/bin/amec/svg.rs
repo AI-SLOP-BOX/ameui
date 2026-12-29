@@ -410,6 +410,7 @@ mod tests {
             background_color: Some("red\" onclick=\"alert(1)".to_owned()),
             border_color: Some("blue<bad>".to_owned()),
             radius: Some(4.0),
+            corner_radii: None,
             border: Some(true),
             border_width: None,
             corner_smoothing: None,

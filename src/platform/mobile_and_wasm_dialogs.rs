@@ -71,7 +71,8 @@ pub(crate) enum AndroidDialogKind {
 
 type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
 
-static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
+type PendingDialogEntry = (std::thread::ThreadId, PendingDialogSlot);
+static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogEntry>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(0x414D);
@@ -104,7 +105,10 @@ pub(crate) fn allocate_android_request_code() -> i32 {
 pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialogSlot {
     let slot = Arc::new((Mutex::new(None), Condvar::new()));
     if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
-        map.insert(request_code, Arc::clone(&slot));
+        map.insert(
+            request_code,
+            (std::thread::current().id(), Arc::clone(&slot)),
+        );
     }
     slot
 }
@@ -114,7 +118,7 @@ fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> 
         .lock()
         .ok()
         .and_then(|mut map| map.remove(&request_code));
-    let Some(slot) = slot else {
+    let Some((_, slot)) = slot else {
         return false;
     };
     let (lock, cvar) = &*slot;
@@ -154,9 +158,19 @@ pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> 
 
 /// Cancels and removes all pending Android [`NativeFileDialog`] requests on host teardown.
 pub fn cancel_all_android_file_dialogs() -> usize {
+    let current_thread = std::thread::current().id();
     let slots: Vec<PendingDialogSlot> = PENDING_ANDROID_DIALOGS
         .lock()
-        .map(|mut map| map.drain().map(|(_, s)| s).collect())
+        .map(|mut map| {
+            let keys: Vec<i32> = map
+                .iter()
+                .filter(|(_, (owner, _))| *owner == current_thread)
+                .map(|(code, _)| *code)
+                .collect();
+            keys.into_iter()
+                .filter_map(|code| map.remove(&code).map(|(_, slot)| slot))
+                .collect()
+        })
         .unwrap_or_default();
     let count = slots.len();
     for slot in slots {

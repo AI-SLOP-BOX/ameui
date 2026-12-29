@@ -73,6 +73,7 @@ pub(super) fn validate_inputs(
             leading_icon,
             auto_focus: _,
             select_all_on_focus: _,
+            borderless: _,
         } => {
             validate_template(placeholder, ctx.state_types)?;
             validate_control_value_path(

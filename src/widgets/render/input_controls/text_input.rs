@@ -36,6 +36,13 @@ impl WidgetRenderer {
         let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
         let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });
         let disabled = matches!(&node.kind, ViewKind::TextField { disabled: true, .. });
+        let borderless = matches!(
+            &node.kind,
+            ViewKind::TextField {
+                borderless: true,
+                ..
+            }
+        );
         // Read-only fields focus for selection but stay non-editable.
         let read_only = matches!(
             &node.kind,
@@ -101,13 +108,15 @@ impl WidgetRenderer {
                 &ring,
             );
         }
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            theme.input_background,
-            None,
-            &field_rect,
-        );
+        if !borderless {
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.input_background,
+                None,
+                &field_rect,
+            );
+        }
         let border_color = if invalid {
             theme.destructive_text
         } else if focused {
@@ -124,13 +133,15 @@ impl WidgetRenderer {
             f64::from(y + bounds.size.height) - 0.5,
             (theme.input_radius - 0.5).max(0.0),
         );
-        scene.stroke(
-            &vello::kurbo::Stroke::new(1.0),
-            Affine::IDENTITY,
-            border_color,
-            None,
-            &border_rect,
-        );
+        if !borderless {
+            scene.stroke(
+                &vello::kurbo::Stroke::new(1.0),
+                Affine::IDENTITY,
+                border_color,
+                None,
+                &border_rect,
+            );
+        }
         let mut editor_value = editor.get();
         let (raw_display_value, raw_caret) = compose_preedit(value, &editor_value);
         let visible_secret = password && editor_value.password_revealed;

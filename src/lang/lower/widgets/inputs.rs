@@ -105,6 +105,7 @@ pub(super) fn lower_inputs(
             leading_icon,
             auto_focus,
             select_all_on_focus,
+            borderless,
         } => {
             let value = states
                 .get(binding)
@@ -157,7 +158,8 @@ pub(super) fn lower_inputs(
                 .read_only(read_only.unwrap_or(false))
                 .select_stem(select_stem.unwrap_or(false))
                 .autofocus(auto_focus.unwrap_or(false))
-                .select_all_on_focus(select_all_on_focus.unwrap_or(false));
+                .select_all_on_focus(select_all_on_focus.unwrap_or(false))
+                .borderless(borderless.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 field =
                     field.submit_action_id(resolve_action_id(states, submit_action).into_owned());
@@ -269,11 +271,14 @@ pub(super) fn lower_inputs(
             source,
             width,
             height,
+            fit,
+            corner_radius,
         } => View::Image {
             source: source.clone(),
             width: *width,
             height: *height,
-            fit: ImageFit::Cover,
+            fit: fit.unwrap_or(ImageFit::Cover),
+            corner_radius: *corner_radius,
         },
         Widget::AssetImage {
             asset_id,

@@ -661,6 +661,7 @@ fn aot_emitter_preserves_virtual_list_and_diff_fields() {
             background_color: None,
             border_color: None,
             radius: Some(8.0),
+            corner_radii: None,
             border: Some(true),
             border_width: Some(1.5),
             corner_smoothing: Some(0.6),

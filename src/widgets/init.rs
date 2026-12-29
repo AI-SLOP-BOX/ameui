@@ -346,6 +346,9 @@ impl WidgetRenderer {
             // retained layout from the previous mode would preserve stale
             // offsets until some unrelated resize or tree change occurs.
             self.layout_tree_valid = false;
+            self.layout_motion_tweens.clear();
+            self.vanished_motion_tweens.clear();
+            self.previous_layout_bounds.clear();
             self.invalidate_paint_cache();
         }
     }

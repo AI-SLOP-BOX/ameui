@@ -144,7 +144,7 @@ impl<A: App> AmeApplication<A> {
         } else {
             self.widgets.canvas_at(x, y)
         };
-        let Some((canvas_id, _bounds)) = target else {
+        let Some((canvas_id, bounds)) = target else {
             if capture.is_some() {
                 self.cancel_canvas_pointer_capture();
                 return true;
@@ -203,7 +203,6 @@ impl<A: App> AmeApplication<A> {
             self.canvas_move_coalescer.clear();
             self.canvas_move_window_start = None;
         }
-        let bounds = self.canvas_bounds_or_zero(&canvas_id);
         let consumed = self.app.on_canvas_pointer_event_with_bounds(
             &canvas_id,
             crate::app::CanvasPointerEvent {

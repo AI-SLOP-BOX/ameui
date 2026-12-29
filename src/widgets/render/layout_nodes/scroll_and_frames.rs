@@ -45,7 +45,7 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
-            ViewKind::Offset { x, y } => {
+            ViewKind::Offset { .. } => {
                 let children = node
                     .children
                     .iter()
@@ -53,16 +53,6 @@ impl WidgetRenderer {
                     .collect::<Result<Vec<_>, _>>()?;
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
-                    // Relative positioning shifts the painted and hit-test
-                    // box without reflowing siblings or changing the slot
-                    // the node occupies in flow.
-                    position: taffy::style::Position::Relative,
-                    inset: taffy::geometry::Rect {
-                        top: taffy::style::LengthPercentageAuto::length(*y as f32),
-                        left: taffy::style::LengthPercentageAuto::length(*x as f32),
-                        right: taffy::style::LengthPercentageAuto::auto(),
-                        bottom: taffy::style::LengthPercentageAuto::auto(),
-                    },
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: length(0.0),

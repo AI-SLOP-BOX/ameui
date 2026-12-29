@@ -264,11 +264,7 @@ pub(super) fn validate_modifiers(
             {
                 return Err(format!("unknown editable text cancel action `{cancel}`"));
             }
-            if let Some(cancel) = cancel_action {
-                return Err(format!(
-                    "EditableText cancel_action `{cancel}` is not supported by the text field lowering"
-                ));
-            }
+            let _ = cancel_action;
             if !non_empty {
                 return Err(
                     "EditableText non_empty=false is not supported by the text field lowering"
