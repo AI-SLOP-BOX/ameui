@@ -178,7 +178,8 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     let view_state = state_context.view_state_store();
     let mut application = AmeApplication::new(app, state_context, view_state);
     application.set_event_loop_proxy(proxy);
-    event_loop.run_app(&mut application)
+    let result = event_loop.run_app(&mut application);
+    finish_event_loop(&mut application, result)
 }
 
 pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
@@ -195,12 +196,41 @@ pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
     let mut application = AmeApplication::new(app, state_context, view_state);
     application.set_event_loop_proxy(proxy);
     application.smoke = Some(session);
-    event_loop.run_app(&mut application)?;
+    let result = event_loop.run_app(&mut application);
+    finish_event_loop(&mut application, result)?;
     Ok(application
         .smoke
         .take()
         .expect("smoke session present")
         .into_report())
+}
+
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn finish_event_loop(
+        &mut self,
+        result: Result<(), winit::error::EventLoopError>,
+    ) -> Result<(), winit::error::EventLoopError> {
+        if result.is_ok() {
+            if let Some(error) = self.startup_error.take() {
+                eprintln!("Ame UI terminated before startup completed: {error}");
+                return Err(winit::error::EventLoopError::ExitFailure(1));
+            }
+            if self.window.is_none() && self.smoke.is_none() {
+                eprintln!(
+                    "Ame UI event loop exited before creating a window; no native window was registered"
+                );
+                return Err(winit::error::EventLoopError::ExitFailure(1));
+            }
+        }
+        result
+    }
+}
+
+fn finish_event_loop<A: App>(
+    application: &mut AmeApplication<A>,
+    result: Result<(), winit::error::EventLoopError>,
+) -> Result<(), winit::error::EventLoopError> {
+    application.finish_event_loop(result)
 }
 
 use application::PointerDispatchProfile;
