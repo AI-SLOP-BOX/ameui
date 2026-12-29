@@ -133,6 +133,7 @@ impl<A: App> AmeApplication<A> {
             self.pending_input_releases.note_redraw_started();
         }
         let theme = self.app.theme();
+        self.widgets.set_design_tokens(self.app.design_token_set());
         let tree_start = Instant::now();
         let (tree, actions) = match self.resolve_primary_view_tree(viewport) {
             Ok(resolved) => resolved,

@@ -131,6 +131,8 @@ pub(crate) use cache::*;
 pub(crate) mod animated_number;
 #[path = "widgets/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
+#[path = "widgets/property_transitions.rs"]
+pub(crate) mod property_transitions;
 #[path = "widgets/audio_meter.rs"]
 pub(crate) mod audio_meter;
 #[path = "widgets/baseline.rs"]
@@ -623,6 +625,13 @@ pub struct WidgetRenderer {
     notification_ack_all_bounds: Option<[f32; 4]>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
+    /// Shared design-token source resolved onto the theme before paint.
+    design_tokens: Option<std::rc::Rc<std::cell::RefCell<crate::design_tokens::TokenSet>>>,
+    /// Per-node paint-property transitions (non-opacity) sampled each frame.
+    property_transitions: HashMap<
+        (crate::view::NodePath, crate::design_tokens::TransitionProperty),
+        property_transitions::PropertyTransitionSlot,
+    >,
     svg_rasterizer: SvgRasterizer,
     image_decoder: ImageDecoder,
     active_animated_images: bool,

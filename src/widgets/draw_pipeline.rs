@@ -277,6 +277,12 @@ impl WidgetRenderer {
                 },
             );
         }
+        // Shared design tokens resolve onto the supplied theme once per draw.
+        // Every paint path below already reads the concrete theme fields, so a
+        // token change alters the effective Theme and invalidates the caches.
+        let resolved_theme = self.resolve_design_theme(theme);
+        let theme = &resolved_theme;
+        self.sync_property_transition_completion();
         // Renderer entry points are public and can receive trees without going
         // through the app runtime. Validate changed snapshots before recursive
         // layout/paint walks; the bounded iterative comparison also protects

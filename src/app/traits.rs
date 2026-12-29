@@ -71,6 +71,17 @@ pub trait App {
         Theme::default()
     }
 
+    /// Shared reusable design tokens resolved onto [`App::theme`] before paint.
+    ///
+    /// Returning a shared handle lets the host mutate tokens at runtime; the
+    /// next frame resolves them over the base theme and repaints affected
+    /// widgets. Defaults to `None` so existing apps are unaffected.
+    fn design_token_set(
+        &self,
+    ) -> Option<std::rc::Rc<std::cell::RefCell<crate::design_tokens::TokenSet>>> {
+        None
+    }
+
     /// Catalog locales this app can actually serve, in host priority order.
     /// Defaults to an empty list so apps without translations are unaffected.
     /// Hosts normally derive this from the locales of their catalog set.

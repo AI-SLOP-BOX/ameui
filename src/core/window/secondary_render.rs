@@ -63,6 +63,7 @@ impl MultiWindowHost {
             .widgets
             .set_layout_inspector_enabled(app.show_layout_inspector_overlay());
         let theme = app.theme();
+        state.widgets.set_design_tokens(app.design_token_set());
         let config = app.window_config_for(key);
         if state.applied_title.as_deref() != Some(config.title.as_str()) {
             state.window.set_title(&config.title);
