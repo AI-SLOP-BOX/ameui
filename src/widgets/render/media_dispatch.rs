@@ -331,10 +331,9 @@ impl WidgetRenderer {
                 }
                 continue;
             }
-            let Some(bounds) = self.media_bounds(tree, &request.target) else {
-                continue;
-            };
-            paint_media(scene, bounds, &request.media);
+            // A media node culled from this frame's paint walk has no current
+            // origin/clip/transform; do not draw a stale fallback ghost.
+            let _ = (tree, request);
         }
     }
 
@@ -358,6 +357,7 @@ impl WidgetRenderer {
 
     /// Absolute scene rect of the node with identity `target`, using the same
     /// retained-Taffy accumulation as `ViewPaintEffect`'s bounds resolution.
+    #[allow(dead_code)]
     fn media_bounds(&self, tree: &ViewTree, target: &NodePath) -> Option<Rect> {
         let layout = &self.layout_tree;
         let shell = self.layout_shell?;
@@ -372,6 +372,7 @@ impl WidgetRenderer {
         )
     }
 
+    #[allow(dead_code)]
     fn media_bounds_walk(
         &self,
         node: &ViewNode,
