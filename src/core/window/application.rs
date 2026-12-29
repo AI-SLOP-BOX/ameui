@@ -197,6 +197,7 @@ impl<A: App> AmeApplication<A> {
             gpu_recovery: crate::platform::GpuRecoveryTracker::default(),
             canvas_only_redraw: false,
             window_occluded: false,
+            startup_error: None,
             tray_standby: false,
             window_suspended: false,
             debounce_due: None,
