@@ -20,6 +20,7 @@ pub(crate) fn handle_secondary_move<A: App>(
     if let Some((id, action, payload)) = state.widgets.update_pointer_drag(lx, ly) {
         state.widgets.cancel_button_press();
         state.selecting_text = false;
+        super::super::multi_window_host::MultiWindowHost::begin_secondary_pointer_capture(state);
         app.on_event(&AmeEvent::ActionInvoked {
             target: id,
             action_id: action,
@@ -218,6 +219,7 @@ pub(crate) fn handle_secondary_release<A: App>(
             );
         }
     }
+    super::super::multi_window_host::MultiWindowHost::end_secondary_pointer_capture(state);
     let (was_drag, drop_action, _) = state.widgets.end_pointer_drag(lx, ly);
     if was_drag {
         state.widgets.cancel_button_press();

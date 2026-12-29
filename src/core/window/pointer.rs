@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "pointer_grab.rs"]
 mod pointer_grab;
+#[path = "outbound_pointer_capture.rs"]
+mod outbound_pointer_capture;
 
 impl<A: App> AmeApplication<A> {
     pub(crate) fn canvas_bounds_or_zero(&self, canvas_id: &str) -> crate::app::CanvasBounds {

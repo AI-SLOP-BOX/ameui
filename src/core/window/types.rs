@@ -120,6 +120,7 @@ pub(crate) struct AmeApplication<A> {
     /// Space-pan / pointer-capture machine (cancel as one unit on focus loss).
     pub(crate) pointer_gestures: interaction_state::PointerGestureMachine,
     pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
+    pub(crate) outbound_pointer_capture: crate::platform::PointerCaptureController,
     pub(crate) canvas_move_coalescer: crate::app::CanvasMoveCoalescer,
     pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
     pub(crate) canvas_pointer_focus: Option<String>,

@@ -624,6 +624,12 @@ pub trait App {
         None
     }
 
+    /// Typed payload keys this app's windows accept from other Ame windows.
+    /// Advertised to the cross-window DnD broker when a window registers.
+    fn cross_window_drag_types(&self) -> Vec<crate::cross_window_dnd::PayloadType> {
+        Vec::new()
+    }
+
     /// Queries whether a canvas accepts `payload` at canvas-local `(x, y)`.
     fn accepts_canvas_payload(
         &self,
