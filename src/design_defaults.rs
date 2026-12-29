@@ -30,6 +30,16 @@ pub const NESTED_RADIUS_RATIO: f32 = 1.0;
 
 /// Resolve a child radius from its parent's radius and inset.
 pub fn nested_radius(parent: f32, inset: f32) -> f32 {
+    let parent = if parent.is_finite() {
+        parent.max(0.0)
+    } else {
+        0.0
+    };
+    let inset = if inset.is_finite() {
+        inset.max(0.0)
+    } else {
+        0.0
+    };
     (parent - inset * NESTED_RADIUS_RATIO).max(0.0)
 }
 
