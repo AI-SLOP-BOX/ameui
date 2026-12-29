@@ -1,0 +1,32 @@
+{
+  "overall_line_floor_pct": 70.0,
+  "overall_function_floor_pct": 70.0,
+  "changed_file_line_floor_pct": 70.0,
+  "changed_file_function_floor_pct": 65.0,
+  "minimum_changed_file_lines": 20,
+  "core_modules": {
+    "src/lang/": {
+      "line_floor_pct": 65.0,
+      "function_floor_pct": 60.0
+    },
+    "src/widgets/": {
+      "line_floor_pct": 75.0,
+      "function_floor_pct": 70.0
+    },
+    "src/image/": {
+      "line_floor_pct": 60.0,
+      "function_floor_pct": 45.0
+    },
+    "src/testing/": {
+      "line_floor_pct": 65.0,
+      "function_floor_pct": 60.0
+    }
+  },
+  "exclude": [
+    "src/bin/",
+    "tests/",
+    "examples/",
+    "fuzz/",
+    "crates/"
+  ]
+}

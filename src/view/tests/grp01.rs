@@ -63,6 +63,7 @@ fn built_tree_matches_current_json_schema_and_round_trips() {
                 height: 16,
                 fit: ImageFit::Contain,
                 corner_radius: None,
+                tint: None,
             },
             ImageWithFit("data:image/png;base64,AA==", 20, 12, ImageFit::Cover),
             View::Svg {

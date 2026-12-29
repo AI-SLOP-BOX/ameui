@@ -291,6 +291,7 @@ pub(super) fn lower_inputs(
             height: *height,
             fit: fit.unwrap_or(ImageFit::Cover),
             corner_radius: *corner_radius,
+            tint: None,
         },
         Widget::Bitmap {
             asset_id,

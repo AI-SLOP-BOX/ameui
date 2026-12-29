@@ -1,0 +1,16 @@
+{
+  "runner": "self-hosted linux x86_64 ameui-perf",
+  "tolerance_ratio": 0.15,
+  "budgets_ns": {
+    "catalog-2000.frame": 6108661,
+    "catalog-2000.layout": 158845,
+    "catalog-2000.scene": 797598,
+    "catalog-2000.submit": 853738,
+    "catalog-2000.tree_build": 818649,
+    "catalog-500.frame": 5355033,
+    "catalog-500.layout": 157535,
+    "catalog-500.scene": 692194,
+    "catalog-500.submit": 705691,
+    "catalog-500.tree_build": 447567
+  }
+}
