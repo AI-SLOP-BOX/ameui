@@ -1,0 +1,49 @@
+name: Performance baseline
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly stable-hardware regression check (Monday 04:00 UTC).
+    - cron: '0 4 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'examples/workspace_catalog.ame'
+      - 'tests/perf_baselines.rs'
+      - 'tests/fixtures/perf_baselines.json'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/perf-baseline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  perf-baseline:
+    name: Stable-hardware performance budgets
+    # Pinned self-hosted runner provisioned for performance baselines. See
+    # docs/performance-baselines.md for the runner requirements.
+    runs-on: [self-hosted, linux, x64, ameui-perf]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run fixed-workload phase budget gate
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --locked --release --test perf_baselines -- --ignored --nocapture 2>&1 | tee perf-report.txt
+
+      - name: Upload performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ame-ui-perf-baseline-report
+          path: perf-report.txt
+          if-no-files-found: ignore
+          retention-days: 30

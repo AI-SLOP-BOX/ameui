@@ -65,7 +65,67 @@ tests:
 - `cargo test --locked --offline --test cli_ime_escape`
 - `cargo test --locked --offline --test acceptance_dead_capability`
 
-## 5. Adapter & schema gates
+## 5. Visual snapshots, fuzzing, coverage and performance gates
+
+### Image / AssetImage visual regression snapshots
+
+`tests/image_visual_snapshots.rs` renders a deterministic 8x2 striped PNG in
+the headless GPU harness as both an inline `Image` data URI and an
+`AssetImage` asset, covering `Contain`, `Cover`, `Fill`, rounded corners, and
+tint multiplication. Committed baselines live in `tests/visual/images/`.
+Failed comparisons print changed-pixel counts and the baseline path. Update
+baselines only for intentional rendering changes:
+
+```sh
+UPDATE_VISUAL_BASELINES=1 cargo test --test image_visual_snapshots
+cargo test --test image_visual_snapshots
+```
+
+### Coverage floor gate
+
+The Linux `coverage` CI job runs `cargo llvm-cov`, then
+`scripts/coverage_floor.py` reads `lcov.info` and enforces the floors in
+`.github/coverage-floor.json`:
+
+```sh
+python3 -m unittest scripts/test_coverage_floor.py -v
+python3 scripts/coverage_floor.py lcov.info --config .github/coverage-floor.json \
+  --summary-json coverage-summary.json --summary-md coverage-summary.md \
+  --base origin/main
+```
+
+The gate checks aggregate line/function floors, per-core-module floors
+(`src/lang/`, `src/widgets/`, `src/image/`, `src/testing/`), and line/function
+floors for changed Rust files on pull requests (files with at least 20
+executable lines). `src/bin/`, `tests/`, `examples/`, `fuzz/`, and `crates/`
+are excluded from the aggregate; see `.github/coverage-floor.json`. The summary
+is written to the GitHub step summary and uploaded as an artifact.
+
+### Continuous fuzzing
+
+`tests/fuzz_smoke.rs` runs a deterministic bounded mutation sweep on every
+`cargo test` run. `.github/workflows/fuzz.yml` runs the `cargo-fuzz` targets
+`ame_source` and `svg_markup` for 45 seconds per target on pull requests that
+change parser/SVG/image code and for 300 seconds per target daily. Crash inputs
+are uploaded as artifacts; reproduction and promotion steps are documented in
+`fuzz/README.md`.
+
+### Stable-hardware performance baselines
+
+`tests/perf_baselines.rs` measures the five phases (tree build, layout, scene,
+GPU submit, whole frame) for 500-row and 2,000-row workspace catalog scenarios
+and compares each p50 against `tests/fixtures/perf_baselines.json` with a 15%
+noise tolerance through `quality_gate::BenchResult::regression_check`.
+`.github/workflows/perf-baseline.yml` runs it in release mode on the pinned
+`[self-hosted, linux, x64, ameui-perf]` runner and uploads the report. Update
+budgets only on that runner:
+
+```sh
+AMEUI_UPDATE_PERF_BASELINES=1 cargo test --release --test perf_baselines -- --ignored --nocapture
+cargo test --release --test perf_baselines -- --ignored --nocapture
+```
+
+## 6. Adapter & schema gates
 
 - Versioned schema references in `docs/*.md`, `README.md`, and
   `kotlin/README.md` must point at existing files in `schemas/` or
