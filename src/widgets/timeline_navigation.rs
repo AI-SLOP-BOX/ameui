@@ -142,7 +142,13 @@ impl WidgetRenderer {
                 bounds.header_indent,
             )
         };
-        let target = if to_start { 0.0 } else { duration };
+        let target = if to_start {
+            0.0
+        } else if duration.is_finite() {
+            duration.max(0.0)
+        } else {
+            0.0
+        };
         if target == playhead {
             return None;
         }
