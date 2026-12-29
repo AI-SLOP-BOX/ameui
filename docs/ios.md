@@ -76,6 +76,10 @@ orientations it supports.
   `safeAreaInsets` each frame (notch/Dynamic Island and home indicator) and
   adds them to the host's `App::viewport_insets()` — hosts must NOT include
   the safe area in their own insets on iOS.
+- **Software keyboard:** Ame installs a `UIKeyboardWillChangeFrameNotification`
+  observer on the main thread and feeds the frame overlap into the bottom
+  viewport inset (taking the larger of the keyboard and home-indicator bands).
+  Hosts can still override it via `set_soft_keyboard_inset`.
 - **Clipboard:** backed by `UIPasteboard`. Text round-trips; images encode
   to PNG under the `public.png` UTI. Requires main-thread access, which the
   event loop guarantees.

@@ -407,6 +407,7 @@ impl AmeRuntime {
     pub fn sync_environment_tokens(&mut self) {
         let is_dark = matches!(self.theme_mode, ThemeMode::Dark)
             || (matches!(self.theme_mode, ThemeMode::Light) && self.system_dark == Some(true));
+        crate::platform::refresh_soft_keyboard_inset_from_platform();
         let safe = crate::platform::safe_area_insets();
         let ime = crate::platform::soft_keyboard_inset().height;
         let updates = [

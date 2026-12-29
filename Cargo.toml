@@ -95,14 +95,15 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.5.2"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSThread"] }
+block2 = "0.5.1"
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSThread", "NSValue", "block2"] }
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIPasteboard", "UIScreen", "UIView", "UIWindow"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"
 objc2 = "0.5.2"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSLocale", "NSString", "NSThread"] }
-objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSDockTile", "NSDocumentController", "NSHapticFeedback", "NSEvent", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "block2"] }
+objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSDockTile", "NSDocumentController", "NSHapticFeedback", "NSEvent", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "block2"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-native-activity"] }

@@ -19,6 +19,7 @@ use crate::widgets::WidgetRenderer;
 
 pub(crate) enum RuntimeEvent {
     StateChanged,
+    ViewportInsetsChanged,
     AppMessage(String),
     AssetReady(crate::asset::AssetKey),
     /// A background task changed status; delivered to the app and acknowledged

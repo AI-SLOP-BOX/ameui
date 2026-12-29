@@ -69,9 +69,9 @@ impl MultiWindowHost {
             .set_layout_inspector_enabled(app.show_layout_inspector_overlay());
         state
             .widgets
-            .set_viewport_insets(crate::platform::combine_viewport_insets(
+            .set_viewport_insets(crate::platform::runtime_viewport_insets_for_window(
+                u64::from(state.window.id()),
                 app.viewport_insets(),
-                crate::platform::safe_area_insets(),
             ));
         let theme = app.theme();
         state.widgets.set_design_tokens(app.design_token_set());

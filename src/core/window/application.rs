@@ -88,6 +88,8 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
+        #[cfg(target_os = "ios")]
+        crate::platform::install_ios_keyboard_observer();
         let mut widgets = WidgetRenderer::new();
         // REQ-709: the native window paints plain text as vector outlines; the
         // headless harness keeps the CPU raster its pixel pins read back.
@@ -234,6 +236,10 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
         self.multi_window.set_event_loop_proxy(proxy.clone());
+        let wake_proxy = proxy.clone();
+        crate::platform::set_viewport_inset_wake_listener(Some(std::sync::Arc::new(move || {
+            let _ = wake_proxy.send_event(RuntimeEvent::ViewportInsetsChanged);
+        })));
         self.event_loop_proxy = Some(proxy);
     }
 
