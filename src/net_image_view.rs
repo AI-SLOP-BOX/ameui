@@ -1,7 +1,7 @@
 //! REQ-558: connect `net_image` loader states to a View-facing image display.
 //!
-//! [`net_image::NetImageLoader`] already owns the fetch/cache state machine, but
-//! its [`net_image::NetImageDisplay`] only distinguishes "placeholder" from
+//! [`crate::net_image::NetImageLoader`] already owns the fetch/cache state machine, but
+//! its [`crate::net_image::NetImageDisplay`] only distinguishes "placeholder" from
 //! "ready": a failed fetch is indistinguishable from a not-yet-loaded one, so a
 //! View has nothing to render as a retry affordance. This module is the pure
 //! projection layer that closes that gap:
@@ -27,7 +27,7 @@
 //! HONEST SCOPE / RESIDUAL: this is a pure state bridge, not a renderer. There
 //! is no real `View` variant, Vello paint path or `.ame` DSL binding here, and
 //! no sockets/threads/clock are touched — the wrapped fetcher is the same
-//! deterministic [`MockHttp`](net_image::MockHttp) (or any host `NetFetcher`)
+//! deterministic [`MockHttp`](crate::net_image::MockHttp) (or any host `NetFetcher`)
 //! the loader uses. Host wiring of [`ImageViewState`] into an actual image View
 //! and its retry button is still pending.
 

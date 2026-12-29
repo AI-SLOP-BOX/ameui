@@ -6,7 +6,7 @@
 //!
 //! Design notes
 //! ------------
-//! * The selection pill uses [`smooth_rounded_rect_path`] with a smoothing
+//! * The selection pill uses `smooth_rounded_rect_path` with a smoothing
 //!   factor of 1.0, i.e. cubic corner handles at the G2-continuous limit, so it
 //!   reads as a continuous-corner squircle rather than a circular rounded rect.
 //! * Focus is a *thin, low-alpha ring* around the pill, never a filled flood:

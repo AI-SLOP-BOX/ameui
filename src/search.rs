@@ -254,7 +254,7 @@ mod tests {
 /// Latest-wins debouncer with quiet-window semantics.
 ///
 /// This is a thin compatibility wrapper over the canonical
-/// [`diff_update::SearchDebouncer`] so the two debounce models cannot drift.
+/// [`crate::diff_update::SearchDebouncer`] so the two debounce models cannot drift.
 /// The shared model adds `accept` / `flush` / `accepted` / `is_pending` on top
 /// of the same latest-wins quiet-window behaviour this API has always offered.
 #[derive(Debug, Clone)]
