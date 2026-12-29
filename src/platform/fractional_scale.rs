@@ -78,6 +78,200 @@ pub fn is_fractional_scale(scale_factor: f64) -> bool {
         && (scale_factor - scale_factor.round()).abs() > 1e-4
 }
 
+/// Sanitizes a host-reported scale factor, falling back to `1.0` for
+/// non-finite, zero, or negative values.
+#[must_use]
+pub fn sanitize_scale_factor(scale_factor: f64) -> f64 {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    }
+}
+
+/// Per-monitor scale observation used to detect mixed-DPI transitions.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonitorScaleSnapshot {
+    pub monitor_id: String,
+    pub scale_factor: f64,
+    pub logical_width: u32,
+    pub logical_height: u32,
+}
+
+impl MonitorScaleSnapshot {
+    /// Creates a sanitized snapshot.
+    #[must_use]
+    pub fn new(
+        monitor_id: impl Into<String>,
+        scale_factor: f64,
+        logical_width: u32,
+        logical_height: u32,
+    ) -> Self {
+        Self {
+            monitor_id: monitor_id.into(),
+            scale_factor: sanitize_scale_factor(scale_factor),
+            logical_width,
+            logical_height,
+        }
+    }
+}
+
+/// Event emitted when a window enters, leaves, or changes scale on a monitor.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MonitorScaleEvent {
+    Entered {
+        monitor_id: String,
+        scale_factor: f64,
+    },
+    Left {
+        monitor_id: String,
+    },
+    ScaleChanged {
+        monitor_id: String,
+        previous: f64,
+        current: f64,
+    },
+}
+
+impl MonitorScaleEvent {
+    /// Returns `true` when layout caches must be invalidated.
+    #[must_use]
+    pub const fn invalidates_layout(&self) -> bool {
+        true
+    }
+
+    /// Returns `true` when text raster caches must be invalidated (any scale change).
+    #[must_use]
+    pub const fn invalidates_text_rasters(&self) -> bool {
+        true
+    }
+}
+
+/// Tracks the active monitor and per-monitor scale factors, advancing
+/// generations so layout and text raster caches can be invalidated.
+#[derive(Clone, Debug, Default)]
+pub struct MonitorScaleTracker {
+    active_monitor: Option<String>,
+    scales: std::collections::BTreeMap<String, f64>,
+    layout_generation: u64,
+    text_raster_generation: u64,
+}
+
+impl MonitorScaleTracker {
+    /// Creates an empty tracker.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the active monitor identifier, if any.
+    #[must_use]
+    pub fn active_monitor(&self) -> Option<&str> {
+        self.active_monitor.as_deref()
+    }
+
+    /// Returns the known scale factor for a monitor, defaulting to `1.0`.
+    #[must_use]
+    pub fn scale_factor(&self, monitor_id: &str) -> Option<f64> {
+        self.scales.get(monitor_id).copied()
+    }
+
+    /// Returns the current layout generation.
+    #[must_use]
+    pub const fn layout_generation(&self) -> u64 {
+        self.layout_generation
+    }
+
+    /// Returns the current text raster generation.
+    #[must_use]
+    pub const fn text_raster_generation(&self) -> u64 {
+        self.text_raster_generation
+    }
+
+    /// Reconciles the connected monitor list, emitting events for scale
+    /// changes, additions, and removals.
+    pub fn update_monitors(&mut self, monitors: &[MonitorScaleSnapshot]) -> Vec<MonitorScaleEvent> {
+        let mut events = Vec::new();
+        let mut next = std::collections::BTreeMap::new();
+        for monitor in monitors {
+            let scale = sanitize_scale_factor(monitor.scale_factor);
+            match self.scales.get(&monitor.monitor_id) {
+                Some(previous) if (*previous - scale).abs() > 1e-6 => {
+                    events.push(MonitorScaleEvent::ScaleChanged {
+                        monitor_id: monitor.monitor_id.clone(),
+                        previous: *previous,
+                        current: scale,
+                    });
+                }
+                None => {
+                    events.push(MonitorScaleEvent::Entered {
+                        monitor_id: monitor.monitor_id.clone(),
+                        scale_factor: scale,
+                    });
+                }
+                Some(_) => {}
+            }
+            next.insert(monitor.monitor_id.clone(), scale);
+        }
+        for id in self.scales.keys() {
+            if !next.contains_key(id) {
+                events.push(MonitorScaleEvent::Left {
+                    monitor_id: id.clone(),
+                });
+            }
+        }
+        self.scales = next;
+        self.bump_generations(&events);
+        events
+    }
+
+    /// Updates the active monitor when a window moves between displays.
+    pub fn enter_monitor(&mut self, monitor: MonitorScaleSnapshot) -> Vec<MonitorScaleEvent> {
+        let scale = sanitize_scale_factor(monitor.scale_factor);
+        let mut events = Vec::new();
+        if let Some(previous_id) = self.active_monitor.clone()
+            && previous_id != monitor.monitor_id
+        {
+            events.push(MonitorScaleEvent::Left {
+                monitor_id: previous_id,
+            });
+        }
+        match self.scales.get(&monitor.monitor_id) {
+            Some(previous) if (*previous - scale).abs() > 1e-6 => {
+                events.push(MonitorScaleEvent::ScaleChanged {
+                    monitor_id: monitor.monitor_id.clone(),
+                    previous: *previous,
+                    current: scale,
+                });
+            }
+            None => events.push(MonitorScaleEvent::Entered {
+                monitor_id: monitor.monitor_id.clone(),
+                scale_factor: scale,
+            }),
+            Some(_) => {}
+        }
+        self.scales.insert(monitor.monitor_id.clone(), scale);
+        self.active_monitor = Some(monitor.monitor_id);
+        self.bump_generations(&events);
+        events
+    }
+
+    /// Clears the active monitor when a window leaves all displays.
+    pub fn leave_active_monitor(&mut self) -> Option<MonitorScaleEvent> {
+        let monitor_id = self.active_monitor.take()?;
+        self.layout_generation = self.layout_generation.wrapping_add(1);
+        self.text_raster_generation = self.text_raster_generation.wrapping_add(1);
+        Some(MonitorScaleEvent::Left { monitor_id })
+    }
+
+    fn bump_generations(&mut self, events: &[MonitorScaleEvent]) {
+        if !events.is_empty() {
+            self.layout_generation = self.layout_generation.wrapping_add(1);
+            self.text_raster_generation = self.text_raster_generation.wrapping_add(1);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,5 +306,76 @@ mod tests {
             logical_size_for_fractional_scale(1250, 1000, -2.0),
             (1250, 1000)
         );
+    }
+
+    #[test]
+    fn handles_mixed_1x_2x_monitors_and_runtime_scale_changes() {
+        let mut tracker = MonitorScaleTracker::new();
+        assert_eq!(tracker.scale_factor("builtin"), None);
+        assert_eq!(tracker.layout_generation(), 0);
+
+        let monitors = vec![
+            MonitorScaleSnapshot::new("builtin", 2.0, 1440, 900),
+            MonitorScaleSnapshot::new("external", 1.0, 1920, 1080),
+        ];
+        let events = tracker.update_monitors(&monitors);
+        assert_eq!(events.len(), 2);
+        assert!(events.iter().all(|event| matches!(event, MonitorScaleEvent::Entered { .. })));
+        assert_eq!(tracker.scale_factor("builtin"), Some(2.0));
+        assert_eq!(tracker.scale_factor("external"), Some(1.0));
+        assert_eq!(tracker.layout_generation(), 1);
+        assert_eq!(tracker.text_raster_generation(), 1);
+
+        // No changes -> no events and no generation bumps.
+        assert!(tracker.update_monitors(&monitors).is_empty());
+        assert_eq!(tracker.layout_generation(), 1);
+
+        // Mark the builtin panel as active, then move the window to the 1x
+        // external display; leaving the 2x panel emits a Left event and bumps
+        // generations.
+        assert!(tracker
+            .enter_monitor(MonitorScaleSnapshot::new("builtin", 2.0, 1440, 900))
+            .is_empty());
+        let moved = tracker
+            .enter_monitor(MonitorScaleSnapshot::new("external", 1.0, 1920, 1080));
+        assert_eq!(tracker.active_monitor(), Some("external"));
+        assert!(moved
+            .iter()
+            .any(|event| matches!(event, MonitorScaleEvent::Left { monitor_id } if monitor_id == "builtin")));
+        assert_eq!(tracker.layout_generation(), 2);
+        assert_eq!(tracker.text_raster_generation(), 2);
+
+        // Runtime DPI change on the active display invalidates both caches.
+        let rescaled = MonitorScaleSnapshot::new("builtin", 1.5, 1440, 900);
+        let changed = tracker.enter_monitor(rescaled);
+        assert!(changed.iter().any(|event| matches!(
+            event,
+            MonitorScaleEvent::ScaleChanged { previous, current, .. }
+                if (*previous - 2.0).abs() < 1e-9 && (*current - 1.5).abs() < 1e-9
+        )));
+        assert_eq!(tracker.scale_factor("builtin"), Some(1.5));
+        assert_eq!(tracker.layout_generation(), 3);
+        assert_eq!(tracker.text_raster_generation(), 3);
+
+        // Sanitization rejects non-finite and non-positive scales.
+        assert_eq!(sanitize_scale_factor(f64::NAN), 1.0);
+        assert_eq!(sanitize_scale_factor(0.0), 1.0);
+        assert_eq!(sanitize_scale_factor(-2.0), 1.0);
+        assert_eq!(sanitize_scale_factor(1.25), 1.25);
+
+        let snapshot = MonitorScaleSnapshot::new("bad", f64::NAN, 100, 100);
+        assert_eq!(snapshot.scale_factor, 1.0);
+
+        // Physical buffers differ per monitor scale for the same logical size.
+        assert_eq!(physical_size_for_fractional_scale(800, 600, 2.0), (1600, 1200));
+        assert_eq!(physical_size_for_fractional_scale(800, 600, 1.0), (800, 600));
+
+        let left = tracker.leave_active_monitor();
+        assert!(matches!(left, Some(MonitorScaleEvent::Left { .. })));
+        assert_eq!(tracker.active_monitor(), None);
+        assert_eq!(tracker.leave_active_monitor(), None);
+        let removal = tracker.update_monitors(&[]);
+        assert_eq!(removal.len(), 2);
+        assert!(removal.iter().all(|event| matches!(event, MonitorScaleEvent::Left { .. })));
     }
 }

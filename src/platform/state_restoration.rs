@@ -43,15 +43,103 @@ pub fn save_restoration_state_with(
     backend.save_state(bytes)
 }
 
+/// Loads and validates restoration state via `backend`, surfacing restore errors.
+pub fn load_restoration_state_checked_with(
+    backend: &dyn StateRestorationBackend,
+) -> Result<Option<Vec<u8>>, String> {
+    let Some(bytes) = backend.load_state() else {
+        return Ok(None);
+    };
+    validate_restoration_payload(&bytes)?;
+    Ok(Some(bytes))
+}
+
+/// Environment variable pointing at the desktop restoration state file.
+pub const STATE_RESTORATION_PATH_ENV: &str = "AMEUI_STATE_RESTORATION_PATH";
+
+/// File-backed restoration backend for desktop lifecycle hooks.
+///
+/// Writes atomically via a sibling temporary file so a crash during save does
+/// not truncate the previous state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileStateRestorationBackend {
+    path: std::path::PathBuf,
+}
+
+impl FileStateRestorationBackend {
+    /// Creates a backend persisting to `path`.
+    #[must_use]
+    pub fn new(path: impl Into<std::path::PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    /// Creates a backend from [`STATE_RESTORATION_PATH_ENV`], if set.
+    #[must_use]
+    pub fn from_env() -> Option<Self> {
+        std::env::var_os(STATE_RESTORATION_PATH_ENV).map(Self::new)
+    }
+
+    /// Returns the backing file path.
+    #[must_use]
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+impl StateRestorationBackend for FileStateRestorationBackend {
+    fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
+        validate_restoration_payload(bytes)?;
+        if let Some(parent) = self.path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| format!("cannot create state directory: {error}"))?;
+        }
+        let tmp = self.path.with_extension("tmp");
+        std::fs::write(&tmp, bytes)
+            .map_err(|error| format!("cannot write restoration state: {error}"))?;
+        std::fs::rename(&tmp, &self.path)
+            .map_err(|error| format!("cannot commit restoration state: {error}"))
+    }
+
+    fn load_state(&self) -> Option<Vec<u8>> {
+        std::fs::read(&self.path).ok()
+    }
+}
+
+/// Native restoration backend; on desktop it uses the file configured via
+/// [`STATE_RESTORATION_PATH_ENV`]. Mobile lifecycle bridges (Android
+/// `onSaveInstanceState` / iOS state restoration coding) register state through
+/// the same backend contract.
+#[derive(Clone, Debug, Default)]
+pub struct NativeStateRestorationBackend;
+
+impl StateRestorationBackend for NativeStateRestorationBackend {
+    fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
+        match FileStateRestorationBackend::from_env() {
+            Some(backend) => backend.save_state(bytes),
+            None => Err(format!(
+                "no restoration backend is configured (set {STATE_RESTORATION_PATH_ENV})"
+            )),
+        }
+    }
+
+    fn load_state(&self) -> Option<Vec<u8>> {
+        FileStateRestorationBackend::from_env()?.load_state()
+    }
+}
+
 /// Validates and saves `bytes` using the default platform backend.
 pub fn save_restoration_state(bytes: &[u8]) -> Result<(), String> {
-    save_restoration_state_with(bytes, &NoopStateRestorationBackend)
+    save_restoration_state_with(bytes, &NativeStateRestorationBackend)
 }
 
 /// Loads saved restoration state using the default platform backend.
 #[must_use]
 pub fn load_restoration_state() -> Option<Vec<u8>> {
-    NoopStateRestorationBackend.load_state()
+    load_restoration_state_checked_with(&NativeStateRestorationBackend)
+        .ok()
+        .flatten()
 }
 
 #[cfg(test)]
@@ -75,10 +163,43 @@ mod tests {
         let oversized = vec![0u8; MAX_STATE_RESTORATION_BYTES + 1];
         let backend = MemoryState(RefCell::new(None));
         assert!(save_restoration_state_with(&oversized, &backend).is_err());
-        assert!(save_restoration_state(b"tab=2").is_err());
-        assert_eq!(load_restoration_state(), None);
+        assert!(save_restoration_state_with(b"tab=2", &NoopStateRestorationBackend).is_err());
+        assert_eq!(
+            load_restoration_state_checked_with(&NoopStateRestorationBackend),
+            Ok(None)
+        );
+        assert_eq!(NoopStateRestorationBackend.load_state(), None);
 
         save_restoration_state_with(b"tab=2", &backend).unwrap();
         assert_eq!(backend.load_state().as_deref(), Some(b"tab=2".as_slice()));
+        assert_eq!(
+            load_restoration_state_checked_with(&backend).unwrap().as_deref(),
+            Some(b"tab=2".as_slice())
+        );
+    }
+
+    #[test]
+    fn file_backend_roundtrips_and_surfaces_invalid_payload() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-state-restoration-{}",
+            std::process::id()
+        ));
+        let path = dir.join("state.bin");
+        let _ = std::fs::remove_file(&path);
+        let backend = FileStateRestorationBackend::new(&path);
+        assert_eq!(load_restoration_state_checked_with(&backend), Ok(None));
+
+        save_restoration_state_with(b"screen=settings", &backend).unwrap();
+        assert_eq!(
+            load_restoration_state_checked_with(&backend).unwrap().as_deref(),
+            Some(b"screen=settings".as_slice())
+        );
+        assert_eq!(backend.path(), path.as_path());
+        assert!(save_restoration_state_with(&vec![1u8; MAX_STATE_RESTORATION_BYTES + 1], &backend).is_err());
+
+        // A corrupted oversized file on disk is rejected rather than restored.
+        std::fs::write(&path, vec![0u8; MAX_STATE_RESTORATION_BYTES + 1]).unwrap();
+        assert!(load_restoration_state_checked_with(&backend).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -88,6 +88,138 @@ pub fn set_window_opacity(
     backend.set_window_opacity(clamp_opacity(alpha))
 }
 
+/// Target window for native window-effect backends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum NativeWindowTarget {
+    /// Resolve the OS key/main window for the current process.
+    #[default]
+    Main,
+    /// Platform window handle: `NSWindow*` on macOS, `HWND` on Windows.
+    Raw(u64),
+}
+
+impl NativeWindowTarget {
+    fn validate(self) -> Result<(), String> {
+        if matches!(self, Self::Raw(0)) {
+            return Err("invalid null window handle".to_string());
+        }
+        Ok(())
+    }
+}
+
+/// Native window-opacity backend.
+///
+/// - macOS: sets `NSWindow.alphaValue`.
+/// - Windows: uses `SetLayeredWindowAttributes` with `LWA_ALPHA`.
+/// - Linux: returns `Unsupported` (compositor opacity requires an X11/Wayland
+///   surface handle and is left to the host windowing backend).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeWindowOpacityBackend {
+    target: NativeWindowTarget,
+}
+
+impl NativeWindowOpacityBackend {
+    /// Creates a backend targeting the active main window.
+    #[must_use]
+    pub const fn main_window() -> Self {
+        Self {
+            target: NativeWindowTarget::Main,
+        }
+    }
+
+    /// Creates a backend targeting an explicit platform window handle.
+    #[must_use]
+    pub const fn with_handle(handle: u64) -> Self {
+        Self {
+            target: NativeWindowTarget::Raw(handle),
+        }
+    }
+}
+
+impl WindowOpacityBackend for NativeWindowOpacityBackend {
+    fn set_window_opacity(&self, alpha: f32) -> Result<(), WindowOpacityError> {
+        if !alpha.is_finite() || !(0.0..=1.0).contains(&alpha) {
+            return Err(WindowOpacityError::Backend(
+                "opacity must be a finite value in 0.0..=1.0".to_string(),
+            ));
+        }
+        self.target.validate().map_err(WindowOpacityError::Backend)?;
+        native_set_opacity(self.target, alpha)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), WindowOpacityError> {
+    use objc2_app_kit::{NSApplication, NSWindow};
+    use objc2_foundation::MainThreadMarker;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err(WindowOpacityError::Backend(
+            "window opacity must be applied from the main thread".to_string(),
+        ));
+    };
+    match target {
+        NativeWindowTarget::Raw(handle) => {
+            // SAFETY: caller supplied an NSWindow pointer for this process.
+            let window: &NSWindow = unsafe { &*(handle as usize as *const NSWindow) };
+            // SAFETY: AppKit window updates run on the main thread.
+            unsafe { window.setAlphaValue(f64::from(alpha)) };
+            Ok(())
+        }
+        NativeWindowTarget::Main => {
+            let app = NSApplication::sharedApplication(mtm);
+            let window = app
+                .keyWindow()
+                .or_else(|| unsafe { app.mainWindow() })
+                .ok_or_else(|| WindowOpacityError::Backend("no active window".to_string()))?;
+            // SAFETY: AppKit window updates run on the main thread.
+            unsafe { window.setAlphaValue(f64::from(alpha)) };
+            Ok(())
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), WindowOpacityError> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn SetLayeredWindowAttributes(
+            hwnd: *mut std::ffi::c_void,
+            color_key: u32,
+            b_alpha: u8,
+            flags: u32,
+        ) -> i32;
+    }
+    use std::ffi::c_void;
+    let hwnd = match target {
+        NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
+        NativeWindowTarget::Main => {
+            // SAFETY: GetForegroundWindow has no preconditions.
+            let hwnd = unsafe { GetForegroundWindow() };
+            if hwnd.is_null() {
+                return Err(WindowOpacityError::Backend("no active window".to_string()));
+            }
+            hwnd
+        }
+    };
+    const LWA_ALPHA: u32 = 0x0000_0002;
+    let byte = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+    // SAFETY: `hwnd` is a live window handle; LWA_ALPHA is a documented flag.
+    let ok = unsafe { SetLayeredWindowAttributes(hwnd, 0, byte, LWA_ALPHA) };
+    if ok == 0 {
+        return Err(WindowOpacityError::Backend(
+            "SetLayeredWindowAttributes failed".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn native_set_opacity(_target: NativeWindowTarget, _alpha: f32) -> Result<(), WindowOpacityError> {
+    Err(WindowOpacityError::Unsupported)
+}
+
 /// Tracks the last applied window opacity to avoid redundant backend calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WindowOpacityTracker {
@@ -119,6 +251,20 @@ impl WindowOpacityTracker {
     /// Clears the cached opacity so the next [`Self::apply`] dispatches unconditionally.
     pub fn reset(&mut self) {
         self.last_opacity = None;
+    }
+
+    /// Restores full opacity when a window closes and clears cached state.
+    pub fn clear_on_close(
+        &mut self,
+        backend: &dyn WindowOpacityBackend,
+    ) -> Result<(), WindowOpacityError> {
+        let result = if self.last_opacity.is_some_and(|alpha| alpha < 1.0) {
+            backend.set_window_opacity(1.0)
+        } else {
+            Ok(())
+        };
+        self.last_opacity = None;
+        result
     }
 }
 
@@ -194,6 +340,44 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.last_opacity(), None);
         assert_eq!(tracker.apply(&rec, 1.0), Ok(true));
+        assert_eq!(rec.calls.get(), 3);
+    }
+
+    #[test]
+    fn native_backend_rejects_invalid_inputs_and_cleans_up_on_close() {
+        static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let backend = NativeWindowOpacityBackend::main_window();
+        assert!(matches!(
+            backend.set_window_opacity(f32::NAN),
+            Err(WindowOpacityError::Backend(_))
+        ));
+        assert!(matches!(
+            backend.set_window_opacity(-0.1),
+            Err(WindowOpacityError::Backend(_))
+        ));
+        assert!(matches!(
+            NativeWindowOpacityBackend::with_handle(0).set_window_opacity(0.5),
+            Err(WindowOpacityError::Backend(_))
+        ));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert!(matches!(
+            backend.set_window_opacity(0.5),
+            Err(WindowOpacityError::Unsupported)
+        ));
+
+        let rec = RecordingOpacityBackend {
+            last: Cell::new(0.5),
+            calls: Cell::new(0),
+        };
+        let mut tracker = WindowOpacityTracker::default();
+        assert_eq!(tracker.apply(&rec, 0.5), Ok(true));
+        tracker.clear_on_close(&rec).unwrap();
+        assert_eq!(rec.last.get(), 1.0);
+        assert_eq!(tracker.last_opacity(), None);
+        // Nothing to restore from full opacity.
+        assert_eq!(tracker.apply(&rec, 1.0), Ok(true));
+        tracker.clear_on_close(&rec).unwrap();
         assert_eq!(rec.calls.get(), 3);
     }
 }

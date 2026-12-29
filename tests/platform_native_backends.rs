@@ -1,0 +1,382 @@
+//! End-to-end validation of the platform lifecycle and window backends.
+
+use std::cell::Cell;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use ame_ui::platform::*;
+
+struct FakeUpdater {
+    bytes: Vec<u8>,
+    outcome: UpdateInstallOutcome,
+    progress: Vec<UpdateDownloadProgress>,
+}
+
+impl UpdateInstaller for FakeUpdater {
+    fn download(
+        &self,
+        _manifest: &UpdateManifest,
+        on_progress: &mut dyn FnMut(UpdateDownloadProgress),
+    ) -> Result<Vec<u8>, String> {
+        for step in &self.progress {
+            on_progress(*step);
+        }
+        Ok(self.bytes.clone())
+    }
+
+    fn install(
+        &self,
+        _manifest: &UpdateManifest,
+        _artifact: &[u8],
+    ) -> Result<UpdateInstallOutcome, String> {
+        Ok(self.outcome)
+    }
+}
+
+struct Verifier(bool);
+impl AutoUpdateBackend for Verifier {
+    fn check_for_updates(&self, current_version: &str) -> UpdateCheckResult {
+        evaluate_update_manifest(
+            current_version,
+            &UpdateManifest {
+                version: "2.0.0".to_owned(),
+                notes: String::new(),
+                url: "https://example.com/app".to_owned(),
+                signature: Some("sig".to_owned()),
+            },
+        )
+    }
+    fn verify_signature(&self, _manifest: &UpdateManifest, _artifact: &[u8]) -> bool {
+        self.0
+    }
+}
+
+#[test]
+fn idle_and_capture_state_validate_fallbacks() {
+    assert_eq!(idle_duration_from_secs_f64(f64::NAN), None);
+    assert_eq!(idle_duration_from_secs_f64(-1.0), None);
+    assert_eq!(
+        idle_duration_from_secs_f64(2.0),
+        Some(Duration::from_secs(2))
+    );
+    if let Some(duration) = system_idle_duration() {
+        assert!(duration <= Duration::from_secs(31_536_000));
+    }
+
+    report_screen_capture_state(ScreenCaptureState::Active);
+    assert!(NativeScreenCaptureBackend.is_screen_captured());
+    report_screen_capture_state(ScreenCaptureState::Inactive);
+    assert!(!NativeScreenCaptureBackend.is_screen_captured());
+    report_screen_capture_state(ScreenCaptureState::Unknown);
+    let mut notifier = ScreenCaptureNotifier::new(ScreenCaptureState::Inactive);
+    let seen = Arc::new(Mutex::new(0usize));
+    let sink = Arc::clone(&seen);
+    notifier.subscribe(move |event| {
+        if event.is_captured() {
+            *sink.lock().unwrap() += 1;
+        }
+    });
+    assert!(notifier.update(ScreenCaptureState::Active).is_some());
+    assert_eq!(*seen.lock().unwrap(), 1);
+}
+
+#[test]
+fn lifecycle_state_roundtrips_through_file_backend() {
+    let path = std::env::temp_dir().join(format!(
+        "ameui-integration-state-{}.bin",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let backend = FileStateRestorationBackend::new(&path);
+    save_restoration_state_with(b"{\"tab\":3}", &backend).unwrap();
+    assert_eq!(
+        load_restoration_state_checked_with(&backend).unwrap(),
+        Some(b"{\"tab\":3}".to_vec())
+    );
+    let oversized = vec![0u8; MAX_STATE_RESTORATION_BYTES + 1];
+    assert!(save_restoration_state_with(&oversized, &backend).is_err());
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn live_activity_lifecycle_and_disabled_state() {
+    struct Bridge {
+        next: Mutex<u32>,
+        calls: Mutex<Vec<String>>,
+    }
+    impl LiveActivityBridge for Bridge {
+        fn start(
+            &self,
+            payload: &LiveActivityPayload,
+        ) -> Result<LiveActivityId, LiveActivityError> {
+            assert!(payload.validate().is_ok());
+            let n = {
+                let mut next = self.next.lock().unwrap();
+                *next += 1;
+                *next
+            };
+            self.calls.lock().unwrap().push(format!("start:{n}"));
+            Ok(LiveActivityId(format!("id-{n}")))
+        }
+        fn update(&self, id: &LiveActivityId, _state: &str) -> Result<(), LiveActivityError> {
+            self.calls.lock().unwrap().push(format!("update:{}", id.0));
+            Ok(())
+        }
+        fn end(
+            &self,
+            id: &LiveActivityId,
+            _final_state: Option<&str>,
+        ) -> Result<(), LiveActivityError> {
+            self.calls.lock().unwrap().push(format!("end:{}", id.0));
+            Ok(())
+        }
+    }
+    let bridge = Bridge {
+        next: Mutex::new(0),
+        calls: Mutex::new(Vec::new()),
+    };
+    let payload = LiveActivityPayload {
+        activity_type: "Timer".to_owned(),
+        state_json: "{\"remaining\":10}".to_owned(),
+    };
+    let encoded = payload.encode().unwrap();
+    assert!(encoded.contains("\"activity_type\":\"Timer\""));
+    let mut manager = LiveActivityManager::new();
+    let id = manager
+        .start(&bridge, &payload, 0, Some(1_000))
+        .unwrap();
+    assert_eq!(id.0, "id-1");
+    assert_eq!(
+        manager.update(&bridge, "{\"remaining\":5}", 2_000),
+        Err(LiveActivityError::Expired)
+    );
+    assert_eq!(
+        manager.start(&bridge, &payload, 0, None).unwrap().0,
+        "id-2"
+    );
+    manager.end(&bridge, None).unwrap();
+    assert_eq!(
+        *bridge.calls.lock().unwrap(),
+        vec!["start:1", "end:id-1", "start:2", "end:id-2"]
+    );
+
+    register_live_activity_bridge(None);
+    assert!(NativeLiveActivityBridge
+        .start(&payload)
+        .unwrap_err()
+        .is_unsupported());
+}
+
+#[test]
+fn multi_monitor_dpi_tracks_mixed_scales_and_invalidates_caches() {
+    let mut tracker = MonitorScaleTracker::new();
+    assert_eq!(tracker.layout_generation(), 0);
+    tracker.update_monitors(&[
+        MonitorScaleSnapshot::new("builtin", 2.0, 1512, 982),
+        MonitorScaleSnapshot::new("external", 1.0, 2560, 1440),
+    ]);
+    assert_eq!(tracker.text_raster_generation(), 1);
+    assert_eq!(
+        physical_size_for_fractional_scale(800, 600, tracker.scale_factor("builtin").unwrap()),
+        (1600, 1200)
+    );
+    let events = tracker.enter_monitor(MonitorScaleSnapshot::new("builtin", 1.5, 1512, 982));
+    assert!(events.iter().any(|event| matches!(
+        event,
+        MonitorScaleEvent::ScaleChanged { current, .. } if (*current - 1.5).abs() < 1e-9
+    )));
+    assert_eq!(tracker.layout_generation(), 2);
+    assert_eq!(tracker.text_raster_generation(), 2);
+}
+
+#[test]
+fn auto_update_drives_check_download_install() {
+    let verifier = Verifier(true);
+    let installer = FakeUpdater {
+        bytes: b"payload".to_vec(),
+        outcome: UpdateInstallOutcome::RestartRequired,
+        progress: vec![
+            UpdateDownloadProgress {
+                downloaded_bytes: 3,
+                total_bytes: Some(7),
+            },
+            UpdateDownloadProgress {
+                downloaded_bytes: 7,
+                total_bytes: Some(7),
+            },
+        ],
+    };
+    let mut controller = UpdateController::new();
+    assert!(matches!(
+        controller.check(&verifier, "1.0.0"),
+        UpdateStatus::Available(_)
+    ));
+    controller
+        .set_available_manifest(UpdateManifest {
+            version: "2.0.0".to_owned(),
+            notes: String::new(),
+            url: "https://example.com/app".to_owned(),
+            signature: Some("sig".to_owned()),
+        })
+        .unwrap();
+    assert!(matches!(
+        controller.download(&verifier, &installer),
+        UpdateStatus::ReadyToInstall(_)
+    ));
+    assert_eq!(
+        controller.install(&installer, b"payload"),
+        &UpdateStatus::RestartRequired
+    );
+
+    let rejecting = Verifier(false);
+    let mut controller = UpdateController::new();
+    controller.check(&rejecting, "1.0.0");
+    controller
+        .set_available_manifest(UpdateManifest {
+            version: "2.0.0".to_owned(),
+            notes: String::new(),
+            url: "https://example.com/app".to_owned(),
+            signature: None,
+        })
+        .unwrap();
+    assert!(controller.download(&rejecting, &installer).is_failed());
+}
+
+#[test]
+fn window_effects_report_unsupported_and_clean_up() {
+    struct Opacity(Cell<f32>, Cell<usize>);
+    impl WindowOpacityBackend for Opacity {
+        fn set_window_opacity(&self, alpha: f32) -> Result<(), WindowOpacityError> {
+            self.0.set(alpha);
+            self.1.set(self.1.get() + 1);
+            Ok(())
+        }
+    }
+    struct Hittest(Cell<bool>);
+    impl CursorHittestBackend for Hittest {
+        fn set_ignore_cursor_events(&self, ignore: bool) -> Result<(), CursorHittestError> {
+            self.0.set(ignore);
+            Ok(())
+        }
+    }
+    struct Attention(Cell<UserAttentionLevel>);
+    impl UserAttentionBackend for Attention {
+        fn request_user_attention(
+            &self,
+            level: UserAttentionLevel,
+        ) -> Result<(), UserAttentionError> {
+            self.0.set(level);
+            Ok(())
+        }
+    }
+
+    let opacity = Opacity(Cell::new(1.0), Cell::new(0));
+    let mut tracker = WindowOpacityTracker::default();
+    tracker.apply(&opacity, 0.4).unwrap();
+    assert_eq!(opacity.0.get(), 0.4);
+    tracker.clear_on_close(&opacity).unwrap();
+    assert_eq!(opacity.0.get(), 1.0);
+    assert_eq!(tracker.last_opacity(), None);
+
+    let hittest = Hittest(Cell::new(false));
+    let mut tracker = CursorHittestTracker::default();
+    tracker.apply(&hittest, true).unwrap();
+    assert!(hittest.0.get());
+    tracker.clear_on_close(&hittest).unwrap();
+    assert!(!hittest.0.get());
+
+    let attention = Attention(Cell::new(UserAttentionLevel::None));
+    let mut tracker = UserAttentionTracker::new();
+    tracker
+        .request(&attention, UserAttentionLevel::Critical)
+        .unwrap();
+    assert_eq!(attention.0.get(), UserAttentionLevel::Critical);
+    tracker.clear_on_close(&attention).unwrap();
+    assert_eq!(attention.0.get(), UserAttentionLevel::None);
+
+    assert_eq!(
+        set_window_opacity(&NoopWindowOpacityBackend, 0.5).unwrap_err(),
+        WindowOpacityError::Unsupported
+    );
+    assert_eq!(
+        set_ignore_cursor_events(&NoopCursorHittestBackend, true).unwrap_err(),
+        CursorHittestError::Unsupported
+    );
+    assert_eq!(
+        request_user_attention(&NoopUserAttentionBackend, UserAttentionLevel::Informational),
+        Err(UserAttentionError::Unsupported)
+    );
+}
+
+#[test]
+fn haptics_gamepad_audio_and_media_controls_validate_events() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    register_host_haptic_handler(move |style| sink.lock().unwrap().push(style));
+    trigger_haptic_with(HapticStyle::Success, &NativeHapticBackend);
+    #[cfg(target_os = "macos")]
+    assert_eq!(*seen.lock().unwrap(), vec![HapticStyle::Success]);
+
+    let mut queue = GamepadNavQueue::new().with_repeat_interval_ms(50);
+    queue.handle_button_press(GamepadButton::South);
+    assert_eq!(queue.handle_stick(0.0, -0.9, 0), Some(GamepadNavCommand::FocusUp));
+    assert_eq!(queue.handle_stick(0.0, -0.9, 10), None);
+    assert_eq!(queue.handle_stick(0.0, -0.9, 60), Some(GamepadNavCommand::FocusUp));
+    assert_eq!(queue.poll_command(), Some(GamepadNavCommand::Activate));
+    assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusUp));
+    assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusUp));
+
+    let mut interruption = AudioInterruptionTracker::new();
+    assert_eq!(interruption.handle(AudioInterruption::Began), Some(false));
+    assert_eq!(interruption.handle(AudioInterruption::Ended), Some(true));
+
+    report_audio_output_route(AudioOutputRoute::WiredHeadphones);
+    let mut routes = AudioRouteTracker::new(AudioOutputRoute::Speaker);
+    assert_eq!(
+        routes.poll_native().unwrap().current,
+        AudioOutputRoute::WiredHeadphones
+    );
+    report_audio_output_route(AudioOutputRoute::Speaker);
+    assert!(routes.poll_native().unwrap().became_noisy());
+
+    let backend = native_media_controls_backend();
+    let mut controller = MediaControlsController::new();
+    controller.set_playback_state(MediaPlaybackState::Playing, Some(0), &backend);
+    backend.push_command(MediaCommand::Pause);
+    backend.push_command(MediaCommand::SeekToMs(1_000));
+    assert_eq!(
+        controller.drain_commands(&backend),
+        vec![MediaControlEffect::Pause, MediaControlEffect::SeekTo(1_000)]
+    );
+    assert_eq!(controller.playback_state(), MediaPlaybackState::Paused);
+    assert_eq!(controller.position_ms(), Some(1_000));
+}
+
+#[test]
+fn system_bars_and_orientation_use_host_handlers_with_fallbacks() {
+    #[cfg(not(target_os = "ios"))]
+    {
+        if let Ok(mut slot) = std::sync::Mutex::new(()).lock() {
+            let _ = &mut *slot;
+        }
+        register_host_system_bars_handler(|style| {
+            if style == SystemBarStyle::DarkContent {
+                Ok(())
+            } else {
+                Err("unsupported".to_string())
+            }
+        });
+        assert!(set_system_bars(SystemBarStyle::DarkContent).is_ok());
+        assert!(set_system_bars(SystemBarStyle::Hidden).is_err());
+
+        register_host_orientation_handler(|orientation| {
+            if orientation == ScreenOrientation::Portrait {
+                Ok(())
+            } else {
+                Err("unsupported".to_string())
+            }
+        });
+        assert!(set_preferred_orientation(ScreenOrientation::Portrait).is_ok());
+        assert!(set_preferred_orientation(ScreenOrientation::Landscape).is_err());
+    }
+}

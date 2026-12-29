@@ -67,6 +67,167 @@ pub fn request_user_attention(
     backend.request_user_attention(level)
 }
 
+/// Native user-attention backend.
+///
+/// - macOS: `NSApplication.requestUserAttention` and
+///   `cancelUserAttentionRequest` for clearing.
+/// - Windows: `FlashWindowEx` on the foreground window.
+/// - Linux/others: returns `Unsupported` (taskbar demand-attention is
+///   compositor-specific and left to the host windowing adapter).
+#[derive(Debug, Default)]
+pub struct NativeUserAttentionBackend {
+    target: super::window_opacity::NativeWindowTarget,
+    #[cfg(target_os = "macos")]
+    request_id: std::sync::Mutex<Option<isize>>,
+}
+
+impl NativeUserAttentionBackend {
+    /// Creates a backend targeting the active main window.
+    #[must_use]
+    pub fn main_window() -> Self {
+        Self {
+            target: super::window_opacity::NativeWindowTarget::Main,
+            #[cfg(target_os = "macos")]
+            request_id: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// Creates a backend targeting an explicit platform window handle.
+    #[must_use]
+    pub fn with_handle(handle: u64) -> Self {
+        Self {
+            target: super::window_opacity::NativeWindowTarget::Raw(handle),
+            #[cfg(target_os = "macos")]
+            request_id: std::sync::Mutex::new(None),
+        }
+    }
+}
+
+impl UserAttentionBackend for NativeUserAttentionBackend {
+    fn request_user_attention(&self, level: UserAttentionLevel) -> Result<(), UserAttentionError> {
+        if matches!(self.target, super::window_opacity::NativeWindowTarget::Raw(0)) {
+            return Err(UserAttentionError::Backend(
+                "invalid null window handle".to_string(),
+            ));
+        }
+        native_request_attention(self, level)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn native_request_attention(
+    backend: &NativeUserAttentionBackend,
+    level: UserAttentionLevel,
+) -> Result<(), UserAttentionError> {
+    use objc2_app_kit::{NSApplication, NSRequestUserAttentionType};
+    use objc2_foundation::MainThreadMarker;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err(UserAttentionError::Backend(
+            "attention requests must be made from the main thread".to_string(),
+        ));
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    match level {
+        UserAttentionLevel::None => {
+            let id = backend
+                .request_id
+                .lock()
+                .map_err(|_| UserAttentionError::Backend("attention lock poisoned".to_string()))?
+                .take();
+            if let Some(id) = id {
+                // SAFETY: cancel accepts any request id previously returned.
+                unsafe { app.cancelUserAttentionRequest(id) };
+            }
+            Ok(())
+        }
+        UserAttentionLevel::Informational | UserAttentionLevel::Critical => {
+            let request_type = if level.is_critical() {
+                NSRequestUserAttentionType::NSCriticalRequest
+            } else {
+                NSRequestUserAttentionType::NSInformationalRequest
+            };
+            let id = app.requestUserAttention(request_type);
+            if let Ok(mut slot) = backend.request_id.lock() {
+                *slot = Some(id);
+            }
+            Ok(())
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_request_attention(
+    backend: &NativeUserAttentionBackend,
+    level: UserAttentionLevel,
+) -> Result<(), UserAttentionError> {
+    use super::window_opacity::NativeWindowTarget;
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct FlashWInfo {
+        cb_size: u32,
+        hwnd: *mut c_void,
+        dw_flags: u32,
+        u_count: u32,
+        dw_timeout: u32,
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut c_void;
+        fn FlashWindowEx(pfwi: *mut FlashWInfo) -> i32;
+    }
+    const FLASHW_STOP: u32 = 0;
+    const FLASHW_ALL: u32 = 3;
+    const FLASHW_TIMERNOFG: u32 = 12;
+
+    let hwnd = match backend.target {
+        NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
+        NativeWindowTarget::Main => {
+            // SAFETY: GetForegroundWindow has no preconditions.
+            let hwnd = unsafe { GetForegroundWindow() };
+            if hwnd.is_null() {
+                return Err(UserAttentionError::Backend("no active window".to_string()));
+            }
+            hwnd
+        }
+    };
+    let (flags, count) = match level {
+        UserAttentionLevel::None => (FLASHW_STOP, 0),
+        UserAttentionLevel::Informational => (FLASHW_ALL, 1),
+        UserAttentionLevel::Critical => (FLASHW_ALL | FLASHW_TIMERNOFG, u32::MAX),
+    };
+    let mut info = FlashWInfo {
+        cb_size: u32::try_from(std::mem::size_of::<FlashWInfo>())
+            .map_err(|_| UserAttentionError::Backend("FlashWInfo size overflow".to_string()))?,
+        hwnd,
+        dw_flags: flags,
+        u_count: count,
+        dw_timeout: 0,
+    };
+    // SAFETY: `info` is a valid, correctly sized FLASHWINFO.
+    let ok = unsafe { FlashWindowEx(&mut info) };
+    if ok == 0 && level.is_active() {
+        return Err(UserAttentionError::Backend(
+            "FlashWindowEx failed".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn native_request_attention(
+    _backend: &NativeUserAttentionBackend,
+    level: UserAttentionLevel,
+) -> Result<(), UserAttentionError> {
+    if level.is_active() {
+        Err(UserAttentionError::Unsupported)
+    } else {
+        Ok(())
+    }
+}
+
 /// Cancels any active user-attention request through `backend`.
 pub fn cancel_user_attention(backend: &dyn UserAttentionBackend) -> Result<(), UserAttentionError> {
     backend.request_user_attention(UserAttentionLevel::None)
@@ -113,6 +274,21 @@ impl UserAttentionTracker {
         backend: &dyn UserAttentionBackend,
     ) -> Result<bool, UserAttentionError> {
         self.request(backend, UserAttentionLevel::None)
+    }
+
+    /// Cancels any active attention request when a window closes, resetting
+    /// the tracked level even if the backend reports an error.
+    pub fn clear_on_close(
+        &mut self,
+        backend: &dyn UserAttentionBackend,
+    ) -> Result<(), UserAttentionError> {
+        let result = if self.current.is_active() {
+            backend.request_user_attention(UserAttentionLevel::None)
+        } else {
+            Ok(())
+        };
+        self.current = UserAttentionLevel::None;
+        result
     }
 }
 
@@ -165,5 +341,36 @@ mod tests {
         assert!(tracker.current().is_critical());
         assert_eq!(tracker.clear(&rec), Ok(true));
         assert_eq!(rec.last.get(), UserAttentionLevel::None);
+    }
+
+    #[test]
+    fn native_attention_validates_handles_and_clears_on_close() {
+        let bad = NativeUserAttentionBackend::with_handle(0);
+        assert!(matches!(
+            bad.request_user_attention(UserAttentionLevel::Informational),
+            Err(UserAttentionError::Backend(_))
+        ));
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        assert_eq!(
+            NativeUserAttentionBackend::main_window()
+                .request_user_attention(UserAttentionLevel::Informational),
+            Err(UserAttentionError::Unsupported)
+        );
+
+        let rec = RecordingBackend {
+            last: Cell::new(UserAttentionLevel::None),
+            calls: Cell::new(0),
+        };
+        let mut tracker = UserAttentionTracker::new();
+        assert_eq!(
+            tracker.request(&rec, UserAttentionLevel::Informational),
+            Ok(true)
+        );
+        assert_eq!(tracker.clear_on_close(&rec), Ok(()));
+        assert_eq!(rec.last.get(), UserAttentionLevel::None);
+        assert_eq!(tracker.current(), UserAttentionLevel::None);
+        assert_eq!(rec.calls.get(), 2);
+        tracker.clear_on_close(&rec).unwrap();
+        assert_eq!(rec.calls.get(), 2);
     }
 }

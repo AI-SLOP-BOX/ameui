@@ -43,6 +43,88 @@ pub fn set_system_bars_with(
     backend.set_style(style)
 }
 
+type HostSystemBarsHandler = Box<dyn Fn(SystemBarStyle) -> Result<(), String> + Send + Sync>;
+
+static HOST_SYSTEM_BARS: std::sync::OnceLock<std::sync::Mutex<Option<HostSystemBarsHandler>>> =
+    std::sync::OnceLock::new();
+
+fn host_system_bars_slot() -> &'static std::sync::Mutex<Option<HostSystemBarsHandler>> {
+    HOST_SYSTEM_BARS.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers a host handler for system bar styling (for example Android
+/// `WindowInsetsControllerCompat` + `Window` flags via JNI).
+pub fn register_host_system_bars_handler(
+    handler: impl Fn(SystemBarStyle) -> Result<(), String> + Send + Sync + 'static,
+) {
+    if let Ok(mut slot) = host_system_bars_slot().lock() {
+        *slot = Some(Box::new(handler));
+    }
+}
+
+/// Native system-bars backend.
+///
+/// - iOS: calls `UIApplication.setStatusBarHidden(_:animated:)` and
+///   `setStatusBarStyle(_:animated:)` on the main thread.
+/// - Android: forwards to the host-registered `WindowInsetsControllerCompat`
+///   handler.
+/// - Desktop: `Auto` is a no-op; explicit styles return an unsupported error.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeSystemBarsBackend;
+
+impl SystemBarsBackend for NativeSystemBarsBackend {
+    fn set_style(&self, style: SystemBarStyle) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        {
+            return ios_set_style(style);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            if let Ok(slot) = host_system_bars_slot().lock()
+                && let Some(handler) = slot.as_ref()
+            {
+                return handler(style);
+            }
+            if style.is_auto() {
+                Ok(())
+            } else {
+                Err("system bar styles are not supported on this platform".to_string())
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn ios_set_style(style: SystemBarStyle) -> Result<(), String> {
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::{UIApplication, UIStatusBarStyle};
+
+    let Some(marker) = MainThreadMarker::new() else {
+        return Err("system bar styling must run on the main thread".to_string());
+    };
+    let app = UIApplication::sharedApplication(marker);
+    // SAFETY: UIKit status bar setters must be called on the main thread.
+    unsafe {
+        if style.is_hidden() {
+            app.setStatusBarHidden_animated(true, true);
+            return Ok(());
+        }
+        app.setStatusBarHidden_animated(false, true);
+        let bar_style = match style {
+            SystemBarStyle::LightContent => UIStatusBarStyle::LightContent,
+            SystemBarStyle::DarkContent => UIStatusBarStyle::DarkContent,
+            SystemBarStyle::Auto | SystemBarStyle::Hidden => UIStatusBarStyle::Default,
+        };
+        app.setStatusBarStyle_animated(bar_style, true);
+    }
+    Ok(())
+}
+
+/// Applies the system bar style using the default platform backend.
+pub fn set_system_bars(style: SystemBarStyle) -> Result<(), String> {
+    set_system_bars_with(style, &NativeSystemBarsBackend)
+}
+
 /// Tracks the last applied system bar style to avoid redundant backend calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SystemBarsTracker {
@@ -119,5 +201,33 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(SystemBarStyle::LightContent, &b), Ok(true));
         assert_eq!(b.calls.get(), 2);
+    }
+
+    #[test]
+    fn native_backend_uses_host_handler_and_falls_back_honestly() {
+        use std::sync::Mutex;
+        static TEST_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(not(target_os = "ios"))]
+        {
+            if let Ok(mut slot) = host_system_bars_slot().lock() {
+                *slot = None;
+            }
+            assert!(set_system_bars(SystemBarStyle::Auto).is_ok());
+            assert!(set_system_bars(SystemBarStyle::Hidden).is_err());
+
+            register_host_system_bars_handler(|style| {
+                if style == SystemBarStyle::Hidden {
+                    Ok(())
+                } else {
+                    Err("unsupported style".to_string())
+                }
+            });
+            assert!(set_system_bars(SystemBarStyle::Hidden).is_ok());
+            assert!(set_system_bars(SystemBarStyle::DarkContent).is_err());
+            if let Ok(mut slot) = host_system_bars_slot().lock() {
+                *slot = None;
+            }
+        }
     }
 }
