@@ -336,9 +336,14 @@ impl Parser {
                     }
                 }
                 self.expect_symbol(')')?;
-                if height == 0 || row_height == 0 || overscan > 64 {
+                if height == 0
+                    || row_height == 0
+                    || height > 32_768
+                    || row_height > 32_768
+                    || overscan > 64
+                {
                     return Err(self.error_here(
-                        "Tree height and row_height must be positive; overscan must be 0–64",
+                        "Tree height and row_height must be in 1–32768; overscan must be 0–64",
                     ));
                 }
                 let source_id = format!("ame_tree_{}", self.next_tree_source);
