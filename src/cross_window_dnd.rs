@@ -27,16 +27,38 @@
 //! assert_eq!(delivery.target, WindowId(2));
 //! assert_eq!(delivery.payload.data, "b");
 //! ```
+//!
+//! # Platform broker and IPC
+//!
+//! [`DndBroker`] is the host-side state machine: it registers windows with
+//! their bounds and accepted typed keys, resolves the window under a desktop
+//! pointer position, and drives one [`DndSession`] through accept/reject
+//! negotiation and cancellation. [`DndIpcServer`] / [`DndIpcClient`] expose the
+//! same broker over a real local IPC socket (a Unix domain socket on Unix, a
+//! loopback TCP stream elsewhere) using newline-delimited JSON messages, so
+//! separate window processes can negotiate an Ame-to-Ame drag.
+
+mod broker;
+mod ipc;
+
+pub use broker::{
+    BrokerError, DndBroker, DropResult, PointerUpdate, RegisteredWindow, WindowGeometry,
+};
+pub use ipc::{
+    DndIpcClient, DndIpcEndpoint, DndIpcReply, DndIpcRequest, DndIpcServer, IpcError,
+};
+
+use serde::{Deserialize, Serialize};
 
 /// Identifier of an Ame window. A drag is cross-window only when the target
 /// window differs from the payload's source window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct WindowId(pub u64);
 
 /// Typed key identifying a payload kind. Two windows can only exchange data
 /// when the target advertises the exact same key — a near-miss such as
 /// `"text/plain;charset=utf-8"` does not match `"text/plain"`.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct PayloadType(String);
 
 impl PayloadType {
@@ -55,6 +77,11 @@ impl PayloadType {
         Self::new("text/uri-list")
     }
 
+    /// Internal Ame drag payload (same-window `DragSource` payload strings).
+    pub fn internal() -> Self {
+        Self::new("ame.internal")
+    }
+
     pub fn key(&self) -> &str {
         &self.0
     }
@@ -67,7 +94,7 @@ impl std::fmt::Display for PayloadType {
 }
 
 /// A typed payload travelling between two Ame windows during a drag.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TypedPayload {
     pub kind: PayloadType,
     pub data: String,
@@ -90,7 +117,7 @@ impl TypedPayload {
 }
 
 /// A registered drop target in some window, with the typed keys it accepts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DropTarget {
     pub window: WindowId,
     pub accepts: Vec<PayloadType>,
@@ -146,14 +173,14 @@ impl SourceState {
 
 /// The result of a successful cross-window delivery. The host applies it to
 /// the target window's document; the session has already dropped its ghost.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Delivery {
     pub target: WindowId,
     pub payload: TypedPayload,
 }
 
 /// How a drag ended. Reported so the host can run its own cleanup.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DndOutcome {
     /// Released over an accepting target window; the typed payload was handed
     /// over and the source keeps the lifted item removed.

@@ -135,6 +135,12 @@ impl MultiWindowHost {
         {
             adapter.process_event(&state.window, &event);
         }
+        if matches!(event, WindowEvent::Resized(_) | WindowEvent::Moved(_))
+            && let Some(state) = self.secondary.get(&key)
+        {
+            let window = Arc::clone(&state.window);
+            self.refresh_cross_window_bounds(&window);
+        }
         match &event {
             WindowEvent::CloseRequested => {
                 if app.on_window_close_requested(&key) {
@@ -146,6 +152,11 @@ impl MultiWindowHost {
                 self.handle_focus_changed(winit_id, *focused, primary_window);
                 if let Some(state) = self.secondary.get_mut(&key) {
                     if !focused {
+                        if state.outbound_pointer_capture.on_focus_lost()
+                            && state.widgets.pointer_drag_active()
+                        {
+                            state.widgets.cancel_pointer_drag();
+                        }
                         let had_modifiers = state.modifiers != KeyModifiers::default();
                         state.modifiers = KeyModifiers::default();
                         if had_modifiers {
@@ -307,6 +318,9 @@ impl MultiWindowHost {
             WindowEvent::CursorLeft { .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
                     state.pointer_position = None;
+                    if state.outbound_pointer_capture.is_active() {
+                        return true;
+                    }
                     super::secondary_canvas::clear_hover(state, app);
                     state.widgets.clear_hover();
                     state.widgets.clear_hover_immediately();

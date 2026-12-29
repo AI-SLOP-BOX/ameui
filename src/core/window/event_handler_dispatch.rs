@@ -58,6 +58,7 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.cancel_button_press();
                     self.text_selection.selecting_text = false;
                     self.notify_named_action(id, action, payload);
+                    self.begin_outbound_pointer_capture();
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

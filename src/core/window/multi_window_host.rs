@@ -35,6 +35,7 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) last_layout_scale_bits: Option<u32>,
     pub(crate) clipboard: Option<Box<dyn super::ClipboardAccess>>,
     pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
+    pub(crate) outbound_pointer_capture: crate::platform::PointerCaptureController,
     pub(crate) canvas_pointer_focus: Option<String>,
     pub(crate) hovered_canvas: Option<String>,
     pub(crate) last_canvas_click: Option<CanvasClickState>,
@@ -55,6 +56,9 @@ pub(crate) struct MultiWindowHost {
     manager: Option<WindowManager>,
     event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
     pub(crate) gpu_recovery: crate::platform::GpuRecoveryTracker,
+    cross_window_dnd: crate::cross_window_dnd::DndBroker,
+    dnd_window_ids: HashMap<WindowId, crate::cross_window_dnd::WindowId>,
+    next_dnd_window_id: u64,
 }
 
 struct SecondaryWindowOpenSpec<'a> {
@@ -120,7 +124,143 @@ impl MultiWindowHost {
         self.graph_to_key.clear();
         self.primary_graph_id = None;
         self.graph = WindowGraph::default();
+        self.cross_window_dnd = crate::cross_window_dnd::DndBroker::new();
+        self.dnd_window_ids.clear();
         self.publish_snapshot();
+    }
+
+    fn dnd_window_id(&mut self, winit_id: WindowId) -> crate::cross_window_dnd::WindowId {
+        if let Some(id) = self.dnd_window_ids.get(&winit_id) {
+            return *id;
+        }
+        self.next_dnd_window_id += 1;
+        let id = crate::cross_window_dnd::WindowId(self.next_dnd_window_id);
+        self.dnd_window_ids.insert(winit_id, id);
+        id
+    }
+
+    fn window_dnd_bounds(window: &Window) -> Option<crate::cross_window_dnd::WindowGeometry> {
+        let position = window.outer_position().ok()?;
+        let size = window.inner_size();
+        let scale = valid_scale_factor(window.scale_factor());
+        let geometry = crate::cross_window_dnd::WindowGeometry::new(
+            f64::from(position.x) / scale,
+            f64::from(position.y) / scale,
+            f64::from(size.width) / scale,
+            f64::from(size.height) / scale,
+        );
+        geometry.is_valid().then_some(geometry)
+    }
+
+    /// Registers a live window with the cross-window drag broker.
+    pub(crate) fn register_cross_window_window(
+        &mut self,
+        window: &Window,
+        accepts: Vec<crate::cross_window_dnd::PayloadType>,
+    ) {
+        let id = self.dnd_window_id(window.id());
+        let target = crate::cross_window_dnd::DropTarget::new(id, accepts);
+        let _ = self
+            .cross_window_dnd
+            .register(target, Self::window_dnd_bounds(window));
+    }
+
+    /// Updates a registered window's desktop bounds after move/resize.
+    pub(crate) fn refresh_cross_window_bounds(&mut self, window: &Window) {
+        let Some(id) = self.dnd_window_ids.get(&window.id()).copied() else {
+            return;
+        };
+        let accepts = self
+            .cross_window_dnd
+            .window(id)
+            .map(|registered| registered.accepts.clone())
+            .unwrap_or_default();
+        let target = crate::cross_window_dnd::DropTarget::new(id, accepts);
+        let _ = self
+            .cross_window_dnd
+            .register(target, Self::window_dnd_bounds(window));
+    }
+
+    pub(crate) fn unregister_cross_window_window(&mut self, window: &Window) {
+        if let Some(id) = self.dnd_window_ids.remove(&window.id()) {
+            self.cross_window_dnd.unregister(id);
+        }
+    }
+
+    pub(crate) fn cross_window_dnd(&self) -> &crate::cross_window_dnd::DndBroker {
+        &self.cross_window_dnd
+    }
+
+    pub(crate) fn cross_window_dnd_mut(&mut self) -> &mut crate::cross_window_dnd::DndBroker {
+        &mut self.cross_window_dnd
+    }
+
+    fn secondary_capture_handle(window: &Window) -> crate::platform::CaptureWindowHandle {
+        #[cfg(windows)]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(handle) = window.window_handle()
+                && let RawWindowHandle::Win32(handle) = handle.as_raw()
+            {
+                return crate::platform::CaptureWindowHandle {
+                    raw: handle.hwnd.get() as usize,
+                };
+            }
+        }
+        let _ = window;
+        crate::platform::CaptureWindowHandle::default()
+    }
+
+    pub(crate) fn begin_secondary_pointer_capture(state: &mut SecondaryWindowState) {
+        if state.outbound_pointer_capture.is_active() {
+            return;
+        }
+        let handle = Self::secondary_capture_handle(&state.window);
+        if let Err(error) = state.outbound_pointer_capture.start(handle) {
+            match error {
+                crate::platform::PointerCaptureError::Unsupported => {}
+                other => {
+                    eprintln!("Ame UI could not capture the pointer for secondary drag: {other}")
+                }
+            }
+        }
+    }
+
+    pub(crate) fn end_secondary_pointer_capture(state: &mut SecondaryWindowState) {
+        state.outbound_pointer_capture.release();
+    }
+
+    /// Polls OS pointer capture for secondary windows and routes samples into
+    /// each window's drag transaction.
+    pub(crate) fn drain_secondary_pointer_captures<A: App>(
+        &mut self,
+        app: &mut A,
+        view_state: &mut ViewStateStore,
+    ) {
+        for state in self.secondary.values_mut() {
+            let samples = state.outbound_pointer_capture.poll();
+            for sample in samples {
+                match sample.phase {
+                    crate::platform::PointerCapturePhase::Moved => {
+                        super::secondary_interactions::handle_secondary_move(
+                            state, app, view_state, sample.x, sample.y,
+                        );
+                        state.window.request_redraw();
+                    }
+                    crate::platform::PointerCapturePhase::Released => {
+                        super::secondary_interactions::handle_secondary_release(
+                            state, app, view_state, sample.x, sample.y,
+                        );
+                        state.window.request_redraw();
+                    }
+                    crate::platform::PointerCapturePhase::Cancelled => {
+                        state.widgets.cancel_pointer_drag();
+                        state.widgets.invalidate_paint_cache();
+                        state.window.request_redraw();
+                    }
+                }
+            }
+        }
     }
 
     fn publish_snapshot(&self) {
@@ -445,6 +585,8 @@ impl MultiWindowHost {
             window.focus_window();
         }
         window.request_redraw();
+        let drag_types = app.cross_window_drag_types();
+        self.register_cross_window_window(&window, drag_types);
         self.secondary.insert(
             key.clone(),
             SecondaryWindowState {
@@ -472,6 +614,7 @@ impl MultiWindowHost {
                 last_layout_scale_bits: None,
                 clipboard: None,
                 canvas_pointer_capture: None,
+                outbound_pointer_capture: crate::platform::PointerCaptureController::default(),
                 canvas_pointer_focus: None,
                 hovered_canvas: None,
                 last_canvas_click: None,
@@ -518,6 +661,9 @@ impl MultiWindowHost {
                 if let Some(removed) = self.secondary.remove(&closed_key) {
                     if let Some(path) = removed.restore_geometry_path.as_deref() {
                         persist_window_geometry_to_path(&removed.window, path);
+                    }
+                    if let Some(dnd_id) = self.dnd_window_ids.remove(&removed.window.id()) {
+                        self.cross_window_dnd.unregister(dnd_id);
                     }
                     self.winit_to_key.remove(&removed.window.id());
                 }
