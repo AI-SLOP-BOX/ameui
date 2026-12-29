@@ -265,11 +265,6 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
                         state, app, id, value,
                     );
                 }
-                state.ime_composing = false;
-                let _ = state.widgets.select_search_clear_preedit();
-                let _ = state.widgets.palette_clear_preedit();
-                state.widgets.cancel_preedit();
-                state.widgets.reset_caret_blink();
             }
             Ok(None) => {}
             Err(message) => app.on_event(&AmeEvent::ClipboardFailed {
@@ -318,7 +313,18 @@ pub(crate) fn handle_secondary_arrow_key(
             event::ActionKind::SelectChange,
             event::ActionValue::Text(value),
         );
-    } else if let Some((id, value)) = state.widgets.adjust_focused_slider(dir, modifiers.shift) {
+    } else if let Some((id, value)) = state.widgets.adjust_focused_slider(
+        if state.widgets.text_direction().is_rtl() {
+            match key_name {
+                "Named(ArrowLeft)" => 1.0,
+                "Named(ArrowRight)" => -1.0,
+                _ => dir,
+            }
+        } else {
+            dir
+        },
+        modifiers.shift,
+    ) {
         state.actions.invoke_slider_change(id, value);
         app.on_event(&AmeEvent::SliderChanged { target: id, value });
         emit(

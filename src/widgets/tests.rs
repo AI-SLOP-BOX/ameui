@@ -372,3 +372,5 @@ mod grp_issues_c_part2;
 mod grp_issues_c_part3;
 #[path = "tests/grp_issues_part2.rs"]
 mod grp_issues_part2;
+#[path = "tests/rtl_direction_wiring.rs"]
+mod rtl_direction_wiring;

@@ -51,7 +51,12 @@ impl WidgetRenderer {
                 } else {
                     0.0
                 };
-                let thumb_x = track_x + track_width * fraction;
+                let rtl = self.text_direction.is_rtl();
+                let thumb_x = if rtl {
+                    track_x + track_width * (1.0 - fraction)
+                } else {
+                    track_x + track_width * fraction
+                };
                 let focused = !disabled && self.focused_slider.as_ref() == Some(&node.identity);
                 if focused {
                     let focus = RoundedRect::new(
@@ -120,10 +125,15 @@ impl WidgetRenderer {
                     );
                 }
                 if fraction > 0.0 {
+                    let (active_left, active_right) = if rtl {
+                        (thumb_x.min(track_x + track_width - 1.0), track_x + track_width)
+                    } else {
+                        (track_x, thumb_x.max(track_x + 1.0))
+                    };
                     let active = RoundedRect::new(
-                        f64::from(track_x),
+                        f64::from(active_left),
                         f64::from(center_y - half_track),
-                        f64::from(thumb_x.max(track_x + 1.0)),
+                        f64::from(active_right),
                         f64::from(center_y + half_track),
                         f64::from(half_track),
                     );
