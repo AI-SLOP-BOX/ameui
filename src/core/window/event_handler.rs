@@ -267,6 +267,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
         // Drop the surface before the window so mobile platforms can release
         // drawable resources while the app is in the background.
+        self.cancel_outbound_pointer_capture();
+        self.multi_window.cross_window_dnd_mut().cancel();
         self.multi_window.clear_all();
         self.slider_undo_coalescer.cancel_all();
         self.widgets.clear_standby_resources();

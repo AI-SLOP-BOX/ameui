@@ -100,6 +100,18 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    /// Cancels an active outbound capture and its drag transaction when the
+    /// owning window is closed or torn down.
+    pub(crate) fn cancel_outbound_pointer_capture(&mut self) {
+        if self.outbound_pointer_capture.cancel() {
+            self.widgets.cancel_pointer_drag();
+            self.widgets.invalidate_paint_cache();
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
+    }
+
     /// Focus loss ends an active outbound capture and cancels its drag.
     pub(crate) fn cancel_outbound_capture_on_focus_loss(&mut self) {
         if self.outbound_pointer_capture.on_focus_lost() && self.widgets.pointer_drag_active() {

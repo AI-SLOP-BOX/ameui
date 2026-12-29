@@ -148,6 +148,10 @@ impl MultiWindowHost {
                 }
                 return true;
             }
+            WindowEvent::Destroyed => {
+                self.close_by_key(&key, primary_window);
+                return true;
+            }
             WindowEvent::Focused(focused) => {
                 self.handle_focus_changed(winit_id, *focused, primary_window);
                 if let Some(state) = self.secondary.get_mut(&key) {

@@ -495,13 +495,23 @@ impl<A: App> AmeApplication<A> {
             if let Some(window) = &self.window {
                 persist_window_geometry(window, &self.app.window_config());
             }
+            self.teardown_native_windows();
             if let Some(event_loop) = event_loop {
                 event_loop.exit();
             }
         }
     }
 
+    /// Releases native capture, broker registrations, and managed window state
+    /// when the primary window closes.
+    pub(crate) fn teardown_native_windows(&mut self) {
+        self.cancel_outbound_pointer_capture();
+        self.multi_window.cross_window_dnd_mut().cancel();
+        self.multi_window.clear_all();
+    }
+
     pub(crate) fn enter_tray_standby(&mut self) {
+        self.cancel_outbound_pointer_capture();
         self.tray_standby = true;
         self.canvas_redraw_due = None;
         self.canvas_only_redraw = false;
@@ -620,6 +630,7 @@ impl<A: App> AmeApplication<A> {
             if let (Some(window), Some(config)) = (&self.window, &self.window_config) {
                 persist_window_geometry(window, config);
             }
+            self.teardown_native_windows();
             if let Some(event_loop) = event_loop {
                 event_loop.exit();
             }
