@@ -106,6 +106,7 @@ impl WidgetRenderer {
                 height,
                 fit,
                 corner_radius,
+                tint,
             } => {
                 if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
                     return Ok(());
@@ -142,6 +143,10 @@ impl WidgetRenderer {
                 } else {
                     self.image_decoder
                         .decode(source, pixel_width, pixel_height, *fit)?
+                };
+                let image = match tint.as_deref().and_then(parse_image_tint) {
+                    Some(color) => tinted_image(&image, color),
+                    None => image,
                 };
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
@@ -361,4 +366,39 @@ impl WidgetRenderer {
 /// path, so a substring scan is acceptable here.
 fn is_apng(bytes: &[u8]) -> bool {
     bytes.windows(4).any(|window| window == b"acTL")
+}
+
+/// Parse `#RRGGBB` or `#RRGGBBAA` image tint colors.
+fn parse_image_tint(value: &str) -> Option<[u8; 4]> {
+    let hex = value.trim().strip_prefix('#')?;
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
+    match hex.len() {
+        6 => Some([channel(0..2)?, channel(2..4)?, channel(4..6)?, 255]),
+        8 => Some([
+            channel(0..2)?,
+            channel(2..4)?,
+            channel(4..6)?,
+            channel(6..8)?,
+        ]),
+        _ => None,
+    }
+}
+
+/// Multiply every decoded RGBA pixel by a tint color. The decoder emits
+/// straight-alpha `Rgba8`, so scaling each lane independently preserves
+/// compositing behavior.
+fn tinted_image(image: &ImageData, tint: [u8; 4]) -> ImageData {
+    let mut pixels = image.data.as_ref().to_vec();
+    for pixel in pixels.chunks_exact_mut(4) {
+        for (lane, tint_lane) in pixel.iter_mut().zip(tint) {
+            *lane = (u16::from(*lane) * u16::from(tint_lane) / 255) as u8;
+        }
+    }
+    ImageData {
+        data: vello::peniko::Blob::new(std::sync::Arc::new(pixels.into_boxed_slice())),
+        format: vello::peniko::ImageFormat::Rgba8,
+        alpha_type: vello::peniko::ImageAlphaType::Alpha,
+        width: image.width,
+        height: image.height,
+    }
 }

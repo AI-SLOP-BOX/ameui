@@ -652,6 +652,8 @@ pub enum View {
         height: u32,
         fit: ImageFit,
         corner_radius: Option<f32>,
+        /// Optional `#RRGGBB` / `#RRGGBBAA` tint multiplied into decoded pixels.
+        tint: Option<String>,
     },
     AssetImage {
         asset_id: String,

@@ -42,6 +42,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
@@ -60,11 +62,25 @@ jobs:
         env:
           RUST_TEST_THREADS: "1"
         run: cargo llvm-cov --locked --all-targets --lcov --output-path lcov.info
+      - name: Test coverage floor script
+        run: python3 -m unittest scripts/test_coverage_floor.py -v
+      - name: Enforce coverage floors
+        shell: bash
+        run: |
+          args=(lcov.info --config .github/coverage-floor.json --summary-json coverage-summary.json --summary-md coverage-summary.md)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+            args+=(--base "origin/${{ github.base_ref }}")
+          fi
+          python3 scripts/coverage_floor.py "${args[@]}"
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
           name: ame-ui-coverage-lcov
-          path: lcov.info
+          path: |
+            lcov.info
+            coverage-summary.json
+            coverage-summary.md
           if-no-files-found: error
 
   supply-chain:

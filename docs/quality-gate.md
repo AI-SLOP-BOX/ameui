@@ -1,22 +1,24 @@
 # Quality gate: continuous fuzz, coverage and hardware bench (REQ-576)
 
 `src/quality_gate.rs` is a pure, `std`-only policy module. It runs nothing by
-itself: CI feeds it the numbers it already collects and calls
-`QualityGate::evaluate` to get one `GateDecision` (`passed()` plus the blockers
-that explain a red result). This document describes how the existing jobs in
-`.github/workflows/ci.yml` would wire those numbers in. **No workflow file is
-changed here** — the jobs below are the intended wiring, not something this
-module implements.
+itself: CI feeds it the numbers it collects and compares them with the gate
+rules. This document describes the wiring now present in
+`.github/workflows/fuzz.yml`, `.github/workflows/ci.yml` and
+`.github/workflows/perf-baseline.yml`.
 
-**Policy, not execution.** The quality gate and the visual-regression foundation
-below are pure, `std`-only **decision models pinned by deterministic unit tests**
-(7 pins each, in `src/quality_gate_tests.rs` and `src/visual_regression.rs`).
-They register target *descriptions*, compare caller-supplied numbers, and digest
-caller-supplied pixels. They do **not** run a real fuzzer, collect real coverage,
-run a benchmark, provision hardware, capture a framebuffer, or write a workflow.
-A "regression" here means only "worse than the baseline passed in", never a
-measured phenomenon; trust in these rules comes from the pins, not from an
-observed run.
+**Policy and CI wiring.** `src/quality_gate.rs` and the visual-regression
+foundation are pure, `std`-only **decision models pinned by deterministic unit
+tests** (7 pins each, in `src/quality_gate_tests.rs` and
+`src/visual_regression.rs`). CI now feeds these models real measurements:
+`.github/workflows/fuzz.yml` runs the registered fuzz targets continuously,
+the `coverage` job in `.github/workflows/ci.yml` enforces the floors from
+`.github/coverage-floor.json` via `scripts/coverage_floor.py`, and
+`.github/workflows/perf-baseline.yml` runs `tests/perf_baselines.rs` on the
+pinned stable hardware runner and compares its phases through
+`BenchResult::regression_check`. The `Image`/`AssetImage` GPU snapshot suite in
+`tests/image_visual_snapshots.rs` stores its PNG baselines under
+`tests/visual/images/`. A "regression" still means "worse than the baseline
+passed in" with the configured tolerance, not an inference about the cause.
 
 ## The three inputs
 
@@ -102,15 +104,15 @@ from anything measured or captured here.
 
 ## Residual / not covered here
 
-- No CI workflow, fuzz invocation, coverage collection or benchmark harness is
-  added or edited by this change.
-- No hardware runner is provisioned and no baselines/tolerances are chosen
-  from a trusted reference run; those values are caller-owned constants.
+- The pinned hardware runner itself is provisioned outside the repository; the
+  workflow declares the `[self-hosted, linux, x64, ameui-perf]` label and the
+  baseline is only comparable on that machine.
 - There is no persistence or history: a "regression" only means "worse than
   the baseline passed in", not "worse than the previous run".
-- The fuzz targets themselves are the pre-existing ones in `fuzz/`; this
-  module only describes them and does not add new targets or corpora.
-- The visual-regression foundation adds no capture pipeline: no framebuffer
-  readback, PNG baseline storage/manifest I/O, or cross-platform AA/perceptual
-  tolerance model. See the residuals in
+- The fuzz targets themselves remain the pre-existing ones in `fuzz/`; the
+  workflow runs them and uploads crash artifacts, and the seed corpus lives in
+  `fuzz/corpus/`.
+- The visual-regression foundation adds no cross-platform AA/perceptual
+  tolerance model; the Image/AssetImage snapshot suite uses a small
+  per-channel dead zone and changed-pixel budget. See the residuals in
   [VisualRegression digest + diff](#visualregression-digest--diff-req-575--req-551).

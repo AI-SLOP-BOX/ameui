@@ -660,6 +660,8 @@ pub enum ViewKind {
         fit: ImageFit,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         corner_radius: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tint: Option<String>,
     },
     AssetImage {
         asset_id: String,
