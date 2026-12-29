@@ -3,6 +3,20 @@ use super::*;
 #[path = "drag_drop_keyboard.rs"]
 mod drag_drop_keyboard;
 
+fn drop_position_for_target(
+    target: &DropTargetBounds,
+    x: f64,
+    y: f64,
+) -> crate::event::DropPosition {
+    let (local_x, local_y) = paint_local_point(target.paint_transform, x, y);
+    drop_position_for_rect(
+        target.preview,
+        [target.x, target.y, target.width, target.height],
+        local_x,
+        local_y,
+    )
+}
+
 impl WidgetRenderer {
     /// Indices of drop targets to consider for a hit test: all of them when any
     /// target carries a non-identity paint transform (the grid prunes on raw
@@ -144,7 +158,7 @@ impl WidgetRenderer {
         Some((
             target.id,
             target.action_id.clone(),
-            drop_position(target, y),
+            drop_position_for_target(target, x, y),
         ))
     }
 
@@ -295,12 +309,7 @@ impl WidgetRenderer {
                     target.id,
                     target.action_id.clone(),
                     payload.clone(),
-                    drop_position_for_rect(
-                        target.preview,
-                        [target.x, target.y, target.width, target.height],
-                        x,
-                        y,
-                    ),
+                    drop_position_for_target(target, x, y),
                 )
             }),
             Some(payload),

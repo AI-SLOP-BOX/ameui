@@ -90,14 +90,20 @@ impl WidgetRenderer {
         if !y.is_finite() {
             return None;
         }
+        let group = drag.group;
+        let in_group = |bounds: &&SelectionBounds| {
+            group.is_none_or(|group| group_hash(&bounds.group) == group)
+        };
         let left = self
             .selection_bounds
             .iter()
+            .filter(in_group)
             .map(|b| b.x)
             .fold(f32::MAX, f32::min);
         let right = self
             .selection_bounds
             .iter()
+            .filter(|bounds| in_group(bounds))
             .map(|b| b.x + b.width)
             .fold(f32::MIN, f32::max);
         if left > right {

@@ -80,12 +80,7 @@ impl WidgetRenderer {
     /// `ContextMenu` wrapper is left-clicked (#114).
     pub fn open_menubar_context_menu_at(&mut self, x: f64, y: f64) -> bool {
         let on_empty_button = self.button_bounds.iter().rev().any(|b| {
-            b.action_id.as_deref().is_none_or(str::is_empty)
-                && !b.disabled
-                && x >= f64::from(b.x)
-                && x < f64::from(b.x + b.width)
-                && y >= f64::from(b.y)
-                && y < f64::from(b.y + b.height)
+            b.action_id.as_deref().is_none_or(str::is_empty) && !b.disabled && contains(b, x, y)
         });
         if on_empty_button {
             self.open_context_menu_at(x, y)
