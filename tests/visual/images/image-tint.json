@@ -1,0 +1,14 @@
+{
+  "case_digest": "494601fd7759cf5074eeb630d579b394",
+  "format": "ameui.rendered_snapshot.v1",
+  "height": 40,
+  "name": "image-tint",
+  "scene_digest": "3d44afde12fc8e2e384d1ba5d1a3896c",
+  "theme": "light",
+  "tolerance": {
+    "ignore_alpha": false,
+    "max_changed_pixels": 3,
+    "per_channel": 2
+  },
+  "width": 40
+}

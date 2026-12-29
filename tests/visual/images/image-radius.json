@@ -1,0 +1,14 @@
+{
+  "case_digest": "cdf1ef165223ccdbf7decca98f72e36c",
+  "format": "ameui.rendered_snapshot.v1",
+  "height": 40,
+  "name": "image-radius",
+  "scene_digest": "889ab47019b9bfc283633cbb84a92e87",
+  "theme": "light",
+  "tolerance": {
+    "ignore_alpha": false,
+    "max_changed_pixels": 3,
+    "per_channel": 2
+  },
+  "width": 40
+}

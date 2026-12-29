@@ -55,6 +55,29 @@ impl<A: App> UiTestHarness<A> {
         self.capture_snapshot_with_assets(&assets)
     }
 
+    /// Render the current view offscreen and write the physical-pixel RGBA
+    /// frame to a PNG at `path`.
+    pub fn capture_snapshot_png(
+        &mut self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<image::RgbaImage, UiTestError> {
+        let image = self.capture_snapshot()?;
+        save_snapshot_png(&image, path).map_err(UiTestError::Render)?;
+        Ok(image)
+    }
+
+    /// Render the current view offscreen using a caller-provided asset store and
+    /// write the physical-pixel RGBA frame to a PNG at `path`.
+    pub fn capture_snapshot_with_assets_png(
+        &mut self,
+        assets: &AssetStore,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<image::RgbaImage, UiTestError> {
+        let image = self.capture_snapshot_with_assets(assets)?;
+        save_snapshot_png(&image, path).map_err(UiTestError::Render)?;
+        Ok(image)
+    }
+
     /// Capture a view using a caller-provided asset store (for app fixtures
     /// that include images, SVGs, or custom fonts).
     pub fn capture_snapshot_with_assets(

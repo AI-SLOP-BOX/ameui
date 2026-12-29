@@ -9,7 +9,10 @@
 //! but it performs **no GPU capture, no PNG encoding and no pixel readback**.
 //! Hosts feed it the same scene description they hand to the renderer; equality
 //! of two [`SnapshotDigest`] values means "these captures are expected to be
-//! byte-identical images", not "we looked at the pixels".
+//! byte-identical images", not "we looked at the pixels". The real offscreen
+//! snapshot suite derives these parameters from the rendered frame geometry and
+//! commits the digest in a sidecar next to the PNG baseline (see
+//! `crate::testing::visual_snapshot`).
 //!
 //! Determinism is explicit rather than inherited from `std::collections`'s
 //! `DefaultHasher`: [`capture_digest`] uses a fixed FNV-1a-based two-lane hash
