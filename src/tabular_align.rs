@@ -370,6 +370,16 @@ impl VerticalAlign {
     /// Convenience baseline delta aligning a Japanese CJK run to a Latin run
     /// sharing the same `font_size` and `line_height` (`#616`).
     pub fn cjk_latin_baseline_shift(font_size: f32, line_height: f32) -> f32 {
+        let font_size = if font_size.is_finite() {
+            font_size.max(0.0)
+        } else {
+            0.0
+        };
+        let line_height = if line_height.is_finite() {
+            line_height.max(0.0)
+        } else {
+            0.0
+        };
         let latin = Self::new(font_size, FontVerticalMetrics::latin());
         let japanese = Self::new(font_size, FontVerticalMetrics::japanese());
         latin.baseline_delta(line_height, japanese, line_height)

@@ -77,8 +77,13 @@ pub struct SpatialHashGrid<T: Copy + Eq + std::hash::Hash> {
 
 impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
     pub fn new(cell_size: f32) -> Self {
+        let cell_size = if cell_size.is_finite() {
+            cell_size.max(16.0)
+        } else {
+            16.0
+        };
         Self {
-            cell_size: cell_size.max(16.0),
+            cell_size,
             cells: HashMap::new(),
             items: HashMap::new(),
         }

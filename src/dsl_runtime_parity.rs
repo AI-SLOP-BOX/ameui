@@ -346,6 +346,18 @@ impl TransformHandleKind {
 
     /// Point on the marked node's measured rect that owns this handle.
     pub fn anchor(self, x: f32, y: f32, width: f32, height: f32) -> (f32, f32) {
+        let x = if x.is_finite() { x } else { 0.0 };
+        let y = if y.is_finite() { y } else { 0.0 };
+        let width = if width.is_finite() {
+            width.max(0.0)
+        } else {
+            0.0
+        };
+        let height = if height.is_finite() {
+            height.max(0.0)
+        } else {
+            0.0
+        };
         match self {
             Self::NorthWest => (x, y),
             Self::NorthEast => (x + width, y),

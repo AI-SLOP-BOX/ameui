@@ -106,6 +106,11 @@ pub fn resolve_optical_metrics(
 
 /// Estimates stable horizontal advance width in `dp` for a tabular numeric string.
 pub fn estimate_tabular_width_dp(text: &str, font_size_dp: f32) -> f32 {
+    let font_size_dp = if font_size_dp.is_finite() {
+        font_size_dp.max(0.0)
+    } else {
+        0.0
+    };
     let digit_advance = font_size_dp * 0.60;
     let punct_advance = font_size_dp * 0.30;
     let mut width = 0.0_f32;

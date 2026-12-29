@@ -209,6 +209,11 @@ impl DirectionalLayout {
     /// X offset at which a `child_width`-wide child is placed for `align`.
     /// Start alignment therefore anchors to the right in RTL, left in LTR.
     pub fn align_x(self, align: LogicalAlignment, child_width: f32) -> f32 {
+        let child_width = if child_width.is_finite() {
+            child_width.max(0.0)
+        } else {
+            0.0
+        };
         let inner = (self.bounds.width - child_width).max(0.0);
         match align {
             LogicalAlignment::Start => match self.logical_start_edge() {
