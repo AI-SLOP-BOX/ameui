@@ -56,6 +56,8 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             AccessibilityRole::Row => Role::Row,
             AccessibilityRole::Cell => Role::Cell,
             AccessibilityRole::ColumnHeader => Role::ColumnHeader,
+            AccessibilityRole::Tree => Role::Tree,
+            AccessibilityRole::TreeItem => Role::TreeItem,
         },
     )
 }
@@ -340,6 +342,46 @@ pub(super) fn append_accessibility_nodes(
         node.set_invalid(accesskit::Invalid::True);
     }
 
+    if let Some(properties) = view.accessibility.as_ref() {
+        if let Some(expanded) = properties.expanded {
+            node.set_expanded(expanded);
+            node.add_action(Action::Expand);
+            node.add_action(Action::Collapse);
+        }
+        if let Some(selected) = properties.selected {
+            node.set_selected(selected);
+        }
+        if let Some(level) = properties.level {
+            node.set_level(level as usize);
+        }
+        if let Some(row_index) = properties.row_index {
+            node.set_row_index(row_index as usize);
+        }
+        if let Some(column_index) = properties.column_index {
+            node.set_column_index(column_index as usize);
+        }
+        if let Some(row_count) = properties.row_count {
+            node.set_row_count(row_count as usize);
+        }
+        if let Some(column_count) = properties.column_count {
+            node.set_column_count(column_count as usize);
+        }
+        if !properties.custom_actions.is_empty() {
+            node.set_custom_actions(
+                properties
+                    .custom_actions
+                    .iter()
+                    .enumerate()
+                    .map(|(index, action)| accesskit::CustomAction {
+                        id: index as i32,
+                        description: action.name.clone(),
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            node.add_action(Action::CustomAction);
+        }
+    }
+
     apply_kind_accessibility_state(&view.kind, &mut node);
     apply_table_semantics(&mut node);
     if node.role() == Role::RadioButton
@@ -438,6 +480,22 @@ pub(super) fn append_accessibility_nodes(
     }
 }
 
+pub(super) fn announcement_value(view: &ViewNode) -> Option<String> {
+    let own = match &view.kind {
+        ViewKind::Text(text)
+        | ViewKind::SelectableText(text)
+        | ViewKind::Title(text)
+        | ViewKind::Caption(text)
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } => {
+            let text = text.trim();
+            (!text.is_empty()).then(|| text.to_owned())
+        }
+        _ => None,
+    };
+    own.or_else(|| collect_descendant_text(&view.children))
+}
+
 pub(super) fn collect_descendant_text(children: &[ViewNode]) -> Option<String> {
     let mut parts = Vec::new();
     fn walk(node: &ViewNode, parts: &mut Vec<String>) {
@@ -481,13 +539,21 @@ pub(super) fn collect_descendant_text(children: &[ViewNode]) -> Option<String> {
 }
 
 fn apply_table_semantics(node: &mut Node) {
-    let Some(label) = node.label() else {
-        return;
-    };
     match node.role() {
         Role::Table => {
-            // Matches lowered label "Table, {rows} rows, {cols} columns"
-            if let Some(rest) = label.strip_prefix("Table, ") {
+            if node.row_count().is_some() && node.column_count().is_some() {
+                return;
+            }
+            // Legacy/declarative tables carry "Table, {rows} rows, {cols}
+            // columns" in the description (the label is just "Table").
+            let source = node
+                .description()
+                .filter(|text| text.starts_with("Table, "))
+                .or_else(|| node.label());
+            let Some(source) = source else {
+                return;
+            };
+            if let Some(rest) = source.strip_prefix("Table, ") {
                 let mut parts = rest.split(", ");
                 let rows = parts
                     .next()
@@ -497,26 +563,46 @@ fn apply_table_semantics(node: &mut Node) {
                     .next()
                     .and_then(|s| s.strip_suffix(" columns"))
                     .and_then(|s| s.parse::<usize>().ok());
-                if let Some(rows) = rows {
+                if let Some(rows) = rows
+                    && node.row_count().is_none()
+                {
                     node.set_row_count(rows);
                 }
-                if let Some(cols) = cols {
+                if let Some(cols) = cols
+                    && node.column_count().is_none()
+                {
                     node.set_column_count(cols);
                 }
             }
         }
         Role::Row => {
+            if node.row_index().is_some() {
+                return;
+            }
+            let Some(label) = node.label() else {
+                return;
+            };
             if label == "Header row" {
                 node.set_row_index(0);
             } else if let Some(rest) = label.strip_prefix("Row ")
                 && let Some(idx) = rest
-                    .split_whitespace()
-                    .next()
-                    .and_then(|s| s.parse::<usize>().ok())
+                    .first_word_index()
             {
                 node.set_row_index(idx);
             }
         }
         _ => {}
+    }
+}
+
+trait FirstWordIndex {
+    fn first_word_index(&self) -> Option<usize>;
+}
+
+impl FirstWordIndex for str {
+    fn first_word_index(&self) -> Option<usize> {
+        self.split_whitespace()
+            .next()
+            .and_then(|s| s.parse::<usize>().ok())
     }
 }

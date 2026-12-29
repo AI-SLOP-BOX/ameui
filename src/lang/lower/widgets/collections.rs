@@ -122,11 +122,16 @@ pub(super) fn lower_collections(
                 } else {
                     label_button.secondary()
                 };
-                let label_button = View::accessible(
+                let mut label_button = View::accessible(
                     View::Button(label_button),
-                    crate::view::AccessibilityRole::Button,
+                    crate::view::AccessibilityRole::TreeItem,
                     label.clone(),
-                );
+                )
+                .with_accessibility_level(depth)
+                .with_accessibility_selected(selected);
+                if has_children {
+                    label_button = label_button.with_accessibility_expanded(expanded);
+                }
                 let row = View::HStack(vec![disclosure, label_button]);
                 rows.push((
                     key,
@@ -144,7 +149,7 @@ pub(super) fn lower_collections(
                     },
                 ));
             }
-            View::virtual_list_windowed(
+            let list = View::virtual_list_windowed(
                 *height,
                 *row_height,
                 *overscan,
@@ -152,7 +157,8 @@ pub(super) fn lower_collections(
                 start_index,
                 requested_id,
                 rows,
-            )
+            );
+            View::accessible(list, crate::view::AccessibilityRole::Tree, "Tree")
         }
         Widget::Table { .. } => collections_table::lower_table(widget, states)?,
         _ => return Ok(None),

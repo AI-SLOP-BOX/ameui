@@ -217,10 +217,14 @@ impl WidgetRenderer {
                 accesskit::Live::Polite => crate::a11y_bridge::LivePolicy::Polite,
                 accesskit::Live::Assertive => crate::a11y_bridge::LivePolicy::Assertive,
             };
+            let fallback_value = tree
+                .node(view_id)
+                .and_then(a11y_nodes::announcement_value)
+                .unwrap_or_default();
             let current = crate::a11y_bridge::A11yNode::new(
                 format!("{:?}", ak_node.role()),
                 ak_node.label().unwrap_or(""),
-                ak_node.value().unwrap_or(""),
+                ak_node.value().unwrap_or(&fallback_value),
             );
             let decision = crate::a11y_bridge::announce(
                 &current,
