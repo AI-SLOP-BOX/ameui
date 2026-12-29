@@ -40,10 +40,10 @@ fn layout_geometry(node: &ViewNode, mut rect: Rect) -> Rect {
             left,
         } => {
             if let Some(left) = left {
-                rect.x = *left as f32;
+                rect.x += *left as f32;
             }
             if let Some(top) = top {
-                rect.y = *top as f32;
+                rect.y += *top as f32;
             }
             if let (Some(left), Some(right)) = (left, right)
                 && *right >= *left

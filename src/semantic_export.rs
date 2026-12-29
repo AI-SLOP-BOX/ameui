@@ -77,10 +77,10 @@ fn layout_geometry(node: &ViewNode, inherited: Geometry) -> Geometry {
             left,
         } => {
             if let Some(left) = left {
-                geometry.x = *left as f32;
+                geometry.x += *left as f32;
             }
             if let Some(top) = top {
-                geometry.y = *top as f32;
+                geometry.y += *top as f32;
             }
             if let (Some(left), Some(right)) = (left, right)
                 && *right >= *left
@@ -538,6 +538,31 @@ app SecureMaskBase {
         });
         let nodes = nodes.as_array().expect("array");
         assert_eq!(nodes[0]["bounds"], json!([15.0, 21.0, 60.0, 27.0]));
+    }
+
+    #[test]
+    fn positioned_offsets_are_relative_to_the_parent_origin() {
+        let built = View::Offset {
+            x: 40,
+            y: 20,
+            child: Box::new(
+                View::Positioned {
+                    top: Some(7),
+                    right: None,
+                    bottom: None,
+                    left: Some(5),
+                    child: Box::new(View::Button(ButtonView::new("P"))),
+                }
+                .frame(Some(100), Some(50)),
+            ),
+        }
+        .build()
+        .expect("tree builds");
+        let nodes = semantic_tree(&built.tree, 1.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0]["label"], "P");
+        assert_eq!(nodes[0]["bounds"], json!([45.0, 27.0, 100.0, 50.0]));
     }
 
     #[test]
