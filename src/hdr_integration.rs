@@ -7,9 +7,9 @@
 //!
 //! - [`crate::theme::Theme`] supplies semantic, gamma-encoded sRGB colors
 //!   (`vello::peniko::Color`, straight alpha).
-//! - [`crate::hdr`] supplies linear-light [`HdrColor`](crate::hdr::HdrColor),
-//!   [`HdrSupport`](crate::hdr::HdrSupport), and the monotonic
-//!   [`ToneMapper`](crate::hdr::ToneMapper) / [`composite`](crate::hdr::composite)
+//! - [`crate::hdr`] supplies linear-light [`crate::hdr::HdrColor`],
+//!   [`crate::hdr::HdrSupport`], and the monotonic
+//!   [`crate::hdr::ToneMapper`] / [`crate::hdr::composite`]
 //!   helpers.
 //!
 //! [`CompositeProfile`] carries the two decisions a compositor needs — what
