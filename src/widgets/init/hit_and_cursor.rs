@@ -55,9 +55,7 @@ impl WidgetRenderer {
         self.accordion_bounds.clear();
         self.pagination_bounds.clear();
         self.select_bounds.clear();
-        self.open_select = None;
         self.context_menu_bounds.clear();
-        self.open_context_menu = None;
         self.palette_bounds.clear();
         self.font_picker_bounds.clear();
         self.gradient_picker_bounds.clear();
