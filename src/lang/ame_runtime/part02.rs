@@ -14,6 +14,14 @@ impl AmeRuntime {
             }
         }
         if let Some((root, _)) = name.split_once('.') {
+            for (index, _) in name.match_indices('.') {
+                let ancestor = &name[..index];
+                let entry = self
+                    .binding_generations
+                    .entry(ancestor.to_owned())
+                    .or_default();
+                *entry = entry.saturating_add(1);
+            }
             let entry = self.binding_generations.entry(root.to_owned()).or_default();
             *entry = entry.saturating_add(1);
         } else {
@@ -213,6 +221,7 @@ impl AmeRuntime {
             }
             self.states.insert(name.to_owned(), value);
         }
+        self.refresh_binding_arena_paths(name);
         let leaf_only_fast_path = !name.contains('.')
             && self.binding_handles.contains_key(name)
             && self.can_fast_path_leaf_update();
@@ -255,6 +264,35 @@ impl AmeRuntime {
         handle: crate::retained_tree::BindingHandle,
     ) -> Option<&Value> {
         self.binding_arena.get(handle)
+    }
+
+    fn refresh_binding_arena_paths(&mut self, name: &str) {
+        let mut candidates = Vec::new();
+        let mut end = name.len();
+        loop {
+            candidates.push(name[..end].to_owned());
+            match name[..end].rfind('.') {
+                Some(position) => end = position,
+                None => break,
+            }
+        }
+        for candidate in candidates {
+            let Some(handle) = self.binding_handles.get(&candidate).copied() else {
+                continue;
+            };
+            let value = self
+                .states
+                .get(&candidate)
+                .cloned()
+                .or_else(|| {
+                    let (root, path) = candidate.split_once('.')?;
+                    let root_value = self.states.get(root)?;
+                    value_at_path(root_value, path).cloned()
+                });
+            if let Some(value) = value {
+                let _ = self.binding_arena.set(handle, value);
+            }
+        }
     }
 
     pub fn set_binding_by_handle(
@@ -534,6 +572,7 @@ impl AmeRuntime {
                 .insert((binding.to_owned(), key_field.clone()), generation);
         }
         self.states.insert(binding.to_owned(), Value::List(patched));
+        self.refresh_binding_arena_paths(binding);
         // Notification mirror of set_binding: hosts that watch generations
         // observe a monotonic bump only when the list actually changed.
         self.invalidate_view_tree_for_bindings(&[binding.to_owned()]);

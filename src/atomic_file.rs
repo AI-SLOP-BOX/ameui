@@ -65,7 +65,7 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
 
     let existing_permissions = match std::fs::symlink_metadata(path) {
         Ok(metadata) => {
-            if metadata.file_type().is_symlink() || metadata.is_dir() {
+            if !metadata.file_type().is_file() {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::Unsupported,
                     "atomic file write requires a regular file destination",
@@ -125,7 +125,7 @@ pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Resul
     use std::io::Read;
 
     let metadata = std::fs::symlink_metadata(path)?;
-    if metadata.file_type().is_symlink() || metadata.is_dir() {
+    if !metadata.file_type().is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
             "bounded file read requires a regular file source",
