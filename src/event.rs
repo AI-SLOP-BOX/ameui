@@ -189,9 +189,14 @@ impl Shortcut {
     /// Parses a standard shortcut string representation like `"Ctrl+S"`, `"Cmd+Shift+P"`, or `"Escape"`.
     pub fn parse(pattern: &str) -> Result<Self, String> {
         let mut modifiers = KeyModifiers::default();
-        let mut key = None;
+        let trimmed = pattern.trim();
+        let (modifiers_pattern, plus_key) = match trimmed.strip_suffix("++") {
+            Some(prefix) => (prefix, true),
+            None => (trimmed, trimmed == "+"),
+        };
+        let mut key = plus_key.then(|| "+".to_owned());
 
-        for part in pattern.split('+').map(|s| s.trim()) {
+        for part in modifiers_pattern.split('+').map(|s| s.trim()) {
             if part.is_empty() {
                 continue;
             }
