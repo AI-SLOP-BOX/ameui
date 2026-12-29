@@ -10,6 +10,11 @@ impl WidgetRenderer {
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
         let mut style = style;
+        style.direction = if self.text_direction.is_rtl() {
+            taffy::Direction::Rtl
+        } else {
+            taffy::Direction::Ltr
+        };
         let plain_action_button = matches!(
             &node.kind,
             ViewKind::Button {
