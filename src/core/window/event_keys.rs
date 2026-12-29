@@ -199,10 +199,7 @@ impl<A: App> AmeApplication<A> {
         _event_loop: &ActiveEventLoop,
         event: &AmeEvent,
     ) {
-        if self.dispatch_canvas_key(event)
-            || self.handle_clipboard_event(event)
-            || self.feed_key_sequences(event)
-        {
+        if self.handle_clipboard_event(event) || self.feed_key_sequences(event) {
             return;
         }
         match event {
@@ -606,24 +603,9 @@ impl<A: App> AmeApplication<A> {
             } => {
                 let host_undo = self.app.integrates_text_edit_undo();
                 self.widgets.set_host_text_undo_enabled(host_undo);
-                let prev_text = host_undo
-                    .then(|| self.widgets.focused_text_value())
-                    .flatten();
                 if !self.ime_composing
                     && let Some((id, value)) = self.widgets.edit_key(key, *modifiers)
                 {
-                    if host_undo {
-                        self.app
-                            .on_text_edit_commit(crate::app::TextEditUndoRecord {
-                                view_id: id,
-                                previous_value: prev_text.unwrap_or_default(),
-                                new_value: value.clone(),
-                                can_merge: matches!(
-                                    key.as_str(),
-                                    "Named(Backspace)" | "Named(Delete)"
-                                ),
-                            });
-                    }
                     if matches!(key.as_str(), "Named(Backspace)" | "Named(Delete)") {
                         self.dispatch_text_change_immediate(id, value);
                         if let Some(window) = self.window.clone() {

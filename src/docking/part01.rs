@@ -682,7 +682,12 @@ impl DockLayout {
                 .ok_or_else(|| DockError::MissingTabGroup(target_group.to_owned()))?
             }
         };
-        let next_destination = Self::from_root(destination_root)?;
+        let mut next_destination = Self::from_root(destination_root)?;
+        if let Some(maximized) = &destination.maximized_panel
+            && find_panel_group(&next_destination.root, maximized).is_some()
+        {
+            next_destination.maximized_panel = Some(maximized.clone());
+        }
         Ok((remaining_source, next_destination))
     }
 }

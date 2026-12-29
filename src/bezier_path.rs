@@ -40,7 +40,61 @@ impl CubicBezier {
         Self { p0, p1, p2, p3 }
     }
 
+    fn sanitized(self) -> Self {
+        Self {
+            p0: Vec2::new(
+                if self.p0.x.is_finite() {
+                    self.p0.x
+                } else {
+                    0.0
+                },
+                if self.p0.y.is_finite() {
+                    self.p0.y
+                } else {
+                    0.0
+                },
+            ),
+            p1: Vec2::new(
+                if self.p1.x.is_finite() {
+                    self.p1.x
+                } else {
+                    0.0
+                },
+                if self.p1.y.is_finite() {
+                    self.p1.y
+                } else {
+                    0.0
+                },
+            ),
+            p2: Vec2::new(
+                if self.p2.x.is_finite() {
+                    self.p2.x
+                } else {
+                    0.0
+                },
+                if self.p2.y.is_finite() {
+                    self.p2.y
+                } else {
+                    0.0
+                },
+            ),
+            p3: Vec2::new(
+                if self.p3.x.is_finite() {
+                    self.p3.x
+                } else {
+                    0.0
+                },
+                if self.p3.y.is_finite() {
+                    self.p3.y
+                } else {
+                    0.0
+                },
+            ),
+        }
+    }
+
     pub fn eval(self, t: f32) -> Vec2 {
+        let self_sanitized = self.sanitized();
         let t = if t.is_finite() {
             t.clamp(0.0, 1.0)
         } else {
@@ -54,8 +108,14 @@ impl CubicBezier {
         let c = 3.0 * u * t2;
         let d = t2 * t;
         Vec2::new(
-            a * self.p0.x + b * self.p1.x + c * self.p2.x + d * self.p3.x,
-            a * self.p0.y + b * self.p1.y + c * self.p2.y + d * self.p3.y,
+            a * self_sanitized.p0.x
+                + b * self_sanitized.p1.x
+                + c * self_sanitized.p2.x
+                + d * self_sanitized.p3.x,
+            a * self_sanitized.p0.y
+                + b * self_sanitized.p1.y
+                + c * self_sanitized.p2.y
+                + d * self_sanitized.p3.y,
         )
     }
 
@@ -87,6 +147,14 @@ impl CubicBezier {
         };
         let mut pts = vec![self.p0];
         flatten_rec(self, tol, 0, &mut pts);
+        for point in &mut pts {
+            if !point.x.is_finite() {
+                point.x = 0.0;
+            }
+            if !point.y.is_finite() {
+                point.y = 0.0;
+            }
+        }
         pts
     }
 

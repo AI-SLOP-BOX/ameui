@@ -150,6 +150,9 @@ impl InputShortcut {
 
     /// Returns `true` if a scroll delta and modifier state match.
     pub fn matches_wheel(&self, delta_x: f64, delta_y: f64, event_modifiers: KeyModifiers) -> bool {
+        if !delta_x.is_finite() || !delta_y.is_finite() {
+            return false;
+        }
         self.modifiers == event_modifiers
             && WheelDirection::from_delta(delta_x, delta_y)
                 .is_some_and(|dir| matches!(self.trigger, InputTrigger::Wheel(w) if w == dir))

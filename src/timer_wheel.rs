@@ -46,10 +46,7 @@ impl TimerScheduler {
         let id = self.next_id;
         self.entries.push(TimerEntry {
             id,
-            fire_at_ms: match self.now_ms.checked_add(step) {
-                Some(at) => at,
-                None => return TimerHandle(id),
-            },
+            fire_at_ms: self.now_ms.saturating_add(step),
             interval_ms: Some(step),
         });
         TimerHandle(id)
@@ -67,7 +64,7 @@ impl TimerScheduler {
         let mut fired = Vec::new();
         let mut i = 0_usize;
         while i < self.entries.len() {
-            if self.entries[i].fire_at_ms <= self.now_ms {
+            if self.entries[i].fire_at_ms <= self.now_ms && self.entries[i].fire_at_ms != u64::MAX {
                 let id = self.entries[i].id;
                 fired.push((self.entries[i].fire_at_ms, TimerHandle(id)));
                 if let Some(interval) = self.entries[i].interval_ms {
@@ -84,13 +81,13 @@ impl TimerScheduler {
                                 break;
                             }
                             None => {
-                                self.entries.swap_remove(i);
+                                self.entries.remove(i);
                                 break;
                             }
                         }
                     }
                 } else {
-                    self.entries.swap_remove(i);
+                    self.entries.remove(i);
                 }
             } else {
                 i += 1;
@@ -123,6 +120,7 @@ impl Debouncer {
     pub fn poll(&mut self, now_ms: u64) -> bool {
         if let Some(deadline) = self.pending_until_ms
             && now_ms >= deadline
+            && deadline != u64::MAX
         {
             self.pending_until_ms = None;
             return true;

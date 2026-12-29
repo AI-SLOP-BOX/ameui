@@ -151,6 +151,7 @@ impl<A: App> AmeApplication<A> {
             touch_gestures: TwoFingerTouchGestures::default(),
             ime_enabled: false,
             ime_composing: false,
+            canvases_pre_dispatched_gesture: false,
             last_ime_commit_at: None,
             modifiers: KeyModifiers::default(),
             key_sequences: crate::key_sequence::KeySequenceMatcher::default(),

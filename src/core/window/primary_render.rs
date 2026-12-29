@@ -326,6 +326,8 @@ impl<A: App> AmeApplication<A> {
                                                 device,
                                                 queue,
                                             );
+                                            self.multi_window
+                                                .recreate_secondary_surfaces(&mut new_context);
                                             self.context = new_context;
                                             *surface = new_surface;
                                             let _gen =
@@ -494,6 +496,7 @@ impl<A: App> AmeApplication<A> {
             .map_err(|error| format!("failed to recreate wgpu surface: {error}"))?;
             self.surface = Some(surface);
         }
+        let mut recreated_engine = false;
         if self.engine.is_none()
             && let Some(surface) = &self.surface
         {
@@ -501,6 +504,12 @@ impl<A: App> AmeApplication<A> {
             let engine = Engine::for_adapter(&device_handle.device, device_handle.adapter())
                 .map_err(|error| format!("failed to reinitialize Vello: {error}"))?;
             self.engine = Some(engine);
+            recreated_engine = true;
+        }
+        if recreated_engine && let Some(surface) = &self.surface {
+            let device = &self.context.devices[surface.dev_id].device;
+            let queue = &self.context.devices[surface.dev_id].queue;
+            crate::app::notify_gpu_ready(&mut self.app, device, queue);
         }
         self.widgets.invalidate_paint_cache();
         Ok(())
@@ -651,7 +660,11 @@ impl<A: App> AmeApplication<A> {
             | AmeEvent::PointerUp { .. }
             | AmeEvent::StylusPointer { .. } => self.dispatch_canvas_pointer(event),
             AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. } => {
-                self.dispatch_canvas_gesture(event)
+                let consumed = self.dispatch_canvas_gesture(event);
+                if !consumed {
+                    self.canvases_pre_dispatched_gesture = true;
+                }
+                consumed
             }
             _ => false,
         }

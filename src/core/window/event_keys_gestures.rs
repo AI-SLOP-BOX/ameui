@@ -24,7 +24,8 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
-                if self.dispatch_canvas_gesture(event) {
+                let pre_dispatched = std::mem::take(&mut self.canvases_pre_dispatched_gesture);
+                if !pre_dispatched && self.dispatch_canvas_gesture(event) {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

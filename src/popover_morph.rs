@@ -62,9 +62,21 @@ impl MorphRect {
 
     /// Converts the box bounds into [`vello::kurbo::Rect`].
     pub fn to_kurbo(self) -> vello::kurbo::Rect {
-        let x0 = f64::from(self.x);
-        let y0 = f64::from(self.y);
-        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(self.w), y0 + f64::from(self.h))
+        let x = if self.x.is_finite() { self.x } else { 0.0 };
+        let y = if self.y.is_finite() { self.y } else { 0.0 };
+        let w = if self.w.is_finite() {
+            self.w.max(0.0)
+        } else {
+            0.0
+        };
+        let h = if self.h.is_finite() {
+            self.h.max(0.0)
+        } else {
+            0.0
+        };
+        let x0 = f64::from(x);
+        let y0 = f64::from(y);
+        vello::kurbo::Rect::new(x0, y0, x0 + f64::from(w), y0 + f64::from(h))
     }
 
     /// Converts the rounded bounds into [`vello::kurbo::RoundedRect`].

@@ -51,6 +51,8 @@ impl WidgetRenderer {
             .state_for(&node.identity, TextEditorState::default())
             .map_err(|error| error.to_string())?;
         editor.update(|state| state.synchronize_controlled_value(value));
+        let effective_value = editor.with(|state| state.effective_value(value).to_owned());
+        let value = effective_value.as_str();
         let focused = !disabled && self.focused_text_field.as_ref() == Some(&node.identity);
         // REQ-525: on first focus, select the filename stem so inline
         // rename replaces the base name but keeps the extension.

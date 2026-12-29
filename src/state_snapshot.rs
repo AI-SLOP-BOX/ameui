@@ -108,6 +108,9 @@ impl StateSnapshot {
         let mut cur = 0_usize;
         let epoch = read_u64(payload, &mut cur)?;
         let count = read_u32(payload, &mut cur)? as usize;
+        if count > payload.len().saturating_sub(cur) {
+            return Err("snapshot entry count exceeds payload".into());
+        }
         let mut entries = BTreeMap::new();
         for _ in 0..count {
             let klen = read_u32(payload, &mut cur)? as usize;
@@ -129,7 +132,13 @@ impl StateSnapshot {
                         .map_err(|_| "unexpected end of snapshot".to_owned())?;
                     SnapshotValue::I64(i64::from_le_bytes(raw))
                 }
-                3 => SnapshotValue::F64(f64::from_bits(read_u64(payload, &mut cur)?)),
+                3 => {
+                    let value = f64::from_bits(read_u64(payload, &mut cur)?);
+                    if !value.is_finite() {
+                        return Err("non-finite f64 in snapshot".into());
+                    }
+                    SnapshotValue::F64(value)
+                }
                 4 => {
                     let slen = read_u32(payload, &mut cur)? as usize;
                     let sbytes = read_slice(payload, &mut cur, slen)?;
