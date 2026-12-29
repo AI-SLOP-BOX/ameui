@@ -63,6 +63,46 @@ impl BatteryStatusBackend for NoopBatteryStatusBackend {
     }
 }
 
+
+/// Native battery status backend using the Linux sysfs power-supply interface.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeBatteryStatusBackend;
+
+impl BatteryStatusBackend for NativeBatteryStatusBackend {
+    fn battery_status(&self) -> Option<BatteryStatus> {
+        #[cfg(target_os = "linux")]
+        {
+            let entries = std::fs::read_dir("/sys/class/power_supply").ok()?;
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = path.file_name()?.to_string_lossy();
+                if !name.starts_with("BAT") {
+                    continue;
+                }
+                let capacity = std::fs::read_to_string(path.join("capacity"))
+                    .ok()
+                    .and_then(|raw| raw.trim().parse::<f32>().ok())
+                    .map(|percent| percent / 100.0);
+                let charging = std::fs::read_to_string(path.join("status"))
+                    .map(|raw| matches!(raw.trim(), "Charging" | "Full"))
+                    .unwrap_or(false);
+                return Some(BatteryStatus { level: capacity, charging }.sanitized());
+            }
+            None
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            None
+        }
+    }
+}
+
+/// Queries battery status using the native platform backend.
+#[must_use]
+pub fn system_battery_status() -> Option<BatteryStatus> {
+    battery_status(&NativeBatteryStatusBackend)
+}
+
 /// Queries the current battery status via `backend`.
 #[must_use]
 pub fn battery_status(backend: &dyn BatteryStatusBackend) -> Option<BatteryStatus> {

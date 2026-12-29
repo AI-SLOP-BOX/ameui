@@ -49,12 +49,32 @@ pub fn enumerate_system_fonts_with(backend: &dyn SystemFontBackend) -> Vec<Strin
     normalize_font_families(backend.font_families())
 }
 
+/// Native system font enumeration backed by the shared Fontique collection.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeSystemFontBackend;
+
+impl SystemFontBackend for NativeSystemFontBackend {
+    fn font_families(&self) -> Vec<String> {
+        let mut font_cx = parley::FontContext::default();
+        crate::parley_raster::seed_fallback_font_if_empty(&mut font_cx);
+        font_cx
+            .collection
+            .family_names()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
 /// Lists sorted, deduplicated system font family names using the default platform backend.
-///
-/// Safely returns an empty list on headless/WASM targets until native font enumeration
-/// (CoreText / DirectWrite / Fontconfig) is linked.
 pub fn enumerate_system_fonts() -> Vec<String> {
-    enumerate_system_fonts_with(&NoopSystemFontBackend)
+    #[cfg(target_arch = "wasm32")]
+    {
+        enumerate_system_fonts_with(&NoopSystemFontBackend)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        enumerate_system_fonts_with(&NativeSystemFontBackend)
+    }
 }
 
 #[cfg(test)]
@@ -71,7 +91,11 @@ mod tests {
 
     #[test]
     fn sorts_deduplicates_and_trims_font_families() {
-        assert!(enumerate_system_fonts().is_empty());
+        let native = enumerate_system_fonts();
+        assert!(
+            native.windows(2).all(|pair| pair[0].to_lowercase() <= pair[1].to_lowercase()),
+            "system fonts must be sorted and deduplicated"
+        );
 
         let backend = FixedFonts(vec!["  ", "Roboto", "arial", "Arial", " Inter "]);
         let fonts = enumerate_system_fonts_with(&backend);
