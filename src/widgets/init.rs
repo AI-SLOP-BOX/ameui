@@ -179,6 +179,8 @@ impl Default for WidgetRenderer {
             previous_layout_bounds: HashMap::new(),
             last_dirty_region: crate::dirty_region::DirtyRegion::default(),
             dirty_region_skipped_nodes: 0,
+            last_frame_reused_scene: false,
+            last_frame_tree_unchanged: false,
             adaptive_quality: quality::AdaptiveQuality::default(),
             a11y_last_announced: HashMap::new(),
             a11y_announcements: Vec::new(),
