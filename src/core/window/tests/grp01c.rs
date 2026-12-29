@@ -1,0 +1,248 @@
+use super::*;
+
+#[test]
+fn emit_cancelled_primary_touch_sends_single_cancelled_event_and_clears_active_touch() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 7,
+        pressure: Some(0.5),
+        start_x: 10.0,
+        start_y: 20.0,
+        last_x: 34.0,
+        last_y: 56.0,
+        move_delta_x: 24.0,
+        move_delta_y: 36.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: true,
+    });
+
+    assert!(app.emit_cancelled_primary_touch());
+    assert!(app.pointer_gestures.active_touch.is_none());
+    // Calling again after clear must not duplicate the terminal phase.
+    assert!(!app.emit_cancelled_primary_touch());
+
+    let touch_events: Vec<_> = app
+        .app
+        .events
+        .iter()
+        .filter(|event| matches!(event, AmeEvent::Touch { .. }))
+        .collect();
+    assert_eq!(touch_events.len(), 1);
+    assert!(matches!(
+        touch_events[0],
+        AmeEvent::Touch {
+            pointer_id: 7,
+            phase: crate::event::TouchPhase::Cancelled,
+            x,
+            y,
+            pressure: Some(p),
+        } if (*x - 34.0).abs() < f64::EPSILON
+            && (*y - 56.0).abs() < f64::EPSILON
+            && (*p - 0.5).abs() < f32::EPSILON
+    ));
+}
+
+#[test]
+fn focus_loss_emits_cancelled_for_active_primary_touch_once() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 9,
+        pressure: None,
+        start_x: 15.0,
+        start_y: 25.0,
+        last_x: 45.0,
+        last_y: 65.0,
+        move_delta_x: 30.0,
+        move_delta_y: 40.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: true,
+    });
+
+    app.handle_focus_lost();
+    assert!(app.pointer_gestures.active_touch.is_none());
+    // A second focus loss must not emit a duplicate Cancelled event.
+    app.handle_focus_lost();
+
+    let touch_events: Vec<_> = app
+        .app
+        .events
+        .iter()
+        .filter(|event| matches!(event, AmeEvent::Touch { .. }))
+        .collect();
+    assert_eq!(touch_events.len(), 1);
+    assert!(matches!(
+        touch_events[0],
+        AmeEvent::Touch {
+            pointer_id: 9,
+            phase: crate::event::TouchPhase::Cancelled,
+            x,
+            y,
+            pressure: None,
+        } if (*x - 45.0).abs() < f64::EPSILON && (*y - 65.0).abs() < f64::EPSILON
+    ));
+}
+
+#[test]
+fn synthetic_touch_routes_canvas_pointer_down_move_up() {
+    struct RecordingCanvasPointerApp {
+        events: Vec<crate::app::CanvasPointerEvent>,
+    }
+
+    impl App for RecordingCanvasPointerApp {
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            self.events.push(event);
+            true
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingCanvasPointerApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let bounds = lay_out_single_canvas(&mut app, "scene");
+    let (x0, y0) = (f64::from(bounds.x) + 12.0, f64::from(bounds.y) + 18.0);
+    let (x1, y1) = (x0 + 20.0, y0 + 10.0);
+
+    app.pointer_gestures.active_touch = Some(ActiveTouch {
+        pointer_id: 1,
+        pressure: None,
+        start_x: x0,
+        start_y: y0,
+        last_x: x0,
+        last_y: y0,
+        move_delta_x: 0.0,
+        move_delta_y: 0.0,
+        scroll_can_x: false,
+        scroll_can_y: false,
+        scrolling: false,
+        down_dispatched: false,
+    });
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Started, x0, y0);
+    if let Some(active) = app.pointer_gestures.active_touch.as_mut() {
+        active.last_x = x1;
+        active.last_y = y1;
+        active.move_delta_x = x1 - x0;
+        active.move_delta_y = y1 - y0;
+    }
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Moved, x1, y1);
+    app.dispatch_primary_touch_event(None, 1, crate::event::TouchPhase::Ended, x1, y1);
+
+    let phases: Vec<_> = app.app.events.iter().map(|event| event.phase).collect();
+    assert_eq!(
+        phases.first().copied(),
+        Some(crate::app::CanvasPointerPhase::Down)
+    );
+    assert_eq!(
+        phases.last().copied(),
+        Some(crate::app::CanvasPointerPhase::Up)
+    );
+    assert!(
+        phases.len() >= 3,
+        "expected intermediate move/enter event, got {phases:?}"
+    );
+}
+
+#[test]
+fn accessibility_set_value_enforces_editable_and_length_limits() {
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let enabled = View::TextField(crate::view::TextFieldView::new("", "enabled"));
+    let disabled = View::TextField(crate::view::TextFieldView::new("", "disabled").disabled(true));
+    let read_only =
+        View::TextField(crate::view::TextFieldView::new("", "readonly").read_only(true));
+    let tree = View::VStack(vec![enabled, disabled, read_only])
+        .build()
+        .expect("builds")
+        .tree;
+    let enabled_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[0].identity);
+    let disabled_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[1].identity);
+    let readonly_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[2].identity);
+    let mut scene = vello::Scene::new();
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+
+    // Disabled, read-only, and stale targets must never emit TextChanged.
+    for target in [disabled_a11y.0, readonly_a11y.0, 999_999] {
+        app.handle_accessibility_action(accesskit::ActionRequest {
+            action: accesskit::Action::SetValue,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: accesskit::NodeId(target),
+            data: Some(accesskit::ActionData::Value("blocked".into())),
+        });
+    }
+    let changed_before = app
+        .app
+        .events
+        .iter()
+        .filter(|e| matches!(e, AmeEvent::TextFieldChanged(..)))
+        .count();
+    assert_eq!(changed_before, 0);
+
+    // Enabled target normalizes line breaks and clamps oversized payloads.
+    let oversized = format!(
+        "a\nb\r\n{}",
+        "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 50)
+    );
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::SetValue,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: enabled_a11y,
+        data: Some(accesskit::ActionData::Value(oversized.into())),
+    });
+    let changed_values: Vec<&str> = app
+        .app
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            AmeEvent::TextFieldChanged(_, value) => Some(value.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changed_values.len(), 1);
+    assert!(!changed_values[0].contains('\n'));
+    assert!(!changed_values[0].contains('\r'));
+    assert_eq!(
+        changed_values[0].chars().count(),
+        crate::cap_policy::MAX_PASTE_CHARS
+    );
+}
