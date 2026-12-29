@@ -148,6 +148,56 @@ pub fn clear_window_overlay_icon(window_key: &str) {
     }
 }
 
+/// Clears the global and every per-window overlay icon.
+pub fn clear_all_overlay_icons() {
+    set_overlay_icon(None, "");
+    if let Ok(mut guard) = WINDOW_OVERLAY_ICONS.write() {
+        guard.clear();
+    }
+}
+
+/// Releases all overlay icon state during application shutdown.
+pub fn shutdown_taskbar_overlays() {
+    clear_all_overlay_icons();
+}
+
+/// Builds the Windows PowerShell script that sets an overlay icon on `hwnd`.
+///
+/// The script is pure and testable; execution is performed by the host when a
+/// native window handle is available (`AMEUI_TASKBAR_HWND`).
+#[must_use]
+pub fn windows_overlay_ps_script(hwnd: u64, icon_path: &std::path::Path, description: &str) -> String {
+    let icon_path = icon_path.to_string_lossy().replace('\'', "''");
+    let description = description.replace('\'', "''").replace('"', "`\"");
+    format!(
+        "Add-Type -AssemblyName System.Drawing; \
+         Add-Type -TypeDefinition @\"\n\
+         using System;\n\
+         using System.Runtime.InteropServices;\n\
+         [ComImport, Guid(\"ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\n\
+         interface ITaskbarList3 {{\n\
+           void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h);\n\
+           void MarkFullscreenWindow(IntPtr h, [MarshalAs(UnmanagedType.Bool)] bool f);\n\
+           void SetProgressValue(IntPtr h, ulong c, ulong t); void SetProgressState(IntPtr h, int s);\n\
+           void RegisterTab(IntPtr t, IntPtr m); void UnregisterTab(IntPtr t); void SetTabOrder(IntPtr t, IntPtr a);\n\
+           void SetTabActive(IntPtr t, IntPtr m, uint d); void ThumbBarAddButtons(IntPtr h, uint c, IntPtr b);\n\
+           void ThumbBarUpdateButtons(IntPtr h, uint c, IntPtr b); void ThumbBarSetImageList(IntPtr h, IntPtr i);\n\
+           void SetOverlayIcon(IntPtr h, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string desc);\n\
+         }}\n\
+         public static class Overlay {{\n\
+           public static void Set(IntPtr hwnd, IntPtr icon, string desc) {{\n\
+             var t = (ITaskbarList3)new TaskbarList(); t.HrInit(); t.SetOverlayIcon(hwnd, icon, desc);\n\
+           }}\n\
+           [ComImport, Guid(\"56FDF344-FD6D-11d0-958A-006097C9A090\")]\n\
+           class TaskbarList {{}}\n\
+         }}\n\
+         \"@; \
+         $icon = New-Object System.Drawing.Icon('{icon_path}'); \
+         [Overlay]::Set([IntPtr]{hwnd}, $icon.Handle, '{description}'); \
+         $icon.Dispose()"
+    )
+}
+
 /// Returns whether taskbar overlay icons are supported on `os`.
 pub const fn overlay_icon_supported_for_os(os: &str) -> bool {
     let b = os.as_bytes();
@@ -217,5 +267,25 @@ mod tests {
 
         clear_window_overlay_icon("main");
         assert!(window_overlay_icon_state("main").is_empty());
+    }
+
+    #[test]
+    fn shutdown_clears_global_and_window_overlays() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let icon = OverlayIcon::from_rgba(16, 16, vec![255; 16 * 16 * 4]).unwrap();
+        set_overlay_icon(Some(icon.clone()), "busy");
+        set_window_overlay_icon("win-a", Some(icon), "working");
+        assert!(!overlay_icon_state().is_empty());
+        assert!(!window_overlay_icon_state("win-a").is_empty());
+
+        shutdown_taskbar_overlays();
+        assert!(overlay_icon_state().is_empty());
+        assert!(window_overlay_icon_state("win-a").is_empty());
+
+        let script = windows_overlay_ps_script(42, std::path::Path::new("C:\\a'b.ico"), "it's");
+        assert!(script.contains("SetOverlayIcon"));
+        assert!(script.contains("[IntPtr]42"));
+        assert!(script.contains("'it''s'"));
+        assert!(script.contains("C:\\a''b.ico"));
     }
 }
