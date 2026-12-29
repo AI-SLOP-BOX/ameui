@@ -37,6 +37,7 @@ pub struct Engine {
     pipeline_cache_path: Option<std::path::PathBuf>,
     surface_retry_count: u32,
     device_lost: Arc<AtomicBool>,
+    use_cpu: bool,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
@@ -78,15 +79,34 @@ fn install_device_lost_callback(device: &vello::wgpu::Device, flag: Arc<AtomicBo
     });
 }
 
+fn adapter_requires_cpu_fallback(adapter: &vello::wgpu::Adapter) -> bool {
+    !adapter
+        .get_downlevel_capabilities()
+        .flags
+        .contains(vello::wgpu::DownlevelFlags::SHADER_F16_IN_F32)
+}
+
 impl Engine {
     pub fn new(device: &vello::wgpu::Device) -> Result<Self, vello::Error> {
+        Self::new_with_use_cpu(device, false)
+    }
+
+    pub fn for_adapter(
+        device: &vello::wgpu::Device,
+        adapter: &vello::wgpu::Adapter,
+    ) -> Result<Self, vello::Error> {
+        let use_cpu = adapter_requires_cpu_fallback(adapter);
+        Self::new_with_use_cpu(device, use_cpu)
+    }
+
+    fn new_with_use_cpu(device: &vello::wgpu::Device, use_cpu: bool) -> Result<Self, vello::Error> {
         let device_lost = Arc::new(AtomicBool::new(false));
         install_device_lost_callback(device, Arc::clone(&device_lost));
         let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
         let renderer = Renderer::new(
             device,
             RendererOptions {
-                use_cpu: false,
+                use_cpu,
                 antialiasing_support: [AaConfig::Area].into_iter().collect(),
                 num_init_threads: NonZeroUsize::new(1),
                 pipeline_cache: pipeline_cache.clone(),
@@ -107,6 +127,7 @@ impl Engine {
             pipeline_cache_path,
             surface_retry_count: 0,
             device_lost,
+            use_cpu,
         })
     }
 
@@ -289,9 +310,27 @@ impl Engine {
     /// resources (HDR tone-map / overlay / alpha-mask) after a device reset
     /// or surface loss while keeping the pipeline cache path intact.
     pub fn recreate_renderer(&mut self, device: &vello::wgpu::Device) -> Result<(), RenderError> {
+        self.recreate_renderer_with_use_cpu(device, self.use_cpu)
+    }
+
+    pub fn recreate_renderer_for_adapter(
+        &mut self,
+        device: &vello::wgpu::Device,
+        adapter: &vello::wgpu::Adapter,
+    ) -> Result<(), RenderError> {
+        let use_cpu = adapter_requires_cpu_fallback(adapter);
+        self.recreate_renderer_with_use_cpu(device, use_cpu)
+    }
+
+    fn recreate_renderer_with_use_cpu(
+        &mut self,
+        device: &vello::wgpu::Device,
+        use_cpu: bool,
+    ) -> Result<(), RenderError> {
         self.device_lost.store(false, Ordering::Release);
         install_device_lost_callback(device, Arc::clone(&self.device_lost));
         self.device = device.clone();
+        self.use_cpu = use_cpu;
         self.surface_retry_count = self.surface_retry_count.saturating_add(1);
         self.hdr_tone_map = None;
         self.pending_hdr_layers.clear();
@@ -301,7 +340,7 @@ impl Engine {
         self.renderer = vello::Renderer::new(
             device,
             vello::RendererOptions {
-                use_cpu: false,
+                use_cpu,
                 antialiasing_support: vello::AaSupport::all(),
                 num_init_threads: None,
                 pipeline_cache: self.pipeline_cache.clone(),
