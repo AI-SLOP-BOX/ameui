@@ -9,7 +9,7 @@ impl MultiWindowHost {
         engine: &mut Engine,
         app: &mut A,
         state_context: &StateContext,
-        view_state: &mut ViewStateStore,
+        _view_state: &mut ViewStateStore,
     ) {
         let Some(state) = self.secondary.get_mut(key) else {
             return;
@@ -52,7 +52,12 @@ impl MultiWindowHost {
         state
             .widgets
             .set_presence_enabled(adaptation.exit_retention);
-        state.widgets.set_reduced_motion(adaptation.reduced_motion);
+        state.widgets.set_reduced_motion(
+            adaptation.reduced_motion || crate::system_appearance::prefers_reduced_motion(),
+        );
+        state
+            .widgets
+            .set_text_direction(app.window_config().text_direction);
         state
             .widgets
             .set_layout_motion_interpolation(app.layout_motion_interpolation());
@@ -62,6 +67,12 @@ impl MultiWindowHost {
         state
             .widgets
             .set_layout_inspector_enabled(app.show_layout_inspector_overlay());
+        state
+            .widgets
+            .set_viewport_insets(crate::platform::combine_viewport_insets(
+                app.viewport_insets(),
+                crate::platform::safe_area_insets(),
+            ));
         let theme = app.theme();
         state.widgets.set_design_tokens(app.design_token_set());
         let config = app.window_config_for(key);
@@ -73,26 +84,27 @@ impl MultiWindowHost {
             .view_state
             .take()
             .unwrap_or_else(|| state_context.view_state_store());
-        let view_state = &mut window_view_state;
-        let built = match app.window_view_with_state(key, view_state).build() {
+        let built = match app
+            .window_view_with_state(key, &mut window_view_state)
+            .build()
+        {
             Ok(built) => built,
             Err(error) => {
+                state.view_state = Some(window_view_state);
                 render_failure_frame(context, &mut state.surface, engine, &error.to_string());
                 return;
             }
         };
-        let _same_tree = state.last_view_tree.as_deref() == Some(&built.tree)
-            && state.last_layout_scale_bits == Some((scale_factor as f32).to_bits());
         state.actions = built.actions;
         let mut logical_scene = Scene::new();
         let assets = app.asset_store();
-        if let Err(error) = super::secondary_canvas::render_with_canvas(
+        let render_result = super::secondary_canvas::render_with_canvas(
             state,
             super::secondary_canvas::SecondaryCanvasRenderCtx {
                 context,
                 engine,
                 app,
-                view_state,
+                view_state: &mut window_view_state,
                 state_context,
                 tree: &built.tree,
                 viewport,
@@ -101,7 +113,9 @@ impl MultiWindowHost {
                 assets: &assets,
             },
             &mut logical_scene,
-        ) {
+        );
+        if let Err(error) = render_result {
+            state.view_state = Some(window_view_state);
             render_failure_frame(context, &mut state.surface, engine, &error);
             return;
         }
@@ -123,7 +137,7 @@ impl MultiWindowHost {
                 &built.tree,
                 &config.title,
                 &canvas_items,
-                Some(view_state),
+                Some(&window_view_state),
             );
             adapter.update_if_active(|| update);
         }

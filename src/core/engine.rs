@@ -331,12 +331,17 @@ impl Engine {
         install_device_lost_callback(device, Arc::clone(&self.device_lost));
         self.device = device.clone();
         self.use_cpu = use_cpu;
+        self.queue = None;
         self.surface_retry_count = self.surface_retry_count.saturating_add(1);
         self.hdr_tone_map = None;
         self.pending_hdr_layers.clear();
         self.hdr_overlay = None;
         self.alpha_mask = None;
+        self.gpu_timer = crate::core::gpu_timer::GpuTimestampPool::new_if_supported(device);
         self.last_render_passes.clear();
+        let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
+        self.pipeline_cache = pipeline_cache;
+        self.pipeline_cache_path = pipeline_cache_path;
         self.renderer = vello::Renderer::new(
             device,
             vello::RendererOptions {

@@ -79,6 +79,7 @@ impl<A: App> AmeApplication<A> {
         let Some(window) = self.window.clone() else {
             return;
         };
+        let mut surface_resized = false;
         if let Some(size) = self.pending_surface_size.take()
             && size.width > 0
             && size.height > 0
@@ -87,6 +88,7 @@ impl<A: App> AmeApplication<A> {
         {
             self.context
                 .resize_surface(surface, size.width, size.height);
+            surface_resized = true;
         }
         let scale_factor = valid_scale_factor(window.scale_factor());
         let scale_bits = (scale_factor as f32).to_bits();
@@ -267,10 +269,22 @@ impl<A: App> AmeApplication<A> {
         self.sync_ime_cursor_area(&window);
         self.sync_window_title();
 
-        if self.widgets.should_skip_gpu_presentation()
-            && self.last_presented_frame.is_some()
-            && self.pending_input_releases.count.is_none_or(|count| count == 0)
-        {
+        let live_size = window.inner_size();
+        let surface_matches_window =
+            !surface_resized && live_size.width == surf_w && live_size.height == surf_h;
+        let device_ready = self
+            .engine
+            .as_ref()
+            .is_some_and(|engine| !engine.is_device_lost());
+        if primary_can_skip_presentation(
+            self.widgets.should_skip_gpu_presentation(),
+            self.last_presented_frame.is_some(),
+            self.pending_input_releases
+                .count
+                .is_none_or(|count| count == 0),
+            surface_matches_window,
+            device_ready,
+        ) {
             if self.widgets.take_followup_redraw_request() {
                 window.request_redraw();
             }

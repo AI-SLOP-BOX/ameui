@@ -376,6 +376,25 @@ mod tests {
     }
 
     #[test]
+    fn zero_entry_budget_disables_image_cache_admission() {
+        let mut cache = ImageCache::default();
+        cache.set_budget(crate::memory_budget::Budget {
+            max_bytes: MAX_CACHE_BYTES,
+            max_entries: 0,
+        });
+        let image = ImageData {
+            data: Blob::new(Arc::new(vec![0; 4])),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: 1,
+            height: 1,
+        };
+        cache.insert("item", image, 4);
+        assert!(cache.entries.is_empty());
+        assert_eq!(cache.bytes, 0);
+    }
+
+    #[test]
     fn fit_image_handles_zero_dimensions_without_panicking() {
         let zero_src = image::DynamicImage::ImageRgba8(image::RgbaImage::new(0, 0));
         let out = fit_image(zero_src, 32, 32, ImageFit::Cover);
