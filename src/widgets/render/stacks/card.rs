@@ -33,6 +33,14 @@ impl WidgetRenderer {
                 effective_radius =
                     super::concentric::concentric_child_radius(parent_radius, parent_padding);
             }
+            if let Some(crate::design_tokens::PropertyValue::Radius(radius)) = self
+                .sample_property_transition(
+                    &node.identity,
+                    crate::design_tokens::TransitionProperty::Radius,
+                )
+            {
+                effective_radius = radius.top_left.max(0.0);
+            }
             if declared_radius.is_some() {
                 let this_card_padding: f32 = match &node.kind {
                     ViewKind::CardStyled {
@@ -49,11 +57,11 @@ impl WidgetRenderer {
                 hover_color_override,
                 hover_border_color_override,
                 hover_strength,
-                background,
-                border_color,
+                mut background,
+                mut border_color,
                 radius,
                 border_enabled,
-                border_width,
+                mut border_width,
                 hover_elevation,
             ) = match &node.kind {
                 ViewKind::CardStyled {
@@ -95,6 +103,30 @@ impl WidgetRenderer {
                     3.0,
                 ),
             };
+            if let Some(crate::design_tokens::PropertyValue::Color(color)) = self
+                .sample_property_transition(
+                    &node.identity,
+                    crate::design_tokens::TransitionProperty::FillColor,
+                )
+            {
+                background = color.to_peniko();
+            }
+            if let Some(crate::design_tokens::PropertyValue::Color(color)) = self
+                .sample_property_transition(
+                    &node.identity,
+                    crate::design_tokens::TransitionProperty::BorderColor,
+                )
+            {
+                border_color = color.to_peniko();
+            }
+            if let Some(crate::design_tokens::PropertyValue::Number(width)) = self
+                .sample_property_transition(
+                    &node.identity,
+                    crate::design_tokens::TransitionProperty::BorderWidth,
+                )
+            {
+                border_width = (width as f32).clamp(0.0, 32.0);
+            }
             // Cards are layout containers, not tab stops. Reflect focus
             // from an interactive descendant on the containing surface —
             // but a static surface (strength and elevation both zero,

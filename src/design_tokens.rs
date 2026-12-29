@@ -38,6 +38,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::theme::Theme;
 use crate::transition::Ease;
 
 /// Maximum alias hops followed by [`TokenSet::resolve`] before a cycle (or an
@@ -624,6 +625,196 @@ impl PropertyTransition {
 impl Default for PropertyTransition {
     fn default() -> Self {
         Self::new(PropertyValue::Number(0.0), PropertyValue::Number(1.0), 160)
+    }
+}
+
+/// The paint properties a renderer can animate with a [`PropertyTransition`].
+///
+/// Each property declares the [`PropertyKind`] its target must carry; a
+/// transition whose target has the wrong kind is ignored rather than producing
+/// a nonsensical paint value. `Opacity` is listed only for completeness — the
+/// existing opacity path remains — while the remaining variants are the
+/// general, non-opacity set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TransitionProperty {
+    FillColor,
+    BorderColor,
+    BorderWidth,
+    Radius,
+    PositionX,
+    PositionY,
+    Width,
+    Height,
+    Opacity,
+}
+
+impl TransitionProperty {
+    /// The property value kind this channel requires.
+    pub const fn expected_kind(self) -> PropertyKind {
+        match self {
+            TransitionProperty::FillColor | TransitionProperty::BorderColor => PropertyKind::Color,
+            TransitionProperty::Radius => PropertyKind::Radius,
+            TransitionProperty::BorderWidth
+            | TransitionProperty::PositionX
+            | TransitionProperty::PositionY
+            | TransitionProperty::Width
+            | TransitionProperty::Height
+            | TransitionProperty::Opacity => PropertyKind::Number,
+        }
+    }
+
+    /// Stable lowercase name for diagnostics.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            TransitionProperty::FillColor => "fill_color",
+            TransitionProperty::BorderColor => "border_color",
+            TransitionProperty::BorderWidth => "border_width",
+            TransitionProperty::Radius => "radius",
+            TransitionProperty::PositionX => "position_x",
+            TransitionProperty::PositionY => "position_y",
+            TransitionProperty::Width => "width",
+            TransitionProperty::Height => "height",
+            TransitionProperty::Opacity => "opacity",
+        }
+    }
+}
+
+/// A retargetable transition between two [`PropertyValue`]s.
+///
+/// Unlike [`PropertyTransition`] (a stateless pair of endpoints), this keeps
+/// the current sampled value so a new target can start *from wherever the
+/// animation is right now*. That is what makes interruption and reversal
+/// continuous: the caller supplies the millisecond clock, retargets at any
+/// instant, and every sample stays pinned to an explicit `u64` time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PropertyTransitionState {
+    transition: PropertyTransition,
+    started_ms: u64,
+    current: PropertyValue,
+}
+
+impl PropertyTransitionState {
+    /// Start a transition at `start_ms` from one property value to another.
+    pub fn new(
+        from: PropertyValue,
+        to: PropertyValue,
+        duration_ms: u64,
+        ease: Ease,
+        start_ms: u64,
+    ) -> Self {
+        Self {
+            transition: PropertyTransition::new(from, to, duration_ms).with_ease(ease),
+            started_ms: start_ms,
+            current: from,
+        }
+    }
+
+    /// Start a transition from a resolved token value to another token value.
+    pub fn from_tokens(
+        from: TokenValue,
+        to: TokenValue,
+        duration_ms: u64,
+        ease: Ease,
+        start_ms: u64,
+    ) -> Self {
+        let from: PropertyValue = from.into();
+        let to: PropertyValue = to.into();
+        Self::new(from, to, duration_ms, ease, start_ms)
+    }
+
+    /// The current destination.
+    pub const fn target(&self) -> PropertyValue {
+        self.transition.to()
+    }
+
+    /// The value at the previous sample.
+    pub const fn current(&self) -> PropertyValue {
+        self.current
+    }
+
+    /// The millisecond at which the current leg began.
+    pub const fn started_ms(&self) -> u64 {
+        self.started_ms
+    }
+
+    /// Duration of the current leg in milliseconds.
+    pub const fn duration_ms(&self) -> u64 {
+        self.transition.duration_ms()
+    }
+
+    /// Sample and advance the stored current value at `now_ms`.
+    ///
+    /// Clocks that run backwards (or samples before the start) fail closed to
+    /// the start of the current leg instead of wrapping elapsed time.
+    pub fn sample_at(&mut self, now_ms: u64) -> PropertyValue {
+        let elapsed = now_ms.saturating_sub(self.started_ms);
+        self.current = self.transition.sample_ms(elapsed);
+        self.current
+    }
+
+    /// Whether the current leg has reached its target at `now_ms`.
+    pub fn is_complete(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.started_ms) >= self.transition.duration_ms()
+    }
+
+    /// Whether the state is settled on its target at `now_ms`.
+    pub fn is_settled(&mut self, now_ms: u64) -> bool {
+        self.sample_at(now_ms) == self.transition.to()
+    }
+
+    /// Retarget to `to`, starting from the value currently sampled at
+    /// `now_ms`. Returns `false` when `to` has the wrong kind for this state's
+    /// property, leaving the existing transition untouched.
+    ///
+    /// A retarget while still in flight is the interruption case: the current
+    /// in-between value becomes the new leg's start, so the value never jumps.
+    /// Retargeting to the original start mid-flight is the reversal case; the
+    /// same rule sends it smoothly back from the current sample.
+    pub fn retarget(
+        &mut self,
+        to: PropertyValue,
+        duration_ms: u64,
+        ease: Ease,
+        now_ms: u64,
+    ) -> bool {
+        if to.kind() != self.transition.to().kind() {
+            return false;
+        }
+        let current = self.sample_at(now_ms);
+        self.transition = PropertyTransition::new(current, to, duration_ms).with_ease(ease);
+        self.started_ms = now_ms;
+        self.current = current;
+        true
+    }
+}
+
+impl TokenSet {
+    /// Resolve this token set onto a base [`Theme`], returning the effective
+    /// theme used by widget paint paths.
+    ///
+    /// Precedence (low to high): the base theme's own field value, inherited
+    /// parent tokens, local tokens and aliases (local shadows parent). Only
+    /// tokens present in this set override the theme; a missing token or a
+    /// wrong-kind token leaves the base field untouched. An explicit app
+    /// [`Theme`] override therefore wins for any field the token set does not
+    /// bind, while a bound token always takes precedence over the base value.
+    pub fn apply_to_theme(&self, theme: &Theme) -> Theme {
+        let mut effective = *theme;
+        for &name in Theme::COLOR_TOKEN_NAMES {
+            if let Some(color) = self.resolve_color(name)
+                && effective.set_token_color(name, color.to_peniko())
+            {
+                continue;
+            }
+        }
+        for &name in Theme::NUMBER_TOKEN_NAMES {
+            if let Some(value) = self.resolve_number(name)
+                && effective.set_token_number(name, f64::from(value))
+            {
+                continue;
+            }
+        }
+        effective
     }
 }
 

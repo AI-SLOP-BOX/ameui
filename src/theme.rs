@@ -445,6 +445,163 @@ impl Theme {
                 .unwrap_or(color_from_json(v.get("text")?)?),
         })
     }
+
+    /// Read a semantic color by its design-token name.
+    ///
+    /// Token names are the same lowercase snake_case field names exposed by
+    /// [`Theme::to_json`], so a token set can bind `"accent"` or `"surface"`
+    /// without a second lookup table.
+    pub fn token_color(&self, name: &str) -> Option<Color> {
+        Some(match name {
+            "background" => self.background,
+            "surface" => self.surface,
+            "surface_border" => self.surface_border,
+            "text" => self.text,
+            "secondary_text" => self.secondary_text,
+            "placeholder_text" => self.placeholder_text,
+            "accent" => self.accent,
+            "accent_hover" => self.accent_hover,
+            "accent_pressed" => self.accent_pressed,
+            "accent_text" => self.accent_text,
+            "secondary_button" => self.secondary_button,
+            "secondary_button_hover" => self.secondary_button_hover,
+            "secondary_button_pressed" => self.secondary_button_pressed,
+            "secondary_button_text" => self.secondary_button_text,
+            "destructive_button" => self.destructive_button,
+            "destructive_button_hover" => self.destructive_button_hover,
+            "destructive_button_pressed" => self.destructive_button_pressed,
+            "destructive_text" => self.destructive_text,
+            "disabled_button" => self.disabled_button,
+            "disabled_text" => self.disabled_text,
+            "input_background" => self.input_background,
+            "input_border" => self.input_border,
+            "selection" => self.selection,
+            "focus_ring" => self.focus_ring,
+            "ime_underline" => self.ime_underline,
+            _ => return None,
+        })
+    }
+
+    /// Override a semantic color by design-token name. Returns `false` when
+    /// `name` is not a color token.
+    pub fn set_token_color(&mut self, name: &str, color: Color) -> bool {
+        let field = match name {
+            "background" => &mut self.background,
+            "surface" => &mut self.surface,
+            "surface_border" => &mut self.surface_border,
+            "text" => &mut self.text,
+            "secondary_text" => &mut self.secondary_text,
+            "placeholder_text" => &mut self.placeholder_text,
+            "accent" => &mut self.accent,
+            "accent_hover" => &mut self.accent_hover,
+            "accent_pressed" => &mut self.accent_pressed,
+            "accent_text" => &mut self.accent_text,
+            "secondary_button" => &mut self.secondary_button,
+            "secondary_button_hover" => &mut self.secondary_button_hover,
+            "secondary_button_pressed" => &mut self.secondary_button_pressed,
+            "secondary_button_text" => &mut self.secondary_button_text,
+            "destructive_button" => &mut self.destructive_button,
+            "destructive_button_hover" => &mut self.destructive_button_hover,
+            "destructive_button_pressed" => &mut self.destructive_button_pressed,
+            "destructive_text" => &mut self.destructive_text,
+            "disabled_button" => &mut self.disabled_button,
+            "disabled_text" => &mut self.disabled_text,
+            "input_background" => &mut self.input_background,
+            "input_border" => &mut self.input_border,
+            "selection" => &mut self.selection,
+            "focus_ring" => &mut self.focus_ring,
+            "ime_underline" => &mut self.ime_underline,
+            _ => return false,
+        };
+        *field = color;
+        true
+    }
+
+    /// Read a numeric design token (radius, padding, or font size).
+    pub fn token_number(&self, name: &str) -> Option<f64> {
+        Some(match name {
+            "panel_radius" => self.panel_radius,
+            "panel_padding_x" => self.panel_padding_x,
+            "panel_padding_y" => self.panel_padding_y,
+            "control_radius" => self.control_radius,
+            "input_radius" => self.input_radius,
+            "body_font_size" => f64::from(self.body_font_size),
+            "title_font_size" => f64::from(self.title_font_size),
+            "caption_font_size" => f64::from(self.caption_font_size),
+            _ => return None,
+        })
+    }
+
+    /// Override a numeric design token. Returns `false` for unknown names.
+    pub fn set_token_number(&mut self, name: &str, value: f64) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        let value = value.max(0.0);
+        let field = match name {
+            "panel_radius" => &mut self.panel_radius,
+            "panel_padding_x" => &mut self.panel_padding_x,
+            "panel_padding_y" => &mut self.panel_padding_y,
+            "control_radius" => &mut self.control_radius,
+            "input_radius" => &mut self.input_radius,
+            "body_font_size" => {
+                self.body_font_size = value as f32;
+                return true;
+            }
+            "title_font_size" => {
+                self.title_font_size = value as f32;
+                return true;
+            }
+            "caption_font_size" => {
+                self.caption_font_size = value as f32;
+                return true;
+            }
+            _ => return false,
+        };
+        *field = value;
+        true
+    }
+
+    /// Names of every semantic color token in declaration order.
+    pub const COLOR_TOKEN_NAMES: &'static [&'static str] = &[
+        "background",
+        "surface",
+        "surface_border",
+        "text",
+        "secondary_text",
+        "placeholder_text",
+        "accent",
+        "accent_hover",
+        "accent_pressed",
+        "accent_text",
+        "secondary_button",
+        "secondary_button_hover",
+        "secondary_button_pressed",
+        "secondary_button_text",
+        "destructive_button",
+        "destructive_button_hover",
+        "destructive_button_pressed",
+        "destructive_text",
+        "disabled_button",
+        "disabled_text",
+        "input_background",
+        "input_border",
+        "selection",
+        "focus_ring",
+        "ime_underline",
+    ];
+
+    /// Names of every numeric design token in declaration order.
+    pub const NUMBER_TOKEN_NAMES: &'static [&'static str] = &[
+        "panel_radius",
+        "panel_padding_x",
+        "panel_padding_y",
+        "control_radius",
+        "input_radius",
+        "body_font_size",
+        "title_font_size",
+        "caption_font_size",
+    ];
 }
 
 fn color_to_json(c: Color) -> serde_json::Value {
