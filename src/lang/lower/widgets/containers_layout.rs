@@ -509,6 +509,21 @@ pub(crate) fn lower_containers_layout(
             weight: *weight,
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },
+        Widget::FillAvailable {
+            min_width,
+            max_width,
+            min_height,
+            max_height,
+            priority,
+            child,
+        } => View::fill_available(
+            lower_widget(child, states, components, component_stack)?,
+            *min_width,
+            *max_width,
+            *min_height,
+            *max_height,
+            *priority,
+        ),
         Widget::Align { alignment, child } => View::Aligned {
             alignment: *alignment,
             child: Box::new(lower_widget(child, states, components, component_stack)?),

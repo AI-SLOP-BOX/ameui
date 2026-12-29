@@ -191,6 +191,29 @@ pub(super) fn validate_containers(
             }
             validate_widget(child, ctx)?;
         }
+        Widget::FillAvailable {
+            min_width,
+            max_width,
+            min_height,
+            max_height,
+            priority,
+            child,
+        } => {
+            let bounds_ok = |min: Option<u32>, max: Option<u32>| {
+                !min.is_some_and(|value| !(1..=32_768).contains(&value))
+                    && !max.is_some_and(|value| !(1..=32_768).contains(&value))
+                    && !matches!((min, max), (Some(min), Some(max)) if min > max)
+            };
+            if !bounds_ok(*min_width, *max_width) || !bounds_ok(*min_height, *max_height) {
+                return Err(
+                    "FillAvailable bounds must be 1–32768 and ordered".to_owned(),
+                );
+            }
+            if !(1..=64).contains(priority) {
+                return Err("FillAvailable priority must be between 1 and 64".to_owned());
+            }
+            validate_widget(child, ctx)?;
+        }
         Widget::Align { child, .. } => {
             validate_widget(child, ctx)?;
         }

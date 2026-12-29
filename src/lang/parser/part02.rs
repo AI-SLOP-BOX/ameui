@@ -658,6 +658,7 @@ impl Parser {
             command_history: super::CommandHistory::new(100),
             action_metadata,
             app_event_sender: None,
+            window_manager: None,
             toast_queue: crate::notification::ToastQueue::default(),
             async_guards: crate::async_guard::AsyncActionGuard::default(),
             field_validations: {

@@ -15,6 +15,10 @@ impl crate::app::App for AmeRuntime {
         self.app_event_sender = Some(sender);
     }
 
+    fn on_window_manager_ready(&mut self, manager: crate::app::WindowManager) {
+        self.window_manager = Some(manager);
+    }
+
     fn on_task_manager_ready(&mut self, tasks: crate::task::TaskManager) {
         self.task_manager = Some(tasks);
     }
