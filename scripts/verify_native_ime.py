@@ -140,10 +140,52 @@ def run_live(args: argparse.Namespace) -> int:
         try:
             time.sleep(args.startup_sec)
             if sys_name == "Linux" and shutil.which("xdotool"):
-                subprocess.run(["xdotool", "mousemove", "240", "120", "click", "1"], env=env, check=False)
-                time.sleep(0.2)
-                subprocess.run(["xdotool", "type", "--delay", "30", args.keys], env=env, check=False)
-                subprocess.run(["xdotool", "key", "Return"], env=env, check=False)
+                search = subprocess.run(
+                    ["xdotool", "search", "--name", "IME Native Probe"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                window_ids = [line.strip() for line in search.stdout.splitlines() if line.strip()]
+                if window_ids:
+                    window_id = window_ids[-1]
+                    subprocess.run(
+                        ["xdotool", "windowfocus", "--sync", window_id],
+                        env=env,
+                        check=False,
+                        timeout=5,
+                    )
+                    subprocess.run(
+                        [
+                            "xdotool",
+                            "mousemove",
+                            "--window",
+                            window_id,
+                            "120",
+                            "90",
+                            "click",
+                            "1",
+                        ],
+                        env=env,
+                        check=False,
+                        timeout=5,
+                    )
+                else:
+                    subprocess.run(
+                        ["xdotool", "mousemove", "240", "120", "click", "1"],
+                        env=env,
+                        check=False,
+                        timeout=5,
+                    )
+                time.sleep(0.3)
+                subprocess.run(
+                    ["xdotool", "type", "--delay", "30", args.keys],
+                    env=env,
+                    check=False,
+                    timeout=15,
+                )
+                subprocess.run(["xdotool", "key", "Return"], env=env, check=False, timeout=5)
             elif sys_name == "Darwin":
                 script = (
                     'tell application "System Events"\n'
@@ -153,7 +195,35 @@ def run_live(args: argparse.Namespace) -> int:
                     '  key code 36\n'
                     'end tell\n'
                 )
-                subprocess.run(["osascript", "-e", script], check=False)
+                subprocess.run(["osascript", "-e", script], check=False, timeout=15)
+            elif sys_name == "Windows":
+                keys = args.keys.replace("'", "''")
+                script = (
+                    "Add-Type -AssemblyName System.Windows.Forms; "
+                    "Add-Type @'\n"
+                    "using System;\n"
+                    "using System.Runtime.InteropServices;\n"
+                    "public class AmeImeWindow {\n"
+                    "  [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);\n"
+                    "  [DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h);\n"
+                    "  [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr h, int n);\n"
+                    "}\n"
+                    "'@; "
+                    "$h = [AmeImeWindow]::FindWindow($null, 'IME Native Probe'); "
+                    "if ($h -ne [IntPtr]::Zero) { "
+                    "[AmeImeWindow]::ShowWindow($h, 9) | Out-Null; "
+                    "[AmeImeWindow]::SetForegroundWindow($h) | Out-Null; "
+                    "Start-Sleep -Milliseconds 350 }; "
+                    "[System.Windows.Forms.SendKeys]::SendWait('{TAB}'); "
+                    "Start-Sleep -Milliseconds 150; "
+                    f"[System.Windows.Forms.SendKeys]::SendWait('{keys}'); "
+                    "[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')"
+                )
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-Sta", "-Command", script],
+                    check=False,
+                    timeout=20,
+                )
             time.sleep(0.6)
         finally:
             proc.terminate()

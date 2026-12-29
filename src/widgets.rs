@@ -412,7 +412,10 @@ pub struct WidgetRenderer {
     /// Measured variable-height virtual-list row heights.
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
     virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
-    virtual_measure_signatures: HashMap<crate::view::NodePath, u64>,
+    /// Content signature per mounted virtual-list child, keyed by list and
+    /// child identity. Window shifts keep prior row measurements; only a row
+    /// whose own content changed loses its cached height.
+    virtual_measure_signatures: HashMap<crate::view::NodePath, HashMap<crate::view::NodePath, u64>>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     native_surfaces: Vec<NativeSurfaceRecord>,
     /// Recorded host scenes per canvas slot, replayed while clean.

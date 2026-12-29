@@ -338,3 +338,6 @@ mod translucent_card;
 mod virtual_filter_panic;
 #[path = "measurement/visual_gate.rs"]
 mod visual_gate;
+
+#[path = "measurement/variable_virtual_height.rs"]
+mod variable_virtual_height;

@@ -292,6 +292,15 @@ impl<A: App> AmeApplication<A> {
                     if let Some((id, value)) = self.widgets.insert_text(kept) {
                         self.notify_text_change(id, value);
                     }
+                    self.ime_composing = false;
+                    let _ = self.widgets.select_search_clear_preedit();
+                    let _ = self.widgets.palette_clear_preedit();
+                    self.widgets.cancel_preedit();
+                    self.widgets.reset_caret_blink();
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
                 }
                 Ok(None) => {}
                 Err(message) => self.app.on_event(&AmeEvent::ClipboardFailed {
