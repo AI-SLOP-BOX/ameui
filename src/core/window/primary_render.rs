@@ -296,9 +296,13 @@ impl<A: App> AmeApplication<A> {
                                 present_mode,
                             )) {
                                 Ok(new_surface) => {
-                                    let device = &new_context.devices[new_surface.dev_id].device;
-                                    let queue = &new_context.devices[new_surface.dev_id].queue;
-                                    match engine.recreate_renderer(device) {
+                                    let device_handle = &new_context.devices[new_surface.dev_id];
+                                    let device = &device_handle.device;
+                                    let queue = &device_handle.queue;
+                                    match engine.recreate_renderer_for_adapter(
+                                        device,
+                                        device_handle.adapter(),
+                                    ) {
                                         Ok(()) => {
                                             self.widgets.set_gpu_text_decoration(Some(
                                                 std::sync::Arc::new(
@@ -490,8 +494,8 @@ impl<A: App> AmeApplication<A> {
         if self.engine.is_none()
             && let Some(surface) = &self.surface
         {
-            let device = &self.context.devices[surface.dev_id].device;
-            let engine = Engine::new(device)
+            let device_handle = &self.context.devices[surface.dev_id];
+            let engine = Engine::for_adapter(&device_handle.device, device_handle.adapter())
                 .map_err(|error| format!("failed to reinitialize Vello: {error}"))?;
             self.engine = Some(engine);
         }
