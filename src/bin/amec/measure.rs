@@ -66,7 +66,7 @@ fn run_inner(
         max_headless_frame_ms,
         max_overflows,
         max_clipped_text_pixels,
-        quality_options,
+        mut quality_options,
         no_overflow_labels,
         no_clip_labels,
         output_format,
@@ -378,6 +378,22 @@ fn run_inner(
                     ime_input_assertions: &mut ime_input_assertions,
                 },
             )?;
+            if quality_options.bench_interaction {
+                quality_options.bench_interaction_samples = collect_interaction_benchmark_samples(
+                    &pointer_timings,
+                    &drag_timings,
+                    &gesture_timings,
+                    &focus_timings,
+                    &action_timings,
+                    &click_timings,
+                    &type_timings,
+                    &key_press_timings,
+                    &scale_change_timings,
+                    &system_theme_timings,
+                    &window_focus_timings,
+                    &file_drop_timings,
+                );
+            }
             if scenario_report.is_none()
                 && let Some(path) = scenario_path.as_deref()
             {
@@ -781,6 +797,57 @@ pub(crate) use host_app_probe::run_host_app_probe;
 mod interactions;
 #[path = "measure/min_width.rs"]
 pub(crate) mod min_width;
+fn collect_interaction_benchmark_samples(
+    pointer_timings: &[serde_json::Value],
+    drag_timings: &[serde_json::Value],
+    gesture_timings: &[serde_json::Value],
+    focus_timings: &[serde_json::Value],
+    action_timings: &[serde_json::Value],
+    click_timings: &[serde_json::Value],
+    type_timings: &[serde_json::Value],
+    key_press_timings: &[serde_json::Value],
+    scale_change_timings: &[serde_json::Value],
+    system_theme_timings: &[serde_json::Value],
+    window_focus_timings: &[serde_json::Value],
+    file_drop_timings: &[serde_json::Value],
+) -> Vec<f64> {
+    let mut samples = Vec::new();
+    for entries in [
+        pointer_timings,
+        gesture_timings,
+        focus_timings,
+        action_timings,
+        click_timings,
+        type_timings,
+        key_press_timings,
+        scale_change_timings,
+        system_theme_timings,
+        window_focus_timings,
+        file_drop_timings,
+    ] {
+        for entry in entries {
+            if let Some(value) = entry.get("dispatch_and_rebuild_ms").and_then(serde_json::Value::as_f64) {
+                samples.push(value);
+            } else {
+                let dispatch = entry.get("dispatch_ms").and_then(serde_json::Value::as_f64);
+                let rebuild = entry.get("rebuild_ms").and_then(serde_json::Value::as_f64);
+                if let (Some(dispatch), Some(rebuild)) = (dispatch, rebuild) {
+                    samples.push(dispatch + rebuild);
+                }
+            }
+        }
+    }
+    for entry in drag_timings {
+        if let Some(values) = entry.get("samples_ms").and_then(serde_json::Value::as_array) {
+            samples.extend(values.iter().filter_map(serde_json::Value::as_f64));
+        } else if let Some(p95) = entry.get("p95_ms").and_then(serde_json::Value::as_f64) {
+            samples.push(p95);
+        }
+    }
+    samples.retain(|sample| sample.is_finite());
+    samples
+}
+
 #[path = "measure/quality_audits.rs"]
 pub(crate) mod quality_audits;
 #[path = "measure/scenario.rs"]

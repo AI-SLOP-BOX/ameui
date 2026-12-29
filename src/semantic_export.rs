@@ -200,7 +200,7 @@ fn inferred_role(kind: &ViewKind) -> Option<&'static str> {
         ViewKind::DropTarget { .. } => "droptarget",
         ViewKind::GestureSurface { .. } => "gesture",
         ViewKind::Canvas { .. } => "canvas",
-        ViewKind::Ledger { .. } => "group",
+        ViewKind::Ledger { .. } | ViewKind::DeckSwitcher { .. } => "group",
         // Paint effects are decorative single-child wrappers, but exposing
         // them as groups makes the effect (and its target) observable in the
         // accessible export instead of silently disappearing from it.
@@ -242,6 +242,7 @@ fn inferred_label(kind: &ViewKind) -> String {
         ViewKind::Badge { text, .. } => text.clone(),
         ViewKind::Accordion { header, .. } => header.clone(),
         ViewKind::Ledger { title, .. } => title.clone(),
+        ViewKind::DeckSwitcher { .. } => "Deck switcher".to_owned(),
         ViewKind::PaintEffect { spec } => match spec {
             crate::view::PaintEffectSpec::LiquidGlass { .. } => "Liquid glass".to_owned(),
             crate::view::PaintEffectSpec::PathMorph { .. } => "Path morph".to_owned(),

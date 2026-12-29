@@ -133,6 +133,34 @@ impl StaticViewEmitter {
                 self.emit_children(node)?;
                 self.output.push_str("])");
             }
+            crate::view::ViewKind::DeckSwitcher {
+                config,
+                header,
+                dismiss_action,
+                change_action,
+            } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::DeckSwitcher {{ config: ame_ui::deck_switcher::DeckConfig {{ card_width: {:?}, card_height: {:?}, stack_offset: {:?}, side_scale_step: {:?}, min_scale: {:?}, side_dim: {:?}, axis_lock_threshold: {:?}, rubber_band: {:?}, dismiss_distance: {:?}, dismiss_velocity: {:?}, snap_velocity: {:?}, gap_close_rate: {:?}, header_height: {:?} }}, header: {:?}, dismiss_action: {:?}.map(ToOwned::to_owned), change_action: {:?}.map(ToOwned::to_owned), children: vec![",
+                    config.card_width,
+                    config.card_height,
+                    config.stack_offset,
+                    config.side_scale_step,
+                    config.min_scale,
+                    config.side_dim,
+                    config.axis_lock_threshold,
+                    config.rubber_band,
+                    config.dismiss_distance,
+                    config.dismiss_velocity,
+                    config.snap_velocity,
+                    config.gap_close_rate,
+                    config.header_height,
+                    header,
+                    dismiss_action,
+                    change_action
+                ));
+                self.emit_children(node)?;
+                self.output.push_str("] }");
+            }
             crate::view::ViewKind::Knob {
                 value,
                 min,

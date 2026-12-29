@@ -735,6 +735,13 @@ pub(crate) enum Widget {
         title: String,
         children: Vec<Widget>,
     },
+    DeckSwitcher {
+        config: crate::deck_switcher::DeckConfig,
+        header: bool,
+        dismiss_action: Option<String>,
+        change_action: Option<String>,
+        children: Vec<Widget>,
+    },
     NotificationToast {
         on_success: Option<String>,
         on_failure: Option<String>,

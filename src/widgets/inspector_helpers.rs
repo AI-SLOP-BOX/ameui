@@ -92,6 +92,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Card | ViewKind::CardStyled { .. } => "Card",
         ViewKind::Spacer => "Spacer",
         ViewKind::Ledger { .. } => "Ledger",
+        ViewKind::DeckSwitcher { .. } => "DeckSwitcher",
         ViewKind::ScrollView { .. } => "ScrollView",
         ViewKind::HorizontalScrollView { .. } => "HorizontalScrollView",
         ViewKind::SyncScroll { .. } => "SyncScroll",

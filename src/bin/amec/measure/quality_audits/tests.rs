@@ -439,3 +439,53 @@ Modal(is_open: modal_open, on_close: noop) {
         "expected glass card over bg text to fail modal_occlusion: {modal}"
     );
 }
+
+#[test]
+fn bench_interaction_reports_p95_and_enforces_budget() {
+    let source = r#"
+app BenchInteractionProbe {
+  window { title: "Bench" size: 320, 200 min_size: 240, 160 }
+  view { VStack(spacing: 8) { Card { Text("Card") } Button("Go") {} } }
+}
+"#;
+    let runtime = ame_ui::lang::compile("bench_interaction_probe.ame", source).unwrap();
+    let viewport = ame_ui::app::Viewport { width: 320, height: 200 };
+    let mut harness =
+        ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+    let report = harness.measurement_report().unwrap();
+    let opts = QualityAuditOptions {
+        bench_interaction: true,
+        bench_interaction_samples: vec![1.0, 2.0, 3.0],
+        max_p95_ms: Some(3.0),
+        ..Default::default()
+    };
+    let (json, passed, _) =
+        evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+    assert!(passed, "benchmark should pass under budget: {json}");
+    let bench = json["quality_assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|assertion| assertion["kind"] == "interaction_benchmark")
+        .expect("interaction benchmark assertion");
+    assert_eq!(bench["samples"], 3);
+    assert_eq!(bench["max_p95_ms"], 3.0);
+    assert!(bench["p95_ms"].as_f64().unwrap() >= 2.0);
+
+    let tight = QualityAuditOptions {
+        max_p95_ms: Some(2.5),
+        ..opts
+    };
+    let (json_fail, passed_fail, failed_kinds) =
+        evaluate_frame(&mut harness, &report, None, &tight, viewport, 1.0, None).unwrap();
+    assert!(!passed_fail);
+    assert!(failed_kinds.iter().any(|kind| kind == "interaction_benchmark"));
+    assert!(
+        json_fail["quality_assertions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|assertion| assertion["kind"] == "interaction_benchmark"
+                && assertion["passed"] == false)
+    );
+}

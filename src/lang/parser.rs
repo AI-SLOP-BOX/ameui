@@ -35,6 +35,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "CompositeInput",
     "CurveEditor",
     "DatePicker",
+    "DeckSwitcher",
     "Diff",
     "DiffView",
     "Divider",

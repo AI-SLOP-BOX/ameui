@@ -589,6 +589,7 @@ fn push_drag_timing(
         "gpu_p50_ms": trace.gpu_p50_ms,
         "gpu_p95_ms": trace.gpu_p95_ms,
         "timing_scope": trace.timing_scope,
+        "samples_ms": trace.samples_ms,
         "viewport": [viewport.width, viewport.height],
         "scale_factor": scale_factor,
     });
