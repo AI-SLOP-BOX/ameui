@@ -189,27 +189,22 @@ impl<T: Lerp + Default> Track<T> {
             return T::default();
         }
         let frame = finite_or(frame, self.keyframes[0].frame);
-        let first = &self.keyframes[0];
-        if frame <= first.frame {
-            return first.value;
+        let next = self.keyframes.partition_point(|k| k.frame <= frame);
+        if next == 0 {
+            return self.keyframes[0].value;
         }
-        let last = &self.keyframes[self.keyframes.len() - 1];
-        if frame >= last.frame {
-            return last.value;
+        let a = &self.keyframes[next - 1];
+        if next == self.keyframes.len() || a.frame == frame {
+            return a.value;
         }
-        for pair in self.keyframes.windows(2) {
-            let (a, b) = (&pair[0], &pair[1]);
-            if frame >= a.frame && frame <= b.frame {
-                let span = b.frame - a.frame;
-                let t = if span > 0.0 {
-                    ((frame - a.frame) / span).clamp(0.0, 1.0)
-                } else {
-                    1.0
-                };
-                return a.value.lerp(b.value, t);
-            }
-        }
-        last.value
+        let b = &self.keyframes[next];
+        let span = b.frame - a.frame;
+        let t = if span > 0.0 {
+            ((frame - a.frame) / span).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        a.value.lerp(b.value, t)
     }
 }
 
