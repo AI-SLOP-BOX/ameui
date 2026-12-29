@@ -253,7 +253,6 @@ impl WidgetRenderer {
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
         self.last_frame_reused_scene = false;
-        self.last_frame_tree_unchanged = false;
         // A host that owns an animation clock installs its per-frame override
         // on the renderer; this is the single live draw entry point the
         // window uses, so the override reaches real Vello output here. `None`
@@ -296,7 +295,6 @@ impl WidgetRenderer {
         let reconcile_now = self.animation_time_override.unwrap_or_else(Instant::now);
         self.last_reconcile_stats = self.retained_tree.reconcile(&tree.root, reconcile_now);
         let (tree_unchanged, _) = tree.compare_with_limits(self.last_painted_tree.as_ref())?;
-        self.last_frame_tree_unchanged = tree_unchanged;
         if !tree_unchanged {
             tree.validate()?;
             self.tree_generation = self.tree_generation.wrapping_add(1);
@@ -391,6 +389,7 @@ impl WidgetRenderer {
                 self.canvas_scenes_reused = self.canvas_by_id.len();
             }
             self.canvas_frame_dirty_cache.clear();
+            self.last_frame_reused_scene = true;
             scene.append(&self.cached_scene, None);
             self.append_active_text_overlay(scene);
             self.draw_notification_center(scene, viewport, theme);
@@ -698,16 +697,8 @@ impl WidgetRenderer {
         self.draw_notification_center(scene, viewport, theme);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.draw_row_reorder_indicator(scene);
-        let frame_matches_previous = tree_unchanged
-            && !animation_active
-            && !virtual_range_changed
-            && self.last_dirty_region.is_empty()
-            && self.last_painted_viewport == Some(viewport)
-            && self.last_painted_scale_bits == Some(scale_bits)
-            && self.last_painted_theme == Some(*theme);
         self.cached_scene = widget_scene;
         self.scene_cache_valid = true;
-        self.last_frame_reused_scene = frame_matches_previous;
         if !tree_unchanged {
             self.last_painted_tree = Some(tree.clone());
         }

@@ -18,6 +18,25 @@ pub(super) fn count_view_nodes(node: &crate::view::ViewNode) -> usize {
     1 + node.children.iter().map(count_view_nodes).sum::<usize>()
 }
 
+/// Gates the dirty-region GPU skip. An unchanged cached frame may skip
+/// presentation only when the surface matches the live window (not freshly
+/// resized), the GPU device is healthy, and queued input was already released;
+/// otherwise the frame must still be submitted so resized/stale contents and
+/// device-loss recovery are not dropped.
+pub(super) fn primary_can_skip_presentation(
+    widgets_skip: bool,
+    has_presented_frame: bool,
+    input_releases_pending: bool,
+    surface_matches_window: bool,
+    device_ready: bool,
+) -> bool {
+    widgets_skip
+        && has_presented_frame
+        && !input_releases_pending
+        && surface_matches_window
+        && device_ready
+}
+
 #[cfg(target_os = "linux")]
 pub(super) struct SoftwarePresentX11Ctx<'a> {
     pub(super) window: &'a Window,
@@ -131,5 +150,30 @@ mod tray_standby_tests {
 
         app.wake_from_tray_standby();
         assert!(!app.tray_standby);
+    }
+}
+
+#[cfg(test)]
+mod presentation_skip_tests {
+    use super::primary_can_skip_presentation;
+
+    #[test]
+    fn dirty_skip_requires_matching_surface_and_healthy_device() {
+        assert!(primary_can_skip_presentation(true, true, false, true, true));
+        assert!(
+            !primary_can_skip_presentation(true, true, false, false, true),
+            "fresh resize or mismatched window size must present"
+        );
+        assert!(
+            !primary_can_skip_presentation(true, true, false, true, false),
+            "device loss must reach the recovery path instead of skipping"
+        );
+        assert!(!primary_can_skip_presentation(
+            true, false, false, true, true
+        ));
+        assert!(!primary_can_skip_presentation(true, true, true, true, true));
+        assert!(!primary_can_skip_presentation(
+            false, true, false, true, true
+        ));
     }
 }

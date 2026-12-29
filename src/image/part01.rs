@@ -76,7 +76,7 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
         image: ImageData,
         bytes: usize,
     ) {
-        if bytes > self.budget.max_bytes {
+        if bytes > self.budget.max_bytes || self.budget.max_entries == 0 {
             return;
         }
         if let Some(previous) = self.entries.remove(&key) {
