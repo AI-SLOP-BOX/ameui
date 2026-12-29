@@ -58,6 +58,24 @@ impl<A: App> AmeApplication<A> {
     }
 
     #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
+    fn detach_native_menu(menu: &mut Option<muda::Menu>, _window: &Window) {
+        if let Some(menu) = menu.take() {
+            #[cfg(target_os = "macos")]
+            menu.remove_for_nsapp();
+            #[cfg(target_os = "windows")]
+            {
+                use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                if let Ok(handle) = _window.window_handle()
+                    && let RawWindowHandle::Win32(handle) = handle.as_raw()
+                {
+                    // SAFETY: the HWND came from winit and belongs to this window.
+                    let _ = unsafe { menu.remove_for_hwnd(handle.hwnd.get()) };
+                }
+            }
+        }
+    }
+
+    #[cfg(all(feature = "tray", any(target_os = "macos", target_os = "windows")))]
     pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
         use std::collections::HashSet;
@@ -123,6 +141,7 @@ impl<A: App> AmeApplication<A> {
         }
         if groups.is_empty() {
             self.last_native_menus.clear();
+            Self::detach_native_menu(&mut self.native_menu, _window);
             return Ok(());
         }
         let mut ids = HashSet::new();
@@ -143,6 +162,7 @@ impl<A: App> AmeApplication<A> {
         }
         if !has_items {
             self.last_native_menus.clear();
+            Self::detach_native_menu(&mut self.native_menu, _window);
             return Ok(());
         }
 
