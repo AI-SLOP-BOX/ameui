@@ -79,3 +79,31 @@ fn drop_indicator_follows_the_drag() {
         "indicator must sit at the insertion boundary: {indicator:?}"
     );
 }
+
+#[test]
+fn indicator_spans_only_the_active_selection_group() {
+    let mut renderer = WidgetRenderer::new();
+    let row = |slot: u32, group: &str, key: &str, x: f32| SelectionBounds {
+        id: ViewId(slot as u64),
+        identity: crate::view::NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(slot)],
+        },
+        group: group.to_owned(),
+        key: key.to_owned(),
+        x,
+        y: 0.0,
+        width: 100.0,
+        height: 20.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    };
+    renderer.selection_bounds.push(row(1, "left", "a", 10.0));
+    renderer.selection_bounds.push(row(2, "left", "b", 10.0));
+    renderer.selection_bounds.push(row(3, "right", "c", 300.0));
+
+    assert!(renderer.begin_row_reorder(20.0, 5.0));
+    let (left, _, right) = renderer
+        .row_reorder_indicator()
+        .expect("indicator while dragging");
+    assert_eq!((left, right), (10.0, 110.0));
+}
