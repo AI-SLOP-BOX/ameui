@@ -245,7 +245,12 @@ pub(super) fn lower_inputs(
                 .map(|expression| evaluate(expression, states).map(|value| value.display()))
                 .transpose()?,
         },
-        Widget::Icon { name, size, color } => {
+        Widget::Icon {
+            name,
+            size,
+            color,
+            spin_ms,
+        } => {
             let resolved_name = match evaluate(name, states)? {
                 Value::String(s) if s.contains('{') && s.contains('}') => {
                     render_template(&s, states)?
@@ -253,7 +258,7 @@ pub(super) fn lower_inputs(
                 Value::String(s) => s,
                 _ => return Err("Icon name expression must be String".to_owned()),
             };
-            View::Svg {
+            let icon = View::Svg {
                 source: if let Some(color) = color {
                     crate::icons::svg_with_color(&resolved_name, *size, color)?
                 } else {
@@ -265,6 +270,13 @@ pub(super) fn lower_inputs(
                 fit: ImageFit::Contain,
                 primary: None,
                 secondary: None,
+            };
+            match spin_ms {
+                Some(duration_ms) => View::Spin {
+                    duration_ms: *duration_ms,
+                    child: Box::new(icon),
+                },
+                None => icon,
             }
         }
         Widget::Image {
@@ -280,6 +292,31 @@ pub(super) fn lower_inputs(
             fit: fit.unwrap_or(ImageFit::Cover),
             corner_radius: *corner_radius,
         },
+        Widget::Bitmap {
+            asset_id,
+            revision,
+            width,
+            height,
+            fit,
+        } => {
+            let resolved_id = match evaluate(asset_id, states)? {
+                Value::String(s) if s.contains('{') && s.contains('}') => {
+                    render_template(&s, states)?
+                }
+                Value::String(s) => s,
+                _ => return Err("Bitmap ID expression must be String".to_owned()),
+            };
+            if resolved_id.is_empty() || resolved_id.chars().count() > 1024 {
+                return Err("Bitmap ID must be between 1 and 1024 characters".to_owned());
+            }
+            View::AssetImage {
+                asset_id: resolved_id,
+                revision: *revision,
+                width: *width,
+                height: *height,
+                fit: fit.unwrap_or(ImageFit::Cover),
+            }
+        }
         Widget::AssetImage {
             asset_id,
             revision,

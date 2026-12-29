@@ -124,6 +124,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
     pub(crate) canvas_pointer_focus: Option<String>,
     pub(crate) hovered_canvas: Option<String>,
+    pub(crate) last_native_surfaces: std::collections::HashSet<String>,
     pub(crate) last_canvas_click: Option<CanvasClickState>,
     pub(crate) last_focused_text: Option<crate::view::NodePath>,
     pub(crate) app: A,

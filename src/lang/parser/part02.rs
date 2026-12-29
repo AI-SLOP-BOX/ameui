@@ -24,6 +24,18 @@ impl Parser {
             state_types.insert(name.to_owned(), AmeType::Float);
             self.visible_types.insert(name.to_owned(), AmeType::Float);
         }
+        for (name, ty, value) in [
+            ("is_dark", AmeType::Bool, Value::Bool(false)),
+            ("safe_area_top", AmeType::Float, Value::Float(0.0)),
+            ("safe_area_right", AmeType::Float, Value::Float(0.0)),
+            ("safe_area_bottom", AmeType::Float, Value::Float(0.0)),
+            ("safe_area_left", AmeType::Float, Value::Float(0.0)),
+            ("ime_height", AmeType::Float, Value::Float(0.0)),
+        ] {
+            states.insert(name.to_owned(), value);
+            state_types.insert(name.to_owned(), ty);
+            self.visible_types.insert(name.to_owned(), ty);
+        }
         let mut bindings = HashSet::new();
         let mut binding_types = HashMap::new();
         let mut binding_spans = HashMap::new();

@@ -41,6 +41,46 @@ pub(super) fn build_leaves(
                 )?],
             )
         }
+        View::BottomSheetPanel {
+            dismiss_action,
+            child,
+        } => (
+            ViewKind::BottomSheetPanel { dismiss_action_id: dismiss_action },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::AutoHide { child } => (
+            ViewKind::AutoHide,
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::Spin {
+            duration_ms,
+            child,
+        } => {
+            if !(100..=60_000).contains(&duration_ms) {
+                return Err(ViewBuildError::InvalidTree(
+                    "spin duration_ms must be between 100 and 60000".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Spin { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::Magnify {
             max_scale,
             radius,
@@ -170,6 +210,14 @@ pub(super) fn build_leaves(
                 ));
             }
             (ViewKind::Canvas { canvas_id }, Vec::new())
+        }
+        View::NativeSurface(surface_id) => {
+            if surface_id.trim().is_empty() || surface_id.chars().count() > 128 {
+                return Err(ViewBuildError::InvalidTree(
+                    "native surface ID must contain 1–128 characters".to_owned(),
+                ));
+            }
+            (ViewKind::NativeSurface { surface_id }, Vec::new())
         }
         View::Title(text) => (ViewKind::Title(text), Vec::new()),
         View::Caption(text) => (ViewKind::Caption(text), Vec::new()),

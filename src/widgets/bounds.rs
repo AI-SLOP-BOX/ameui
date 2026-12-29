@@ -98,6 +98,12 @@ pub(crate) struct ActiveHoverAction {
 }
 
 #[derive(Clone)]
+pub(crate) struct NativeSurfaceRecord {
+    pub(crate) surface_id: String,
+    pub(crate) bounds: crate::app::NativeSurfaceBounds,
+}
+
+#[derive(Clone)]
 pub(crate) struct OverlayDismissBounds {
     pub(crate) id: ViewId,
     pub(crate) identity: crate::view::NodePath,

@@ -40,6 +40,7 @@ impl WidgetRenderer {
 
     pub(crate) fn clear_hit_bounds_for_modal(&mut self) {
         self.canvas_bounds.clear();
+        self.native_surfaces.clear();
         self.canvas_paint_transforms.clear();
         self.canvas_by_id.clear();
         self.canvas_hit_index.invalidate();
@@ -52,6 +53,7 @@ impl WidgetRenderer {
         self.stepper_bounds.clear();
         self.timeline_bounds.clear();
         self.deck_switcher_bounds.clear();
+        self.bottom_sheet_bounds.clear();
         self.date_picker_bounds.clear();
         self.accordion_bounds.clear();
         self.pagination_bounds.clear();

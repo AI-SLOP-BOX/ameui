@@ -10,7 +10,29 @@ pub(super) fn validate_containers(
     }
 
     match widget {
-        Widget::Canvas(_) | Widget::Slot => {}
+        Widget::Canvas(_) | Widget::NativeSurface(_) | Widget::Slot => {}
+        Widget::AutoHide { child } => {
+            validate_widget(child, ctx)?;
+        }
+        Widget::BottomSheet {
+            id,
+            dismiss_action,
+            base,
+            content,
+        } => {
+            if !matches!(ctx.state_types.get(id), Some(AmeType::Bool))
+                && !matches!(ctx.state_types.get(&format!("show_{id}")), Some(AmeType::Bool))
+            {
+                return Err(format!("BottomSheet `{id}` requires a Bool state or binding"));
+            }
+            if !known_action(dismiss_action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                return Err(format!(
+                    "BottomSheet refers to unknown close action `{dismiss_action}`"
+                ));
+            }
+            validate_widget(base, ctx)?;
+            validate_widget(content, ctx)?;
+        }
         Widget::Ledger { children, .. } => {
             for child in children {
                 validate_widget(child, ctx)?;

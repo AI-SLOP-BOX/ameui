@@ -110,3 +110,69 @@ app DeckSwitcherProbe {
     ));
     assert_eq!(deck.children.len(), 2);
 }
+
+#[test]
+fn mobile_environment_tokens_and_new_widgets_compile() {
+    let source = r##"
+app MobileFeaturesProbe {
+  window { title: "Mobile" size: 412, 915 min_size: 320, 480 }
+  state sheet_open: Bool = true;
+  action close_sheet;
+  view {
+    ZStack {
+      Text("dark={is_dark} top={safe_area_top} bottom={safe_area_bottom} ime={ime_height}")
+      AutoHide {
+        Icon("refresh", 20, color: "#FF8800", spin: true)
+      }
+      BottomSheet(is_open: sheet_open, on_close: close_sheet) {
+        base: Text("Base")
+        content: Text("Sheet")
+      }
+      NativeSurface("webview")
+      Bitmap("tab-thumb", 1, 120, 80, fit: cover)
+    }
+  }
+}
+"##;
+    let runtime = compile("mobile_features.ame", source).expect("mobile features compile");
+    let tree = runtime.view_tree().expect("view tree builds");
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::AutoHide)).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::Spin { duration_ms: 1000 })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::NativeSurface { .. })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::BottomSheetPanel { .. })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::AssetImage { width: 120, height: 80, .. }
+    ))
+    .is_some());
+    let has_tokens = find_node(&tree.root, &|node| match &node.kind {
+        crate::view::ViewKind::Text(text) => {
+            text.contains("dark=false")
+                && text.contains("top=0")
+                && text.contains("bottom=0")
+                && text.contains("ime=0")
+        }
+        _ => false,
+    })
+    .is_some();
+    assert!(has_tokens, "environment tokens should lower into text");
+}
+
+#[test]
+fn register_bitmap_accepts_rgba_pixels() {
+    let source = r#"
+app BitmapProbe {
+  window { title: "Bitmap" size: 320, 200 min_size: 200, 120 }
+  view { Text("bitmap") }
+}
+"#;
+    let mut runtime = compile("bitmap_probe.ame", source).expect("compile");
+    let pixels = [255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
+    runtime
+        .register_bitmap("thumb", 1, 2, 2, &pixels)
+        .expect("registers RGBA bitmap");
+    assert!(runtime.assets.get(&crate::asset::AssetKey::new("thumb", 1).unwrap()).is_some());
+    runtime
+        .register_bitmap("thumb", 2, 2, 2, &pixels[..3])
+        .expect_err("rejects short pixel buffers");
+}

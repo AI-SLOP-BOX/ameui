@@ -352,6 +352,19 @@ pub enum View {
         animation: Option<AnimationSpec>,
         child: Box<View>,
     },
+    /// Rotates a subtree continuously around its layout center.
+    Spin {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    AutoHide {
+        child: Box<View>,
+    },
+    /// Spring bottom-sheet panel with swipe-down dismissal.
+    BottomSheetPanel {
+        dismiss_action: Option<String>,
+        child: Box<View>,
+    },
     /// Cursor-proximity magnification, for dock-style hover effects. The
     /// subtree scale is recomputed each frame from the distance between the
     /// pointer and this node's center: fully zoomed at/near the center, the
@@ -577,6 +590,7 @@ pub enum View {
     /// Plain text that can receive keyboard focus and be copied by selection.
     SelectableText(String),
     Canvas(String),
+    NativeSurface(String),
     TextSized {
         text: String,
         size: u32,

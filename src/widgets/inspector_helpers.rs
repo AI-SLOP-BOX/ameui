@@ -26,6 +26,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
     use crate::view::ViewKind;
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
+        ViewKind::NativeSurface { .. } => "NativeSurface",
         ViewKind::Knob { .. } => "Knob",
         ViewKind::Timeline { .. } => "Timeline",
         ViewKind::Offset { .. } => "Offset",
@@ -56,6 +57,9 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::AnimatedVisibility => "AnimatedVisibility",
         ViewKind::Static => "Static",
         ViewKind::Scale { .. } => "Scale",
+        ViewKind::Spin { .. } => "Spin",
+        ViewKind::AutoHide => "AutoHide",
+        ViewKind::BottomSheetPanel { .. } => "BottomSheetPanel",
         ViewKind::Magnify { .. } => "Magnify",
         ViewKind::ZoomLod { .. } => "ZoomLod",
         ViewKind::Skeleton { .. } => "Skeleton",

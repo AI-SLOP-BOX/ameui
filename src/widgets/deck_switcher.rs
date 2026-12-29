@@ -484,3 +484,34 @@ mod tests {
         assert_eq!(release.dismiss_action.as_deref(), Some("close_tab"));
     }
 }
+
+#[cfg(test)]
+mod native_surface_tests {
+    use super::*;
+    use crate::app::Viewport;
+    use crate::state::StateContext;
+    use crate::theme::Theme;
+    use crate::view::View;
+
+    #[test]
+    fn native_surface_publishes_layout_bounds() {
+        let tree = View::native_surface("webview").build().expect("builds").tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::default();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                Viewport { width: 360, height: 640 },
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws");
+        let surfaces = renderer.native_surface_bounds();
+        assert_eq!(surfaces.len(), 1);
+        assert_eq!(surfaces[0].0, "webview");
+        assert!(surfaces[0].1.width > 0.0 && surfaces[0].1.height > 0.0);
+    }
+}

@@ -29,9 +29,45 @@ impl AmeRuntime {
         let key = crate::asset::AssetKey::new(id, revision)
             .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
         self.assets.insert(key, Ok(data));
+        self.invalidate_view_tree();
         Ok(())
     }
 
+    /// Register (or replace) an in-memory RGBA bitmap for `Bitmap` widgets.
+    ///
+    /// `pixels` must contain exactly `width * height * 4` bytes in RGBA order.
+    /// The bitmap is encoded as PNG once and stored under `(id, revision)` like
+    /// any other host asset, so changing the revision swaps live thumbnails.
+    pub fn register_bitmap(
+        &mut self,
+        id: impl Into<String>,
+        revision: u64,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+    ) -> Result<(), Diagnostic> {
+        if width == 0 || height == 0 || width > 8192 || height > 8192 {
+            return Err(self.diagnostic(1, 1, "bitmap dimensions must be 1..=8192".to_owned()));
+        }
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| self.diagnostic(1, 1, "bitmap dimensions overflow".to_owned()))?;
+        if pixels.len() != expected {
+            return Err(self.diagnostic(1, 1, format!("bitmap expects {expected} RGBA bytes, got {}", pixels.len())));
+        }
+        let image = image::RgbaImage::from_raw(width, height, pixels.to_vec())
+            .ok_or_else(|| self.diagnostic(1, 1, "could not allocate bitmap pixels".to_owned()))?;
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image)
+            .write_to(&mut encoded, image::ImageFormat::Png)
+            .map_err(|error| self.diagnostic(1, 1, format!("bitmap PNG encode failed: {error}")))?;
+        let data = crate::asset::AssetData::new(crate::asset::AssetMime::Png, encoded.into_inner())
+            .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
+        self.register_asset(id, revision, data)
+    }
+
+    /// Remove a previously registered `(id, revision)` asset entry, freeing
     /// Remove a previously registered `(id, revision)` asset entry, freeing
     /// host-supplied image bytes when thumbnails leave the active window.
     /// Returns `true` if an entry was removed.
@@ -363,6 +399,34 @@ impl AmeRuntime {
 
     pub fn state(&self, name: &str) -> Option<&Value> {
         self.states.get(name)
+    }
+    /// Refreshes reactive OS environment tokens read by `.ame` views.
+    ///
+    /// Hosts call this through `App::try_shared_view_tree*`; it is also safe to
+    /// call directly after a safe-area, IME, or system-theme change.
+    pub fn sync_environment_tokens(&mut self) {
+        let is_dark = matches!(self.theme_mode, ThemeMode::Dark)
+            || (matches!(self.theme_mode, ThemeMode::Light) && self.system_dark == Some(true));
+        let safe = crate::platform::safe_area_insets();
+        let ime = crate::platform::soft_keyboard_inset().height;
+        let updates = [
+            ("is_dark", Value::Bool(is_dark)),
+            ("safe_area_top", Value::Float(f64::from(safe.top))),
+            ("safe_area_right", Value::Float(f64::from(safe.right))),
+            ("safe_area_bottom", Value::Float(f64::from(safe.bottom))),
+            ("safe_area_left", Value::Float(f64::from(safe.left))),
+            ("ime_height", Value::Float(f64::from(ime))),
+        ];
+        let mut changed = false;
+        for (name, value) in updates {
+            if self.states.get(name) != Some(&value) {
+                self.states.insert(name.to_owned(), value);
+                changed = true;
+            }
+        }
+        if changed {
+            self.invalidate_view_tree();
+        }
     }
 
     /// Public read-back of a declared binding. Hosts can assert that a value

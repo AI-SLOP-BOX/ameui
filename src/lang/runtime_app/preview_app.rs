@@ -167,6 +167,7 @@ impl crate::app::App for PreviewApp {
 
     fn try_shared_view_tree(&mut self) -> Result<Option<ViewTree>, String> {
         self.apply_pending_reloads();
+        self.runtime.sync_environment_tokens();
         self.runtime
             .view_tree()
             .map(Some)
@@ -175,6 +176,7 @@ impl crate::app::App for PreviewApp {
 
     fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<ViewTree>>, String> {
         self.apply_pending_reloads();
+        self.runtime.sync_environment_tokens();
         self.runtime
             .cached_view_tree_arc()
             .map(Some)

@@ -68,6 +68,9 @@ impl WidgetRenderer {
             | ViewKind::Tooltip { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Spin { .. }
+            | ViewKind::AutoHide
+            | ViewKind::BottomSheetPanel { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
