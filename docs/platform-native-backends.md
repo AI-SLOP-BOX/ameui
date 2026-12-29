@@ -1,0 +1,135 @@
+# Platform native backends
+
+This document summarizes the native/default backends wired for the platform
+lifecycle and window contracts, including the limitations that are reported
+honestly to callers instead of being silently no-op.
+
+## Idle time (`idle_time.rs`)
+
+| Platform | Backend | Notes |
+| --- | --- | --- |
+| macOS | `CGEventSourceSecondsSinceLastEventType` (combined session state) | Returns system-wide idle seconds; negative/non-finite values normalize to `None`. |
+| Windows | `GetLastInputInfo` + `GetTickCount` | Handles tick wraparound with `wrapping_sub`. |
+| Linux | `xprintidle` when `DISPLAY` is set | Wayland/compositor idle protocols must be host-wired. Returns `None` when unavailable. |
+| Other | `None` | Use `system_idle_duration_with` with a host backend. |
+
+Durations are normalized with `idle_duration_from_secs_f64` (rejects negative
+and non-finite inputs, caps at one year).
+
+## Screen capture state (`screen_capture_state.rs`)
+
+- iOS queries `UIScreen.isCaptured` on the main thread.
+- Mobile hosts report Android 15 `ScreenCaptureCallback` / iOS notifications
+  through `report_screen_capture_state`; the native backend consumes the latest
+  value.
+- macOS, Windows, and Linux return privacy-safe `Unknown` because those
+  platforms do not expose a supported public capture-state query to sandboxed
+  apps.
+- `ScreenCaptureTracker` and `ScreenCaptureNotifier` emit change events only on
+  actual state transitions.
+
+## Content protection (`content_protection.rs`)
+
+- macOS sets `NSWindow.sharingType` to `NSWindowSharingNone` on the key/main
+  window and restores `NSWindowSharingReadOnly` when cleared.
+- Windows calls `SetWindowDisplayAffinity` with
+  `WDA_EXCLUDEFROMCAPTURE` / `WDA_NONE`.
+- Linux and mobile return an explicit error because no portable, reliable
+  public API is available. `ContentProtectionTracker::clear_on_close` releases
+  protection when a window closes.
+
+## Live Activities (`live_activity.rs`)
+
+ActivityKit is Swift-only, so the runtime exposes a host-wired bridge:
+
+- Swift hosts register an `ActivityKitBridge` implementation with
+  `register_live_activity_bridge`; payloads are validated and encoded by
+  `LiveActivityPayload::encode` (`activity_type` + JSON state).
+- `LiveActivityManager` enforces one active activity, updates, TTL-based
+  expiration (`Expired`), and end cleanup.
+- With no registered bridge (or `None`, for example when Live Activities are
+  disabled in Settings), calls return `LiveActivityError::Unsupported`.
+
+**Simulator verification**: in Xcode, run an iOS 16.1+ simulator with Live
+Activities enabled, have the Swift shim register the bridge, start an activity
+from the runtime, update it, wait past the TTL to observe expiry, then end it
+and confirm the Dynamic Island / Lock Screen entry disappears.
+
+## State restoration (`state_restoration.rs`)
+
+- Desktop apps configure `FileStateRestorationBackend` through
+  `AMEUI_STATE_RESTORATION_PATH` or construct it directly; writes are atomic
+  via a temporary sibling file.
+- `load_restoration_state_checked_with` validates the size limit on restore and
+  surfaces corruption errors instead of returning partial state.
+- Mobile hosts wire lifecycle save/restore into the same
+  `StateRestorationBackend` contract.
+- **Platform smoke**: terminate and relaunch the app after saving state, then
+  confirm `load_restoration_state_checked_with` returns the same bytes.
+
+## Multi-monitor DPI and display validation (`fractional_scale.rs`)
+
+- Pure helpers convert between logical/physical sizes and Wayland `1/120`
+  scales; invalid scales sanitize to `1.0`.
+- `MonitorScaleTracker` tracks per-monitor scales, emits `Entered`, `Left`, and
+  `ScaleChanged` events for mixed 1x/2x setups, and bumps both
+  `layout_generation` and `text_raster_generation` so layout and text raster
+  caches are invalidated on monitor moves or runtime scale changes.
+- Platform limitation: hosts must feed winit display events into the tracker;
+  macOS/Windows/Wayland do not share identical scale-change timing, and a
+  window spanning monitors uses the active monitor's scale for backing buffers.
+
+## Auto-update (`auto_update.rs`)
+
+- `UpdateManifest::from_json` parses release metadata; `UpdateController` drives
+  check → download (with progress) → signature verification → install →
+  restart/failure states.
+- `UpdateInstaller` and `AutoUpdateBackend` are host contracts; use
+  `HostAutoUpdateBackend` for explicit wiring. Unsupported platforms keep the
+  no-op backend until an adapter is supplied.
+- `UpdateDownloadProgress::fraction` clamps to `0.0..=1.0` and returns `None`
+  when the total size is unknown.
+
+## Window opacity, cursor hit-test, attention (`window_opacity.rs`, `cursor_hittest.rs`, `user_attention.rs`)
+
+- macOS: `NSWindow.alphaValue`, `NSWindow.ignoresMouseEvents`, and
+  `NSApplication.requestUserAttention` / `cancelUserAttentionRequest`.
+- Windows: `SetLayeredWindowAttributes`, `WS_EX_TRANSPARENT | WS_EX_LAYERED`,
+  and `FlashWindowEx`.
+- Linux: returns `Unsupported` for these effects (compositor/input-shape
+  integration belongs to the host windowing adapter).
+- Native backends accept `NativeWindowTarget::Main` or a raw platform handle;
+  null handles and non-finite/out-of-range opacity are rejected. Each tracker
+  has `clear_on_close` to restore OS state when a window closes.
+
+## Haptics and gamepad navigation (`haptics.rs`, `gamepad_nav.rs`)
+
+- iOS uses `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, and
+  `UISelectionFeedbackGenerator`; macOS uses `NSHapticFeedbackManager`.
+- Android and other hosts can register a haptic handler through
+  `register_host_haptic_handler` (no-op when absent).
+- `GamepadNavQueue` maps button presses and dead-zoned analog sticks (with
+  repeat throttling) into deterministic navigation commands for host adapters
+  (evdev, XInput, Android/iOS controllers).
+
+## Audio session, route, media controls, playback (`audio_session.rs`, `audio_route.rs`, `media_controls.rs`, `audio_media.rs`)
+
+- iOS configures and activates `AVAudioSession`; desktop/Android forward audio
+  focus to `register_host_audio_session_handler`, otherwise no-op.
+- `AudioInterruptionTracker` handles begin/end interruptions and focus events.
+- Routes are reported by hosts via `report_audio_output_route` and polled by
+  `AudioRouteTracker::poll_native` (emitting change/noisy events).
+- `MediaControlsController` applies remote play/pause/seek/next/previous
+  commands to local state; `HostMediaControlsBackend` is the queue surfaced to
+  native shims (MPRIS, SMTC, `MPNowPlayingInfoCenter`, `MediaSession`).
+- `NativeAudioMediaBackend` plays files through the platform helper (`afplay`
+  on macOS, `ffplay` elsewhere) and reports recording as unsupported until a
+  host recorder hook is wired.
+
+## System bars and orientation lock (`system_bars.rs`, `orientation_lock.rs`)
+
+- iOS calls `UIApplication.setStatusBarHidden` / `setStatusBarStyle` and
+  requests rotation through `UIWindowSceneGeometryPreferencesIOS`.
+- Android forwards to host handlers registered via
+  `register_host_system_bars_handler` / `register_host_orientation_handler`.
+- Desktop returns an error for explicit styles/locks and accepts `Auto`.

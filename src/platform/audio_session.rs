@@ -68,6 +68,152 @@ pub fn set_audio_session_category_with(
     backend.set_category(category)
 }
 
+/// Native audio-session backend.
+///
+/// - iOS: configures `AVAudioSession.sharedInstance` category and activates it.
+/// - Desktop/Android: forwards to a host-registered handler when present
+///   (AAudio/audio focus is owned by the host audio engine); otherwise no-op.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeAudioSessionBackend;
+
+impl AudioSessionBackend for NativeAudioSessionBackend {
+    fn set_category(&self, category: AudioSessionCategory) -> Result<(), String> {
+        #[cfg(target_os = "ios")]
+        {
+            return ios_set_category(category);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            if let Some(result) = dispatch_host_audio_session(category) {
+                return result;
+            }
+            Ok(())
+        }
+    }
+}
+
+type HostAudioSessionHandler = Box<dyn Fn(AudioSessionCategory) -> Result<(), String> + Send + Sync>;
+
+static HOST_AUDIO_SESSION: std::sync::OnceLock<std::sync::Mutex<Option<HostAudioSessionHandler>>> =
+    std::sync::OnceLock::new();
+
+fn host_audio_session_slot() -> &'static std::sync::Mutex<Option<HostAudioSessionHandler>> {
+    HOST_AUDIO_SESSION.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers a host audio-focus handler (for example Android `AudioManager`).
+pub fn register_host_audio_session_handler(
+    handler: impl Fn(AudioSessionCategory) -> Result<(), String> + Send + Sync + 'static,
+) {
+    if let Ok(mut slot) = host_audio_session_slot().lock() {
+        *slot = Some(Box::new(handler));
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn dispatch_host_audio_session(category: AudioSessionCategory) -> Option<Result<(), String>> {
+    let slot = host_audio_session_slot().lock().ok()?;
+    slot.as_ref().map(|handler| handler(category))
+}
+
+#[cfg(target_os = "ios")]
+fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSString;
+
+    #[link(name = "AVFoundation", kind = "framework")]
+    unsafe extern "C" {}
+
+    let name = match category {
+        AudioSessionCategory::Ambient => "AVAudioSessionCategoryAmbient",
+        AudioSessionCategory::Playback => "AVAudioSessionCategoryPlayback",
+        AudioSessionCategory::PlayAndRecord => "AVAudioSessionCategoryPlayAndRecord",
+    };
+    // SAFETY: AVAudioSession is a process-wide singleton; the selector
+    // signatures match the AVFoundation headers.
+    unsafe {
+        let cls = objc2::class!(AVAudioSession);
+        let session: *mut AnyObject = msg_send![cls, sharedInstance];
+        if session.is_null() {
+            return Err("AVAudioSession.sharedInstance unavailable".to_string());
+        }
+        let category_string = NSString::from_str(name);
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let ok: bool = msg_send![session, setCategory: &*category_string, error: &mut error];
+        if !ok {
+            return Err("AVAudioSession setCategory failed".to_string());
+        }
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let active: bool = msg_send![session, setActive: true, error: &mut error];
+        if !active {
+            return Err("AVAudioSession setActive failed".to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Sets the audio session category using the default platform backend.
+pub fn set_audio_session_category(category: AudioSessionCategory) -> Result<(), String> {
+    set_audio_session_category_with(category, &NativeAudioSessionBackend)
+}
+
+/// OS-level audio interruption lifecycle event (`AVAudioSessionInterruption`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AudioInterruption {
+    Began,
+    Ended,
+}
+
+/// Tracks interruption begin/end transitions and what playback should do.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AudioInterruptionTracker {
+    interrupted: bool,
+}
+
+impl AudioInterruptionTracker {
+    /// Creates a tracker starting in the non-interrupted state.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { interrupted: false }
+    }
+
+    /// Returns `true` while an interruption is active.
+    #[must_use]
+    pub const fn is_interrupted(&self) -> bool {
+        self.interrupted
+    }
+
+    /// Applies an interruption event and returns whether playback should resume.
+    /// Returns `None` for duplicate/out-of-order events.
+    pub fn handle(&mut self, event: AudioInterruption) -> Option<bool> {
+        match (event, self.interrupted) {
+            (AudioInterruption::Began, false) => {
+                self.interrupted = true;
+                Some(false)
+            }
+            (AudioInterruption::Ended, true) => {
+                self.interrupted = false;
+                Some(true)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Resets interruption state when the audio route changes or focus is lost.
+impl AudioFocusEvent {
+    /// Maps a focus loss to an interruption event suitable for the tracker.
+    #[must_use]
+    pub const fn as_interruption(self) -> Option<AudioInterruption> {
+        match self {
+            Self::Lost | Self::LostTransient => Some(AudioInterruption::Began),
+            Self::Gained => Some(AudioInterruption::Ended),
+            Self::Duck => None,
+        }
+    }
+}
+
 /// Tracks the last applied audio session category to avoid redundant backend calls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AudioSessionTracker {
@@ -162,5 +308,48 @@ mod tests {
             Ok(true)
         );
         assert_eq!(b.calls.get(), 3);
+    }
+
+    #[test]
+    fn tracks_interruptions_and_dispatches_native_fallback() {
+        let mut interruption = AudioInterruptionTracker::new();
+        assert!(!interruption.is_interrupted());
+        assert_eq!(interruption.handle(AudioInterruption::Ended), None);
+        assert_eq!(interruption.handle(AudioInterruption::Began), Some(false));
+        assert!(interruption.is_interrupted());
+        assert_eq!(interruption.handle(AudioInterruption::Began), None);
+        assert_eq!(interruption.handle(AudioInterruption::Ended), Some(true));
+        assert!(!interruption.is_interrupted());
+        assert_eq!(
+            AudioFocusEvent::Lost.as_interruption(),
+            Some(AudioInterruption::Began)
+        );
+        assert_eq!(
+            AudioFocusEvent::Gained.as_interruption(),
+            Some(AudioInterruption::Ended)
+        );
+        assert_eq!(AudioFocusEvent::Duck.as_interruption(), None);
+    }
+
+    #[test]
+    fn native_audio_session_honors_host_handler() {
+        use std::sync::Mutex;
+        static TEST_LOCK: Mutex<()> = Mutex::new(());
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(not(target_os = "ios"))]
+        {
+            register_host_audio_session_handler(|category| {
+                if category == AudioSessionCategory::PlayAndRecord {
+                    Ok(())
+                } else {
+                    Err("focus denied".to_string())
+                }
+            });
+            assert!(set_audio_session_category(AudioSessionCategory::PlayAndRecord).is_ok());
+            assert!(set_audio_session_category(AudioSessionCategory::Playback).is_err());
+            if let Ok(mut slot) = host_audio_session_slot().lock() {
+                *slot = None;
+            }
+        }
     }
 }

@@ -123,6 +123,94 @@ impl GamepadNavBackend for NoopGamepadNavBackend {
     }
 }
 
+/// Deterministic command queue fed by host adapters (evdev, XInput, Android
+/// `InputDevice`, GameController). Button/axis events are mapped into navigation
+/// commands and drained in order by [`GamepadNavBackend::poll_command`].
+#[derive(Clone, Debug, Default)]
+pub struct GamepadNavQueue {
+    commands: std::collections::VecDeque<GamepadNavCommand>,
+    stick: StickNavConfig,
+    last_axis_direction: Option<GamepadNavCommand>,
+    last_axis_repeat_ms: Option<u64>,
+    repeat_interval_ms: u64,
+}
+
+impl GamepadNavQueue {
+    /// Creates an empty queue with the default stick deadzone.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            commands: std::collections::VecDeque::new(),
+            stick: StickNavConfig::default(),
+            last_axis_direction: None,
+            last_axis_repeat_ms: None,
+            repeat_interval_ms: 150,
+        }
+    }
+
+    /// Overrides the analog-stick deadzone configuration.
+    #[must_use]
+    pub fn with_stick_config(mut self, config: StickNavConfig) -> Self {
+        self.stick = config;
+        self
+    }
+
+    /// Sets the minimum interval between repeated analog-axis moves.
+    #[must_use]
+    pub fn with_repeat_interval_ms(mut self, interval_ms: u64) -> Self {
+        self.repeat_interval_ms = interval_ms;
+        self
+    }
+
+    /// Handles a button press event and queues its navigation command.
+    pub fn handle_button_press(&mut self, button: GamepadButton) -> GamepadNavCommand {
+        let command = map_button_to_nav(button);
+        self.commands.push_back(command);
+        command
+    }
+
+    /// Handles an analog stick sample at `now_ms`, queueing a directional move
+    /// only when the direction changes or the repeat interval elapsed.
+    pub fn handle_stick(&mut self, x: f32, y: f32, now_ms: u64) -> Option<GamepadNavCommand> {
+        let direction = map_stick_to_nav(x, y, self.stick)?;
+        if self.last_axis_direction == Some(direction) {
+            if let Some(last) = self.last_axis_repeat_ms
+                && now_ms.saturating_sub(last) < self.repeat_interval_ms
+            {
+                return None;
+            }
+        }
+        self.last_axis_direction = Some(direction);
+        self.last_axis_repeat_ms = Some(now_ms);
+        self.commands.push_back(direction);
+        Some(direction)
+    }
+
+    /// Resets analog-stick repeat state (call when the stick returns to center).
+    pub fn release_stick(&mut self) {
+        self.last_axis_direction = None;
+        self.last_axis_repeat_ms = None;
+    }
+
+    /// Returns the number of pending commands.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.commands.len()
+    }
+
+    /// Returns `true` when no commands are queued.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.commands.is_empty()
+    }
+}
+
+impl GamepadNavBackend for GamepadNavQueue {
+    fn poll_command(&mut self) -> Option<GamepadNavCommand> {
+        self.commands.pop_front()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +247,47 @@ mod tests {
 
         let mut noop = NoopGamepadNavBackend;
         assert_eq!(noop.poll_command(), None);
+    }
+
+    #[test]
+    fn queue_maps_button_events_and_repeats_analog_navigation() {
+        let mut queue = GamepadNavQueue::new().with_repeat_interval_ms(100);
+        assert!(queue.is_empty());
+        assert_eq!(
+            queue.handle_button_press(GamepadButton::DPadLeft),
+            GamepadNavCommand::FocusLeft
+        );
+        assert_eq!(
+            queue.handle_button_press(GamepadButton::South),
+            GamepadNavCommand::Activate
+        );
+        assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusLeft));
+        assert_eq!(queue.poll_command(), Some(GamepadNavCommand::Activate));
+        assert_eq!(queue.poll_command(), None);
+        assert!(queue.is_empty());
+
+        assert_eq!(queue.handle_stick(0.1, 0.1, 0), None);
+        assert_eq!(
+            queue.handle_stick(0.0, 0.9, 100),
+            Some(GamepadNavCommand::FocusDown)
+        );
+        // Repeats suppressed until the interval elapses.
+        assert_eq!(queue.handle_stick(0.0, 0.9, 150), None);
+        assert_eq!(
+            queue.handle_stick(0.0, 0.9, 200),
+            Some(GamepadNavCommand::FocusDown)
+        );
+        // Direction change fires immediately.
+        assert_eq!(
+            queue.handle_stick(-0.9, 0.0, 210),
+            Some(GamepadNavCommand::FocusLeft)
+        );
+        queue.release_stick();
+        assert_eq!(queue.len(), 3);
+        assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusDown));
+        assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusDown));
+        assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusLeft));
+        assert_eq!(queue.poll_command(), None);
+        assert_eq!(queue.handle_stick(f32::NAN, 0.5, 300), None);
     }
 }
