@@ -102,9 +102,29 @@ pub struct SourceDiffSummary {
     pub deleted: usize,
 }
 
-/// Computes line-level diff operations between two `.ame` sources via [`crate::delta_patch::diff_lines`].
+/// Computes line-level diff operations between two `.ame` sources.
+///
+/// Uses the bounded LCS diff and falls back to a replace-all diff for sources
+/// whose line matrix exceeds [`crate::delta_patch::MAX_DIFF_CELLS`].
 pub fn diff_ame_sources(old_source: &str, new_source: &str) -> Vec<crate::delta_patch::DiffOp> {
-    crate::delta_patch::diff_lines(old_source, new_source)
+    match crate::delta_patch::diff_lines_bounded(old_source, new_source) {
+        Ok(ops) => ops,
+        Err(_) => {
+            use crate::delta_patch::DiffOp;
+            let mut ops = Vec::new();
+            ops.extend(
+                old_source
+                    .split_inclusive('\n')
+                    .map(|line| DiffOp::Delete(line.to_owned())),
+            );
+            ops.extend(
+                new_source
+                    .split_inclusive('\n')
+                    .map(|line| DiffOp::Insert(line.to_owned())),
+            );
+            ops
+        }
+    }
 }
 
 /// Reconstructs `.ame` source text from diff operations via [`crate::delta_patch::apply_diff_lines`].
