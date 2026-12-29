@@ -19,7 +19,7 @@ impl KeyboardLayoutInfo {
     /// Returns `true` if a non-empty layout identifier is currently known.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        self.identifier.is_some()
+        self.identifier.as_deref().is_some_and(|id| !id.is_empty())
     }
 
     /// Returns `true` when `self.revision` is newer than `seen_revision`.
@@ -31,7 +31,7 @@ impl KeyboardLayoutInfo {
     /// Returns a compact display segment (e.g. `"com.apple.keylayout.US"` -> `"US"`).
     #[must_use]
     pub fn short_name(&self) -> Option<&str> {
-        let id = self.identifier.as_deref()?;
+        let id = self.identifier.as_deref().filter(|id| !id.is_empty())?;
         id.rsplit('.')
             .next()
             .filter(|part| !part.is_empty())
@@ -103,6 +103,16 @@ mod tests {
     use std::sync::Mutex;
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn empty_identifier_is_not_known() {
+        let empty = KeyboardLayoutInfo {
+            identifier: Some(String::new()),
+            revision: 0,
+        };
+        assert!(!empty.is_known());
+        assert_eq!(empty.short_name(), None);
+    }
 
     #[test]
     fn keyboard_layout_normalizes_and_bumps_revision_on_change() {
