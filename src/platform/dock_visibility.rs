@@ -58,6 +58,48 @@ pub fn dock_activation_policy() -> DockActivationPolicy {
     }
 }
 
+/// Applies `policy` to the running macOS application, returning `Ok(())` when
+/// the host is not macOS or is not on the AppKit main thread.
+pub fn apply_dock_activation_policy(policy: DockActivationPolicy) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+        use objc2_foundation::MainThreadMarker;
+        let Some(mtm) = MainThreadMarker::new() else {
+            return Ok(());
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        let native = match policy {
+            DockActivationPolicy::Regular => NSApplicationActivationPolicy::Regular,
+            DockActivationPolicy::Accessory => NSApplicationActivationPolicy::Accessory,
+        };
+        app.setActivationPolicy(native);
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = policy;
+        Err("Dock activation policy is only available on macOS".to_string())
+    }
+}
+
+/// Native Dock activation-policy backend.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeDockVisibilityBackend;
+
+impl NativeDockVisibilityBackend {
+    /// Applies Dock visibility through AppKit.
+    pub fn set_visible(&self, visible: bool) -> Result<DockActivationPolicy, String> {
+        let policy = if visible {
+            DockActivationPolicy::Regular
+        } else {
+            DockActivationPolicy::Accessory
+        };
+        apply_dock_activation_policy(policy)?;
+        Ok(policy)
+    }
+}
+
 /// Toggles Dock icon visibility.
 ///
 /// Returns `Some(policy)` if visibility changed, or `None` if unchanged.
@@ -67,11 +109,38 @@ pub fn set_dock_visibility(visible: bool) -> Option<DockActivationPolicy> {
         return None;
     }
     *guard = visible;
-    Some(if visible {
+    let policy = if visible {
         DockActivationPolicy::Regular
     } else {
         DockActivationPolicy::Accessory
-    })
+    };
+    #[cfg(target_os = "macos")]
+    {
+        let _ = apply_dock_activation_policy(policy);
+    }
+    Some(policy)
+}
+
+/// Restores the default visible Dock state without touching AppKit.
+pub fn reset_dock_visibility() {
+    if let Ok(mut guard) = DOCK_VISIBLE.write() {
+        *guard = true;
+    }
+}
+
+/// Clears Dock visibility overrides during application shutdown.
+pub fn shutdown_dock_visibility() -> Result<(), String> {
+    if !is_dock_visible() {
+        set_dock_visibility(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        apply_dock_activation_policy(DockActivationPolicy::Regular)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Ok(())
+    }
 }
 
 /// Synchronizes global Dock visibility with the current visible window count.
@@ -171,5 +240,28 @@ mod tests {
         );
         assert_eq!(sync_dock_visibility_for_visible_windows(1, false), None);
         assert_eq!(dock_activation_policy(), DockActivationPolicy::Regular);
+    }
+
+    #[test]
+    fn native_backend_and_shutdown_reset_state() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_dock_visibility();
+        assert!(is_dock_visible());
+
+        let backend = NativeDockVisibilityBackend;
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            backend.set_visible(false).unwrap(),
+            DockActivationPolicy::Accessory
+        );
+        #[cfg(not(target_os = "macos"))]
+        assert!(backend.set_visible(false).is_err());
+
+        let _ = set_dock_visibility(false);
+        assert!(!is_dock_visible());
+        shutdown_dock_visibility().unwrap();
+        assert!(is_dock_visible());
+        assert_eq!(dock_activation_policy(), DockActivationPolicy::Regular);
+        reset_dock_visibility();
     }
 }
