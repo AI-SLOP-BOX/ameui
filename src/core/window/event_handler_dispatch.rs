@@ -19,6 +19,15 @@ impl<A: App> AmeApplication<A> {
                     .sync_canvas_tooltip_for_point(*x, *y, |canvas_id, lx, ly| {
                         self.app.canvas_tooltip(canvas_id, lx, ly)
                     });
+                if self.widgets.update_deck_switcher_drag(*x, *y) {
+                    self.widgets.cancel_button_press();
+                    self.widgets.cancel_pointer_drag();
+                    self.text_selection.selecting_text = false;
+                    self.widgets.invalidate_paint_cache();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
                 let hover_changed = self.widgets.update_hover(*x, *y);
                 self.notify_hover_actions();
                 if let Some((id, action_id, payload)) = self.widgets.update_rating_drag(*x, *y) {
@@ -119,6 +128,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::PointerLeft => {
+                self.widgets.cancel_deck_switcher_drag();
                 self.widgets.clear_hover();
                 self.widgets.clear_hover_immediately();
                 self.notify_hover_actions();

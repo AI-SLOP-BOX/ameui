@@ -51,6 +51,7 @@ impl WidgetRenderer {
         self.color_picker_bounds.clear();
         self.stepper_bounds.clear();
         self.timeline_bounds.clear();
+        self.deck_switcher_bounds.clear();
         self.date_picker_bounds.clear();
         self.accordion_bounds.clear();
         self.pagination_bounds.clear();

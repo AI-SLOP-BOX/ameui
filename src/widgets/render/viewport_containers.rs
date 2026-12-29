@@ -190,6 +190,22 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::DeckSwitcher { .. } => {
+                self.paint_deck_switcher(
+                    scene,
+                    layout,
+                    node,
+                    bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+                Ok(true)
+            }
             ViewKind::Ledger { .. } => {
                 // Paints the header band, then recursively paints every child
                 // (rows) using the ordinary pipeline — same escape route as
