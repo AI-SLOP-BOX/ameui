@@ -145,6 +145,9 @@ pub fn format_rgba_hex(rgba: [u8; 4]) -> String {
 pub fn parse_rgba_hex(hex: &str) -> Option<[u8; 4]> {
     let raw = hex.trim();
     let digits = raw.strip_prefix('#').unwrap_or(raw);
+    if !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
     match digits.len() {
         3 => {
             let r = parse_hex_nibble(digits.as_bytes()[0])?;
@@ -234,8 +237,10 @@ pub fn parse_linux_color(output: &str) -> Option<[u8; 4]> {
                 255,
             )?;
             if parts.len() == 4 {
-                let alpha = parts[3].parse::<f32>().ok()?;
-                let alpha = if alpha <= 1.0 { alpha * 255.0 } else { alpha }.round() as u8;
+                let alpha = parts[3].parse::<f32>().ok().filter(|a| a.is_finite())?;
+                let alpha = (if alpha <= 1.0 { alpha * 255.0 } else { alpha })
+                    .clamp(0.0, 255.0)
+                    .round() as u8;
                 return Some([rgb[0], rgb[1], rgb[2], alpha]);
             }
             return Some(rgb);
@@ -501,10 +506,15 @@ mod tests {
             Some([255, 0, 128, 255])
         );
         assert_eq!(parse_linux_color("#ff008080"), Some([255, 0, 128, 128]));
+        assert_eq!(parse_rgba_hex("1é234"), None);
+        assert_eq!(parse_rgba_hex("#12é456"), None);
+        assert_eq!(parse_rgba_hex("#gggggg"), None);
         assert_eq!(
             parse_linux_color("rgba(255, 0, 128, 0.5)"),
             Some([255, 0, 128, 128])
         );
+        assert_eq!(parse_linux_color("rgba(1, 2, 3, NaN)"), None);
+        assert_eq!(parse_linux_color("rgba(1, 2, 3, inf)"), None);
 
         assert!(applescript_color_script(Some([255, 0, 128, 255])).contains("{65535, 0, 32896}"));
         assert!(!applescript_color_script(None).contains("default color"));

@@ -70,6 +70,15 @@ pub fn normalize_recent_path(path: &Path) -> Result<std::path::PathBuf, RecentDo
     Ok(normalized)
 }
 
+fn unescape_xml_attribute(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
 fn percent_encode_path(path: &Path) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let raw = path.to_string_lossy().replace('\\', "/");
@@ -159,7 +168,7 @@ impl XbelRecentStore {
         while let Some(start) = rest.find("href=\"") {
             rest = &rest[start + 6..];
             if let Some(end) = rest.find('"') {
-                hrefs.push(rest[..end].to_string());
+                hrefs.push(unescape_xml_attribute(&rest[..end]));
                 rest = &rest[end + 1..];
             } else {
                 break;
@@ -578,6 +587,9 @@ mod tests {
             .unwrap();
         store.add_recent_document(Path::new("/tmp/second.txt")).unwrap();
         store
+            .add_recent_document(Path::new("/tmp/rock & roll <3>.txt"))
+            .unwrap();
+        store
             .add_recent_document(Path::new("/tmp/first file.txt"))
             .unwrap();
         let listed = store.list_recent_documents().unwrap();
@@ -585,13 +597,25 @@ mod tests {
             listed,
             vec![
                 PathBuf::from("/tmp/first file.txt"),
-                PathBuf::from("/tmp/second.txt")
+                PathBuf::from("/tmp/rock & roll <3>.txt"),
+                PathBuf::from("/tmp/second.txt"),
             ]
         );
         let xml = std::fs::read_to_string(store.path()).unwrap();
         assert!(xml.contains("file:///tmp/first%20file.txt"));
         store.clear_recent_documents().unwrap();
         assert!(store.list_recent_documents().unwrap().is_empty());
+
+        // External XBEL files XML-escape ampersands in href attributes.
+        std::fs::write(
+            store.path(),
+            "<xbel><bookmark href=\"file:///tmp/rock%20&amp;%20roll.txt\" /></xbel>",
+        )
+        .unwrap();
+        assert_eq!(
+            store.list_recent_documents().unwrap(),
+            vec![PathBuf::from("/tmp/rock & roll.txt")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
