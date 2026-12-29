@@ -97,6 +97,8 @@ use text_helpers::*;
 pub(crate) mod control_interactions;
 #[path = "widgets/drag_drop.rs"]
 pub(crate) mod drag_drop;
+#[path = "widgets/deck_switcher.rs"]
+pub(crate) mod deck_switcher;
 #[path = "widgets/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
 pub use draw_pipeline::{effect_dispatch, media_dispatch};
@@ -362,6 +364,13 @@ pub struct WidgetRenderer {
     stepper_bounds: Vec<StepperBounds>,
     timeline_bounds: Vec<TimelineBounds>,
     active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
+    deck_switcher_states: HashMap<crate::view::NodePath, crate::deck_switcher::DeckState>,
+    deck_switcher_bounds: Vec<deck_switcher::DeckSwitcherBounds>,
+    deck_source_indices: HashMap<crate::view::NodePath, Vec<usize>>,
+    deck_source_counts: HashMap<crate::view::NodePath, usize>,
+    deck_animation_clock: HashMap<crate::view::NodePath, Instant>,
+    active_deck_drag: Option<crate::view::NodePath>,
+    deck_pointer_samples: Vec<(Instant, f64, f64)>,
     last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
     accordion_bounds: Vec<AccordionBounds>,

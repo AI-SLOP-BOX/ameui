@@ -342,6 +342,26 @@ pub(crate) fn lower_containers_layout(
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?,
         },
+        Widget::DeckSwitcher {
+            config,
+            header,
+            dismiss_action,
+            change_action,
+            children,
+        } => View::DeckSwitcher {
+            config: *config,
+            header: *header,
+            dismiss_action: dismiss_action
+                .as_ref()
+                .map(|action| resolve_action_id(states, action).into_owned()),
+            change_action: change_action
+                .as_ref()
+                .map(|action| resolve_action_id(states, action).into_owned()),
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
         Widget::AnimatedVisibility { child } => {
             View::animated_visibility(lower_widget(child, states, components, component_stack)?)
         }

@@ -26,6 +26,9 @@ impl WidgetRenderer {
             ViewKind::Ledger { .. } => {
                 self.create_ledger_layout_node(layout, node, parent_is_horizontal)
             }
+            ViewKind::DeckSwitcher { .. } => {
+                self.create_zstack_layout_node(layout, node, parent_is_horizontal)
+            }
             ViewKind::Padding { insets } => {
                 self.create_padding_layout_node(layout, node, insets, parent_is_horizontal)
             }

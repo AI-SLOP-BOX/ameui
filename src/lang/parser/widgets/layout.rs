@@ -313,6 +313,66 @@ impl Parser {
                     children,
                 })
             }
+            "DeckSwitcher" => {
+                self.expect_symbol('(')?;
+                let mut config = crate::deck_switcher::DeckConfig::default();
+                let mut header = false;
+                let mut dismiss_action = None;
+                let mut change_action = None;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("DeckSwitcher option")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "card_width" => config.card_width = self.take_u32("DeckSwitcher card_width")? as f32,
+                        "card_height" => config.card_height = self.take_u32("DeckSwitcher card_height")? as f32,
+                        "spacing" => config.stack_offset = self.take_u32("DeckSwitcher spacing")? as f32,
+                        "scale_step" => config.side_scale_step = self.take_f64("DeckSwitcher scale_step")? as f32,
+                        "dim" => config.side_dim = self.take_f64("DeckSwitcher dim")? as f32,
+                        "axis_lock" => config.axis_lock_threshold = self.take_f64("DeckSwitcher axis_lock")? as f32,
+                        "dismiss_distance" => config.dismiss_distance = self.take_f64("DeckSwitcher dismiss_distance")? as f32,
+                        "dismiss_velocity" => config.dismiss_velocity = self.take_f64("DeckSwitcher dismiss_velocity")? as f32,
+                        "header" => header = self.take_bool("DeckSwitcher header")?,
+                        "dismiss_action" => dismiss_action = Some(self.take_ident("DeckSwitcher dismiss_action")?),
+                        "change_action" => change_action = Some(self.take_ident("DeckSwitcher change_action")?),
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown DeckSwitcher option `{other}`"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.expect_symbol(',')?;
+                    } else if !self.at_symbol(')') {
+                        return Err(self.error_here("expected `,` or `)` after DeckSwitcher option"));
+                    }
+                }
+                self.expect_symbol(')')?;
+                if !(1.0..=4096.0).contains(&config.card_width)
+                    || !(1.0..=4096.0).contains(&config.card_height)
+                {
+                    return Err(self.error_here("DeckSwitcher card size must be between 1 and 4096"));
+                }
+                if !config.side_scale_step.is_finite()
+                    || !(0.0..=1.0).contains(&config.side_scale_step)
+                    || !config.side_dim.is_finite()
+                    || !(0.0..=1.0).contains(&config.side_dim)
+                    || !config.axis_lock_threshold.is_finite()
+                    || config.axis_lock_threshold < 0.0
+                {
+                    return Err(self.error_here("DeckSwitcher scale_step, dim, and axis_lock must be finite in range"));
+                }
+                let children = self.parse_widget_block_children()?;
+                if children.is_empty() {
+                    return Err(self.error_here("DeckSwitcher requires at least one card"));
+                }
+                Ok(Widget::DeckSwitcher {
+                    config,
+                    header,
+                    dismiss_action,
+                    change_action,
+                    children,
+                })
+            }
             "Grid" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("columns")?;

@@ -221,9 +221,10 @@ impl ViewTree {
                 | ViewKind::LevelMeter { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
-                ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } | ViewKind::KeepAlive { .. } => {
-                    (true, None)
-                }
+                ViewKind::ForEach
+                | ViewKind::AdaptiveGrid { .. }
+                | ViewKind::KeepAlive { .. }
+                | ViewKind::DeckSwitcher { .. } => (true, None),
                 ViewKind::Accordion { .. } => (true, Some(1)),
                 ViewKind::Conditional { .. } | ViewKind::AnimatedVisibility => (true, Some(1)),
                 ViewKind::Static => (true, Some(1)),

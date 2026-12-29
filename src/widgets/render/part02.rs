@@ -146,6 +146,7 @@ impl WidgetRenderer {
                 })?;
             }
             ViewKind::Ledger { .. }
+            | ViewKind::DeckSwitcher { .. }
             | ViewKind::SplitPane { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }

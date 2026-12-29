@@ -159,6 +159,30 @@ pub(crate) fn build_node(
                 .collect::<Result<Vec<_>, _>>()?;
             (ViewKind::Ledger { kind, title }, child_views)
         }
+        View::DeckSwitcher {
+            config,
+            header,
+            dismiss_action,
+            change_action,
+            children,
+        } => {
+            let child_views = children
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (
+                ViewKind::DeckSwitcher {
+                    config,
+                    header,
+                    dismiss_action,
+                    change_action,
+                },
+                child_views,
+            )
+        }
         View::AccessibleHitArea {
             child,
             role,

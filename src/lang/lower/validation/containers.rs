@@ -16,6 +16,27 @@ pub(super) fn validate_containers(
                 validate_widget(child, ctx)?;
             }
         }
+        Widget::DeckSwitcher {
+            dismiss_action,
+            change_action,
+            children,
+            ..
+        } => {
+            if children.is_empty() {
+                return Err("DeckSwitcher requires at least one card".to_owned());
+            }
+            for child in children {
+                validate_widget(child, ctx)?;
+            }
+            for action in [dismiss_action.as_ref(), change_action.as_ref()].into_iter().flatten() {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                    return Err(format!("DeckSwitcher refers to unknown action `{action}`"));
+                }
+                if ctx.host_action_types.contains_key(action) {
+                    return Err(format!("DeckSwitcher action `{action}` cannot require a value"));
+                }
+            }
+        }
         Widget::Center(children) | Widget::Card(children) => {
             for child in children {
                 validate_widget(child, ctx)?;
