@@ -168,7 +168,7 @@ pub(super) fn smoothstep(t: f32) -> f32 {
 }
 
 /// Where an element is rendered. A scene clip/branch is identified by `Scene`;
-/// [`Flight`] is the dedicated temporary layer that is above every scene.
+/// `Flight` is the dedicated temporary layer that is above every scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HeroLayer {
     /// A scene branch, clip or overlay identified by `id`.

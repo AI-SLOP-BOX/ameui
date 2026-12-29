@@ -198,8 +198,8 @@ pub fn restore_or_default<T: DeserializeOwned, S: PersistStore + ?Sized>(
     restore_detailed(store, key, default).0
 }
 
-/// A single persisted binding. Construction restores its value; [`set`] saves
-/// on every state change; [`reload`] re-reads the store (e.g. at startup).
+/// A single persisted binding. Construction restores its value; `set` saves
+/// on every state change; `reload` re-reads the store (e.g. at startup).
 pub struct PersistBinding<T> {
     key: String,
     store: Arc<dyn PersistStore>,

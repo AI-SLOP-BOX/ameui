@@ -18,7 +18,7 @@
 //! * [`discover_os_locale`] / [`discover_os_locale_from_env`] — pick the first
 //!   parseable locale out of host-supplied OS candidates (`LC_ALL`,
 //!   `LC_MESSAGES`, `LANG`, `LANGUAGE` priority; `C`/`POSIX` are skipped).
-//! * [`TranslationCatalogs`] — an active catalog selection whose [`switch`]
+//! * [`TranslationCatalogs`] — an active catalog selection whose [`TranslationCatalogs::switch`]
 //!   re-negotiates and re-resolves every key, so a live locale change can never
 //!   leave stale strings behind. [`Resolved`] reports the catalogue a key came
 //!   from and the resolution generation, which is what the pins assert.
@@ -430,7 +430,7 @@ pub struct Resolved<'a, T> {
 ///
 /// Resolution walks [`fallback_chain`] over the active locale, so a key missing
 /// from the selected catalog falls back to its language ancestor and finally
-/// to the default catalog. [`switch`] re-negotiates from the current catalog
+/// to the default catalog. [`TranslationCatalogs::switch`] re-negotiates from the current catalog
 /// set and advances the generation, re-resolving every key.
 #[derive(Clone, Debug)]
 pub struct TranslationCatalogs<T> {

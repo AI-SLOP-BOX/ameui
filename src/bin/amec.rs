@@ -329,6 +329,7 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         "preview" => {
+            runtime.apply_os_locale();
             let flags: Vec<_> = args.collect();
             let parsed = preview_smoke::parse_preview_args(&flags)
                 .map_err(|error| format!("{error}\n{}", usage()))?;
@@ -354,8 +355,10 @@ fn run() -> Result<(), String> {
                     .map_err(|error| format!("failed to run native Ame preview: {error}"))
             }
         }
-        "run" if args.next().is_none() => runtime
-            .run()
+        "run" if args.next().is_none() => {
+            runtime.apply_os_locale();
+            runtime.run()
+        }
             .map_err(|error| format!("failed to run native Ame app: {error}")),
         _ => Err(usage()),
     }

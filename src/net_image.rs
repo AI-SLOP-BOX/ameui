@@ -17,7 +17,7 @@
 //!    notified, a later `finish` for that id is a no-op and nothing is cached.
 //!
 //! Both tiers are LRU bounded by entry count and byte count. Eviction reuses the
-//! shared [`memory_budget`] policy, so the same rule governs raster/SVG images
+//! shared [`crate::memory_budget`] policy, so the same rule governs raster/SVG images
 //! and network images. A disk hit is promoted into memory on the next `load`,
 //! which therefore needs no fetch.
 //!

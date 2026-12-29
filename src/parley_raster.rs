@@ -28,19 +28,34 @@ pub(crate) fn seed_fallback_font_if_empty(font_cx: &mut parley::FontContext) {
 /// Parley resolves mixed-script and emoji runs without scanning every system font.
 pub(crate) fn configure_priority_fallbacks(font_cx: &mut parley::FontContext) -> &'static str {
     let ui_family = resolve_ui_font_family(font_cx);
-    let priority_families: &[&str] = &[
-        ui_family,
+    let config = crate::platform::font_fallback_config();
+    let mut priority_families: Vec<&str> = vec![ui_family];
+    priority_families.extend(config.families.iter().map(String::as_str));
+    priority_families.extend([
         "Noto Sans CJK JP",
         "Noto Sans JP",
         "Hiragino Sans",
         "Yu Gothic UI",
         "Noto Sans",
         "Segoe UI",
-        "Apple Color Emoji",
-        "Noto Color Emoji",
-        "Segoe UI Emoji",
-        "Fira Mono",
-    ];
+    ]);
+    match config.emoji_policy {
+        crate::platform::EmojiFontPolicy::PreferMonochrome => {
+            priority_families.extend(["Noto Sans Symbols 2", "Apple Symbols", "Segoe UI Symbol"]);
+        }
+        crate::platform::EmojiFontPolicy::PreferColor => {
+            priority_families.extend(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"]);
+        }
+        crate::platform::EmojiFontPolicy::SystemDefault => {
+            priority_families.extend([
+                "Apple Color Emoji",
+                "Noto Color Emoji",
+                "Segoe UI Emoji",
+                "Noto Sans Symbols 2",
+            ]);
+        }
+    }
+    priority_families.push("Fira Mono");
     let fallback_ids: Vec<_> = priority_families
         .iter()
         .filter_map(|name| font_cx.collection.family_id(name))

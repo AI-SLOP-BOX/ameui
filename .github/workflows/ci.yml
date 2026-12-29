@@ -163,6 +163,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - name: Check documentation links
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        env:
+          RUSTDOCFLAGS: "-D rustdoc::broken_intra_doc_links"
+        run: cargo doc --locked --no-deps --lib --target ${{ matrix.target }}
+
       - name: Run Clippy
         run: cargo clippy --all-targets --target ${{ matrix.target }} -- -D warnings
 
