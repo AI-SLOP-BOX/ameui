@@ -185,14 +185,61 @@ impl Parser {
                     children,
                 })
             }
-            "slot" if self.component_slot_allowed => Ok(Widget::Slot),
+            "slot"
+                if self.call_slot_allowed
+                    && matches!(
+                        self.tokens.get(self.cursor),
+                        Some(token)
+                            if token.line == line && matches!(token.kind, TokenKind::Ident(_))
+                    ) =>
+            {
+                let name = self.take_ident("slot name")?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::SlotContent {
+                    name,
+                    child: Box::new(child),
+                })
+            }
+            "slot" if self.component_slot_allowed => {
+                let (name, required) = self.parse_slot_name(line);
+                Ok(Widget::Slot { name, required })
+            }
             "slot" => Err(self.error_at(
                 line,
                 column,
-                "`slot` is only valid in a component declaration",
+                "`slot` is only valid in a component declaration or call-site slot content",
             )),
             _ => return Ok(None),
         };
         Ok(Some(widget?))
+    }
+
+    /// Reads an optional slot name and `required`/`optional` marker from the
+    /// rest of the declaration line; a bare `slot` is the required default
+    /// `children` slot.
+    fn parse_slot_name(&mut self, line: usize) -> (String, bool) {
+        let mut name = "children".to_owned();
+        let mut required = true;
+        if let Some(token) = self.tokens.get(self.cursor)
+            && token.line == line
+            && let TokenKind::Ident(ident) = &token.kind
+        {
+            name = ident.clone();
+            self.advance();
+            if let Some(token) = self.tokens.get(self.cursor)
+                && token.line == line
+                && let TokenKind::Ident(marker) = &token.kind
+            {
+                match marker.as_str() {
+                    "required" => self.advance(),
+                    "optional" => {
+                        required = false;
+                        self.advance();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        (name, required)
     }
 }

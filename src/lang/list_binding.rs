@@ -34,7 +34,7 @@ pub(crate) trait StateLookup {
     fn material(&self, _name: &str) -> Option<&MaterialSpec> {
         None
     }
-    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
+    fn slot_binding_named(&self, _name: &str) -> Option<(&Widget, &dyn StateLookup)> {
         None
     }
     fn localized(&self, _key: &str) -> Option<String> {
