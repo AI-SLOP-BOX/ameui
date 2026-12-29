@@ -267,6 +267,16 @@ impl<A: App> AmeApplication<A> {
         self.sync_ime_cursor_area(&window);
         self.sync_window_title();
 
+        if self.widgets.should_skip_gpu_presentation()
+            && self.last_presented_frame.is_some()
+            && self.pending_input_releases.count.is_none_or(|count| count == 0)
+        {
+            if self.widgets.take_followup_redraw_request() {
+                window.request_redraw();
+            }
+            return;
+        }
+
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
         let gpu_start = Instant::now();
