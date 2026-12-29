@@ -85,6 +85,7 @@ impl<A: App> AmeApplication<A> {
             self.applied_window_title = Some(title);
         }
         self.sync_system_tray();
+        self.refresh_native_menus();
     }
 
     pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
