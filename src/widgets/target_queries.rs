@@ -272,6 +272,7 @@ impl WidgetRenderer {
             bounds.width,
             bounds.height,
             &bounds.clips,
+            bounds.paint_transform,
         )
     }
 
@@ -473,6 +474,7 @@ impl WidgetRenderer {
                 bounds.width,
                 bounds.height,
                 &bounds.clips,
+                bounds.paint_transform,
             )
             .map(|(cx, cy)| {
                 let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
@@ -489,6 +491,7 @@ impl WidgetRenderer {
                 bounds.width,
                 bounds.height,
                 &bounds.clips,
+                bounds.paint_transform,
             )
             .map(|(cx, cy)| {
                 let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
@@ -502,6 +505,7 @@ impl WidgetRenderer {
                 bounds.width,
                 bounds.header_height,
                 &bounds.clips,
+                bounds.paint_transform,
             )
             .map(|(cx, cy)| {
                 let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);

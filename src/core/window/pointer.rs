@@ -180,8 +180,8 @@ impl<A: App> AmeApplication<A> {
             }
             let earlier = self.canvas_move_coalescer.push(
                 crate::app::CanvasPointerSample {
-                    x: local_x,
-                    y: local_y,
+                    x,
+                    y,
                     pressure,
                     tilt,
                 },

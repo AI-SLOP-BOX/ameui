@@ -50,6 +50,7 @@ impl WidgetRenderer {
             y,
             width,
             height,
+            paint_transform: self.paint_transform,
         };
         if !self.preserve_interaction_metadata {
             self.scroll_bounds.push(ScrollBounds {

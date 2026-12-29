@@ -376,6 +376,7 @@ mod tests {
             y: 0.0,
             width: 150.0,
             height: 200.0,
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
         renderer.scroll_bounds.push(bounds.clone());
 

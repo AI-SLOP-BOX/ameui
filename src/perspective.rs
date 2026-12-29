@@ -83,7 +83,11 @@ pub struct Point3 {
 
 impl Point3 {
     pub fn new(x: f64, y: f64, z: f64) -> Self {
-        Self { x, y, z }
+        Self {
+            x: if x.is_finite() { x } else { 0.0 },
+            y: if y.is_finite() { y } else { 0.0 },
+            z: if z.is_finite() { z } else { 0.0 },
+        }
     }
 }
 

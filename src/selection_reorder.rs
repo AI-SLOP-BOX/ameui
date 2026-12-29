@@ -84,10 +84,7 @@ impl DropTargetZones {
             || self.after_from > 1.0
             || self.before_until >= self.after_from
         {
-            return Self {
-                allows_inside: self.allows_inside,
-                ..Self::default()
-            };
+            return Self::default();
         }
         self
     }

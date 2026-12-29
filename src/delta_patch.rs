@@ -27,6 +27,12 @@ pub fn diff_lines(old: &str, new: &str) -> Vec<DiffOp> {
     let b = split_lines_inclusive(new);
     let n = a.len();
     let m = b.len();
+    if n.saturating_add(1).saturating_mul(m.saturating_add(1)) > MAX_DIFF_CELLS {
+        let mut ops = Vec::with_capacity(n + m);
+        ops.extend(a.iter().map(|line| DiffOp::Delete(line.to_string())));
+        ops.extend(b.iter().map(|line| DiffOp::Insert(line.to_string())));
+        return ops;
+    }
 
     let mut dp = vec![vec![0_usize; m + 1]; n + 1];
     for i in (0..n).rev() {

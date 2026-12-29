@@ -119,7 +119,8 @@ impl LottieView {
         let frame_rate = finite_or(
             root.get("fr").and_then(Value::as_f64).unwrap_or(30.0) as f32,
             30.0,
-        );
+        )
+        .max(0.001);
         let width = finite_or(
             root.get("w").and_then(Value::as_f64).unwrap_or(0.0) as f32,
             0.0,

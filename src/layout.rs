@@ -439,6 +439,11 @@ impl LayoutTree {
     }
 
     pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
+        let height = if height.is_finite() {
+            height.max(0.0)
+        } else {
+            0.0
+        };
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         let fixed = taffy::style::LengthPercentageAuto::length(height);
         if style.size.height == taffy::style::Dimension::length(height)

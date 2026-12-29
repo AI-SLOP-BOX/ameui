@@ -198,7 +198,12 @@ impl BidiMap {
     /// bytes would split them into invalid UTF-8.
     pub fn with_text(runs: &[BidiRun], dir: Direction, text: &str) -> Self {
         use unicode_segmentation::UnicodeSegmentation;
-        let n = runs.iter().map(|run| run.byte_end).max().unwrap_or(0);
+        let n = runs
+            .iter()
+            .map(|run| run.byte_end)
+            .max()
+            .unwrap_or(0)
+            .min(text.len());
         if n == 0 {
             return Self::with_cells(Vec::new(), 0);
         }
@@ -214,18 +219,18 @@ impl BidiMap {
         let mut visual_cells: Vec<usize> = Vec::with_capacity(n);
         for &run_index in &order {
             let run = &runs[run_index];
-            if run.byte_start >= run.byte_end {
+            let start = run.byte_start.min(text.len());
+            let end = run.byte_end.min(text.len());
+            if start >= end || !text.is_char_boundary(start) || !text.is_char_boundary(end) {
                 continue;
             }
             let mut cells: Vec<usize> = boundaries
                 .iter()
                 .copied()
-                .filter(|boundary| {
-                    *boundary >= run.byte_start && *boundary < run.byte_end.min(text.len())
-                })
+                .filter(|boundary| *boundary >= start && *boundary < end)
                 .collect();
-            if cells.first() != Some(&run.byte_start) {
-                cells.insert(0, run.byte_start);
+            if cells.first() != Some(&start) {
+                cells.insert(0, start);
             }
             if run.is_visual_rtl(dir) {
                 cells.reverse();
@@ -237,7 +242,16 @@ impl BidiMap {
 
     /// Build directly from already-valid cell offsets. Text-aware runs must
     /// not append "uncovered" inner bytes: those split multi-byte scalars.
-    fn from_cells(visual_cells: Vec<usize>, n: usize) -> Self {
+    fn from_cells(mut visual_cells: Vec<usize>, n: usize) -> Self {
+        let mut seen = vec![false; n];
+        visual_cells.retain(|&cell| {
+            if cell < n && !seen[cell] {
+                seen[cell] = true;
+                true
+            } else {
+                false
+            }
+        });
         let mut invpos = vec![0usize; n];
         let mut cells: Vec<(usize, usize)> = visual_cells
             .iter()
@@ -251,6 +265,7 @@ impl BidiMap {
             for byte in cell..next {
                 invpos[byte] = position;
             }
+        }
         }
         Self {
             n,

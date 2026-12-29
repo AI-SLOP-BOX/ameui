@@ -234,6 +234,7 @@ impl Default for WidgetRenderer {
             canvas_item_a11y_targets: HashMap::new(),
             host_text_undo_enabled: false,
             pending_text_undo_requests: Vec::new(),
+            pending_text_edit_records: Vec::new(),
             text_direction: crate::rtl_layout::TextDirection::Ltr,
             focused_timeline: None,
             focused_split_pane: None,

@@ -13,18 +13,6 @@ impl<A: App> AmeApplication<A> {
         self.widgets.cancel_pointer_drag();
         self.widgets.cancel_button_press();
 
-        let secondary_event = AmeEvent::PointerDown {
-            button: crate::event::PointerButton::Secondary,
-            x,
-            y,
-        };
-        if self.dispatch_canvas_pointer(&secondary_event) {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return;
-        }
-
         if let Some((canvas_id, _bounds)) = self
             .widgets
             .canvas_at(x, y)

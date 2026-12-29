@@ -112,26 +112,25 @@ impl<A: App> AmeApplication<A> {
                 let Some(window) = self.window.as_ref() else {
                     return;
                 };
-                let scale = valid_scale_factor(window.scale_factor());
-                let height = window.inner_size().height as f64 / scale;
-                self.dispatch_ame_event_pointer(
-                    event_loop,
-                    &AmeEvent::StylusPointer {
-                        phase,
-                        pointer_id,
-                        x: x * scale,
-                        y: (height - y) * scale,
-                        button,
+                let event = AmeEvent::StylusPointer {
+                    phase,
+                    pointer_id,
+                    x,
+                    y,
+                    button,
+                    pressure,
+                    tilt,
+                    coalesced_samples: vec![crate::app::CanvasPointerSample {
+                        x,
+                        y,
                         pressure,
                         tilt,
-                        coalesced_samples: vec![crate::app::CanvasPointerSample {
-                            x: x * scale,
-                            y: (height - y) * scale,
-                            pressure,
-                            tilt,
-                        }],
-                    },
-                );
+                    }],
+                };
+                if !self.pre_dispatch_primary_input(&event) {
+                    self.dispatch_ame_event_pointer(event_loop, &event);
+                }
+                let _ = window;
             }
             RuntimeEvent::StateChanged => {
                 self.canvas_only_redraw = false;
