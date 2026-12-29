@@ -60,7 +60,7 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
         }
         let &actual = path_segs.get(i)?;
         if let Some(param_key) = p.strip_prefix(':') {
-            params.insert(param_key.to_owned(), actual.to_owned());
+            params.insert(param_key.to_owned(), percent_decode(actual, false));
         } else if p != actual {
             return None;
         }
@@ -74,7 +74,7 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
     if let Some(q) = raw_query {
         for pair in q.split('&').filter(|s| !s.is_empty()) {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            query.insert(k.to_owned(), v.to_owned());
+            query.insert(percent_decode(k, true), percent_decode(v, true));
         }
     }
 
@@ -103,6 +103,32 @@ pub fn redact_url_for_log(url: &str) -> String {
     } else {
         format!("{path}?{}", keys.join("&"))
     }
+}
+
+fn percent_decode(raw: &str, plus_as_space: bool) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            )
+        {
+            out.push((high * 16 + low) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(if plus_as_space && bytes[i] == b'+' {
+            b' '
+        } else {
+            bytes[i]
+        });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn normalize_path(raw: &str) -> String {

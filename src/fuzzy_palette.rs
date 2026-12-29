@@ -110,6 +110,9 @@ impl CommandPaletteIndex {
     }
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<PaletteHit<'_>> {
+        if limit == 0 {
+            return Vec::new();
+        }
         let mut hits: Vec<PaletteHit<'_>> = self
             .entries
             .iter()

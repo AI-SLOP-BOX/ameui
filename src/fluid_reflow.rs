@@ -478,9 +478,9 @@ mod tests {
 
         // What a positional sort-by-x + zip matcher would have produced.
         let mut old_by_x = old.clone();
-        old_by_x.sort_by(|a, b| a.pos.x.partial_cmp(&b.pos.x).unwrap());
+        old_by_x.sort_by(|a, b| a.pos.x.total_cmp(&b.pos.x));
         let mut new_by_x = new.clone();
-        new_by_x.sort_by(|a, b| a.pos.x.partial_cmp(&b.pos.x).unwrap());
+        new_by_x.sort_by(|a, b| a.pos.x.total_cmp(&b.pos.x));
         let naive: HashMap<ClusterKey, Point> = old_by_x
             .iter()
             .zip(new_by_x.iter())

@@ -46,10 +46,7 @@ impl TimerScheduler {
         let id = self.next_id;
         self.entries.push(TimerEntry {
             id,
-            fire_at_ms: match self.now_ms.checked_add(step) {
-                Some(at) => at,
-                None => return TimerHandle(id),
-            },
+            fire_at_ms: self.now_ms.saturating_add(step),
             interval_ms: Some(step),
         });
         TimerHandle(id)
@@ -75,10 +72,10 @@ impl TimerScheduler {
                         self.entries[i].fire_at_ms = next_at;
                         i += 1;
                     } else {
-                        self.entries.swap_remove(i);
+                        self.entries.remove(i);
                     }
                 } else {
-                    self.entries.swap_remove(i);
+                    self.entries.remove(i);
                 }
             } else {
                 i += 1;

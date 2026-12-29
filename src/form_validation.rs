@@ -76,6 +76,9 @@ impl ValidationRule {
     }
 
     pub fn range_with(min: f64, max: f64, message: impl Into<String>) -> Self {
+        let min = if min.is_finite() { min } else { 0.0 };
+        let max = if max.is_finite() { max } else { 0.0 };
+        let (min, max) = if min > max { (max, min) } else { (min, max) };
         Self::Range {
             min,
             max,
