@@ -83,6 +83,10 @@ pub(super) fn validate_collections(
             column_widths,
             columns,
             frozen_columns,
+            depth_field,
+            has_children_field,
+            expanded_field,
+            fold_action,
             ..
         } => {
             if columns.is_empty() || columns.len() > 64 {
@@ -298,6 +302,59 @@ pub(super) fn validate_collections(
                     ctx.state_types,
                     ctx.component_stack,
                 )?;
+            }
+            match (
+                depth_field,
+                has_children_field,
+                expanded_field,
+                fold_action,
+            ) {
+                (None, None, None, None) => {}
+                (
+                    Some(depth_field),
+                    Some(has_children_field),
+                    Some(expanded_field),
+                    Some(fold_action),
+                ) => {
+                    for (role, field, expected) in [
+                        ("depth", depth_field.as_str(), AmeType::Int),
+                        ("has_children", has_children_field.as_str(), AmeType::Bool),
+                        ("expanded", expanded_field.as_str(), AmeType::Bool),
+                    ] {
+                        match fields.get(field) {
+                            Some(ty) if *ty == expected => {}
+                            Some(ty) => {
+                                return Err(format!(
+                                    "Table fold {role} field `{field}` must be {expected:?}, got {ty:?}"
+                                ));
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Table record `{record_name}` has no fold {role} field `{field}`"
+                                ));
+                            }
+                        }
+                    }
+                    if !known_action(fold_action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                        return Err(format!(
+                            "Table requires a declared fold action `{fold_action}`"
+                        ));
+                    }
+                    register_host_action_type(
+                        fold_action,
+                        AmeType::String,
+                        "Table",
+                        ctx.host_action_types,
+                        ctx.state_types,
+                        ctx.component_stack,
+                    )?;
+                }
+                _ => {
+                    return Err(
+                        "Table fold requires all of `depth:`, `has_children:`, `expanded:` and `fold_action:`"
+                            .to_owned(),
+                    );
+                }
             }
         }
 

@@ -251,7 +251,7 @@ pub(super) fn validate_modifiers(
             binding,
             action,
             cancel_action,
-            ..
+            non_empty,
         } => {
             if !ctx.state_types.contains_key(binding) && !ctx.bindings.contains(binding) {
                 return Err(format!("unknown editable text binding `{binding}`"));
@@ -263,6 +263,17 @@ pub(super) fn validate_modifiers(
                 && !known_action(cancel, ctx.actions, ctx.host_actions, ctx.state_types)
             {
                 return Err(format!("unknown editable text cancel action `{cancel}`"));
+            }
+            if let Some(cancel) = cancel_action {
+                return Err(format!(
+                    "EditableText cancel_action `{cancel}` is not supported by the text field lowering"
+                ));
+            }
+            if !non_empty {
+                return Err(
+                    "EditableText non_empty=false is not supported by the text field lowering"
+                        .to_owned(),
+                );
             }
         }
         Widget::AsyncBoundary {
@@ -308,11 +319,18 @@ pub(super) fn validate_modifiers(
             }
             WidgetMisc::ManagedOverlay {
                 id,
+                modal,
                 dismiss_action,
                 base,
                 overlay,
                 ..
             } => {
+                if !modal && dismiss_action.is_some() {
+                    return Err(
+                        "ManagedOverlay dismiss_action requires modal=true (non-modal overlays do not dismiss)"
+                            .to_owned(),
+                    );
+                }
                 let show_id = format!("show_{id}");
                 let is_bool_state = ctx.state_types.get(id) == Some(&AmeType::Bool)
                     || ctx.state_types.get(&show_id) == Some(&AmeType::Bool);

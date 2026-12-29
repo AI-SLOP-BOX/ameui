@@ -19,18 +19,25 @@ pub(super) fn validate_timeline(
             }
         },
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
-        Widget::DatePicker { binding, .. } => match ctx.state_types.get(binding) {
-            Some(AmeType::String) => {}
-            Some(other) => {
-                return Err(format!(
-                    "DatePicker binding `{binding}` must be String, got {other:?}"
-                ));
+        Widget::DatePicker { binding, action } => {
+            match ctx.state_types.get(binding) {
+                Some(AmeType::String) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "DatePicker binding `{binding}` must be String, got {other:?}"
+                    ));
+                }
+                None if ctx.bindings.contains(binding) => {}
+                None => {
+                    return Err(format!("unknown DatePicker binding `{binding}`"));
+                }
             }
-            None if ctx.bindings.contains(binding) => {}
-            None => {
-                return Err(format!("unknown DatePicker binding `{binding}`"));
+            if let Some(action) = action
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
+            {
+                return Err(format!("DatePicker refers to unknown action `{action}`"));
             }
-        },
+        }
         Widget::Accordion { header, body, .. } => {
             if header.trim().is_empty() || header.chars().count() > 256 {
                 return Err("accordion header must contain 1-256 characters".to_owned());
@@ -38,7 +45,9 @@ pub(super) fn validate_timeline(
             validate_widget(body, ctx)?;
         }
         Widget::Pagination {
-            page, total_pages, ..
+            page,
+            total_pages,
+            action,
         } => {
             for (role, name) in [("page", page), ("total", total_pages)] {
                 match ctx.state_types.get(name) {
@@ -53,6 +62,11 @@ pub(super) fn validate_timeline(
                         return Err(format!("unknown Pagination {role} binding `{name}`"));
                     }
                 }
+            }
+            if let Some(action) = action
+                && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
+            {
+                return Err(format!("Pagination refers to unknown action `{action}`"));
             }
         }
         Widget::Timeline {
@@ -71,9 +85,16 @@ pub(super) fn validate_timeline(
             loop_end,
             selection_start,
             selection_end,
+            action,
+            keyframe_action,
             interaction_actions,
             ..
         } => {
+            for action in [action, keyframe_action].into_iter().flatten() {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                    return Err(format!("Timeline refers to unknown action `{action}`"));
+                }
+            }
             use crate::view::TimelineInteraction::*;
             for (interaction, action) in interaction_actions {
                 if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
