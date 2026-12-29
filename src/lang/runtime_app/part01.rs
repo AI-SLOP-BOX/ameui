@@ -122,7 +122,7 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn native_menus(&self) -> Vec<NativeMenu> {
-        self.native_menus.clone()
+        self.rendered_native_menus()
     }
 
     fn on_native_menu_action(&mut self, id: &str) {

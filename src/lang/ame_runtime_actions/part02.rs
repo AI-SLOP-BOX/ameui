@@ -208,6 +208,39 @@ impl AmeRuntime {
             .unwrap_or_else(|_| self.window.title.clone())
     }
 
+    /// Native menus with escaped titles and labels re-resolved against the
+    /// active translation catalog and current bindings.
+    pub fn rendered_native_menus(&self) -> Vec<crate::app::NativeMenu> {
+        fn render_item(
+            item: &crate::app::NativeMenuItem,
+            lookup: &dyn StateLookup,
+        ) -> crate::app::NativeMenuItem {
+            let mut rendered = item.clone();
+            if !item.separator {
+                rendered.label =
+                    super::eval::render_template(&item.label, lookup).unwrap_or_else(|_| item.label.clone());
+            }
+            rendered.submenu = item
+                .submenu
+                .iter()
+                .map(|child| render_item(child, lookup))
+                .collect();
+            rendered
+        }
+        let lookup = self.runtime_lookup();
+        self.native_menus
+            .iter()
+            .map(|menu| crate::app::NativeMenu::new(
+                super::eval::render_template(&menu.title, &lookup)
+                    .unwrap_or_else(|_| menu.title.clone()),
+                menu.items
+                    .iter()
+                    .map(|item| render_item(item, &lookup))
+                    .collect(),
+            ))
+            .collect()
+    }
+
     pub(crate) fn build_view_tree(&self) -> Result<ViewTree, Diagnostic> {
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
         let started = Instant::now();
