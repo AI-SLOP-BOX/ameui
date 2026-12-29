@@ -226,6 +226,9 @@ impl AmeRuntime {
         if !leaf_only_fast_path {
             self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
         }
+        if self.translation_locale_binding.as_deref() == Some(name) {
+            self.request_native_menu_refresh();
+        }
         Ok(())
     }
 

@@ -32,6 +32,9 @@ pub struct AmeRuntime {
     pub(crate) selection_models: HashMap<String, SelectionModel>,
     pub(crate) action_metadata: HashMap<String, ActionMetadata>,
     pub(crate) app_event_sender: Option<crate::app::AppEventSender>,
+    /// Live window manager once the native event loop is ready, used to
+    /// request native menu re-sync after locale/menu-visible changes.
+    pub(crate) window_manager: Option<crate::app::WindowManager>,
     /// Host-owned outbox for `.ame`-proposed toasts. Desktop hosts can pop
     /// these on the next redraw to present however they want (banner, inbox,
     /// OS notification); headless hosts drain them with `drain_toasts()`.

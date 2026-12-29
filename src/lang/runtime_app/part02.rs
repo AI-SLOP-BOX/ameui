@@ -186,6 +186,15 @@ impl AmeRuntime {
         )
     }
 
+    /// Ask the native event loop to re-sync `App::native_menus()` when a live
+    /// window manager exists. Headless runtimes have no manager, so this is a
+    /// no-op there.
+    pub(crate) fn request_native_menu_refresh(&self) {
+        if let Some(manager) = &self.window_manager {
+            let _ = manager.refresh_native_menus();
+        }
+    }
+
     /// Apply the host's locale preference to the declared `translations` binding.
     ///
     /// This is the bridge from locale negotiation to the existing `.ame` text
@@ -212,6 +221,7 @@ impl AmeRuntime {
                 self.translation_literal_locale = Some(key.clone());
                 self.component_memo.borrow_mut().clear();
                 self.invalidate_view_tree();
+                self.request_native_menu_refresh();
             }
             Some(key)
         } else {
@@ -227,16 +237,21 @@ impl AmeRuntime {
     }
 
     /// Apply an explicitly configured host locale when present; otherwise
-    /// discover the first parseable locale from OS environment variables and
-    /// negotiate it against the declared catalogs.
+    /// discover the real OS preferred locales (environment/locale files on
+    /// Unix, `NSLocale` on macOS, user UI languages on Windows) and negotiate
+    /// them against the declared catalogs.
     pub fn apply_os_locale(&mut self) -> Option<String> {
         if self.window.locale.is_some() {
             return self.apply_host_locale();
         }
-        let locale = crate::locale_negotiation::discover_os_locale_from_env(|key| {
-            std::env::var(key).ok()
-        })?;
-        self.set_locale_preference(locale.to_tag())
+        let preferred = crate::platform::preferred_locales();
+        if preferred.is_empty() {
+            let locale = crate::locale_negotiation::discover_os_locale_from_env(|key| {
+                std::env::var(key).ok()
+            })?;
+            return self.set_locale_preference(locale.to_tag());
+        }
+        self.apply_preferred_locales(&preferred, None)
     }
 
     /// Negotiates ordered OS preferred locales against declared translation catalogs,
@@ -731,5 +746,52 @@ app LocaleWireProbe {{
         let overridden = runtime.apply_preferred_locales(&os_list, Some("en-US"));
         assert_eq!(overridden.as_deref(), Some("en"));
         assert_eq!(rendered(&runtime), ["Hello"]);
+    }
+
+    #[test]
+    fn locale_switch_requests_native_menu_refresh_and_relocalizes_labels() {
+        use crate::app::{App as _, WindowCommand, WindowManager};
+        let source = r#"
+app MenuLocaleRefreshProbe {
+  window { title: "Menu locale" size: 360, 200 min_size: 240, 120 }
+  bind locale: String = "en";
+  action save;
+  translations(locale: locale, fallback: "en") {
+    locale "en" { save: "Save"; }
+    locale "ja" { save: "保存"; }
+  }
+  menu "File" {
+    item "{t.save}" action save;
+  }
+  view { Text("menu") }
+}
+"#;
+        let mut runtime = crate::lang::compile("menu_locale_refresh.ame", source)
+            .expect("menu locale app compiles");
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&sent);
+        let manager = WindowManager::new(move |command| {
+            sink.lock().expect("command sink").push(command);
+            true
+        });
+        runtime.on_window_manager_ready(manager);
+
+        // A direct binding change (as a Select action would perform) must
+        // refresh the native menu bar and produce relocalized labels.
+        runtime
+            .set_binding("locale", Value::String("ja".to_owned()))
+            .expect("locale binding updates");
+        let labels: Vec<String> = runtime
+            .native_menus()
+            .into_iter()
+            .flat_map(|menu| menu.items.into_iter().map(|item| item.label))
+            .collect();
+        assert_eq!(labels, ["保存"]);
+        let sent = sent.lock().expect("command sink");
+        assert!(
+            sent.iter()
+                .any(|command| matches!(command, WindowCommand::RefreshNativeMenus)),
+            "locale change must request a native menu refresh"
+        );
     }
 }

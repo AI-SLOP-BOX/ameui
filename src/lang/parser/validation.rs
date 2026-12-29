@@ -200,6 +200,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Frame { child, .. }
         | Widget::MinWidth { child, .. }
         | Widget::Grow { child, .. }
+        | Widget::FillAvailable { child, .. }
         | Widget::Align { child, .. }
         | Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }

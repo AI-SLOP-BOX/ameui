@@ -231,6 +231,14 @@ pub struct WindowManager {
     registry: Arc<RwLock<WindowRegistrySnapshot>>,
 }
 
+impl std::fmt::Debug for WindowManager {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WindowManager")
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Default)]
 struct WindowRegistrySnapshot {
     open_keys: Vec<String>,

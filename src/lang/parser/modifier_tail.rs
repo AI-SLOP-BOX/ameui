@@ -469,6 +469,84 @@ impl Parser {
                     child: Box::new(widget),
                 };
             }
+            "fill_available" => {
+                let mut min_width = None;
+                let mut max_width = None;
+                let mut min_height = None;
+                let mut max_height = None;
+                let mut priority = None;
+                while !self.at_symbol(')') {
+                    let (field_line, field_column) = self.location();
+                    let field = self.take_ident("fill_available option")?;
+                    self.expect_symbol(':')?;
+                    match field.as_str() {
+                        "min_width" | "max_width" | "min_height" | "max_height" => {
+                            let value = self.take_u32("fill_available bound")?;
+                            let slot = match field.as_str() {
+                                "min_width" => &mut min_width,
+                                "max_width" => &mut max_width,
+                                "min_height" => &mut min_height,
+                                _ => &mut max_height,
+                            };
+                            if slot.replace(value).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    format!("duplicate fill_available `{field}`"),
+                                ));
+                            }
+                        }
+                        "priority" => {
+                            let value = self.take_u32("fill_available priority")?;
+                            if priority.replace(value).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "duplicate fill_available priority",
+                                ));
+                            }
+                        }
+                        _ => {
+                            return Err(self.error_at(
+                                field_line,
+                                field_column,
+                                "fill_available accepts `min_width`, `max_width`, `min_height`, `max_height`, and `priority`",
+                            ));
+                        }
+                    }
+                    if !self.at_symbol(')') {
+                        self.expect_symbol(',')?;
+                    }
+                }
+                self.expect_symbol(')')?;
+                let bounds_ok = |min: Option<u32>, max: Option<u32>| {
+                    !min.is_some_and(|value| value == 0 || value > 32_768)
+                        && !max.is_some_and(|value| value == 0 || value > 32_768)
+                        && !matches!((min, max), (Some(min), Some(max)) if min > max)
+                };
+                if !bounds_ok(min_width, max_width) || !bounds_ok(min_height, max_height) {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "fill_available bounds must be 1..=32768 and ordered",
+                    ));
+                }
+                if priority.is_some_and(|value| !(1..=64).contains(&value)) {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "fill_available priority must be between 1 and 64",
+                    ));
+                }
+                widget = Widget::FillAvailable {
+                    min_width,
+                    max_width,
+                    min_height,
+                    max_height,
+                    priority: priority.unwrap_or(1),
+                    child: Box::new(widget),
+                };
+            }
             "align" => {
                 let alignment = match self.take_ident("alignment")?.as_str() {
                     "start" => CrossAlignment::Start,

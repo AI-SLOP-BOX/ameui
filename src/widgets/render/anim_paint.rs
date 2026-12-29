@@ -144,6 +144,35 @@ impl WidgetRenderer {
         self.active_paint_override
     }
 
+    /// Install a `fluid_reflow` plan applied automatically during the normal
+    /// paint walk: each text leaf whose final text matches a matched cluster
+    /// receives a paint-only Y shift. Layout boxes stay untouched.
+    pub fn set_text_reflow(&mut self, plan: ReflowPlan, t: f32) {
+        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 1.0 };
+        self.text_reflow = Some((plan, t));
+    }
+
+    /// Drop the active per-text reflow plan.
+    pub fn clear_text_reflow(&mut self) {
+        self.text_reflow = None;
+    }
+
+    pub(super) fn text_reflow_shift(&self, node: &crate::view::ViewNode) -> f32 {
+        let Some((plan, t)) = self.text_reflow.as_ref() else {
+            return 0.0;
+        };
+        let text = match &node.kind {
+            crate::view::ViewKind::Text(text)
+            | crate::view::ViewKind::SelectableText(text)
+            | crate::view::ViewKind::Title(text)
+            | crate::view::ViewKind::Caption(text)
+            | crate::view::ViewKind::TextSized { text, .. }
+            | crate::view::ViewKind::TextWeighted { text, .. } => text.as_str(),
+            _ => return 0.0,
+        };
+        reflow_paint::text_paint_y_offset(plan, text, *t)
+    }
+
     /// Host entry point driven by a caller-supplied [`FrameClock`]: sample
     /// `specs` at `clock`, map the frame to a paint override, then draw. No
     /// wall clock is read, so a host can reproduce a frame by passing the
@@ -333,6 +362,57 @@ mod tests {
     fn frame_clock_entry_point_changes_a_real_frame() {
         assert!(!plain_ops().0.is_empty());
         assert_ne!(plain_ops(), clock_ops());
+    }
+
+    fn scene_with_optional_reflow(plan: Option<ReflowPlan>) -> Scene {
+        let mut renderer = WidgetRenderer::new();
+        if let Some(plan) = plan {
+            renderer.set_text_reflow(plan, 0.5);
+        }
+        let mut scene = Scene::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        renderer
+            .draw(
+                &mut scene,
+                &sample_tree(),
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("frame draws");
+        scene
+    }
+
+    fn full_ops(scene: &Scene) -> impl PartialEq + std::fmt::Debug {
+        let e = scene.encoding();
+        (
+            e.path_data.clone(),
+            e.transforms.clone(),
+            e.n_clips,
+            e.n_paths,
+        )
+    }
+
+    /// PIN: a host-installed reflow plan reaches the ordinary paint walk and
+    /// shifts matching text without touching the one-shot override path.
+    #[test]
+    fn automatic_text_reflow_changes_a_real_frame() {
+        use crate::fluid_reflow::{Cluster, Point, RunId, match_clusters};
+        let key = ClusterKey::new(RunId::inline(0), 0, "animated");
+        let plan = match_clusters(
+            &[Cluster::new(key.clone(), Point::new(0.0, 96.0))],
+            &[Cluster::new(key, Point::new(0.0, 48.0))],
+        );
+        let plain = scene_with_optional_reflow(None);
+        let automatic = scene_with_optional_reflow(Some(plan));
+        assert_ne!(full_ops(&plain), full_ops(&automatic));
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_text_reflow(Default::default(), 0.5);
+        assert!(renderer.text_reflow.is_some());
+        renderer.clear_text_reflow();
+        assert!(renderer.text_reflow.is_none());
     }
 
     /// A one-shot explicit draw suspends the renderer-held override, so an
