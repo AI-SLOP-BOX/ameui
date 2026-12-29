@@ -191,6 +191,14 @@ impl Default for PointerCaptureController<NativePointerCaptureBackend> {
     }
 }
 
+impl<B: PointerCaptureBackend> Drop for PointerCaptureController<B> {
+    fn drop(&mut self) {
+        if self.active {
+            self.release();
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use super::{CaptureWindowHandle, PointerCaptureBackend, PointerCaptureError, PointerCapturePhase, PointerSample};
