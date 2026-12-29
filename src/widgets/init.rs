@@ -291,6 +291,8 @@ impl Default for WidgetRenderer {
             last_painted_viewport: None,
             last_painted_scale_bits: None,
             last_painted_theme: None,
+            design_tokens: None,
+            property_transitions: HashMap::new(),
             svg_rasterizer: SvgRasterizer::default(),
             image_decoder: ImageDecoder::default(),
             active_animated_images: false,

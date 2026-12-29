@@ -152,6 +152,108 @@ mod tests {
         assert_eq!(base.borrow().resolve_color("hover_fill"), Some(orange()));
     }
 
+    /// PIN (#2264): an interrupted transition retargets from the current
+    /// mid-flight value without jumping, and reaches the new target on its own
+    /// clock.
+    #[test]
+    fn pin_interrupted_transition_retargets_from_current_value() {
+        let mut state = PropertyTransitionState::new(
+            PropertyValue::Color(blue()),
+            PropertyValue::Color(orange()),
+            200,
+            Ease::Linear,
+            0,
+        );
+        let mid = state.sample_at(100);
+        assert_eq!(mid, PropertyValue::Color(Color::new(0.5, 0.25, 0.5, 1.0)));
+
+        let green = Color::new(0.0, 1.0, 0.0, 1.0);
+        assert!(state.retarget(PropertyValue::Color(green), 100, Ease::Linear, 100));
+        assert_eq!(state.started_ms(), 100);
+        assert_eq!(state.sample_at(100), mid, "retarget must not jump");
+        assert_eq!(state.target(), PropertyValue::Color(green));
+
+        let halfway = match state.sample_at(150) {
+            PropertyValue::Color(c) => c,
+            _ => panic!("expected a color"),
+        };
+        let expected = Color::new(0.25, 0.625, 0.25, 1.0);
+        assert!((halfway.r - expected.r).abs() < 1e-6);
+        assert!((halfway.g - expected.g).abs() < 1e-6);
+        assert!((halfway.b - expected.b).abs() < 1e-6);
+        assert_eq!(
+            state.sample_at(200),
+            PropertyValue::Color(green),
+            "new leg reaches its target at its own duration"
+        );
+        assert!(state.is_complete(200));
+        assert!(!state.is_complete(199));
+    }
+
+    /// PIN (#2264): reversing a transition back to its origin mid-flight also
+    /// starts from the current sample and settles exactly on the origin.
+    #[test]
+    fn pin_reversed_transition_returns_from_current_value() {
+        let mut state = PropertyTransitionState::new(
+            PropertyValue::Number(0.0),
+            PropertyValue::Number(100.0),
+            200,
+            Ease::Linear,
+            0,
+        );
+        assert_eq!(state.sample_at(100), PropertyValue::Number(50.0));
+
+        assert!(state.retarget(PropertyValue::Number(0.0), 100, Ease::Linear, 100));
+        assert_eq!(
+            state.sample_at(100),
+            PropertyValue::Number(50.0),
+            "reversal starts at the interrupted value"
+        );
+        assert_eq!(state.sample_at(150), PropertyValue::Number(25.0));
+        assert_eq!(state.sample_at(200), PropertyValue::Number(0.0));
+        assert!(state.is_complete(200));
+
+        // Wrong-kind retargets are rejected and leave the state untouched.
+        assert!(!state.retarget(PropertyValue::Color(blue()), 50, Ease::Linear, 250));
+        assert_eq!(state.target(), PropertyValue::Number(0.0));
+        assert_eq!(state.sample_at(250), PropertyValue::Number(0.0));
+    }
+
+    /// PIN (#2263): token sets resolve onto a base theme; bound tokens override
+    /// the base fields, inherited/local precedence holds, and unbound or
+    /// wrong-kind tokens leave the explicit theme value untouched.
+    #[test]
+    fn pin_tokens_apply_to_theme_with_documented_precedence() {
+        let base_theme = crate::theme::Theme::light();
+        let base = Rc::new(RefCell::new(TokenSet::new()));
+        base.borrow_mut().set_color("accent", blue());
+        base.borrow_mut().set_number("panel_radius", 20.0);
+        let mut child = TokenSet::with_parent(&base);
+        child.set_number("panel_radius", 6.0);
+        child.set_alias("surface", "accent");
+        // Wrong kind for a color token must be ignored.
+        child.set_number("background", 3.0);
+
+        let effective = child.apply_to_theme(&base_theme);
+        assert_eq!(effective.accent, blue().to_peniko());
+        assert_eq!(effective.surface, blue().to_peniko());
+        assert_eq!(effective.panel_radius, 6.0, "local token shadows parent");
+        assert_eq!(
+            effective.background, base_theme.background,
+            "unbound base theme field is untouched"
+        );
+        assert_eq!(
+            effective.control_radius, base_theme.control_radius,
+            "theme fields without a token keep their explicit values"
+        );
+
+        // Late mutation of the shared base flows through on the next resolve.
+        base.borrow_mut().set_color("accent", orange());
+        let updated = child.apply_to_theme(&base_theme);
+        assert_eq!(updated.surface, orange().to_peniko());
+        assert_eq!(updated.accent, orange().to_peniko());
+    }
+
     /// PIN (REQ-574): endpoints are exact, zero duration jumps to the target,
     /// cross-kind samples fail closed, and non-finite inputs never leak out.
     #[test]

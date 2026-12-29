@@ -10,6 +10,8 @@ mod interactions;
 mod layout;
 #[path = "tests/rendering_controls.rs"]
 mod rendering_controls;
+#[path = "tests/token_and_property_transitions.rs"]
+mod token_and_property_transitions;
 
 fn primary_modifiers() -> KeyModifiers {
     // Matches the `DesktopPlatform::MacOs` used in the selection tests
