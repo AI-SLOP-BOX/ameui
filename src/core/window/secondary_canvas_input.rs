@@ -265,6 +265,11 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
                         state, app, id, value,
                     );
                 }
+                state.ime_composing = false;
+                let _ = state.widgets.select_search_clear_preedit();
+                let _ = state.widgets.palette_clear_preedit();
+                state.widgets.cancel_preedit();
+                state.widgets.reset_caret_blink();
             }
             Ok(None) => {}
             Err(message) => app.on_event(&AmeEvent::ClipboardFailed {
