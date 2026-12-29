@@ -10,7 +10,10 @@ pub(super) fn validate_containers(
     }
 
     match widget {
-        Widget::Canvas(_) | Widget::NativeSurface(_) | Widget::Slot => {}
+        Widget::Canvas(_) | Widget::NativeSurface(_) | Widget::Slot { .. } => {}
+        Widget::SlotContent { child, .. } => {
+            validate_widget(child, ctx)?;
+        }
         Widget::AutoHide { child } => {
             validate_widget(child, ctx)?;
         }

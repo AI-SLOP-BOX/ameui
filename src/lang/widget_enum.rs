@@ -576,7 +576,14 @@ pub(crate) enum Widget {
         arguments: Vec<(String, Expr)>,
         children: Option<Box<Widget>>,
     },
-    Slot,
+    Slot {
+        name: String,
+        required: bool,
+    },
+    SlotContent {
+        name: String,
+        child: Box<Widget>,
+    },
     ForEach {
         collection: String,
         item_name: String,

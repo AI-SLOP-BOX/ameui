@@ -109,6 +109,9 @@ impl<A: App> AmeApplication<A> {
                 pressure,
                 tilt,
             } => {
+                if self.window.is_none() {
+                    return;
+                }
                 let event = AmeEvent::StylusPointer {
                     phase,
                     pointer_id,

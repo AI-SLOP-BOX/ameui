@@ -266,16 +266,32 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
             .collect(),
         Widget::Tabs { tabs, .. } => tabs.iter().map(|tab| &tab.content).collect(),
         Widget::ComponentCall { children, .. } => children.iter().map(Box::as_ref).collect(),
+        Widget::SlotContent { child, .. } => vec![child.as_ref()],
         _ => Vec::new(),
     }
 }
 
-pub(super) fn count_slots(widget: &Widget) -> usize {
-    usize::from(matches!(widget, Widget::Slot))
-        + validation_children(widget)
-            .into_iter()
-            .map(count_slots)
-            .sum::<usize>()
+pub(super) fn collect_component_slots(
+    widget: &Widget,
+    slots: &mut Vec<ComponentSlot>,
+) -> Result<(), String> {
+    if let Widget::Slot { name, required } = widget {
+        if slots.iter().any(|slot| slot.name == *name) {
+            return Err(if name == "children" {
+                "a component may declare only one default `slot`".to_owned()
+            } else {
+                format!("duplicate slot name `{name}`")
+            });
+        }
+        slots.push(ComponentSlot {
+            name: name.clone(),
+            required: *required,
+        });
+    }
+    for child in validation_children(widget) {
+        collect_component_slots(child, slots)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn valid_locale_tag(tag: &str) -> bool {

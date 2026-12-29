@@ -17,17 +17,22 @@ pub(super) fn lower_containers(
     let view = match widget {
         Widget::Canvas(canvas_id) => View::canvas(canvas_id.clone()),
         Widget::NativeSurface(surface_id) => View::native_surface(surface_id.clone()),
-        Widget::Slot => {
-            let (slot, slot_states) = states.slot_binding().ok_or_else(|| {
-                "`slot` is only valid inside a component with children".to_owned()
-            })?;
+        Widget::Slot { name, required } => {
+            let Some((slot, slot_states)) = states.slot_binding_named(name) else {
+                if !required {
+                    return Ok(Some(View::VStack(Vec::new())));
+                }
+                return Err(format!(
+                    "slot `{name}` is only valid inside a component that declares it"
+                ));
+            };
             let lowered = lower_widget(slot, slot_states, components, component_stack)?;
             // Resolve the real caller content through the shared slot model,
             // then expose its accessible name on the built view node without
             // changing the tree shape or structural identities.
             let resolved =
-                crate::lang::parser::component_slots::resolve_slot_use("slot", Some(slot))?;
-            match resolved.get(crate::lang::parser::component_slots::CHILDREN_SLOT) {
+                crate::lang::parser::component_slots::resolve_slot_use(name, Some(slot))?;
+            match resolved.get(name) {
                 Some(exposed) if !exposed.a11y_name.is_empty() => {
                     let rendered = render_template(&exposed.a11y_name, slot_states)
                         .unwrap_or_else(|_| exposed.a11y_name.clone());
