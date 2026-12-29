@@ -223,9 +223,18 @@ fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
     {
         return Err("--max-click-dispatch-ms requires at least one --click".into());
     }
-    if parsed.quality_options.max_p95_ms.is_some() && parsed.quality_options.bench_frames.is_none()
+    if parsed.quality_options.max_p95_ms.is_some()
+        && parsed.quality_options.bench_frames.is_none()
+        && !parsed.quality_options.bench_interaction
+        && !parsed.quality_options.sweep_scroll
     {
-        return Err("--max-p95-ms requires --bench-frames <count>".into());
+        return Err("--max-p95-ms requires --bench-frames, --bench-interaction, or --sweep-scroll".into());
+    }
+    if parsed.quality_options.bench_interaction
+        && parsed.interactions.is_empty()
+        && !parsed.quality_options.sweep_scroll
+    {
+        return Err("--bench-interaction requires at least one --action/--drag interaction or --sweep-scroll".into());
     }
     if parsed
         .sample_times_ms
@@ -460,6 +469,17 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.contains("--bench-frames"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn bench_interaction_requires_a_measured_interaction() {
+        let runtime = compile("test.ame", "app Test { window { title: \"Test\" size: 640, 480 min_size: 320, 240 } view { Text(\"hi\") } }\n").unwrap();
+        let args = vec!["--bench-interaction".into()];
+        let err = match parse_measure_args(args, runtime, 1.0) {
+            Ok(_) => panic!("expected --bench-interaction without interactions to fail"),
+            Err(e) => e,
+        };
+        assert!(err.contains("--action/--drag"), "unexpected error: {err}");
     }
 
     #[test]

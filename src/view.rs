@@ -149,6 +149,16 @@ pub enum View {
         title: String,
         children: Vec<View>,
     },
+    /// iOS-style deck/card switcher. Cards are supplied as children and are
+    /// painted with overlapped transforms, axis-locked paging, and
+    /// swipe-to-dismiss physics.
+    DeckSwitcher {
+        config: crate::deck_switcher::DeckConfig,
+        header: bool,
+        dismiss_action: Option<String>,
+        change_action: Option<String>,
+        children: Vec<View>,
+    },
     Stack {
         axis: StackAxis,
         spacing: u32,

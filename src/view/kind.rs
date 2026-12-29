@@ -493,6 +493,18 @@ pub enum ViewKind {
         kind: LedgerKind,
         title: String,
     },
+    /// iOS-style deck/card switcher: overlapped cards with axis-locked
+    /// horizontal paging and vertical swipe-to-dismiss. Children are the cards.
+    DeckSwitcher {
+        #[serde(default)]
+        config: crate::deck_switcher::DeckConfig,
+        #[serde(default)]
+        header: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dismiss_action: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change_action: Option<String>,
+    },
     ProgressBar {
         value: u8,
     },

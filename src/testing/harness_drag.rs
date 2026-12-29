@@ -15,6 +15,8 @@ pub struct DragStepTrace {
     pub gpu_p50_ms: Option<f64>,
     pub gpu_p95_ms: Option<f64>,
     pub timing_scope: Option<&'static str>,
+    /// Per-step event+layout+paint timings in dispatch order, for benchmark aggregation.
+    pub samples_ms: Vec<f64>,
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
@@ -181,6 +183,7 @@ impl<A: App> UiTestHarness<A> {
             jitter_count += 1;
         }
 
+        let samples_ms = step_times.clone();
         step_times.sort_by(f64::total_cmp);
         let p50_ms = percentile_ms(&step_times, 0.50);
         let p95_ms = percentile_ms(&step_times, 0.95);
@@ -209,6 +212,7 @@ impl<A: App> UiTestHarness<A> {
             gpu_p95_ms,
             timing_scope: measure_gpu
                 .then_some("wgpu + Vello offscreen render (persistent pipeline, no readback)"),
+            samples_ms,
         })
     }
 }

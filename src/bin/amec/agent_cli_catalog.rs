@@ -54,6 +54,7 @@ pub(super) const WIDGET_NAMES: &[&str] = &[
     "HorizontalScrollView",
     "HorizontalVirtualList",
     "Ledger",
+    "DeckSwitcher",
     "Icon",
     "IconButton",
     "If",

@@ -73,6 +73,44 @@ impl View {
         }
     }
 
+    /// Builds an iOS-style deck/card switcher around card children.
+    pub fn deck_switcher(
+        config: crate::deck_switcher::DeckConfig,
+        children: impl IntoIterator<Item = View>,
+    ) -> Self {
+        Self::DeckSwitcher {
+            config,
+            header: false,
+            dismiss_action: None,
+            change_action: None,
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Enables the live preview header slot (mini icon + title above each card).
+    pub fn deck_header(mut self, enabled: bool) -> Self {
+        if let Self::DeckSwitcher { header, .. } = &mut self {
+            *header = enabled;
+        }
+        self
+    }
+
+    /// Sets the action invoked when a card is swiped off the deck.
+    pub fn deck_dismiss_action(mut self, action: impl Into<String>) -> Self {
+        if let Self::DeckSwitcher { dismiss_action, .. } = &mut self {
+            *dismiss_action = Some(action.into());
+        }
+        self
+    }
+
+    /// Sets the action invoked when paging changes the active card.
+    pub fn deck_change_action(mut self, action: impl Into<String>) -> Self {
+        if let Self::DeckSwitcher { change_action, .. } = &mut self {
+            *change_action = Some(action.into());
+        }
+        self
+    }
+
     /// Creates an invisible hit area around a child subtree, giving it a
     /// screen-reader name and a press action without painting any material of
     /// its own. Use for icon-only controls that fill their region silently

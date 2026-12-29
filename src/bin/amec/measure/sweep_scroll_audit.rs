@@ -160,6 +160,7 @@ struct SweepWheelOutcome {
     leaked_to_outer: bool,
     stalled_before_end: bool,
     consumed_containers: Vec<String>,
+    samples_ms: Vec<f64>,
 }
 
 struct SweepStopsOutcome {
@@ -167,6 +168,7 @@ struct SweepStopsOutcome {
     clipped_pixels: u64,
     missing_glyphs: u64,
     reports: Vec<serde_json::Value>,
+    samples_ms: Vec<f64>,
 }
 
 struct SweepSnapshotContext<'a> {
@@ -232,6 +234,7 @@ fn sweep_container_wheel(
         leaked_to_outer: false,
         stalled_before_end: false,
         consumed_containers: Vec::new(),
+        samples_ms: Vec::new(),
     };
     if target.max_offset <= 0.5 || target.width <= 0.0 || target.height <= 0.0 {
         return Ok(outcome);
@@ -259,7 +262,11 @@ fn sweep_container_wheel(
             (0.0, -step_mag)
         };
         let (cx, cy) = pick_unobscured_point(&before_all, target);
+        let step_started = std::time::Instant::now();
         let consumed = harness.scroll_at(cx, cy, dx, dy, true).unwrap_or(false);
+        outcome
+            .samples_ms
+            .push(step_started.elapsed().as_secs_f64() * 1000.0);
         let after_all = harness.scroll_containers();
         let mut moved_any = false;
         let mut self_moved = false;
@@ -318,12 +325,17 @@ fn audit_container_stops(
         clipped_pixels: 0,
         missing_glyphs: 0,
         reports: Vec::with_capacity(stops.len()),
+        samples_ms: Vec::new(),
     };
     for (pos_name, requested) in stops {
+        let stop_started = std::time::Instant::now();
         let (actual, max_offset) = harness
             .set_scroll_offset(&target.identity, requested)
             .map_err(|error| error.to_string())?
             .unwrap_or((0.0, target.max_offset));
+        outcome
+            .samples_ms
+            .push(stop_started.elapsed().as_secs_f64() * 1000.0);
         let mut pos_overflows = 0usize;
         let mut pos_clipped = 0u64;
         let mut pos_missing = 0u64;
@@ -354,6 +366,14 @@ fn audit_container_stops(
     Ok(outcome)
 }
 
+fn sweep_percentile(sorted: &[f64], quantile: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let idx = ((sorted.len() - 1) as f64 * quantile).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
 pub(crate) fn run_sweep_scroll_audit(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &HeadlessMeasurementReport,
@@ -367,7 +387,6 @@ pub(crate) fn run_sweep_scroll_audit(
         scale,
         sweep_scroll_dir,
     } = config;
-    let _ = max_p95_ms;
     let containers = harness.scroll_containers();
     let initial_offsets: Vec<(ame_ui::view::NodePath, f32)> = containers
         .iter()
@@ -390,6 +409,7 @@ pub(crate) fn run_sweep_scroll_audit(
     let mut container_reports = Vec::new();
     let mut any_leaked_to_outer = false;
     let mut any_stalled_before_end = false;
+    let mut sweep_samples_ms = Vec::new();
 
     for (region_idx, (container_idx, selector)) in selected.iter().enumerate() {
         let target = &containers[*container_idx];
@@ -444,6 +464,8 @@ pub(crate) fn run_sweep_scroll_audit(
         sweep_missing_glyphs += stops.missing_glyphs;
         any_leaked_to_outer |= wheel.leaked_to_outer;
         any_stalled_before_end |= wheel.stalled_before_end;
+        sweep_samples_ms.extend(wheel.samples_ms);
+        sweep_samples_ms.extend(stops.samples_ms);
 
         container_reports.push(serde_json::json!({
             "container_selector": selector,
@@ -473,7 +495,13 @@ pub(crate) fn run_sweep_scroll_audit(
     let layout_clean =
         sweep_overflows == 0 && sweep_clipped_pixels == 0 && sweep_missing_glyphs == 0;
     let isolation_clean = !assert_isolated || (!any_leaked_to_outer && !any_stalled_before_end);
-    let passed = layout_clean && isolation_clean;
+    sweep_samples_ms.sort_by(f64::total_cmp);
+    let p50_ms = sweep_percentile(&sweep_samples_ms, 0.50);
+    let p95_ms = sweep_percentile(&sweep_samples_ms, 0.95);
+    let max_ms = sweep_samples_ms.last().copied().unwrap_or(0.0);
+    let timing_ok = !sweep_samples_ms.is_empty()
+        && max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+    let passed = layout_clean && isolation_clean && timing_ok;
 
     let mut entry = serde_json::json!({
         "kind": "scroll_sweep",
@@ -483,6 +511,11 @@ pub(crate) fn run_sweep_scroll_audit(
         "missing_glyphs": sweep_missing_glyphs,
         "leaked_to_outer": any_leaked_to_outer,
         "stalled_before_end": any_stalled_before_end,
+        "interaction_samples": sweep_samples_ms.len(),
+        "p50_ms": p50_ms,
+        "p95_ms": p95_ms,
+        "max_ms": max_ms,
+        "max_p95_ms": max_p95_ms,
         "containers": container_reports,
         "passed": passed,
     });

@@ -5,8 +5,11 @@
 //! early axis locking, rubber-band paging, swipe-to-dismiss, gap closing and
 //! the live preview header slot.
 
+use serde::{Deserialize, Serialize};
+
 /// Visual and gesture parameters for a deck switcher.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DeckConfig {
     pub card_width: f32,
     pub card_height: f32,
@@ -219,6 +222,9 @@ pub struct DeckState {
     pub offset: f32,
     pub drag: Option<DeckDrag>,
     pub dismissal: Option<DeckDismissal>,
+    /// Display index removed when the active dismissal finishes; host renderers
+    /// consume this to keep their source-card mapping aligned.
+    pub pending_removal: Option<usize>,
 }
 
 impl DeckState {
@@ -230,7 +236,32 @@ impl DeckState {
             offset: 0.0,
             drag: None,
             dismissal: None,
+            pending_removal: None,
         }
+    }
+
+    /// Synchronizes the card count after a host rebuild while preserving the
+    /// current page and any in-flight gesture.
+    pub fn sync_count(&mut self, count: usize) {
+        if self.count == count {
+            return;
+        }
+        self.count = count;
+        if count == 0 {
+            self.active = 0;
+            self.offset = 0.0;
+        } else {
+            self.active = self.active.min(count - 1);
+            let step = (self.config.card_width + self.config.stack_offset).max(1.0);
+            self.offset = self.offset.clamp(0.0, (count - 1) as f32 * step);
+        }
+    }
+
+    /// Cancels the current pointer drag and settles back onto the active page.
+    pub fn cancel_drag(&mut self) {
+        self.drag = None;
+        let step = (self.config.card_width + self.config.stack_offset).max(1.0);
+        self.offset = self.active as f32 * step;
     }
 
     pub fn begin_drag(&mut self, x: f32, y: f32) {
@@ -263,7 +294,7 @@ impl DeckState {
         if drag.axis == Some(DeckAxis::Horizontal) {
             let step = self.config.card_width + self.config.stack_offset;
             let max_offset = (self.count.saturating_sub(1)) as f32 * step;
-            let raw = drag.base_offset + dx;
+            let raw = drag.base_offset - dx;
             let clamped = raw.clamp(0.0, max_offset);
             self.offset = if (clamped - raw).abs() > 0.0 {
                 clamped
@@ -295,10 +326,10 @@ impl DeckState {
                 DeckRelease::Cancel
             }
             Some(DeckAxis::Horizontal) => {
-                let projected = self.offset + velocity_x * 0.18;
+                let projected = self.offset - velocity_x * 0.18;
                 let mut page = nearest_deck_page(projected, step, self.count);
                 if velocity_x.abs() >= self.config.snap_velocity {
-                    let forward = velocity_x > 0.0;
+                    let forward = velocity_x < 0.0;
                     page = if forward {
                         (self.active + 1).min(self.count.saturating_sub(1))
                     } else {
@@ -342,6 +373,7 @@ impl DeckState {
         }
         if let Some(dismissed_index) = finished {
             self.dismissal = None;
+            self.pending_removal = Some(dismissed_index);
             if self.count > 0 {
                 self.count -= 1;
                 let remaining = self.count;
@@ -378,14 +410,14 @@ impl DeckState {
         let mut poses = Vec::with_capacity(self.count);
         for index in 0..self.count {
             let base = deck_card_pose(index, self.active, &self.config);
-            let mut x = base.x - (page_fraction - self.active as f32) * step;
+            let x = base.x - (page_fraction - self.active as f32) * step;
             let mut y = base.y;
             let mut scale = base.scale;
             if let Some(drag) = &self.drag
-                && drag.axis == Some(DeckAxis::Horizontal)
+                && drag.axis == Some(DeckAxis::Vertical)
                 && index == self.active
             {
-                x += drag.x - drag.start_x;
+                y += drag.y - drag.start_y;
             }
             if let Some(dismissal) = &self.dismissal
                 && dismissal.index == index
@@ -440,10 +472,10 @@ mod tests {
     fn horizontal_drag_snaps_with_rubber_band_at_edges() {
         let config = DeckConfig::default();
         let mut state = DeckState::new(3, config);
-        state.begin_drag(100.0, 100.0);
-        state.update_drag(100.0 + config.card_width + config.stack_offset + 80.0, 101.0);
+        state.begin_drag(400.0, 100.0);
+        state.update_drag(400.0 - (config.card_width + config.stack_offset + 80.0), 101.0);
         assert!(state.offset > config.card_width + config.stack_offset);
-        let release = state.end_drag(900.0, 0.0);
+        let release = state.end_drag(-900.0, 0.0);
         assert_eq!(release, DeckRelease::Page(1));
         while state.advance(0.016) {}
         assert_eq!(state.active, 1);

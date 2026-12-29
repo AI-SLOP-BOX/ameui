@@ -42,6 +42,8 @@ pub(crate) struct QualityAuditOptions {
     pub(crate) sweep_focus: bool,
     pub(crate) max_p95_ms: Option<f64>,
     pub(crate) max_gpu_p95_ms: Option<f64>,
+    /// Active interaction timings collected by `--bench-interaction`.
+    pub(crate) bench_interaction_samples: Vec<f64>,
     pub(crate) probe_motion: bool,
     pub(crate) probe_motion_frames: Option<usize>,
     pub(crate) probe_motion_out_dir: Option<std::path::PathBuf>,
@@ -81,6 +83,7 @@ impl Default for QualityAuditOptions {
             sweep_focus: false,
             max_p95_ms: None,
             max_gpu_p95_ms: None,
+            bench_interaction_samples: Vec::new(),
             probe_motion: false,
             probe_motion_frames: None,
             probe_motion_out_dir: None,
@@ -668,6 +671,28 @@ pub(crate) fn evaluate_frame(
     if let (Some(path), Some(image)) = (&opts.annotate_path, snapshot_image) {
         let entry = annotate::write_annotated_overlay(image, report, scale, path)?;
         assertions.push(entry);
+    }
+
+    if opts.bench_interaction && !opts.bench_interaction_samples.is_empty() {
+        let mut samples_ms = opts.bench_interaction_samples.clone();
+        samples_ms.sort_by(f64::total_cmp);
+        let p50_ms = percentile_ms(&samples_ms, 0.50);
+        let p95_ms = percentile_ms(&samples_ms, 0.95);
+        let max_ms = samples_ms.last().copied().unwrap_or(0.0);
+        let mean_ms = samples_ms.iter().sum::<f64>() / samples_ms.len() as f64;
+        let budget_ok = opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+        let passed = !samples_ms.is_empty() && budget_ok;
+        all_passed &= passed;
+        assertions.push(serde_json::json!({
+            "kind": "interaction_benchmark",
+            "samples": samples_ms.len(),
+            "p50_ms": p50_ms,
+            "p95_ms": p95_ms,
+            "max_ms": max_ms,
+            "mean_ms": mean_ms,
+            "max_p95_ms": opts.max_p95_ms,
+            "passed": passed,
+        }));
     }
 
     if let Some(frames) = opts.bench_frames {

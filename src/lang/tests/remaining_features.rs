@@ -73,3 +73,40 @@ app RemainingFeaturesProbe {
     ))
     .is_some());
 }
+
+#[test]
+fn deck_switcher_parses_config_and_actions() {
+    let source = r#"
+app DeckSwitcherProbe {
+  window { title: "Deck" size: 400, 700 min_size: 320, 480 }
+  action close_tab;
+  action page_changed;
+  view {
+    DeckSwitcher(card_width: 280, card_height: 360, spacing: 32, header: true, dismiss_action: close_tab, change_action: page_changed) {
+      Card { Text("Home") }
+      Card { Text("Docs") }
+    }
+  }
+}
+"#;
+    let runtime = compile("deck_switcher.ame", source).expect("DeckSwitcher compiles");
+    let tree = runtime.view_tree().expect("view tree builds");
+    let deck = find_node(&tree.root, &|node| {
+        matches!(node.kind, crate::view::ViewKind::DeckSwitcher { .. })
+    })
+    .expect("DeckSwitcher lowers");
+    assert!(matches!(
+        &deck.kind,
+        crate::view::ViewKind::DeckSwitcher {
+            config,
+            header: true,
+            dismiss_action: Some(close),
+            change_action: Some(change),
+        } if config.card_width == 280.0
+            && config.card_height == 360.0
+            && config.stack_offset == 32.0
+            && close == "close_tab"
+            && change == "page_changed"
+    ));
+    assert_eq!(deck.children.len(), 2);
+}
