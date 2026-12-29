@@ -125,7 +125,11 @@ impl WidgetRenderer {
         }
         if self.table_column_resize_bounds.iter().rev().any(|bounds| {
             let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-            let edge = f64::from(bounds.x + bounds.width);
+            let edge = f64::from(self.logical_edge_x(
+                bounds.x,
+                bounds.width,
+                crate::rtl_layout::LogicalEdge::End,
+            ));
             (rect_x - edge).abs() <= 5.0
                 && rect_y >= f64::from(bounds.y)
                 && rect_y < f64::from(bounds.y + bounds.height)
@@ -133,6 +137,7 @@ impl WidgetRenderer {
         }) {
             return winit::window::CursorIcon::EwResize;
         }
+        let split_direction = self.text_direction;
         let split = self
             .split_pane_hit_index
             .candidates_transformed(
@@ -150,7 +155,7 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.split_pane_bounds.get(index))
-            .find(|bounds| split_divider_contains(bounds, x, y));
+            .find(|bounds| split_divider_contains(bounds, x, y, split_direction));
         if let Some(bounds) = split {
             return if bounds.axis == crate::view::StackAxis::Horizontal {
                 winit::window::CursorIcon::EwResize

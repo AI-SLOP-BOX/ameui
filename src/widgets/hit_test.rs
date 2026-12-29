@@ -357,11 +357,21 @@ pub(super) fn contains_slider(bounds: &SliderBounds, x: f64, y: f64) -> bool {
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
-pub(super) fn split_divider_contains(bounds: &SplitPaneBounds, x: f64, y: f64) -> bool {
+pub(super) fn split_divider_contains(
+    bounds: &SplitPaneBounds,
+    x: f64,
+    y: f64,
+    direction: crate::rtl_layout::TextDirection,
+) -> bool {
     let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
     let in_clip = bounds.clips.iter().all(|clip| contains_clip(clip, x, y));
     let near_divider = if bounds.axis == crate::view::StackAxis::Horizontal {
-        (local_x as f32 - (bounds.x + bounds.width * bounds.ratio)).abs() <= 6.0
+        let divider_x = if direction.is_rtl() {
+            bounds.x + bounds.width * (1.0 - bounds.ratio)
+        } else {
+            bounds.x + bounds.width * bounds.ratio
+        };
+        (local_x as f32 - divider_x).abs() <= 6.0
             && local_y as f32 >= bounds.y
             && local_y as f32 <= bounds.y + bounds.height
     } else {

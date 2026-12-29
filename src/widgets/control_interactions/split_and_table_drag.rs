@@ -15,12 +15,18 @@ impl WidgetRenderer {
         if !direction.is_finite() {
             return None;
         }
+        let rtl = self.text_direction.is_rtl();
         let bounds = self.split_pane_bounds.get_mut(index)?;
         if !bounds.ratio.is_finite() {
             return None;
         }
         let step = if coarse { 0.1 } else { 0.01 };
-        let ratio = (bounds.ratio + step * direction.signum()).clamp(0.05, 0.95);
+        let sign = if bounds.axis == crate::view::StackAxis::Horizontal && rtl {
+            -1.0
+        } else {
+            1.0
+        };
+        let ratio = (bounds.ratio + step * direction.signum() * sign).clamp(0.05, 0.95);
         if ratio == bounds.ratio {
             return None;
         }
@@ -76,11 +82,12 @@ impl WidgetRenderer {
                 .into_iter()
                 .collect()
         };
+        let split_direction = self.text_direction;
         let target = split_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.split_pane_bounds.get(index))
-            .find(|bounds| split_divider_contains(bounds, x, y))?
+            .find(|bounds| split_divider_contains(bounds, x, y, split_direction))?
             .clone();
         self.active_split_pane = Some(target.identity.clone());
         self.split_pane_drag_origin = Some((target.identity, target.ratio));
@@ -100,6 +107,7 @@ impl WidgetRenderer {
             |index| self.split_pane_bounds[index].identity.clone(),
             identity,
         )?;
+        let rtl = self.text_direction.is_rtl();
         let bounds = self.split_pane_bounds.get_mut(index)?;
         let span = if bounds.axis == crate::view::StackAxis::Horizontal {
             bounds.width
@@ -118,7 +126,13 @@ impl WidgetRenderer {
         } else {
             local_y as f32 - bounds.y
         };
-        let ratio = (coordinate / span).clamp(0.05, 0.95);
+        let fraction = (coordinate / span).clamp(0.0, 1.0);
+        let ratio = if bounds.axis == crate::view::StackAxis::Horizontal && rtl {
+            1.0 - fraction
+        } else {
+            fraction
+        }
+        .clamp(0.05, 0.95);
         self.split_pane_flick_samples.push((Instant::now(), ratio));
         // Keep only the trailing 200 ms of samples. If every sample is older,
         // drop them all so a stale flick never leaks into the next drag.
@@ -188,7 +202,11 @@ impl WidgetRenderer {
     pub fn begin_table_column_drag(&mut self, x: f64, y: f64) -> bool {
         let Some(bounds) = self.table_column_resize_bounds.iter().rev().find(|bounds| {
             let (rect_x, rect_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
-            let edge = f64::from(bounds.x + bounds.width);
+            let edge = f64::from(self.logical_edge_x(
+                bounds.x,
+                bounds.width,
+                crate::rtl_layout::LogicalEdge::End,
+            ));
             (rect_x - edge).abs() <= 5.0
                 && rect_y >= f64::from(bounds.y)
                 && rect_y < f64::from(bounds.y + bounds.height)
@@ -216,7 +234,12 @@ impl WidgetRenderer {
         }
         let (id, column, start_x, start_width, transform) = *self.active_table_column_drag.as_ref()?;
         let (local_x, _) = super::hit_test::paint_local_point(transform, x, 0.0);
-        let width = (f64::from(start_width) + local_x - start_x).clamp(40.0, 2400.0) as f32;
+        let delta = if self.text_direction.is_rtl() {
+            start_x - local_x
+        } else {
+            local_x - start_x
+        };
+        let width = (f64::from(start_width) + delta).clamp(40.0, 2400.0) as f32;
         if (width - start_width).abs() < 0.5 {
             return None;
         }

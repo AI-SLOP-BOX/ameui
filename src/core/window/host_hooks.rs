@@ -213,8 +213,14 @@ impl<A: App> AmeApplication<A> {
                 self.app.on_tray_icon_activated();
             }
             RuntimeEvent::GlobalHotkey { chord_id } => {
+                let focused = self
+                    .window
+                    .as_ref()
+                    .is_some_and(|window| window.has_focus());
                 super::native_hotkey::dispatch_global_hotkey(&mut self.app, chord_id);
-                self.wake_from_tray_standby();
+                if !focused {
+                    self.wake_from_tray_standby();
+                }
             }
             RuntimeEvent::WindowCommand(crate::app::WindowCommand::RefreshNativeMenus) => {
                 self.refresh_native_menus();

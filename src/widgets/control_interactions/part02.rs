@@ -70,7 +70,11 @@ impl WidgetRenderer {
         // REQ-435: progress comes from gesture_scrub's 1:1 distance map rather
         // than a local ad-hoc fraction. `begin_slider_drag` anchored the scrub
         // at the track's left edge, so this is the pointer's absolute offset.
-        let position = local_x - f64::from(bounds.x) - 8.0;
+        let position = if self.text_direction.is_rtl() {
+            f64::from(bounds.x + bounds.width) - 8.0 - local_x
+        } else {
+            local_x - f64::from(bounds.x) - 8.0
+        };
         let fraction = self.slider_scrub.update(position, 0.0) as f32;
         let target = (f64::from(bounds.min)
             + (f64::from(bounds.max) - f64::from(bounds.min)) * f64::from(fraction))
