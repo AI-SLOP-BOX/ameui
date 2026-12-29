@@ -297,7 +297,14 @@ fn view_kind_fingerprint(node: &ViewNode) -> u64 {
     if let Ok(bytes) = serde_json::to_vec(&node.kind) {
         bytes.hash(&mut hasher);
     }
-    node.accessibility.is_some().hash(&mut hasher);
+    if let Some(modifiers) = &node.modifiers
+        && let Ok(bytes) = serde_json::to_vec(modifiers.as_ref())
+    {
+        bytes.hash(&mut hasher);
+    }
+    if let Ok(bytes) = serde_json::to_vec(&node.accessibility) {
+        bytes.hash(&mut hasher);
+    }
     hasher.finish()
 }
 

@@ -119,7 +119,14 @@ impl RetargetSpring {
     /// sanitizing non-finite values.
     pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
         let clean = state.sanitized();
-        self.state = SpringState::new(clean.position as f32, clean.velocity as f32);
+        self.state = SpringState::new(
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        );
         self.state
     }
 
@@ -230,17 +237,18 @@ impl RetargetSpring {
         } else {
             // Overdamped: sum of two decaying exponentials.
             let disc = (c * c - 4.0 * m * k).max(0.0).sqrt();
-            let r1 = (-c + disc) / (2.0 * m);
+            let r1 = -2.0 * k / (c + disc);
             let r2 = (-c - disc) / (2.0 * m);
-            let a = if (r1 - r2).abs() < 1e-6 {
-                0.0
-            } else {
-                (v0 - r2 * x0) / (r1 - r2)
-            };
-            let b = x0 - a;
+            let rate_gap = r1 - r2;
             let e1 = (r1 * dt).exp();
-            let e2 = (r2 * dt).exp();
-            (target + a * e1 + b * e2, a * r1 * e1 + b * r2 * e2)
+            let decay = (-rate_gap * dt).exp();
+            let blend = -(-rate_gap * dt).exp_m1() / rate_gap;
+            let velocity_coeff = v0 - r1 * x0;
+            let relative = e1 * (x0 + velocity_coeff * blend);
+            (
+                target + relative,
+                r1 * relative + e1 * velocity_coeff * decay,
+            )
         };
         SpringState::new(x, v)
     }
@@ -295,7 +303,14 @@ impl From<SpringState> for crate::motion::MotionState1D {
 impl From<crate::motion::MotionState1D> for SpringState {
     fn from(state: crate::motion::MotionState1D) -> Self {
         let clean = state.sanitized();
-        Self::new(clean.position as f32, clean.velocity as f32)
+        Self::new(
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        )
     }
 }
 
@@ -313,6 +328,42 @@ mod tests {
         }
         assert!(spring.velocity() > 0.0, "expected rightward momentum");
         spring
+    }
+
+    #[test]
+    fn overdamped_near_equal_roots_keep_initial_velocity() {
+        let critical = 2.0 * (1.0e6_f32 * 1.0e-6_f32).sqrt();
+        let mut spring = RetargetSpring::new(0.0, 0.0, 1.0e-6, critical * (1.0 + 2.0e-4));
+        spring.mass = 1.0e6;
+        spring.state = SpringState::new(0.0, 1.0);
+        let before = spring.position();
+        spring.advance(Duration::from_secs(1));
+        assert!(
+            spring.position() > before + 0.1,
+            "initial velocity must move a near-critical overdamped spring"
+        );
+        assert!(spring.velocity() > 0.0, "velocity must not be discarded");
+    }
+
+    #[test]
+    fn overdamped_near_equal_roots_keep_nonzero_initial_position() {
+        let critical = 2.0 * (1.0e6_f32 * 1.0e-6_f32).sqrt();
+        let mut spring = RetargetSpring::new(0.0, 0.0, 1.0e-6, critical * (1.0 + 2.0e-4));
+        spring.mass = 1.0e6;
+        spring.state = SpringState::new(0.5, 1.0);
+
+        spring.advance(Duration::ZERO);
+        assert!(
+            (spring.position() - 0.5).abs() < 1e-4,
+            "zero-step advance must not erase the initial position"
+        );
+
+        spring.advance(Duration::from_millis(16));
+        assert!(
+            spring.position() > 0.4 && spring.position() < 0.7,
+            "frame-sized step must keep the spring near its displacement, got {}",
+            spring.position()
+        );
     }
 
     #[test]

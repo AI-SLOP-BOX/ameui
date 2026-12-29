@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct OpId {
@@ -28,6 +28,7 @@ struct Node {
     after: Option<OpId>,
     ch: char,
     deleted: bool,
+    delete_count: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -44,7 +45,7 @@ pub struct CrdtText {
     next_seq: u64,
     nodes: Vec<Node>,
     pending_inserts: Vec<PendingInsert>,
-    pending_deletes: HashSet<OpId>,
+    pending_deletes: HashMap<OpId, u32>,
 }
 
 impl CrdtText {
@@ -54,7 +55,7 @@ impl CrdtText {
             next_seq: 1,
             nodes: Vec::new(),
             pending_inserts: Vec::new(),
-            pending_deletes: HashSet::new(),
+            pending_deletes: HashMap::new(),
         }
     }
 
@@ -113,8 +114,9 @@ impl CrdtText {
             TextOp::Delete { target } => {
                 if let Some(node) = self.nodes.iter_mut().find(|n| n.id == target) {
                     node.deleted = true;
+                    node.delete_count = node.delete_count.saturating_add(1);
                 } else {
-                    self.pending_deletes.insert(target);
+                    *self.pending_deletes.entry(target).or_insert(0) += 1;
                 }
             }
         }
@@ -125,13 +127,21 @@ impl CrdtText {
     /// insert has not arrived yet.
     pub(crate) fn undelete(&mut self, target: OpId) -> bool {
         if let Some(node) = self.nodes.iter_mut().find(|n| n.id == target) {
-            if node.deleted {
-                node.deleted = false;
-                return true;
+            if node.delete_count == 0 {
+                return false;
             }
-            return false;
+            node.delete_count -= 1;
+            node.deleted = node.delete_count > 0;
+            return true;
         }
-        self.pending_deletes.remove(&target)
+        if let Some(count) = self.pending_deletes.get_mut(&target) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.pending_deletes.remove(&target);
+            }
+            return true;
+        }
+        false
     }
 
     pub fn text(&self) -> String {
@@ -157,7 +167,8 @@ impl CrdtText {
         while pos < self.nodes.len() && self.nodes[pos].after == after && self.nodes[pos].id > id {
             pos = self.subtree_end(pos);
         }
-        let deleted = self.pending_deletes.remove(&id);
+        let delete_count = self.pending_deletes.remove(&id).unwrap_or(0);
+        let deleted = delete_count > 0;
         self.nodes.insert(
             pos,
             Node {
@@ -165,6 +176,7 @@ impl CrdtText {
                 after,
                 ch,
                 deleted,
+                delete_count,
             },
         );
     }
@@ -230,6 +242,24 @@ mod tests {
         b.apply(&del);
         assert_eq!(a.text(), "A");
         assert_eq!(b.text(), "A");
+    }
+
+    #[test]
+    fn undelete_keeps_node_deleted_while_other_deletes_remain() {
+        let mut doc = CrdtText::new(1);
+        let insert = doc.insert_at(0, 'A');
+        let TextOp::Insert { id, .. } = insert else {
+            unreachable!()
+        };
+        let delete = TextOp::Delete { target: id };
+        doc.apply(&delete);
+        doc.apply(&delete);
+        assert_eq!(doc.text(), "");
+        assert!(doc.undelete(id));
+        assert_eq!(doc.text(), "");
+        assert!(doc.undelete(id));
+        assert_eq!(doc.text(), "A");
+        assert!(!doc.undelete(id));
     }
 
     #[test]

@@ -47,8 +47,15 @@ pub(crate) fn dom_pointer_move(x: f64, y: f64) -> AmeEvent {
 }
 
 /// Builds a wheel/scroll event from DOM `deltaX`/`deltaY` (logical pixels).
+///
+/// DOM reports positive `deltaY` for downward scrolling while AmeUI's native
+/// scroll convention uses negative values for downward motion, so the vertical
+/// delta is flipped to keep both hosts aligned.
 pub(crate) fn dom_wheel(delta_x: f64, delta_y: f64) -> AmeEvent {
-    AmeEvent::Scroll { delta_x, delta_y }
+    AmeEvent::Scroll {
+        delta_x,
+        delta_y: -delta_y,
+    }
 }
 
 /// Builds a key event from DOM `KeyboardEvent` primitives.
@@ -82,21 +89,54 @@ pub(crate) fn dom_key(
 /// Japanese, Dvorak and full-width layouts change `key` but keep `code`, so
 /// shortcuts such as Ctrl+Z must read the physical code.
 pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
-    let key = if let Some(rest) = code.strip_prefix("Key") {
+    if let Some(rest) = code.strip_prefix("Key") {
         if rest.len() == 1 && rest.chars().all(|c| c.is_ascii_alphabetic()) {
-            rest.to_ascii_lowercase()
-        } else {
-            return None;
+            return Some(rest.to_ascii_lowercase());
         }
-    } else {
-        let rest = code.strip_prefix("Digit")?;
+        return None;
+    }
+    if let Some(rest) = code.strip_prefix("Digit") {
         if rest.len() == 1 && rest.chars().all(|c| c.is_ascii_digit()) {
-            rest.to_owned()
-        } else {
-            return None;
+            return Some(rest.to_owned());
         }
+        return None;
+    }
+    if let Some(number) = code.strip_prefix("F").and_then(|rest| rest.parse::<u8>().ok())
+        && (1..=24).contains(&number)
+    {
+        return Some(format!("Named(F{number})"));
+    }
+    let mapped = match code {
+        "Space" => "Named(Space)",
+        "Enter" | "NumpadEnter" => "Named(Enter)",
+        "Escape" => "Named(Escape)",
+        "Tab" => "Named(Tab)",
+        "Backspace" => "Named(Backspace)",
+        "Delete" => "Named(Delete)",
+        "Insert" => "Named(Insert)",
+        "ArrowUp" => "Named(ArrowUp)",
+        "ArrowDown" => "Named(ArrowDown)",
+        "ArrowLeft" => "Named(ArrowLeft)",
+        "ArrowRight" => "Named(ArrowRight)",
+        "Home" => "Named(Home)",
+        "End" => "Named(End)",
+        "PageUp" => "Named(PageUp)",
+        "PageDown" => "Named(PageDown)",
+        "Comma" => ",",
+        "Period" => ".",
+        "Slash" => "/",
+        "Semicolon" => ";",
+        "Quote" => "'",
+        "BracketLeft" => "[",
+        "BracketRight" => "]",
+        "Backslash" => "\\",
+        "Minus" => "-",
+        "Equal" => "=",
+        "Backquote" => "`",
+        "IntlRo" => "\\",
+        _ => return None,
     };
-    Some(key)
+    Some(mapped.to_owned())
 }
 
 pub(crate) struct ComposedKeyInput<'a> {
@@ -186,7 +226,7 @@ mod tests {
             AmeEvent::PointerMoved { x: 1.0, y: 2.0 }
         ));
         assert!(matches!(
-            dom_wheel(3.0, -4.0),
+            dom_wheel(3.0, 4.0),
             AmeEvent::Scroll {
                 delta_x: 3.0,
                 delta_y: -4.0
@@ -283,6 +323,11 @@ mod ime_key_tests {
             other => panic!("expected Key, got {other:?}"),
         }
         assert_eq!(physical_shortcut_key("Digit1").as_deref(), Some("1"));
-        assert_eq!(physical_shortcut_key("Enter"), None);
+        assert_eq!(physical_shortcut_key("Enter").as_deref(), Some("Named(Enter)"));
+        assert_eq!(
+            physical_shortcut_key("ArrowUp").as_deref(),
+            Some("Named(ArrowUp)")
+        );
+        assert_eq!(physical_shortcut_key("Slash").as_deref(), Some("/"));
     }
 }

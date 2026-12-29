@@ -258,6 +258,24 @@ impl WidgetRenderer {
             || self.focused_split_pane != next_split_pane
             || self.focused_drag_source != next_drag_source
             || self.focused_pagination != next_pagination;
+        if self.focused_text_field != next && self.focused_text_field.is_some() {
+            if let Some(old) = self
+                .focused_text_field
+                .as_ref()
+                .and_then(|path| {
+                    self.text_field_bounds
+                        .iter()
+                        .find(|field| &field.identity == path)
+                })
+                .cloned()
+            {
+                old.editor.update(|editor| {
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                });
+            }
+            self.machines.ime.cancel();
+        }
         self.focused_text_field = next;
         if self.focused_text_field.is_some() {
             self.caret_visible = true;
@@ -334,6 +352,23 @@ impl WidgetRenderer {
             crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
                 .expect("non-empty focus ring");
         let target = self.focus_order[order[next_order_index]].clone();
+        if let Some(old) = self
+            .focused_text_field
+            .as_ref()
+            .and_then(|path| {
+                self.text_field_bounds
+                    .iter()
+                    .find(|field| &field.identity == path)
+            })
+            .cloned()
+            && self.focused_text_field.as_ref() != target.is_text_field.then_some(&target.identity)
+        {
+            old.editor.update(|editor| {
+                editor.preedit.clear();
+                editor.preedit_cursor = None;
+            });
+            self.machines.ime.cancel();
+        }
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
@@ -561,8 +596,8 @@ impl WidgetRenderer {
             .find(|b| &b.identity == identity && b.editable)
             .cloned()
         {
+            self.clear_focus();
             self.set_focused_text_field(Some(field.identity));
-            self.focused_button = None;
             return true;
         }
         if let Some(btn) = self
@@ -571,7 +606,7 @@ impl WidgetRenderer {
             .find(|b| &b.identity == identity && !b.disabled)
             .cloned()
         {
-            self.set_focused_text_field(None);
+            self.clear_focus();
             self.focused_button = Some(btn.identity);
             return true;
         }

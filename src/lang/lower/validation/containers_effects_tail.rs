@@ -225,6 +225,21 @@ pub(super) fn validate_containers_effects_tail(
                     "`.grid_area(...)` can only be used on direct children of NamedGrid".to_owned(),
                 );
             }
+            WidgetMisc::Breadcrumb { action, .. } => {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                    return Err(format!("Breadcrumb refers to unknown action `{action}`"));
+                }
+            }
+            WidgetMisc::AccessibleHitArea {
+                action_id, child, ..
+            } => {
+                if !known_action(action_id, ctx.actions, ctx.host_actions, ctx.state_types) {
+                    return Err(format!(
+                        "AccessibleHitArea refers to unknown action `{action_id}`"
+                    ));
+                }
+                validate_widget(child, ctx)?;
+            }
             WidgetMisc::AccessibilityLabel { name, child } => {
                 if name.trim().is_empty() || name.chars().count() > 256 {
                     return Err("a11y_label must contain 1–256 characters".to_owned());

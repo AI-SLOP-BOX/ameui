@@ -60,7 +60,7 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
         }
         let &actual = path_segs.get(i)?;
         if let Some(param_key) = p.strip_prefix(':') {
-            params.insert(param_key.to_owned(), actual.to_owned());
+            params.insert(param_key.to_owned(), percent_decode(actual, false));
         } else if p != actual {
             return None;
         }
@@ -74,7 +74,7 @@ pub fn match_route_pattern(pattern: &str, url: &str) -> Option<RouteMatch> {
     if let Some(q) = raw_query {
         for pair in q.split('&').filter(|s| !s.is_empty()) {
             let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-            query.insert(k.to_owned(), v.to_owned());
+            query.insert(percent_decode(k, true), percent_decode(v, true));
         }
     }
 
@@ -103,6 +103,32 @@ pub fn redact_url_for_log(url: &str) -> String {
     } else {
         format!("{path}?{}", keys.join("&"))
     }
+}
+
+fn percent_decode(raw: &str, plus_as_space: bool) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (
+                (bytes[i + 1] as char).to_digit(16),
+                (bytes[i + 2] as char).to_digit(16),
+            )
+        {
+            out.push((high * 16 + low) as u8);
+            i += 3;
+            continue;
+        }
+        out.push(if plus_as_space && bytes[i] == b'+' {
+            b' '
+        } else {
+            bytes[i]
+        });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn normalize_path(raw: &str) -> String {
@@ -248,12 +274,18 @@ impl RouterStack {
             return None;
         }
         let target = self.history[0].clone();
-        if self
-            .guards
-            .iter()
-            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
-        {
-            return None;
+        for g in &self.guards {
+            match g(&target) {
+                RouteGuardDecision::Allow => {}
+                RouteGuardDecision::Block(_) => return None,
+                RouteGuardDecision::Redirect(dest) => {
+                    return matches!(
+                        self.navigate_internal(&dest, true),
+                        NavigationOutcome::Navigated(_)
+                    )
+                    .then(|| self.current());
+                }
+            }
         }
         self.cursor = 0;
         Some(&self.history[0])
@@ -264,12 +296,18 @@ impl RouterStack {
             return None;
         }
         let target = self.history[self.cursor - 1].clone();
-        if self
-            .guards
-            .iter()
-            .any(|g| matches!(g(&target), RouteGuardDecision::Block(_)))
-        {
-            return None;
+        for g in &self.guards {
+            match g(&target) {
+                RouteGuardDecision::Allow => {}
+                RouteGuardDecision::Block(_) => return None,
+                RouteGuardDecision::Redirect(dest) => {
+                    return matches!(
+                        self.navigate_internal(&dest, true),
+                        NavigationOutcome::Navigated(_)
+                    )
+                    .then(|| self.current());
+                }
+            }
         }
         self.cursor -= 1;
         Some(&self.history[self.cursor])
@@ -395,5 +433,35 @@ mod wildcard_and_guard_tests {
         });
         assert!(matches!(r.push("/detail"), NavigationOutcome::Blocked(_)));
         assert!(r.go_forward().is_none());
+    }
+
+    #[test]
+    fn history_traversal_follows_redirect_guards() {
+        let mut back =
+            RouterStack::new(["/home".into(), "/detail".into(), "/login".into()], "/home");
+        back.push("/detail");
+        back.add_guard(|m| {
+            if m.path == "/home" {
+                RouteGuardDecision::Redirect("/login".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert_eq!(back.go_back().expect("redirect navigates").path, "/login");
+
+        let mut root =
+            RouterStack::new(["/home".into(), "/detail".into(), "/login".into()], "/home");
+        root.push("/detail");
+        root.add_guard(|m| {
+            if m.path == "/home" {
+                RouteGuardDecision::Redirect("/login".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert_eq!(
+            root.pop_to_root().expect("redirect navigates").path,
+            "/login"
+        );
     }
 }

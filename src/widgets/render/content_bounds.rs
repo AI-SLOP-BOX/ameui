@@ -19,6 +19,7 @@ impl WidgetRenderer {
             ViewKind::ScrollView { .. }
                 | ViewKind::HorizontalScrollView { .. }
                 | ViewKind::VirtualList { .. }
+                | ViewKind::HorizontalVirtualList { .. }
         ) {
             return Ok(bottom);
         }
@@ -48,6 +49,7 @@ impl WidgetRenderer {
             ViewKind::ScrollView { .. }
                 | ViewKind::HorizontalScrollView { .. }
                 | ViewKind::VirtualList { .. }
+                | ViewKind::HorizontalVirtualList { .. }
         ) {
             return Ok(right);
         }

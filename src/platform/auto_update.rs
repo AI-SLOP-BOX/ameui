@@ -74,16 +74,17 @@ pub fn evaluate_update_manifest(
 /// Compares dotted numeric versions (e.g. `1.2.3` vs `1.10.0`).
 #[must_use]
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> {
-        v.trim()
-            .trim_start_matches(['v', 'V'])
+    let parse = |v: &str| -> Option<Vec<u64>> {
+        let core = v.trim().trim_start_matches(['v', 'V']);
+        let parts: Vec<u64> = core
             .split('.')
-            .take(4)
-            .map(|part| part.parse::<u64>().unwrap_or(0))
-            .collect()
+            .map(|part| part.parse::<u64>().ok())
+            .collect::<Option<_>>()?;
+        (!parts.is_empty()).then_some(parts)
     };
-    let mut cur = parse(current);
-    let mut cand = parse(candidate);
+    let (Some(mut cur), Some(mut cand)) = (parse(current), parse(candidate)) else {
+        return false;
+    };
     let len = cur.len().max(cand.len());
     cur.resize(len, 0);
     cand.resize(len, 0);

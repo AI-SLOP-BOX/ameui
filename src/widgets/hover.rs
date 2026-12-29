@@ -443,12 +443,10 @@ impl WidgetRenderer {
             && y < f64::from(open.y + open.height - 6.0)
         {
             let index = open.start_index + ((y as f32 - open.y - 6.0) / 32.0).floor() as usize;
-            let available = self
-                .context_menu_bounds
-                .iter()
-                .find(|bounds| bounds.identity == open.identity)
-                .and_then(|bounds| bounds.items.get(index))
-                .is_some_and(|item| !item.disabled);
+            let available = open
+                .items
+                .get(index)
+                .is_some_and(|item| !item.disabled && !item.separator);
             if available && open.selected != index {
                 open.selected = index;
                 changed = true;

@@ -18,12 +18,28 @@ impl WidgetRenderer {
         rect: vello::kurbo::Rect,
     ) -> vello::kurbo::Rect {
         self.active_clips.iter().fold(rect, |acc, clip| {
-            let clip_rect = vello::kurbo::Rect::new(
-                f64::from(clip.x),
-                f64::from(clip.y),
-                f64::from(clip.x + clip.width),
-                f64::from(clip.y + clip.height),
-            );
+            let clip_rect = {
+                let local = vello::kurbo::Rect::new(
+                    f64::from(clip.x),
+                    f64::from(clip.y),
+                    f64::from(clip.x + clip.width),
+                    f64::from(clip.y + clip.height),
+                );
+                let corners = [
+                    clip.paint_transform * vello::kurbo::Point::new(local.x0, local.y0),
+                    clip.paint_transform * vello::kurbo::Point::new(local.x1, local.y0),
+                    clip.paint_transform * vello::kurbo::Point::new(local.x0, local.y1),
+                    clip.paint_transform * vello::kurbo::Point::new(local.x1, local.y1),
+                ];
+                let xs = corners.iter().map(|p| p.x);
+                let ys = corners.iter().map(|p| p.y);
+                vello::kurbo::Rect::new(
+                    xs.clone().fold(f64::INFINITY, f64::min),
+                    ys.clone().fold(f64::INFINITY, f64::min),
+                    xs.fold(f64::NEG_INFINITY, f64::max),
+                    ys.fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
             let x0 = acc.x0.max(clip_rect.x0);
             let y0 = acc.y0.max(clip_rect.y0);
             let x1 = acc.x1.min(clip_rect.x1).max(x0);
@@ -305,7 +321,7 @@ impl WidgetRenderer {
         };
         let virtual_range_changed =
             if self.tree_has_virtual_lists || !self.virtual_ranges.is_empty() {
-                self.prepare_virtual_ranges(&tree.root, states)?
+                self.prepare_virtual_ranges(&tree.root, states, viewport.width as f32)?
             } else {
                 false
             };

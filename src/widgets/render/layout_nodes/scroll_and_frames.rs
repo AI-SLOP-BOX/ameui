@@ -311,6 +311,7 @@ impl WidgetRenderer {
                     } else {
                         length(width.unwrap_or(0.0))
                     },
+                    flex_grow: if width.is_none() { 1.0 } else { 0.0 },
                     min_size: LayoutSize {
                         width: width.map_or_else(|| length(0.0), length),
                         height: length(0.0),

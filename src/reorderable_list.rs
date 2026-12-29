@@ -123,6 +123,23 @@ impl ReorderableRowController {
         y: f32,
         now_ms: u64,
     ) -> Option<RowGestureEvent> {
+        let prev = self.mode;
+        if matches!(
+            prev,
+            RowInteractionMode::Pending
+                | RowInteractionMode::Reordering
+                | RowInteractionMode::Swiping
+        ) {
+            let idx = self.index;
+            self.mode = RowInteractionMode::Idle;
+            return match prev {
+                RowInteractionMode::Reordering => {
+                    Some(RowGestureEvent::ReorderCancel { index: idx })
+                }
+                RowInteractionMode::Swiping => Some(RowGestureEvent::SwipeCancel { index: idx }),
+                _ => None,
+            };
+        }
         self.index = index;
         self.last_target = index;
         self.pointer_kind = kind;
@@ -224,6 +241,22 @@ impl ReorderableRowController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pointer_down_during_active_gesture_cancels_it() {
+        let mut c = ReorderableRowController::default();
+        c.pointer_down(1, RowPointerKind::Mouse, 0.0, 0.0, 0);
+        assert_eq!(
+            c.pointer_move(0.0, 12.0, 48.0, 5),
+            Some(RowGestureEvent::ReorderStart { index: 1 })
+        );
+        assert_eq!(
+            c.pointer_down(3, RowPointerKind::Mouse, 0.0, 0.0, 10),
+            Some(RowGestureEvent::ReorderCancel { index: 1 })
+        );
+        assert_eq!(c.mode(), RowInteractionMode::Idle);
+        assert_eq!(c.pointer_up(0.0), None);
+    }
 
     #[test]
     fn mouse_starts_reorder_immediately_on_vertical_drag() {

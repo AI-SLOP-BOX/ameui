@@ -135,7 +135,7 @@ impl HdrOverlay {
                 compilation_options: Default::default(),
                 targets: &[Some(ColorTargetState {
                     format: TextureFormat::Rgba8Unorm,
-                    blend: Some(BlendState::ALPHA_BLENDING),
+                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: ColorWrites::ALL,
                 })],
             }),
@@ -160,7 +160,7 @@ impl HdrOverlay {
                 compilation_options: Default::default(),
                 targets: &[Some(ColorTargetState {
                     format: TextureFormat::Rgba8Unorm,
-                    blend: Some(BlendState::ALPHA_BLENDING),
+                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: ColorWrites::ALL,
                 })],
             }),
@@ -257,14 +257,16 @@ impl HdrOverlay {
                 });
                 pass.set_bind_group(0, &bind, &[]);
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                pass.set_viewport(
-                    layer.rect[0],
-                    layer.rect[1],
-                    layer.rect[2],
-                    layer.rect[3],
-                    0.0,
-                    1.0,
-                );
+                let target_w_f = target_w as f32;
+                let target_h_f = target_h as f32;
+                let vx = layer.rect[0].clamp(0.0, target_w_f);
+                let vy = layer.rect[1].clamp(0.0, target_h_f);
+                let vright = (layer.rect[0] + layer.rect[2]).clamp(0.0, target_w_f);
+                let vbottom = (layer.rect[1] + layer.rect[3]).clamp(0.0, target_h_f);
+                if vright <= vx || vbottom <= vy {
+                    continue;
+                }
+                pass.set_viewport(vx, vy, vright - vx, vbottom - vy, 0.0, 1.0);
                 pass.draw(0..3, 0..1);
             }
         }

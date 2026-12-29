@@ -184,19 +184,18 @@ impl Spring {
             (x, dxdt)
         } else {
             let disc = (c * c - 4.0 * m * k).max(0.0).sqrt();
-            let r1 = (-c + disc) / (2.0 * m);
+            let r1 = -2.0 * k / (c + disc);
             let r2 = (-c - disc) / (2.0 * m);
-            let a = if (r1 - r2).abs() < 1e-6 {
-                0.0
-            } else {
-                (v0 - r2 * x0) / (r1 - r2)
-            };
-            let b = x0 - a;
+            let rate_gap = r1 - r2;
             let e1 = (r1 * dt).exp();
-            let e2 = (r2 * dt).exp();
-            let x = target + a * e1 + b * e2;
-            let dxdt = a * r1 * e1 + b * r2 * e2;
-            (x, dxdt)
+            let decay = (-rate_gap * dt).exp();
+            let blend = -(-rate_gap * dt).exp_m1() / rate_gap;
+            let velocity_coeff = v0 - r1 * x0;
+            let relative = e1 * (x0 + velocity_coeff * blend);
+            (
+                target + relative,
+                r1 * relative + e1 * velocity_coeff * decay,
+            )
         }
     }
 
@@ -273,7 +272,14 @@ impl SpringDriver {
     /// sanitizing non-finite values.
     pub fn resume_from(&mut self, state: crate::motion::MotionState1D) -> SpringState {
         let clean = state.sanitized();
-        self.state = SpringState::new(clean.position as f32, clean.velocity as f32);
+        self.state = SpringState::new(
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        );
         self.state
     }
 
@@ -328,7 +334,14 @@ impl From<SpringState> for crate::motion::MotionState1D {
 impl From<crate::motion::MotionState1D> for SpringState {
     fn from(state: crate::motion::MotionState1D) -> Self {
         let clean = state.sanitized();
-        Self::new(clean.position as f32, clean.velocity as f32)
+        Self::new(
+            clean
+                .position
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+            clean
+                .velocity
+                .clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32,
+        )
     }
 }
 

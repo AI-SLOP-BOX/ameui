@@ -90,9 +90,22 @@ impl InputShortcut {
     /// wheel inputs.
     pub fn parse(pattern: &str) -> Result<Self, String> {
         let mut modifiers = KeyModifiers::default();
-        let mut trigger = None;
+        let trimmed = pattern.trim();
+        let (modifiers_pattern, plus_key) = match trimmed.strip_suffix("++") {
+            Some(prefix) => (prefix, true),
+            None => (trimmed, trimmed == "+"),
+        };
+        let mut trigger = if plus_key {
+            Some(parse_trigger_token("+")?)
+        } else {
+            None
+        };
 
-        for part in pattern.split('+').map(str::trim).filter(|s| !s.is_empty()) {
+        for part in modifiers_pattern
+            .split('+')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             match part.to_ascii_lowercase().as_str() {
                 "ctrl" | "control" => modifiers.control = true,
                 "shift" => modifiers.shift = true,
@@ -137,6 +150,9 @@ impl InputShortcut {
 
     /// Returns `true` if a scroll delta and modifier state match.
     pub fn matches_wheel(&self, delta_x: f64, delta_y: f64, event_modifiers: KeyModifiers) -> bool {
+        if !delta_x.is_finite() || !delta_y.is_finite() {
+            return false;
+        }
         self.modifiers == event_modifiers
             && WheelDirection::from_delta(delta_x, delta_y)
                 .is_some_and(|dir| matches!(self.trigger, InputTrigger::Wheel(w) if w == dir))
@@ -403,5 +419,16 @@ mod tests {
         assert!(InputShortcut::parse("Ctrl+Shift").is_err());
         assert!(InputShortcut::parse("Mouse0").is_err());
         assert!(InputShortcut::parse("Ctrl+A+B").is_err());
+    }
+
+    #[test]
+    fn parses_literal_plus_key_and_preserves_modifiers() {
+        let ctrl_plus = InputShortcut::parse("Ctrl++").expect("Ctrl++ parses");
+        assert!(ctrl_plus.modifiers.control);
+        assert_eq!(ctrl_plus.trigger, InputTrigger::Key("+".to_owned()));
+
+        let plus = InputShortcut::parse("+").expect("literal plus parses");
+        assert_eq!(plus.trigger, InputTrigger::Key("+".to_owned()));
+        assert_eq!(plus.modifiers, KeyModifiers::default());
     }
 }

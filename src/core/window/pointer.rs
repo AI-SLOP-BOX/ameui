@@ -144,7 +144,7 @@ impl<A: App> AmeApplication<A> {
         } else {
             self.widgets.canvas_at(x, y)
         };
-        let Some((canvas_id, bounds)) = target else {
+        let Some((canvas_id, _bounds)) = target else {
             if capture.is_some() {
                 self.cancel_canvas_pointer_capture();
                 return true;
@@ -157,8 +157,7 @@ impl<A: App> AmeApplication<A> {
             return false;
         };
         let canvas_id = canvas_id.to_owned();
-        let local_x = x - f64::from(bounds.x);
-        let local_y = y - f64::from(bounds.y);
+        let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
         let click_count = if phase == crate::app::CanvasPointerPhase::Down {
             self.track_canvas_click(&canvas_id, local_x, local_y)
         } else {
@@ -181,8 +180,8 @@ impl<A: App> AmeApplication<A> {
             }
             let earlier = self.canvas_move_coalescer.push(
                 crate::app::CanvasPointerSample {
-                    x: local_x,
-                    y: local_y,
+                    x,
+                    y,
                     pressure,
                     tilt,
                 },
@@ -191,7 +190,11 @@ impl<A: App> AmeApplication<A> {
             );
             match earlier {
                 Some(earlier) => {
-                    samples.extend(earlier);
+                    samples.extend(earlier.into_iter().map(|mut sample| {
+                        sample.x += f64::from(bounds.x);
+                        sample.y += f64::from(bounds.y);
+                        sample
+                    }));
                     self.canvas_move_window_start = Some(now);
                 }
                 None => return true,
@@ -236,6 +239,12 @@ impl<A: App> AmeApplication<A> {
             },
             bounds,
         );
+        if matches!(
+            phase,
+            crate::app::CanvasPointerPhase::Up | crate::app::CanvasPointerPhase::Cancelled
+        ) {
+            self.release_pointer_after_drag();
+        }
         if !consumed
             && phase == crate::app::CanvasPointerPhase::Up
             && button == Some(crate::event::PointerButton::Primary)
@@ -319,16 +328,14 @@ impl<A: App> AmeApplication<A> {
                 return winit::window::Cursor::Icon(csd_native::resize_cursor_icon(direction));
             }
         }
-        let canvas = self
-            .widgets
-            .canvas_at(x, y)
-            .and_then(|(canvas_id, bounds)| {
-                self.app.canvas_cursor_spec(
-                    canvas_id,
-                    x - f64::from(bounds.x),
-                    y - f64::from(bounds.y),
-                )
-            });
+        let canvas = if let Some((canvas_id, _bounds)) =
+            self.widgets.canvas_at(x, y).map(|(id, b)| (id.to_owned(), b))
+        {
+            let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
+            self.app.canvas_cursor_spec(&canvas_id, local_x, local_y)
+        } else {
+            None
+        };
         let widget_named =
             crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32);
         let widget_icon = self.widgets.cursor_icon_at(x, y);
@@ -391,16 +398,18 @@ impl<A: App> AmeApplication<A> {
         let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
             return false;
         };
+        let canvas_id = canvas_id.to_owned();
+        let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
         let scroll = crate::app::CanvasScrollEvent {
-            x: x - f64::from(bounds.x),
-            y: y - f64::from(bounds.y),
+            x: local_x,
+            y: local_y,
             delta_x: *delta_x,
             delta_y: *delta_y,
             modifiers: self.modifiers,
         };
         let consumed = self
             .app
-            .on_canvas_scroll_with_bounds(canvas_id, scroll, bounds);
+            .on_canvas_scroll_with_bounds(&canvas_id, scroll, bounds);
         if consumed && let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -436,16 +445,18 @@ impl<A: App> AmeApplication<A> {
         let Some((x, y)) = self.logical_pointer_position() else {
             return false;
         };
-        let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
+        let Some((canvas_id, _bounds)) = self.widgets.canvas_at(x, y) else {
             return false;
         };
+        let canvas_id = canvas_id.to_owned();
+        let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
         let gesture_event = crate::app::CanvasGestureEvent {
-            x: x - f64::from(bounds.x),
-            y: y - f64::from(bounds.y),
+            x: local_x,
+            y: local_y,
             gesture,
             modifiers: self.modifiers,
         };
-        let consumed = self.app.on_canvas_gesture(canvas_id, gesture_event);
+        let consumed = self.app.on_canvas_gesture(&canvas_id, gesture_event);
         if consumed && let Some(window) = &self.window {
             window.request_redraw();
         }

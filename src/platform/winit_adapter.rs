@@ -29,17 +29,18 @@ use super::aspect_ratio::AspectRatioLock;
 use super::content_protection::ContentProtectionBackend;
 use super::cursor_hittest::{CursorHittestBackend, CursorHittestError};
 use super::cursor_visibility::{
-    notify_cursor_pointer_activity, notify_cursor_typing_activity, set_cursor_visible,
+    is_cursor_visible, notify_cursor_pointer_activity, notify_cursor_typing_activity,
+    set_cursor_visible,
 };
 use super::display_events::{DisplayChangeEvent, DisplaySnapshot, diff_displays};
 use super::document_proxy::set_document_edited;
 use super::refresh_rate::{MonitorRefreshInfo, set_refresh_rate_millihertz};
-use super::resize_increments::{ResizeIncrements, set_resize_increments};
+use super::resize_increments::{ResizeIncrements, resize_increments, set_resize_increments};
 use super::skip_taskbar::set_skip_taskbar;
 use super::titlebar_action::{TitlebarDoubleClickAction, titlebar_double_click_action};
 use super::user_attention::{UserAttentionBackend, UserAttentionError, UserAttentionLevel};
 use super::window_backdrop::{WindowBackdrop, WindowBackdropBackend};
-use super::window_buttons::{WindowButtons, set_window_buttons};
+use super::window_buttons::{WindowButtons, enabled_window_buttons, set_window_buttons};
 use super::window_opacity::WindowOpacityConfig;
 use super::window_placement::{MonitorWorkArea, WindowPlacement};
 use super::window_shadow::{WindowShadowBackend, WindowShadowError};
@@ -51,10 +52,26 @@ pub struct WinitWindowAdapter<'a> {
 }
 
 impl<'a> WinitWindowAdapter<'a> {
-    /// Wraps an existing `winit::window::Window` reference.
+    /// Wraps an existing `winit::window::Window` reference and applies the
+    /// currently tracked global window state so later windows are not skipped.
     #[must_use]
-    pub const fn new(window: &'a Window) -> Self {
-        Self { window }
+    pub fn new(window: &'a Window) -> Self {
+        let adapter = Self { window };
+        adapter.apply_tracked_state();
+        adapter
+    }
+
+    fn apply_tracked_state(&self) {
+        self.window.set_cursor_visible(is_cursor_visible());
+        self.window
+            .set_enabled_buttons(to_winit_buttons(enabled_window_buttons()));
+        self.window
+            .set_resize_increments(to_winit_resize_increments(resize_increments()));
+        #[cfg(target_os = "windows")]
+        {
+            use winit::platform::windows::WindowExtWindows;
+            self.window.set_skip_taskbar(super::skip_taskbar::skip_taskbar());
+        }
     }
 
     /// Applies an optional visibility transition to `window`.
@@ -297,10 +314,20 @@ pub fn display_snapshot_from_monitor(index: usize, monitor: &MonitorHandle) -> D
     } else {
         size.height
     };
+    let logical_x = if scale > 0.0 && scale.is_finite() {
+        (f64::from(origin.x) / scale).round() as i32
+    } else {
+        origin.x
+    };
+    let logical_y = if scale > 0.0 && scale.is_finite() {
+        (f64::from(origin.y) / scale).round() as i32
+    } else {
+        origin.y
+    };
     DisplaySnapshot {
         id,
-        origin_x: origin.x,
-        origin_y: origin.y,
+        origin_x: logical_x,
+        origin_y: logical_y,
         width: logical_w,
         height: logical_h,
         scale_factor: scale as f32,

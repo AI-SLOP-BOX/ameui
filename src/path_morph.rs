@@ -67,7 +67,12 @@ impl Point {
 
     /// Creates a [`Point`] from [`vello::kurbo::Point`].
     pub fn from_kurbo(point: vello::kurbo::Point) -> Self {
-        Self::new(point.x as f32, point.y as f32)
+        let x = point.x as f32;
+        let y = point.y as f32;
+        Self::new(
+            if x.is_finite() { x } else { 0.0 },
+            if y.is_finite() { y } else { 0.0 },
+        )
     }
 }
 

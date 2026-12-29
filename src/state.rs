@@ -267,6 +267,16 @@ impl ViewStateStore {
         Ok(state)
     }
 
+    /// Returns an existing state cell without creating or mutating one.
+    pub fn existing<T>(&self, path: &NodePath) -> Option<State<T>>
+    where
+        T: Clone + PartialEq + Send + 'static,
+    {
+        self.values
+            .get(path)
+            .and_then(|value| value.downcast_ref::<State<T>>().cloned())
+    }
+
     /// Drops state for nodes that are no longer present in the current tree.
     pub fn retain_paths(&mut self, active: &HashSet<NodePath>) {
         self.values.retain(|path, _| active.contains(path));

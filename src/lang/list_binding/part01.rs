@@ -247,8 +247,15 @@ impl StateLookup for RuntimeLookup<'_> {
                 (name, generation)
             })
             .collect::<Vec<_>>();
+        let cache_key = format!(
+            "{}\0{}\0{}\0{:?}",
+            spec.source_id,
+            spec.sort_by.unwrap_or(""),
+            spec.sort_descending,
+            spec.filter
+        );
         if let Some((cached_generations, result)) =
-            self.foreach_selection_cache.borrow().get(spec.source_id)
+            self.foreach_selection_cache.borrow().get(&cache_key)
             && *cached_generations == generations
         {
             return result.clone();
@@ -256,7 +263,7 @@ impl StateLookup for RuntimeLookup<'_> {
         let result = compute_foreach_selection(self, items, spec);
         self.foreach_selection_cache
             .borrow_mut()
-            .insert(spec.source_id.to_owned(), (generations, result.clone()));
+            .insert(cache_key, (generations, result.clone()));
         result
     }
 

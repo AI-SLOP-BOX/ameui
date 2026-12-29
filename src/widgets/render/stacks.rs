@@ -143,6 +143,7 @@ impl WidgetRenderer {
                         y,
                         width: bounds.size.width,
                         height: bounds.size.height,
+                        paint_transform: self.paint_transform,
                     }),
                     _ => None,
                 };

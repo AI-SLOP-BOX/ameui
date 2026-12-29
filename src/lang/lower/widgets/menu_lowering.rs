@@ -331,11 +331,82 @@ impl StateLookup for ScopedMenuStates<'_> {
         self.parent.last_valid_select(binding)
     }
 
+    fn remember_select(&self, binding: &str, id: &str) {
+        self.parent.remember_select(binding, id);
+    }
+
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.parent.material(name)
+    }
+
+    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
+        self.parent.slot_binding()
+    }
+
+    fn localized(&self, key: &str) -> Option<String> {
+        self.parent.localized(key)
+    }
+
+    fn localized_plural(&self, key: &str, count: f64) -> Option<String> {
+        self.parent.localized_plural(key, count)
+    }
+
+    fn modifier_pressed(&self, key: ModifierKey) -> bool {
+        self.parent.modifier_pressed(key)
+    }
+
+    fn binding_generation(&self, name: &str) -> Option<u64> {
+        self.parent.binding_generation(name)
+    }
+
+    fn component_memo_lookup(
+        &self,
+        key: &crate::lang::ComponentMemoKey,
+    ) -> Option<Arc<crate::view::ViewNode>> {
+        self.parent.component_memo_lookup(key)
+    }
+
+    fn component_memo_store(
+        &self,
+        key: crate::lang::ComponentMemoKey,
+        node: Arc<crate::view::ViewNode>,
+    ) {
+        self.parent.component_memo_store(key, node);
+    }
+
+    fn component_dependencies(&self, component: &str) -> Arc<BTreeSet<String>> {
+        self.parent.component_dependencies(component)
+    }
+
+    fn virtual_list_range_with_id(&self, source: &str) -> Option<(String, Option<Range<usize>>)> {
+        self.parent.virtual_list_range_with_id(source)
+    }
+
+    fn virtual_list_total(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_total(source)
+    }
+
+    fn virtual_list_window_start(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_window_start(source)
+    }
+
+    fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
+        self.parent.virtual_list_keys_validated(source, key_field)
+    }
+
     fn foreach_selection(
         &self,
         items: &[Value],
         spec: ForEachSelectionSpec<'_>,
     ) -> ForEachSelectionResult {
         self.parent.foreach_selection(items, spec)
+    }
+
+    fn tree_visible_indices(
+        &self,
+        items: &[Value],
+        spec: TreeVisibilitySpec<'_>,
+    ) -> Result<Arc<[usize]>, String> {
+        self.parent.tree_visible_indices(items, spec)
     }
 }

@@ -171,15 +171,7 @@ impl WidgetRenderer {
             .map(|palette| palette.identity.clone())
         {
             self.autofocused_palettes.insert(target.clone());
-            self.active_palette = Some(target);
-            self.palette_preedit.clear();
-            self.focused_text_field = None;
-            self.focused_button = None;
-            self.focused_slider = None;
-            self.focused_timeline = None;
-            self.focused_split_pane = None;
-            self.focused_drag_source = None;
-            self.invalidate_paint_cache();
+            self.focus_palette_identity(target);
             self.followup_redraw_requested = true;
         }
         if viewport_changed
