@@ -131,6 +131,7 @@ pub(crate) mod drag_machine;
 // REQ-259 pure underdamped spring for the GPU drag-release stretch: release
 // velocity seeds the motion, which overshoots the rest target and settles.
 // Host event / paint / DSL wiring is still pending; tests consume this slice.
+pub mod deck_switcher;
 pub mod drag_release_spring;
 pub mod event;
 pub(crate) mod exit_retention_machine;
