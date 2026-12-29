@@ -51,6 +51,22 @@ impl WidgetRenderer {
         should_repaint(&self.last_dirty_region)
     }
 
+    /// True when the last paint replayed the retained full-scene cache without
+    /// rebuilding any node scenes or canvases.
+    pub fn last_frame_reused_scene(&self) -> bool {
+        self.last_frame_reused_scene
+    }
+
+    /// GPU presentation policy for the frame that was just recorded: unchanged
+    /// cached frames skip submission entirely, while dirty or animated frames
+    /// submit the retained scene.
+    pub fn should_skip_gpu_presentation(&self) -> bool {
+        self.last_frame_tree_unchanged
+            && self.scene_cache_valid
+            && self.last_dirty_region.is_empty()
+            && !self.has_active_animations()
+    }
+
     /// Number of unchanged subtrees skipped via `dirty_region` culling in the last paint.
     /// Drops retained offscreen textures and cached scenes when entering standby.
     pub(crate) fn clear_standby_resources(&mut self) {
@@ -164,12 +180,18 @@ app DirtyProbe {
         .expect("harness");
         // First frame transitions from empty -> populated bounds.
         assert!(harness.renderer().frame_needs_repaint());
+        assert!(!harness.renderer().last_frame_reused_scene());
 
         // Re-rendering the exact same state produces an empty dirty region.
         harness.refresh().expect("refresh");
+        harness.draw_current().expect("redraw");
         assert!(
             !harness.renderer().frame_needs_repaint(),
             "unchanged frame must not report dirty bounds"
+        );
+        assert!(
+            harness.renderer().should_skip_gpu_presentation(),
+            "unchanged cached frame must skip GPU presentation"
         );
 
         // Toggling state inserts a new child and changes layout bounds -> dirty.
@@ -178,6 +200,17 @@ app DirtyProbe {
         assert!(
             harness.renderer().frame_needs_repaint(),
             "layout change must produce a non-empty dirty region"
+        );
+        assert!(
+            !harness.renderer().should_skip_gpu_presentation(),
+            "changed node must trigger a GPU submission"
+        );
+        let rects = harness.renderer().last_dirty_region().rects();
+        assert!(
+            rects
+                .iter()
+                .all(|r| r.width < 320.0 || r.height < 160.0),
+            "dirty region should stay scoped to changed nodes, not the full window"
         );
         let total_area: f64 = harness
             .renderer()

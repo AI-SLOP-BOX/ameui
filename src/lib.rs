@@ -320,6 +320,7 @@ pub mod multi_window;
 pub mod navigation;
 #[doc(hidden)]
 pub mod net_image;
+pub mod net_image_http;
 // REQ-558 View-facing projection of net_image loader states: placeholder /
 // loading / ready / failed+retry with a pure bridge and transition pins. No
 // real View variant, Vello paint or DSL wiring here yet.
