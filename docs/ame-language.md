@@ -1508,7 +1508,12 @@ ramp as the `.ame` theme block without replacing the whole palette.
   }
   ```
   `density: compact|standard|comfortable` scales control heights, insets, and
-  radii together without touching typography. Supported tokens include panel/control/input radii, panel padding, body/title/caption
+  radii together without touching typography. Standard density keeps the
+  compact desktop 36dp button height; comfortable density floors regular/large
+  buttons, selects, text fields, checkboxes, and switches at 44dp for touch and
+  mobile layouts. `amec measure --assert-touch-targets` checks the 44dp floor by
+  default, and `--min-touch-target 36` relaxes the audit for desktop-density
+  screens. Supported tokens include panel/control/input radii, panel padding, body/title/caption
   font sizes, semantic surface/text/border colors, and accent. The font scale applies to
   Text, Title, Caption, buttons, text inputs, Select and checkbox labels, menus, and drag previews.
   `accent` also re-derives `accent_hover`, `accent_pressed`, and the selection
