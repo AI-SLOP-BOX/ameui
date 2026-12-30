@@ -81,7 +81,25 @@ pub(crate) fn compile_headless_with_translations(
     Ok(runtime)
 }
 
+fn ensure_xdg_runtime_dir() {
+    if env::var_os("XDG_RUNTIME_DIR").is_none() {
+        let dir = env::temp_dir().join(format!("amec-xdg-{}", std::process::id()));
+        if fs::create_dir_all(&dir).is_ok() {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+            }
+            // SAFETY: called at process startup before worker threads are spawned.
+            unsafe {
+                env::set_var("XDG_RUNTIME_DIR", &dir);
+            }
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    ensure_xdg_runtime_dir();
     // Run the language pipeline on a generously sized stack: Kagari-scale
     // `.ame` sources walk recursively through lowering, validation, tree
     // construction, and JSON emission, and the default 8 MiB main stack
@@ -133,7 +151,7 @@ fn runs_native_window(command: Option<&str>) -> bool {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = expand_eq_flags(env::args().skip(1)).into_iter();
+    let mut args = expand_eq_flags(env::args().skip(1)).into_iter().peekable();
     let command = args.next().ok_or_else(usage)?;
     if matches!(command.as_str(), "--help" | "-h") && args.next().is_none() {
         println!("{}", usage());
@@ -148,6 +166,18 @@ fn run() -> Result<(), String> {
             HOST_PROTOCOL_VERSION,
         );
         return Ok(());
+    }
+    if matches!(args.peek().map(String::as_str), Some("--help" | "-h"))
+        && !matches!(
+            command.as_str(),
+            "measure" | "doctor" | "suite" | "visual" | "snapshot" | "trace" | "svg" | "lsp"
+        )
+    {
+        println!("{}", usage());
+        return Ok(());
+    }
+    if command == "fmt" {
+        return format_paths(args.collect::<Vec<_>>());
     }
     match command.as_str() {
         "bundle" => return build_cmd::run_bundle(args),
@@ -172,13 +202,6 @@ fn run() -> Result<(), String> {
 
     let path = args.next().ok_or_else(usage)?;
     match command.as_str() {
-        "fmt" => {
-            return match args.collect::<Vec<_>>().as_slice() {
-                [] => new_cmd::format_file(&path, false),
-                [flag] if flag == "--check" => new_cmd::format_file(&path, true),
-                _ => Err(usage()),
-            };
-        }
         "codegen" => return build_cmd::run_codegen(path, args),
         "svg" => {
             if matches!(path.as_str(), "--help" | "-h") {
@@ -361,6 +384,61 @@ fn run() -> Result<(), String> {
         }
             .map_err(|error| format!("failed to run native Ame app: {error}")),
         _ => Err(usage()),
+    }
+}
+
+fn collect_ame_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let mut children: Vec<_> = entries.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
+    children.sort_by_key(|entry| entry.path());
+    for entry in children {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_ame_files(&path, out)?;
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("ame") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn format_paths(arguments: Vec<String>) -> Result<(), String> {
+    let mut check_only = false;
+    let mut paths = Vec::new();
+    for arg in arguments {
+        if arg == "--check" {
+            check_only = true;
+        } else if arg.starts_with('-') {
+            return Err(usage());
+        } else {
+            paths.push(arg);
+        }
+    }
+    if paths.is_empty() {
+        return Err(usage());
+    }
+    let mut files = Vec::new();
+    for raw in paths {
+        let path = std::path::Path::new(&raw);
+        if path.is_dir() {
+            collect_ame_files(path, &mut files)?;
+        } else {
+            files.push(path.to_path_buf());
+        }
+    }
+    if files.is_empty() {
+        return Err("no .ame files found".to_owned());
+    }
+    let mut errors = Vec::new();
+    for file in files {
+        if let Err(error) = new_cmd::format_file(&file.to_string_lossy(), check_only) {
+            errors.push(error);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
     }
 }
 
