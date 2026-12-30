@@ -176,7 +176,9 @@ impl Parser {
                         "spin_ms" if spin_ms.is_none() => {
                             let ms = self.take_u32("icon spin_ms")?;
                             if !(100..=60_000).contains(&ms) {
-                                return Err(self.error_here("icon spin_ms must be between 100 and 60000"));
+                                return Err(
+                                    self.error_here("icon spin_ms must be between 100 and 60000")
+                                );
                             }
                             spin_ms = Some(ms);
                         }
@@ -184,7 +186,9 @@ impl Parser {
                         "spin" | "spin_ms" => {
                             return Err(self.error_here("Icon spin option is repeated"));
                         }
-                        other => return Err(self.error_here(format!("unknown Icon option `{other}`"))),
+                        other => {
+                            return Err(self.error_here(format!("unknown Icon option `{other}`")));
+                        }
                     }
                 }
                 self.expect_symbol(')')?;
@@ -201,7 +205,12 @@ impl Parser {
                         format!("unknown Ame icon `{static_name}`"),
                     ));
                 }
-                Ok(Widget::Icon { name, size, color, spin_ms })
+                Ok(Widget::Icon {
+                    name,
+                    size,
+                    color,
+                    spin_ms,
+                })
             }
             "Image" => {
                 self.expect_symbol('(')?;
@@ -233,22 +242,23 @@ impl Parser {
                                 "cover" => crate::view::ImageFit::Cover,
                                 "contain" => crate::view::ImageFit::Contain,
                                 "fill" => crate::view::ImageFit::Fill,
-                                _ => return Err(self.error_here(
-                                    "Image fit must be cover, contain, or fill",
-                                )),
+                                _ => {
+                                    return Err(self
+                                        .error_here("Image fit must be cover, contain, or fill"));
+                                }
                             });
                         }
                         "radius" | "corner_radius" => {
                             if corner_radius.is_some() {
-                                return Err(self.error_here(format!(
-                                    "Image option `{option}` is repeated"
-                                )));
+                                return Err(
+                                    self.error_here(format!("Image option `{option}` is repeated"))
+                                );
                             }
                             let value = self.take_f64("image corner radius")? as f32;
                             if !value.is_finite() || !(0.0..=256.0).contains(&value) {
-                                return Err(self.error_here(
-                                    "Image radius must be between 0 and 256",
-                                ));
+                                return Err(
+                                    self.error_here("Image radius must be between 0 and 256")
+                                );
                             }
                             corner_radius = Some(value);
                         }
@@ -258,9 +268,7 @@ impl Parser {
                         "width" => width = self.take_u32("image width")?,
                         "height" => height = self.take_u32("image height")?,
                         _ => {
-                            return Err(
-                                self.error_here(format!("unknown Image option `{option}`"))
-                            );
+                            return Err(self.error_here(format!("unknown Image option `{option}`")));
                         }
                     }
                 }
@@ -303,15 +311,20 @@ impl Parser {
                     match option.as_str() {
                         "fit" if fit.is_none() => {
                             let value = self.take_ident("bitmap fit (cover, contain, fill)")?;
-                            fit = Some(match value.as_str() {
-                                "cover" => ImageFit::Cover,
-                                "contain" => ImageFit::Contain,
-                                "fill" | "stretch" => ImageFit::Fill,
-                                other => return Err(self.error_here(format!("unknown Bitmap fit `{other}`; use cover, contain, or fill"))),
-                            });
+                            fit =
+                                Some(match value.as_str() {
+                                    "cover" => ImageFit::Cover,
+                                    "contain" => ImageFit::Contain,
+                                    "fill" | "stretch" => ImageFit::Fill,
+                                    other => return Err(self.error_here(format!(
+                                        "unknown Bitmap fit `{other}`; use cover, contain, or fill"
+                                    ))),
+                                });
                         }
                         "fit" => return Err(self.error_here("Bitmap option `fit` is repeated")),
-                        other => return Err(self.error_here(format!("unknown Bitmap option `{other}`"))),
+                        other => {
+                            return Err(self.error_here(format!("unknown Bitmap option `{other}`")));
+                        }
                     }
                 }
                 self.expect_symbol(')')?;

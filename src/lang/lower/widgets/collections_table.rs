@@ -479,7 +479,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                                 };
                                 View::Padding {
                                     insets: crate::view::EdgeInsets {
-                                        left: (*depth).max(0) as u32 * 16,
+                                        left: ((*depth).max(0) as u32).saturating_mul(16),
                                         ..crate::view::EdgeInsets::default()
                                     },
                                     child: Box::new(View::HStack(vec![disclosure, cell_body])),

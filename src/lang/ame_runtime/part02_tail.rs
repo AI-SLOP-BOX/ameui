@@ -68,8 +68,10 @@ pub(crate) fn apply_leaf_value_to_view_node(
                 if let Value::String(s) = value {
                     *tone = match s.as_str() {
                         "primary" => crate::view::ButtonTone::Primary,
-                        "secondary" => crate::view::ButtonTone::Secondary,
-                        "destructive" => crate::view::ButtonTone::Destructive,
+                        "secondary" | "outline" => crate::view::ButtonTone::Secondary,
+                        "destructive" | "danger" => crate::view::ButtonTone::Destructive,
+                        "ghost" => crate::view::ButtonTone::Ghost,
+                        "overlay" => crate::view::ButtonTone::Overlay,
                         _ => return false,
                     };
                     true

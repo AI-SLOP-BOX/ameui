@@ -228,13 +228,14 @@ impl WidgetRenderer {
                 size,
                 icon_name,
                 action_value,
+                custom_padding,
                 ..
             } => {
                 // These size ratios preserve the built-in scale at the default
                 // 16px body token while letting custom themes scale button text.
                 // Density scales control dimensions; typography stays put.
                 let density = self.theme.density.scale() as f32;
-                let (font_scale, horizontal_padding, min_height, vertical_padding): (
+                let (font_scale, mut horizontal_padding, min_height, mut vertical_padding): (
                     f32,
                     f32,
                     f32,
@@ -244,6 +245,10 @@ impl WidgetRenderer {
                     ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
                     ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
+                if let Some(padding) = custom_padding {
+                    horizontal_padding = *padding;
+                    vertical_padding = *padding;
+                }
                 let touch_floor = if self.theme.density == crate::theme::UiDensity::Comfortable
                     && !matches!(size, ButtonSize::Small)
                 {
