@@ -273,7 +273,12 @@ the measured/baseline ratio and allowed threshold.
 The gate runs in `.github/workflows/perf-baseline.yml` on the pinned
 self-hosted runner label set `[self-hosted, linux, x64, ameui-perf]`. That
 runner must be dedicated (no concurrent jobs), on the same CPU/GPU/kernel as
-the committed baseline, and use the same Rust toolchain. Run manually on it:
+the committed baseline, and use the same Rust toolchain. It also needs
+`pkg-config`, `libfontconfig1-dev`, the Linux window-system headers, and
+Mesa/Vulkan drivers installed (the same packages the `verify` and `coverage`
+jobs install via apt) so the headless Vello backend can run. This is the only
+self-hosted job in the repository; macOS, iOS, and Windows checks stay on
+GitHub-hosted runners. Run manually on it:
 
 ```sh
 cargo test --locked --release --test perf_baselines -- --ignored --nocapture

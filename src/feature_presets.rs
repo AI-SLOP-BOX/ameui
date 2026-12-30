@@ -17,8 +17,10 @@
 //!
 //! HONEST SCOPE / RESIDUAL: `Cargo.toml` already marks `toml_edit`, `notify`,
 //! `resvg`, `arboard`, `muda`, and `tray-icon` as `optional` and wires them to
-//! `compiler`, `watch`, `svg`, and `tray` (with `motion-fx` forwarding to
-//! `ameui-motion/morph-fx`), while `aot-runtime` and `ffi` remain empty flags.
+//! `compiler`, `watch`, `svg`, `clipboard`, and `tray` (with `motion-fx`
+//! forwarding to `ameui-motion/morph-fx`). `muda` is declared only for
+//! macOS/Windows targets; on Linux the `tray` flag reaches `tray-icon`'s ksni
+//! backend. `aot-runtime` and `ffi` remain marker flags with empty activations.
 //! `wasm32-unknown-unknown` release `.wasm` sizes are now measured and recorded
 //! in `docs/performance-baselines.md` (`minimal`: 13,648,897 B raw / 5,379,700 B
 //! gzip; `desktop`: 16,143,902 B raw / 6,212,956 B gzip; `studio`: 16,121,544 B
