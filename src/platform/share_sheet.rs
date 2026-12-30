@@ -114,10 +114,11 @@ impl ShareSheetBackend for NativeShareSheetBackend {
         {
             let encoded = serde_json::to_string(payload)
                 .map_err(|e| format!("cannot encode share payload: {e}"))?;
-            let output = std::process::Command::new("osascript")
+            let output = super::cli_runner::CliCommand::new("osascript")
                 .args(["-l", "JavaScript", "-e", macos_share_jxa_script()])
                 .env("AMEUI_SHARE_PAYLOAD", encoded)
-                .output()
+                .timeout(std::time::Duration::from_secs(10))
+                .run()
                 .map_err(|e| format!("failed to launch macOS share backend: {e}"))?;
             if output.status.success() {
                 Ok(())

@@ -243,7 +243,11 @@ fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         let args = build_lp_args(request, path);
-        match std::process::Command::new("lp").args(&args).output() {
+        match super::cli_runner::CliCommand::new("lp")
+            .args(&args)
+            .timeout(std::time::Duration::from_secs(30))
+            .run()
+        {
             Ok(output) if output.status.success() => Ok(()),
             Ok(output) => {
                 let stderr = String::from_utf8_lossy(&output.stderr);
@@ -257,22 +261,17 @@ fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
                     )))
                 }
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
-                PrintError::Unavailable("lp (CUPS) is not installed on this host".to_string()),
-            ),
+            Err(super::cli_runner::CliError::Missing { .. }) => Err(PrintError::Unavailable(
+                "lp (CUPS) is not installed on this host".to_string(),
+            )),
             Err(error) => Err(PrintError::Failed(format!("cannot launch lp: {error}"))),
         }
     }
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
         let _ = request;
         let script = powershell_print_command(path);
-        match std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Sta", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .output()
-        {
+        match super::cli_runner::powershell_command(&script).run() {
             Ok(output) if output.status.success() => Ok(()),
             Ok(output) => {
                 let text = String::from_utf8_lossy(&output.stdout);
@@ -286,9 +285,9 @@ fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
                     )))
                 }
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(
-                PrintError::Unavailable("powershell is not available on this host".to_string()),
-            ),
+            Err(super::cli_runner::CliError::Missing { .. }) => Err(PrintError::Unavailable(
+                "powershell is not available on this host".to_string(),
+            )),
             Err(error) => Err(PrintError::Failed(format!(
                 "cannot launch powershell: {error}"
             ))),

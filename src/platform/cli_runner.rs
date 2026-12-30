@@ -104,6 +104,8 @@ where
 pub(crate) struct CliCommand {
     program: String,
     args: Vec<OsString>,
+    env: Vec<(OsString, OsString)>,
+    stdin: Option<Vec<u8>>,
     timeout: Option<Duration>,
 }
 
@@ -112,6 +114,8 @@ impl CliCommand {
         Self {
             program: program.into(),
             args: Vec::new(),
+            env: Vec::new(),
+            stdin: None,
             timeout: None,
         }
     }
@@ -128,6 +132,17 @@ impl CliCommand {
     {
         self.args
             .extend(args.into_iter().map(|arg| arg.as_ref().to_os_string()));
+        self
+    }
+
+    pub(crate) fn env(&mut self, key: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> &mut Self {
+        self.env
+            .push((key.as_ref().to_os_string(), value.as_ref().to_os_string()));
+        self
+    }
+
+    pub(crate) fn stdin(&mut self, input: impl AsRef<[u8]>) -> &mut Self {
+        self.stdin = Some(input.as_ref().to_vec());
         self
     }
 
@@ -154,7 +169,16 @@ impl CliCommand {
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
-            .stdin(Stdio::null())
+            .envs(
+                self.env
+                    .iter()
+                    .map(|(key, value)| (key.as_os_str(), value.as_os_str())),
+            )
+            .stdin(if self.stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(target_os = "windows")]
@@ -164,6 +188,15 @@ impl CliCommand {
         }
 
         let mut child = command.spawn().map_err(|error| self.spawn_error(error))?;
+        let stdin_thread = self.stdin.as_ref().and_then(|input| {
+            child.stdin.take().map(|mut pipe| {
+                let input = input.clone();
+                std::thread::spawn(move || {
+                    use std::io::Write as _;
+                    let _ = pipe.write_all(&input);
+                })
+            })
+        });
         let limit = DEFAULT_MAX_OUTPUT_BYTES;
         let stdout_pipe = child.stdout.take();
         let stderr_pipe = child.stderr.take();
@@ -180,6 +213,9 @@ impl CliCommand {
         };
         let stdout = stdout_thread.join().unwrap_or_default();
         let stderr = stderr_thread.join().unwrap_or_default();
+        if let Some(thread) = stdin_thread {
+            let _ = thread.join();
+        }
         match wait {
             Ok(Some(status)) => Ok(Output {
                 status,
@@ -350,6 +386,19 @@ mod tests {
             .timeout(Duration::from_millis(50));
         let error = command.run().unwrap_err();
         assert!(matches!(error, CliError::Timeout { .. }));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_forwards_env_and_stdin() {
+        let mut command = CliCommand::new("sh");
+        command
+            .args(["-c", "printf '%s:' \"$AMEUI_TEST_ENV\"; cat"])
+            .env("AMEUI_TEST_ENV", "value")
+            .stdin("payload");
+        let output = command.run().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"value:payload");
     }
 
     #[cfg(unix)]
