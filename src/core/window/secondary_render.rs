@@ -7,6 +7,7 @@ impl MultiWindowHost {
         key: &str,
         context: &mut RenderContext,
         engine: &mut Engine,
+        primary_window: Option<&Arc<Window>>,
         app: &mut A,
         state_context: &StateContext,
         _view_state: &mut ViewStateStore,
@@ -17,30 +18,7 @@ impl MultiWindowHost {
         if state.occluded {
             return;
         }
-        if engine.is_device_lost() {
-            match self
-                .gpu_recovery
-                .record_loss(crate::platform::GpuLossKind::DeviceLost)
-            {
-                crate::platform::GpuRecoveryAction::RecreateDevice
-                | crate::platform::GpuRecoveryAction::ReconfigureSurface => {
-                    let device = &context.devices[state.surface.dev_id].device;
-                    if let Err(err) = engine.recreate_renderer(device) {
-                        eprintln!(
-                            "Ame UI: failed to recreate secondary renderer after device loss: {err}"
-                        );
-                    }
-                    engine.recover_surface(context, &mut state.surface);
-                    state.widgets.invalidate_paint_cache();
-                    state.window.request_redraw();
-                }
-                crate::platform::GpuRecoveryAction::NotifyFallback => {
-                    eprintln!(
-                        "Ame UI: secondary GPU device lost {} consecutive times; pausing automatic recovery",
-                        self.gpu_recovery.consecutive_device_losses()
-                    );
-                }
-            }
+        if request_primary_device_recovery(engine, primary_window) {
             return;
         }
         if let Some(size) = state.pending_surface_size.take()
@@ -167,77 +145,88 @@ impl MultiWindowHost {
         super::events::sync_secondary_ime_cursor_area(state, app);
         let mut physical_scene = Scene::new();
         physical_scene.append(&logical_scene, Some(Affine::scale(scale_factor)));
-        if engine.take_device_lost() {
-            match self
-                .gpu_recovery
-                .record_loss(crate::platform::GpuLossKind::DeviceLost)
-            {
-                crate::platform::GpuRecoveryAction::RecreateDevice
-                | crate::platform::GpuRecoveryAction::ReconfigureSurface => {
-                    let device = &context.devices[state.surface.dev_id].device;
-                    if let Err(err) = engine.recreate_renderer(device) {
-                        eprintln!(
-                            "Ame UI: failed to recreate secondary renderer after device loss: {err}"
-                        );
+        if request_primary_device_recovery(engine, primary_window) {
+            state.view_state = Some(window_view_state);
+            return;
+        }
+        match engine.render(
+            context,
+            &mut state.surface,
+            &physical_scene,
+            theme.background,
+        ) {
+            Ok(true) => {
+                self.gpu_recovery.record_present_ok();
+            }
+            Ok(false) => {
+                if !state.occluded {
+                    let live = state.window.inner_size();
+                    if live.width > 0
+                        && live.height > 0
+                        && (live.width != state.surface.config.width
+                            || live.height != state.surface.config.height)
+                    {
+                        state.pending_surface_size = Some(live);
                     }
-                    engine.recover_surface(context, &mut state.surface);
-                    state.widgets.invalidate_paint_cache();
                     state.window.request_redraw();
                 }
-                crate::platform::GpuRecoveryAction::NotifyFallback => {
-                    eprintln!(
-                        "Ame UI: secondary GPU device lost {} consecutive times; pausing automatic recovery",
-                        self.gpu_recovery.consecutive_device_losses()
-                    );
-                }
             }
-        } else {
-            match engine.render(
-                context,
-                &mut state.surface,
-                &physical_scene,
-                theme.background,
-            ) {
-                Ok(true) => {
-                    self.gpu_recovery.record_present_ok();
-                }
-                Ok(false) => {
-                    if !state.occluded {
-                        let live = state.window.inner_size();
-                        if live.width > 0
-                            && live.height > 0
-                            && (live.width != state.surface.config.width
-                                || live.height != state.surface.config.height)
-                        {
-                            state.pending_surface_size = Some(live);
-                        }
+            Err(RenderError::SurfaceLost) => {
+                match self
+                    .gpu_recovery
+                    .record_loss(crate::platform::GpuLossKind::SurfaceLost)
+                {
+                    crate::platform::GpuRecoveryAction::ReconfigureSurface
+                    | crate::platform::GpuRecoveryAction::RecreateDevice => {
+                        engine.recover_surface(context, &mut state.surface);
                         state.window.request_redraw();
                     }
-                }
-                Err(RenderError::SurfaceLost) => {
-                    match self
-                        .gpu_recovery
-                        .record_loss(crate::platform::GpuLossKind::SurfaceLost)
-                    {
-                        crate::platform::GpuRecoveryAction::ReconfigureSurface
-                        | crate::platform::GpuRecoveryAction::RecreateDevice => {
-                            engine.recover_surface(context, &mut state.surface);
-                            state.window.request_redraw();
-                        }
-                        crate::platform::GpuRecoveryAction::NotifyFallback => {
-                            eprintln!(
-                                "Ame UI: secondary GPU surface lost {} consecutive times; pausing automatic recovery",
-                                self.gpu_recovery.consecutive_surface_losses()
-                            );
-                        }
+                    crate::platform::GpuRecoveryAction::NotifyFallback => {
+                        eprintln!(
+                            "Ame UI: secondary GPU surface lost {} consecutive times; pausing automatic recovery",
+                            self.gpu_recovery.consecutive_surface_losses()
+                        );
                     }
                 }
-                Err(_) => {}
             }
+            Err(_) => {}
         }
         if state.widgets.take_followup_redraw_request() {
             state.window.request_redraw();
         }
         state.view_state = Some(window_view_state);
+    }
+}
+
+fn request_primary_device_recovery(engine: &Engine, primary_window: Option<&Arc<Window>>) -> bool {
+    if !engine.is_device_lost() {
+        return false;
+    }
+    if let Some(window) = primary_window {
+        window.request_redraw();
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn secondary_device_loss_handoff_keeps_lost_flag_for_primary_recovery() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; secondary device-loss handoff test skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let engine = Engine::new(device).expect("engine");
+        assert!(!request_primary_device_recovery(&engine, None));
+        engine.mark_device_lost_for_test();
+        assert!(request_primary_device_recovery(&engine, None));
+        assert!(
+            engine.is_device_lost(),
+            "secondary handoff must leave device_lost set for primary recovery"
+        );
     }
 }
