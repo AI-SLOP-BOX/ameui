@@ -75,11 +75,31 @@ mod tests {
     }
 
     #[test]
-    fn window_geometry_rejects_oversized_geometry_files() {
+    fn window_geometry_save_rejects_non_finite_dimensions_without_writing() {
         let dir = std::env::temp_dir().join(format!(
-            "ame_ui_geometry_limit_test_{}",
+            "ame_ui_geometry_invalid_test_{}",
             std::process::id()
         ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("geometry.json");
+        let geometry = WindowGeometry {
+            width: f64::NAN,
+            height: 900.0,
+            x: None,
+            y: None,
+            maximized: false,
+        };
+        let error = geometry.save_to_path(&path).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn window_geometry_rejects_oversized_geometry_files() {
+        let dir =
+            std::env::temp_dir().join(format!("ame_ui_geometry_limit_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("geometry.json");
@@ -450,8 +470,16 @@ impl WindowGeometry {
 
     /// Persist geometry to disk atomically (temp -> sync -> replace -> sync_dir).
     pub fn save_to_path(&self, path: &std::path::Path) -> std::io::Result<()> {
-        use std::io::Write;
-        static TEMP_GEOM_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        if !self.width.is_finite()
+            || !self.height.is_finite()
+            || self.width <= 0.0
+            || self.height <= 0.0
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "window geometry dimensions must be positive and finite",
+            ));
+        }
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
@@ -459,31 +487,7 @@ impl WindowGeometry {
         std::fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        let (temporary, mut file) = loop {
-            let id = TEMP_GEOM_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let temporary = parent.join(format!(".ame-geom-{}-{id}.tmp", std::process::id()));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&temporary)
-            {
-                Ok(f) => break (temporary, f),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e),
-            }
-        };
-        let res = (|| {
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-            #[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
-            drop(file);
-            crate::atomic_file::replace_file(&temporary, path)?;
-            crate::atomic_file::sync_directory(parent)
-        })();
-        if res.is_err() {
-            let _ = std::fs::remove_file(&temporary);
-        }
-        res
+        crate::atomic_file::write_file_atomic(path, &bytes)
     }
 }
 
