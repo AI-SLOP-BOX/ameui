@@ -148,15 +148,15 @@ impl Theme {
     /// Linear's inverse tokens: a near-white canvas with surfaces one step
     /// down in brightness, light hairlines, and a modern azure-blue accent
     /// matching [`Theme::dark`]'s hue family.
-    /// Typography is the same shared ladder as the dark preset: colour, radii
-    /// and padding may change with mode, but the type rhythm must not.
+    /// Typography, radii, and panel padding are shared with the dark preset so
+    /// toggling themes never changes layout; only colour changes with mode.
     pub const fn light() -> Self {
         Self {
             density: UiDensity::Standard,
-            // Same 14/8/8 radius ladder as dark for cross-mode consistency.
+            // Same 14/8/8 radius ladder and padding as dark for cross-mode consistency.
             panel_radius: 14.0,
-            panel_padding_x: crate::design_defaults::LIGHT_PADDING.0,
-            panel_padding_y: crate::design_defaults::LIGHT_PADDING.1,
+            panel_padding_x: crate::design_defaults::PANEL_PADDING.0,
+            panel_padding_y: crate::design_defaults::PANEL_PADDING.1,
             control_radius: 8.0,
             input_radius: 8.0,
             body_font_size: crate::design_defaults::BODY_FONT_SIZE,
@@ -205,8 +205,8 @@ impl Theme {
         Self {
             density: UiDensity::Standard,
             panel_radius: 14.0,
-            panel_padding_x: crate::design_defaults::DARK_PADDING.0,
-            panel_padding_y: crate::design_defaults::DARK_PADDING.1,
+            panel_padding_x: crate::design_defaults::PANEL_PADDING.0,
+            panel_padding_y: crate::design_defaults::PANEL_PADDING.1,
             control_radius: 8.0,
             input_radius: 8.0,
             body_font_size: crate::design_defaults::BODY_FONT_SIZE,
@@ -664,6 +664,17 @@ mod default_palette_tests {
         assert_eq!(dark.control_radius, 8.0);
         assert_eq!(dark.input_radius, 8.0);
         assert_eq!(Theme::orange_soft().accent, Color::from_rgb8(245, 130, 68));
+    }
+
+    #[test]
+    fn light_and_dark_share_layout_metrics() {
+        let light = Theme::light();
+        let dark = Theme::dark();
+        assert_eq!(light.panel_padding_x, dark.panel_padding_x);
+        assert_eq!(light.panel_padding_y, dark.panel_padding_y);
+        assert_eq!(light.panel_radius, dark.panel_radius);
+        assert_eq!(light.control_radius, dark.control_radius);
+        assert_eq!(light.input_radius, dark.input_radius);
     }
 
     fn rgb_f32(color: Color) -> [f32; 3] {
