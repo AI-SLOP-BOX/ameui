@@ -479,8 +479,9 @@ pub mod transition;
 // REQ-526 pure type-ahead buffer + first-prefix-match helper; wired into
 // selection keyboard dispatch by `widgets::focus::type_ahead`.
 pub(crate) mod type_ahead;
-// Crate-private atomic file replacement shared by state persistence.
-pub(crate) mod atomic_file;
+// Atomic file replacement shared by state persistence and CLI tooling.
+#[doc(hidden)]
+pub mod atomic_file;
 pub mod undo;
 pub mod unsaved_changes_guard;
 // REQ-462 drag/scrub undo coalescing policy slice; registered here so only
