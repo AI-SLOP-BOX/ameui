@@ -641,7 +641,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             ..
         } = &event
         {
-            let new_scale = *new_scale;
+            let new_scale = valid_scale_factor(*new_scale);
             if let Some(window) = self.window.clone() {
                 crate::platform::winit_adapter::WinitWindowAdapter::new(&window)
                     .sync_refresh_rate();

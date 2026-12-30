@@ -120,7 +120,7 @@ fn dispatch_host_audio_session(category: AudioSessionCategory) -> Option<Result<
 #[cfg(target_os = "ios")]
 fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
     use objc2::msg_send;
-    use objc2::runtime::{AnyObject, Bool};
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::NSString;
 
     #[link(name = "AVFoundation", kind = "framework")]
@@ -131,10 +131,12 @@ fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
         AudioSessionCategory::Playback => "AVAudioSessionCategoryPlayback",
         AudioSessionCategory::PlayAndRecord => "AVAudioSessionCategoryPlayAndRecord",
     };
+    let Some(cls) = AnyClass::get("AVAudioSession") else {
+        return Err("AVAudioSession class unavailable".to_string());
+    };
     // SAFETY: AVAudioSession is a process-wide singleton; the selector
     // signatures match the AVFoundation headers.
     unsafe {
-        let cls = objc2::class!(AVAudioSession);
         let session: *mut AnyObject = msg_send![cls, sharedInstance];
         if session.is_null() {
             return Err("AVAudioSession.sharedInstance unavailable".to_string());
