@@ -282,7 +282,10 @@ pub fn validate_template(
                 format!("unknown state `{name}` in template"),
             ));
         }
-        if types.get(name) == Some(&AmeType::ListRecord) {
+        if matches!(
+            types.get(name),
+            Some(AmeType::ListRecord | AmeType::Record(_))
+        ) {
             return Err(ExpressionError::new(
                 ExpressionErrorKind::TypeMismatch,
                 format!("record/list `{name}` must be formatted through a scalar field"),

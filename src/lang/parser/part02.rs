@@ -520,6 +520,7 @@ impl Parser {
             host_action_types: &mut host_action_types,
             bindings: &bindings,
             records: &records,
+            record_ids: &self.record_ids,
             collection_types: &collection_types,
         })?;
         let mut virtual_list_key_fields = HashMap::new();
