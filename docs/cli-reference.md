@@ -48,6 +48,8 @@ Common flags verified in repo scripts and issues:
 | `--dump-a11y` | Include `a11y_audit` in the JSON report |
 | `--sweep-scroll` | Sweep scrollable containers |
 | `--assert-no-jitter` | Verify passive re-measurement stays stable (composes with `--sweep-scroll`) |
+| `--assert-touch-targets` | Fail on interactive controls below the touch floor (default 44dp) |
+| `--min-touch-target <px>` | Override the touch-target floor; use `36` for standard desktop density |
 | `--max-low-contrast-texts <n>` | Allowed low-contrast text count |
 | `--min-contrast-ratio <ratio>` | Override contrast threshold (e.g. `1.0`) |
 | `--assert-no-missing-glyphs` | Fail on any missing glyph |

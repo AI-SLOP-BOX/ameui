@@ -497,6 +497,107 @@ fn amec_semantic_tree_outputs_measured_bounds_and_labels() {
 }
 
 #[test]
+fn amec_doctor_accepts_declarative_docking_example() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/declarative_docking.ame");
+    let output = amec(&[
+        "doctor",
+        path_str(&source),
+        "--strict-fmt",
+        "--format",
+        "json",
+    ]);
+    assert_ok(&output, "doctor on declarative_docking.ame");
+    let report = json_stdout(&output, "doctor json");
+    assert_eq!(report["passed"], 1, "doctor report: {report}");
+    assert_eq!(report["failed"], 0, "doctor report: {report}");
+}
+
+#[test]
+fn amec_measure_touch_targets_respect_density_and_min_override() {
+    let dir = TempDir::new("touch_density");
+    let source = dir.join("touch.ame");
+    std::fs::write(
+        &source,
+        "app TouchDensity {\n  window { title: \"Touch\" size: 390, 844 min_size: 320, 480 }\n  theme {\n    mode: dark;\n    density: standard;\n  }\n  action noop;\n  view { Button(\"Ok\", action: noop) }\n}\n",
+    )
+    .expect("standard touch source written");
+    let standard_default = amec(&[
+        "measure",
+        path_str(&source),
+        "--width",
+        "390",
+        "--height",
+        "844",
+        "--assert-touch-targets",
+        "--output",
+        "summary",
+    ]);
+    assert_eq!(standard_default.status.code(), Some(1));
+    assert_eq!(
+        json_stdout(&standard_default, "standard default touch summary")["passed"],
+        false
+    );
+
+    let standard_relaxed = amec(&[
+        "measure",
+        path_str(&source),
+        "--width",
+        "390",
+        "--height",
+        "844",
+        "--assert-touch-targets",
+        "--min-touch-target",
+        "36",
+        "--output",
+        "summary",
+    ]);
+    assert_ok(&standard_relaxed, "standard touch audit at 36dp");
+    assert_eq!(
+        json_stdout(&standard_relaxed, "standard relaxed touch summary")["passed"],
+        true
+    );
+
+    std::fs::write(
+        &source,
+        "app TouchDensity {\n  window { title: \"Touch\" size: 390, 844 min_size: 320, 480 }\n  theme {\n    mode: dark;\n    density: comfortable;\n  }\n  action noop;\n  view { Button(\"Ok\", action: noop) }\n}\n",
+    )
+    .expect("comfortable touch source written");
+    let comfortable = amec(&[
+        "measure",
+        path_str(&source),
+        "--width",
+        "390",
+        "--height",
+        "844",
+        "--assert-touch-targets",
+        "--output",
+        "summary",
+    ]);
+    assert_ok(&comfortable, "comfortable touch audit at 44dp");
+    assert_eq!(
+        json_stdout(&comfortable, "comfortable touch summary")["passed"],
+        true
+    );
+}
+
+#[test]
+fn amec_measure_tactile_motion_example_passes_touch_targets() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tactile_motion.ame");
+    let output = amec(&[
+        "measure",
+        path_str(&source),
+        "--assert-touch-targets",
+        "--output",
+        "summary",
+    ]);
+    assert_ok(&output, "tactile_motion touch audit");
+    assert_eq!(
+        json_stdout(&output, "tactile_motion touch summary")["passed"],
+        true
+    );
+}
+
+#[test]
 fn amec_measure_detects_small_touch_targets() {
     let dir = TempDir::new("touch_targets");
     let source = dir.join("mobile.ame");
