@@ -38,6 +38,7 @@ guide instead of scanning 30+ files.
 
 - [android.md](android.md) — Android build and host notes
 - [ios.md](ios.md) — iOS build and host notes
+- [web-wasm.md](web-wasm.md) — Web/WASM browser host, events, and `amec new --web` starter
 
 ## Roadmap, audits & history
 

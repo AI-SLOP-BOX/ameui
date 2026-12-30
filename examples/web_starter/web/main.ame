@@ -1,0 +1,14 @@
+app AmeWebStarter {
+  window {
+    title: "Ame UI Web Starter"
+    size: 480, 240
+    min_size: 240, 160
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Ame UI Web Starter")
+      Text("Running in the browser through the AmeUI wasm host.")
+    }
+  }
+}
