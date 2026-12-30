@@ -209,6 +209,13 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
     if !state.widgets.accepts_text_input() {
         return false;
     }
+    if matches!(command, C::Copy | C::Cut)
+        && (state.widgets.searchable_select_open()
+            || state.widgets.palette_focused()
+            || !state.widgets.has_text_focus())
+    {
+        return true;
+    }
     if matches!(command, C::Copy | C::Cut) && state.widgets.focused_field_is_password() {
         return true;
     }

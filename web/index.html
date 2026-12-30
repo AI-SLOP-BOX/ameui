@@ -50,6 +50,7 @@
         ? window.ameHost.resize(canvas, logicalW, logicalH, dpr)
         : js_resize_canvas(canvas, logicalW, logicalH, dpr);
       status.textContent = `logical ${logicalW}x${logicalH} physical ${physical[0]}x${physical[1]} @${dpr}x`;
+      if (window.ameHost) scheduleFrame();
     }
 
     try {
@@ -80,7 +81,7 @@
       canvas.addEventListener('pointercancel', (e) => {
         if (!window.ameHost) return;
         const [x, y] = toLogical(e);
-        window.ameHost.pointer_cancel(e.button, x, y);
+        window.ameHost.pointer_cancel();
       });
       canvas.addEventListener('wheel', (e) => {
         if (!window.ameHost) return;
@@ -89,11 +90,11 @@
         window.ameHost.wheel(e.deltaX * modeScale, e.deltaY * modeScale);
       }, { passive: false });
       canvas.addEventListener('blur', () => window.ameHost?.blur());
-      canvas.addEventListener('compositionstart', (e) => window.ameHost?.ime_preedit(e.data || ''));
-      canvas.addEventListener('compositionupdate', (e) => window.ameHost?.ime_preedit(e.data || ''));
+      canvas.addEventListener('compositionstart', (e) => window.ameHost?.ime_preedit(e.data || '', undefined, undefined));
+      canvas.addEventListener('compositionupdate', (e) => window.ameHost?.ime_preedit(e.data || '', undefined, undefined));
       canvas.addEventListener('compositionend', (e) => {
         if (!window.ameHost) return;
-        window.ameHost.ime_preedit('');
+        window.ameHost.ime_preedit('', undefined, undefined);
         if (e.data) window.ameHost.ime_commit(e.data);
       });
       canvas.addEventListener('dragover', (e) => e.preventDefault());
