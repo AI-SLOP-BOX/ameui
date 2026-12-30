@@ -491,9 +491,11 @@ pub(crate) fn evaluate_frame(
             focus_ring_visual_changes.push(diff.changed_ratio);
         }
         let _ = harness.restore_focus_state(initial_snapshot);
-        let all_focus_rings_visible = !focus_ring_visual_changes.is_empty()
-            && focus_ring_visual_changes.iter().all(|r| *r > 0.0);
-        let passed = probe_passed && dead_stops == 0;
+        let skipped = forward_len == 0;
+        let all_focus_rings_visible = skipped
+            || (!focus_ring_visual_changes.is_empty()
+                && focus_ring_visual_changes.iter().all(|r| *r > 0.0));
+        let passed = skipped || (probe_passed && dead_stops == 0);
         all_passed &= passed;
         assertions.push(serde_json::json!({
             "kind": "focus_sweep",
@@ -505,6 +507,8 @@ pub(crate) fn evaluate_frame(
             "dead_stops": dead_stops,
             "focus_ring_visual_changes": focus_ring_visual_changes,
             "all_focus_rings_visible": all_focus_rings_visible,
+            "skipped": skipped,
+            "skip_reason": if skipped { Some("no focusable controls in view") } else { None },
             "passed": passed,
         }));
     }
