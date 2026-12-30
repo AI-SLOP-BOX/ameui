@@ -209,23 +209,8 @@ pub(crate) fn escape_applescript_string(value: &str) -> String {
     out
 }
 
-/// Escapes a string for safe interpolation inside a PowerShell single-quoted literal.
-///
-/// Windows PowerShell treats ASCII `'` and the Unicode single-quote terminators
-/// (`‘`, `’`, `‚`, `‛`) as string delimiters, so every one is doubled. Control
-/// characters are replaced with spaces so they cannot break out of the literal.
-#[must_use]
-pub(crate) fn escape_powershell_single_quoted(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 8);
-    for ch in value.chars() {
-        match ch {
-            '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => out.push_str("''"),
-            c if c.is_control() => out.push(' '),
-            c => out.push(c),
-        }
-    }
-    out
-}
+mod cli_runner;
+pub(crate) use cli_runner::escape_powershell_single_quoted;
 
 /// Build a Windows Forms `FileDialog.Filter` string escaped for interpolation
 /// inside a PowerShell single-quoted literal. Strips delimiter characters from
