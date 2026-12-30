@@ -96,6 +96,9 @@ impl NativeDockVisibilityBackend {
             DockActivationPolicy::Accessory
         };
         apply_dock_activation_policy(policy)?;
+        if let Ok(mut guard) = DOCK_VISIBLE.write() {
+            *guard = visible;
+        }
         Ok(policy)
     }
 }

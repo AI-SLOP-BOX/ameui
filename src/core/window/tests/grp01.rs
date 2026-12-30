@@ -296,6 +296,32 @@ fn clipboard_shortcuts_follow_platform_modifier_conventions() {
         ),
         None
     );
+    assert_eq!(
+        clipboard_command(
+            "c",
+            KeyModifiers {
+                control: true,
+                shift: true,
+                ..Default::default()
+            },
+            crate::platform::DesktopPlatform::Linux,
+        ),
+        None,
+        "Shift+Ctrl+C is not a plain clipboard copy"
+    );
+    assert_eq!(
+        clipboard_command(
+            "v",
+            KeyModifiers {
+                control: true,
+                super_key: true,
+                ..Default::default()
+            },
+            crate::platform::DesktopPlatform::Linux,
+        ),
+        None,
+        "extra primary-side modifiers must not trigger paste"
+    );
 }
 
 #[test]

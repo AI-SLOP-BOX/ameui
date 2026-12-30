@@ -172,6 +172,7 @@ impl<A: App> AmeApplication<A> {
         #[cfg(target_os = "windows")]
         {
             use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            Self::detach_native_menu(&mut self.native_menu, _window);
             let handle = _window
                 .window_handle()
                 .map_err(|error| format!("failed to get native window handle: {error}"))?;

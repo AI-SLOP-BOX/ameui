@@ -145,7 +145,8 @@ impl WidgetRenderer {
         self.scroll_bounds.iter().rev().any(|bounds| {
             let (lx, ly) =
                 crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
-            bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            self.overlay_allows_identity(&bounds.identity)
+                && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
                 && ScrollbarGeometry::from_bounds(
                     bounds,
                     bounds.motion.get().offset,
@@ -167,7 +168,9 @@ impl WidgetRenderer {
         let direction = self.text_direction;
         let Some((identity, geom, pointer_axis, hit_thumb)) =
             self.scroll_bounds.iter().rev().find_map(|bounds| {
-                if !bounds.clips.iter().all(|clip| contains_clip(clip, x, y)) {
+                if !self.overlay_allows_identity(&bounds.identity)
+                    || !bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+                {
                     return None;
                 }
                 let (lx, ly) =
@@ -492,6 +495,12 @@ mod tests {
         assert!(!renderer.scroll_at(50.0, 50.0, -120.0));
         assert_eq!(scroll.motion.get().offset, 0.0);
         assert!(!renderer.set_focus_at_with_modifiers(50.0, 50.0, false));
+        // A modal backdrop also owns the scrollbar hit strip: hovering or
+        // pressing the covered background scrollbar must not start a drag.
+        let scrollbar_x = f64::from(scroll.x + scroll.width - 4.0);
+        assert!(!renderer.scrollbar_hovered_at(scrollbar_x, 10.0));
+        assert!(!renderer.begin_scrollbar_drag(&mut states, scrollbar_x, 10.0));
+        assert_eq!(scroll.motion.get().offset, 0.0);
     }
 
     #[test]

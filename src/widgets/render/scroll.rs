@@ -138,7 +138,22 @@ impl WidgetRenderer {
             .state_for(&node.identity, ScrollMotion::default())
             .map_err(|error| error.to_string())?;
         let max_offset = (content_width - bounds.size.width).max(0.0);
-        let current_motion = motion.get();
+        let mut current_motion = motion.get();
+        if let Some((src_off, src_ext, proportional)) =
+            self.pending_sync_offsets.remove(&node.identity)
+        {
+            let synced = crate::widgets::scroll_sync::sync_offset(
+                f64::from(src_off),
+                f64::from(src_ext),
+                f64::from(max_offset),
+                proportional,
+            ) as f32;
+            if (synced - current_motion.offset).abs() > 0.01 {
+                current_motion.offset = synced;
+                current_motion.velocity = 0.0;
+                motion.set(current_motion);
+            }
+        }
         let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
         let paint_offset = current_offset + finite_overscroll(current_motion.overscroll);
         if current_offset != current_motion.offset {
@@ -149,11 +164,18 @@ impl WidgetRenderer {
             });
         }
         let rtl = self.text_direction.is_rtl();
+        let range = self
+            .virtual_ranges
+            .get(&node.identity)
+            .cloned()
+            .unwrap_or(0..node.children.len().min(1));
+        let start = range.start.min(node.children.len());
+        let end = range.end.clamp(start, node.children.len());
         self.paint_scroll_children(
             scene,
             layout,
             node,
-            &node.children,
+            &node.children[start..end],
             states,
             theme,
             assets,
@@ -551,7 +573,22 @@ impl WidgetRenderer {
                     *total_count as f32 * row_h
                 };
                 let max_offset = (content_height - bounds.size.height).max(0.0);
-                let current_motion = motion.get();
+                let mut current_motion = motion.get();
+                if let Some((src_off, src_ext, proportional)) =
+                    self.pending_sync_offsets.remove(&node.identity)
+                {
+                    let synced = crate::widgets::scroll_sync::sync_offset(
+                        f64::from(src_off),
+                        f64::from(src_ext),
+                        f64::from(max_offset),
+                        proportional,
+                    ) as f32;
+                    if (synced - current_motion.offset).abs() > 0.01 {
+                        current_motion.offset = synced;
+                        current_motion.velocity = 0.0;
+                        motion.set(current_motion);
+                    }
+                }
                 let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
                 let paint_offset = current_offset + finite_overscroll(current_motion.overscroll);
                 if current_offset != current_motion.offset {

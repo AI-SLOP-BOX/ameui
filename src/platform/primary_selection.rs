@@ -198,11 +198,16 @@ pub fn get_primary_selection_if_supported() -> Option<String> {
         return None;
     }
     #[cfg(target_os = "linux")]
-    {
-        if let Ok(Some(text)) = read_native_primary_selection() {
+    match read_native_primary_selection() {
+        Ok(Some(text)) => {
             write_primary_selection(&text);
             return Some(text);
         }
+        Ok(None) => {
+            clear_primary_selection();
+            return None;
+        }
+        Err(_) => {}
     }
     read_primary_selection()
 }
