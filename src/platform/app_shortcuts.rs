@@ -2,6 +2,21 @@
 
 use std::collections::HashSet;
 
+/// Maximum number of shortcuts accepted in one registration.
+pub const MAX_APP_SHORTCUTS: usize = 32;
+/// Maximum length of a shortcut identifier.
+pub const MAX_SHORTCUT_ID_LEN: usize = 64;
+/// Maximum length of a shortcut title.
+pub const MAX_SHORTCUT_TITLE_LEN: usize = 128;
+/// Maximum length of a shortcut subtitle.
+pub const MAX_SHORTCUT_SUBTITLE_LEN: usize = 256;
+/// Maximum length of a shortcut icon name.
+pub const MAX_SHORTCUT_ICON_LEN: usize = 128;
+
+const MAX_DESKTOP_APP_NAME_LEN: usize = 128;
+const MAX_DESKTOP_EXEC_LEN: usize = 4096;
+const MAX_DESKTOP_ID_LEN: usize = 64;
+
 /// Metadata describing one home-screen quick action (`UIApplicationShortcutItem` / `ShortcutManager`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppShortcut {
@@ -45,19 +60,111 @@ pub fn app_shortcuts_supported_for_os(os: &str) -> bool {
     matches!(os, "linux" | "ios")
 }
 
-/// Validates shortcut entries (non-empty id/title, unique ids).
+fn contains_control_chars(value: &str) -> bool {
+    value.chars().any(char::is_control)
+}
+
+fn validate_optional_text(name: &str, value: Option<&str>, max_len: usize) -> Result<(), String> {
+    if let Some(value) = value {
+        if value.chars().count() > max_len {
+            return Err(format!("app shortcut {name} exceeds {max_len} characters"));
+        }
+        if contains_control_chars(value) {
+            return Err(format!(
+                "app shortcut {name} must not contain control characters"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validates shortcut entries (non-empty id/title, unique ids, bounded input).
 pub fn validate_shortcuts(shortcuts: &[AppShortcut]) -> Result<(), String> {
+    if shortcuts.len() > MAX_APP_SHORTCUTS {
+        return Err(format!(
+            "too many app shortcuts (maximum {MAX_APP_SHORTCUTS})"
+        ));
+    }
     let mut seen_ids = HashSet::with_capacity(shortcuts.len());
     for s in shortcuts {
         let id = s.id.trim();
-        if id.is_empty() || s.title.trim().is_empty() {
+        let title = s.title.trim();
+        if id.is_empty() || title.is_empty() {
             return Err("app shortcut id and title must not be empty".to_string());
         }
+        if id.chars().count() > MAX_SHORTCUT_ID_LEN {
+            return Err(format!(
+                "app shortcut id exceeds {MAX_SHORTCUT_ID_LEN} characters"
+            ));
+        }
+        if !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+            || id.starts_with('.')
+            || id.contains("..")
+        {
+            return Err(format!("app shortcut id contains invalid characters: {id}"));
+        }
+        if title.chars().count() > MAX_SHORTCUT_TITLE_LEN {
+            return Err(format!(
+                "app shortcut title exceeds {MAX_SHORTCUT_TITLE_LEN} characters"
+            ));
+        }
+        if contains_control_chars(&s.id) || contains_control_chars(&s.title) {
+            return Err(
+                "app shortcut id and title must not contain control characters".to_string(),
+            );
+        }
+        validate_optional_text("subtitle", s.subtitle.as_deref(), MAX_SHORTCUT_SUBTITLE_LEN)?;
+        validate_optional_text("icon", s.icon.as_deref(), MAX_SHORTCUT_ICON_LEN)?;
         if !seen_ids.insert(id) {
             return Err(format!("duplicate app shortcut id: {id}"));
         }
     }
     Ok(())
+}
+
+fn escape_desktop_value(value: &str) -> Result<String, String> {
+    if contains_control_chars(value) {
+        return Err("desktop entry values must not contain control characters".to_string());
+    }
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if ch == '\\' {
+            escaped.push_str("\\\\");
+        } else {
+            escaped.push(ch);
+        }
+    }
+    Ok(escaped)
+}
+
+fn quote_exec_arg(arg: &str) -> Result<String, String> {
+    if contains_control_chars(arg) {
+        return Err("desktop entry Exec must not contain control characters".to_string());
+    }
+    let is_bare_safe = !arg.is_empty()
+        && arg.chars().all(|c| {
+            c.is_ascii_alphanumeric()
+                || matches!(c, '/' | '.' | '_' | '-' | '+' | ':' | '@' | ',' | '=')
+        });
+    if is_bare_safe {
+        return Ok(arg.to_string());
+    }
+    let mut quoted = String::with_capacity(arg.len() + 2);
+    quoted.push('"');
+    for ch in arg.chars() {
+        match ch {
+            '"' | '`' | '$' | '\\' => {
+                quoted.push('\\');
+                quoted.push(ch);
+            }
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(ch),
+        }
+    }
+    quoted.push('"');
+    Ok(quoted)
 }
 
 /// Renders a FreeDesktop `.desktop` entry carrying dynamic `Actions=` entries.
@@ -67,22 +174,37 @@ pub fn linux_desktop_entry_with_actions(
     exec: &str,
 ) -> Result<String, String> {
     validate_shortcuts(shortcuts)?;
-    let actions = shortcuts
-        .iter()
-        .map(|s| s.id.trim())
-        .collect::<Vec<_>>()
-        .join(";");
-    let mut out = format!(
-        "[Desktop Entry]\nType=Application\nName={app_name}\nExec={exec}\n"
-    );
-    if !actions.is_empty() {
+    let app_name = app_name.trim();
+    if app_name.is_empty() || app_name.chars().count() > MAX_DESKTOP_APP_NAME_LEN {
+        return Err(format!(
+            "desktop entry app name must be 1..={MAX_DESKTOP_APP_NAME_LEN} characters"
+        ));
+    }
+    let exec = exec.trim();
+    if exec.is_empty() || exec.chars().count() > MAX_DESKTOP_EXEC_LEN {
+        return Err(format!(
+            "desktop entry Exec must be 1..={MAX_DESKTOP_EXEC_LEN} characters"
+        ));
+    }
+    let app_name = escape_desktop_value(app_name)?;
+    let exec = quote_exec_arg(exec)?;
+    let escaped_exec = escape_desktop_value(&exec)?;
+    let mut out =
+        format!("[Desktop Entry]\nType=Application\nName={app_name}\nExec={escaped_exec}\n");
+    if !shortcuts.is_empty() {
+        let actions = shortcuts
+            .iter()
+            .map(|s| s.id.trim())
+            .collect::<Vec<_>>()
+            .join(";");
         out.push_str(&format!("Actions={actions};\n"));
         for shortcut in shortcuts {
+            let id = shortcut.id.trim();
+            let title = escape_desktop_value(shortcut.title.trim())?;
+            let action_exec = format!("{exec} --shortcut {}", quote_exec_arg(id)?);
+            let action_exec = escape_desktop_value(&action_exec)?;
             out.push_str(&format!(
-                "\n[Desktop Action {}]\nName={}\nExec={exec} --shortcut {}\n",
-                shortcut.id.trim(),
-                shortcut.title.trim(),
-                shortcut.id.trim()
+                "\n[Desktop Action {id}]\nName={title}\nExec={action_exec}\n"
             ));
         }
     }
@@ -98,8 +220,35 @@ pub fn linux_desktop_entry_with_actions(
 pub struct NativeAppShortcutBackend;
 
 #[cfg(target_os = "linux")]
+fn validate_desktop_app_id(app_id: &str) -> Result<&str, String> {
+    if app_id.is_empty()
+        || app_id.len() > MAX_DESKTOP_ID_LEN
+        || app_id.starts_with('.')
+        || app_id.contains("..")
+        || !app_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    {
+        return Err("AMEUI_DESKTOP_ID contains invalid characters".to_string());
+    }
+    Ok(app_id)
+}
+
+#[cfg(target_os = "linux")]
+fn linux_desktop_file_path_for(
+    base: &std::path::Path,
+    app_id: &str,
+) -> Result<std::path::PathBuf, String> {
+    let app_id = validate_desktop_app_id(app_id)?;
+    Ok(base.join("applications").join(format!("{app_id}.desktop")))
+}
+
+#[cfg(target_os = "linux")]
 fn linux_desktop_file_path() -> Result<std::path::PathBuf, String> {
     if let Some(path) = std::env::var_os("AMEUI_DESKTOP_FILE") {
+        if path.is_empty() {
+            return Err("AMEUI_DESKTOP_FILE must not be empty".to_string());
+        }
         return Ok(std::path::PathBuf::from(path));
     }
     let base = std::env::var_os("XDG_DATA_HOME")
@@ -112,7 +261,59 @@ fn linux_desktop_file_path() -> Result<std::path::PathBuf, String> {
         })
         .ok_or_else(|| "HOME/XDG_DATA_HOME is not set".to_string())?;
     let app_id = std::env::var("AMEUI_DESKTOP_ID").unwrap_or_else(|_| "ameui".to_string());
-    Ok(base.join("applications").join(format!("{app_id}.desktop")))
+    linux_desktop_file_path_for(&base, &app_id)
+}
+
+#[cfg(target_os = "linux")]
+fn write_desktop_file_atomic(path: &std::path::Path, content: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let file_name = path
+        .file_name()
+        .ok_or_else(|| "desktop file path has no file name".to_string())?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|e| format!("cannot create applications directory: {e}"))?;
+    let mut temp_name = std::ffi::OsString::from(".");
+    temp_name.push(file_name);
+    temp_name.push(format!(
+        ".{}.{}.tmp",
+        std::process::id(),
+        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let temp_path = parent.join(temp_name);
+    let result = (|| -> Result<(), String> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .map_err(|e| format!("cannot create temporary desktop file: {e}"))?;
+        file.write_all(content.as_bytes())
+            .map_err(|e| format!("cannot write desktop file: {e}"))?;
+        file.sync_all()
+            .map_err(|e| format!("cannot sync desktop file: {e}"))?;
+        std::fs::rename(&temp_path, path)
+            .map_err(|e| format!("cannot replace desktop file: {e}"))?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn remove_desktop_file(path: &std::path::Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("cannot remove desktop file: {error}")),
+    }
 }
 
 impl AppShortcutBackend for NativeAppShortcutBackend {
@@ -120,25 +321,15 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
         validate_shortcuts(shortcuts)?;
         #[cfg(target_os = "linux")]
         {
-            use std::io::Write;
             let path = linux_desktop_file_path()?;
+            if shortcuts.is_empty() {
+                return remove_desktop_file(&path);
+            }
             let exec = std::env::var("AMEUI_EXEC")
                 .or_else(|_| std::env::current_exe().map(|p| p.to_string_lossy().into_owned()))
                 .unwrap_or_else(|_| "ameui".to_string());
             let content = linux_desktop_entry_with_actions(shortcuts, "AmeUI", &exec)?;
-            let parent = path
-                .parent()
-                .ok_or_else(|| "desktop file path has no parent directory".to_string())?;
-            std::fs::create_dir_all(parent)
-                .map_err(|e| format!("cannot create applications directory: {e}"))?;
-            let mut file = std::fs::File::create(&path)
-                .map_err(|e| format!("cannot create desktop file: {e}"))?;
-            file.write_all(content.as_bytes())
-                .map_err(|e| format!("cannot write desktop file: {e}"))?;
-            if shortcuts.is_empty() {
-                let _ = std::fs::remove_file(&path);
-            }
-            Ok(())
+            write_desktop_file_atomic(&path, &content)
         }
         #[cfg(target_os = "ios")]
         {
@@ -175,14 +366,16 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
     }
 }
 
-static PENDING_SHORTCUT_LAUNCH: std::sync::Mutex<Option<String>> =
-    std::sync::Mutex::new(None);
+static PENDING_SHORTCUT_LAUNCH: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// Records a shortcut launch action delivered by the OS.
 pub fn handle_shortcut_launch(id: &str) -> Result<(), String> {
     let trimmed = id.trim();
     if trimmed.is_empty() {
         return Err("shortcut launch id must not be empty".to_string());
+    }
+    if trimmed.chars().count() > MAX_SHORTCUT_ID_LEN || contains_control_chars(trimmed) {
+        return Err("shortcut launch id is too long or contains control characters".to_string());
     }
     if let Ok(mut guard) = PENDING_SHORTCUT_LAUNCH.lock() {
         *guard = Some(trimmed.to_string());
@@ -327,5 +520,128 @@ mod tests {
         assert_eq!(peek_shortcut_launch_action().as_deref(), Some("new_tab"));
         assert_eq!(take_shortcut_launch_action().as_deref(), Some("new_tab"));
         assert_eq!(take_shortcut_launch_action(), None);
+    }
+    #[test]
+    fn rejects_injection_and_out_of_range_inputs() {
+        for invalid in [
+            AppShortcut::new("bad;id", "Title"),
+            AppShortcut::new("bad id", "Title"),
+            AppShortcut::new("bad/id", "Title"),
+            AppShortcut::new("bad\nid", "Title"),
+            AppShortcut::new("new_tab", "Line\nExec=/bin/sh"),
+            AppShortcut {
+                id: "new_tab".into(),
+                title: "Title".into(),
+                subtitle: Some("bad\nsubtitle".into()),
+                icon: Some("bad\ticon".into()),
+            },
+        ] {
+            assert!(validate_shortcuts(&[invalid]).is_err());
+        }
+
+        let long_id = "a".repeat(MAX_SHORTCUT_ID_LEN + 1);
+        assert!(validate_shortcuts(&[AppShortcut::new(long_id, "Title")]).is_err());
+        let long_title = "t".repeat(MAX_SHORTCUT_TITLE_LEN + 1);
+        assert!(validate_shortcuts(&[AppShortcut::new("new_tab", long_title)]).is_err());
+        assert!(
+            validate_shortcuts(&[AppShortcut {
+                id: "new_tab".into(),
+                title: "Title".into(),
+                subtitle: Some("s".repeat(MAX_SHORTCUT_SUBTITLE_LEN + 1)),
+                icon: None,
+            }])
+            .is_err()
+        );
+        assert!(
+            validate_shortcuts(&[AppShortcut {
+                id: "new_tab".into(),
+                title: "Title".into(),
+                subtitle: None,
+                icon: Some("i".repeat(MAX_SHORTCUT_ICON_LEN + 1)),
+            }])
+            .is_err()
+        );
+
+        let too_many = (0..=MAX_APP_SHORTCUTS)
+            .map(|index| AppShortcut::new(format!("action_{index}"), "Title"))
+            .collect::<Vec<_>>();
+        assert!(validate_shortcuts(&too_many).is_err());
+
+        let valid = [AppShortcut::new("new_tab", "Title")];
+        assert!(linux_desktop_entry_with_actions(&valid, "AmeUI\nExec=/bin/sh", "ameui").is_err());
+        assert!(linux_desktop_entry_with_actions(&valid, "AmeUI", "ameui\nExec=/bin/sh").is_err());
+        assert!(linux_desktop_entry_with_actions(&valid, "", "ameui").is_err());
+        assert!(linux_desktop_entry_with_actions(&valid, "AmeUI", " ").is_err());
+    }
+
+    #[test]
+    fn escapes_desktop_values_and_quotes_exec_arguments() {
+        let shortcuts = [
+            AppShortcut::new("new_tab", r"A \ B"),
+            AppShortcut::new("open_file", "Open \"File\""),
+        ];
+        let desktop =
+            linux_desktop_entry_with_actions(&shortcuts, "AmeUI", "/opt/My App/ameui").unwrap();
+        assert!(desktop.contains(r"Name=A \\ B"));
+        assert!(desktop.contains(r#"Name=Open "File""#));
+        assert!(desktop.contains(r#"Exec="/opt/My App/ameui""#));
+        assert!(desktop.contains(r#"Exec="/opt/My App/ameui" --shortcut new_tab"#));
+        assert!(desktop.contains(r#"Exec="/opt/My App/ameui" --shortcut open_file"#));
+    }
+
+    #[cfg(target_os = "linux")]
+    fn temp_test_dir(tag: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-shortcuts-{tag}-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn validates_desktop_ids_and_writes_files_atomically() {
+        let base = std::path::Path::new("/tmp/xdg");
+        let path = linux_desktop_file_path_for(base, "org.example.App_1").unwrap();
+        assert_eq!(
+            path,
+            base.join("applications").join("org.example.App_1.desktop")
+        );
+        for bad in [
+            "",
+            "..",
+            ".",
+            "../evil",
+            "foo/bar",
+            "foo\\bar",
+            "bad\nname",
+            "a b",
+            ".hidden",
+            "a..b",
+        ] {
+            assert!(
+                linux_desktop_file_path_for(base, bad).is_err(),
+                "accepted {bad:?}"
+            );
+        }
+
+        let dir = temp_test_dir("atomic");
+        let desktop_path = dir.join("app.desktop");
+        write_desktop_file_atomic(&desktop_path, "first").unwrap();
+        assert_eq!(std::fs::read_to_string(&desktop_path).unwrap(), "first");
+        write_desktop_file_atomic(&desktop_path, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&desktop_path).unwrap(), "second");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+
+        remove_desktop_file(&desktop_path).unwrap();
+        remove_desktop_file(&desktop_path).unwrap();
+        assert!(!desktop_path.exists());
+        assert!(write_desktop_file_atomic(std::path::Path::new("/"), "x").is_err());
+        assert!(remove_desktop_file(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
