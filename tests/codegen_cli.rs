@@ -763,3 +763,88 @@ fn amec_measure_frames_dir_writes_png_sequence() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_measure_bench_interaction_measures_active_action_and_enforces_p95() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "amec-bench-interaction-{}-{nonce}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("bench_interaction.ame");
+    std::fs::write(
+        &app,
+        r##"app BenchInteractionProbe {
+  window { title: "Bench" size: 320, 200 min_size: 240, 160 }
+  bind count: Int = 0;
+  action bump { count = count + 1; }
+  view {
+    VStack(spacing: 8) {
+      Button("Bump", action: bump)
+      Text("count {count}")
+    }
+  }
+}
+"##,
+    )
+    .unwrap();
+
+    let run = |budget: &str| {
+        Command::new(env!("CARGO_BIN_EXE_amec"))
+            .current_dir(&dir)
+            .args([
+                "measure",
+                "bench_interaction.ame",
+                "--action",
+                "bump",
+                "--bench-interaction",
+                "--max-p95-ms",
+                budget,
+            ])
+            .output()
+            .expect("amec measure runs")
+    };
+
+    let generous = run("60000");
+    let stderr = String::from_utf8_lossy(&generous.stderr).to_string();
+    assert!(
+        generous.status.success(),
+        "measure with --bench-interaction must succeed under a generous budget: {stderr}"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&generous.stdout)
+        .unwrap_or_else(|error| panic!("measure must print JSON: {error}"));
+    let bench = report["quality_assertions"]
+        .as_array()
+        .unwrap_or_else(|| panic!("quality_assertions expected: {report}"))
+        .iter()
+        .find(|assertion| assertion["kind"] == "interaction_benchmark")
+        .unwrap_or_else(|| panic!("interaction_benchmark assertion missing: {report}"));
+    let samples = bench["samples"].as_u64().unwrap();
+    assert!(
+        samples >= 1,
+        "active interaction must produce measured samples: {bench}"
+    );
+    let p95 = bench["p95_ms"].as_f64().unwrap();
+    assert!(
+        p95 > 0.0 && p95.is_finite(),
+        "p95 must be measured from active interactions: {bench}"
+    );
+    assert_eq!(bench["passed"], true, "generous budget must pass: {bench}");
+
+    let tight = run("0.000001");
+    let stderr = String::from_utf8_lossy(&tight.stderr).to_string();
+    assert!(
+        !tight.status.success(),
+        "--max-p95-ms must fail when measured p95 exceeds the budget"
+    );
+    assert!(
+        stderr.contains("interaction_benchmark"),
+        "failure must name interaction_benchmark: {stderr}"
+    );
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
