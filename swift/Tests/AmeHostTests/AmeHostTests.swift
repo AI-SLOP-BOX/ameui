@@ -78,9 +78,54 @@ final class AmeHostTests: XCTestCase {
             try host.sendAsset(
                 assetID: "app.test",
                 revision: 1,
-                mime: "image/gif",
+                mime: "image/bmp",
                 data: Data([0x01])
             )
         )
+    }
+
+    func testValidateTreeRequiresExactIntegerVersion() throws {
+        XCTAssertNoThrow(try AmeHost.validateTree(makeTree()))
+        for raw in [
+            #"{"version":true}"#,
+            #"{"version":false}"#,
+            #"{"version":80.5}"#,
+            #"{"version":999}"#,
+            #"{"version":"80"}"#,
+            #"{"version":1e30}"#,
+            #"{"version":null}"#,
+        ] {
+            XCTAssertThrowsError(try AmeHost.validateTree(Data(raw.utf8)), raw)
+        }
+    }
+
+    func testCloseEscalatesFromSIGTERMToSIGKILL() throws {
+        let host = try AmeHost.startProgram(command: [helperPath(), "--program", "--stubborn"])
+        _ = try host.next()
+        let started = Date()
+        XCTAssertThrowsError(try host.close())
+        let elapsed = Date().timeIntervalSince(started)
+        XCTAssertTrue(host.isClosed)
+        XCTAssertGreaterThanOrEqual(elapsed, 3.5)
+        XCTAssertLessThan(elapsed, 10)
+    }
+
+    func testValidateBindingValueEnforcesSafeIntegersAndDepth() {
+        XCTAssertNoThrow(try AmeHost.validateBindingValue(NSNumber(value: 9_007_199_254_740_991)))
+        XCTAssertNoThrow(try AmeHost.validateBindingValue(NSNumber(value: -9_007_199_254_740_991)))
+        XCTAssertNoThrow(try AmeHost.validateBindingValue(NSNumber(value: 1.5)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: 9_007_199_254_740_992)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: -9_007_199_254_740_992)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: Int64.min)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: UInt64.max)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: Double.infinity)))
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(NSNumber(value: Double.nan)))
+
+        var shallow: Any = 1
+        for _ in 0..<128 { shallow = [shallow] }
+        XCTAssertNoThrow(try AmeHost.validateBindingValue(shallow))
+        var deep: Any = 1
+        for _ in 0..<130 { deep = [deep] }
+        XCTAssertThrowsError(try AmeHost.validateBindingValue(deep))
     }
 }

@@ -1,5 +1,10 @@
 import Foundation
 import AmeHost
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 let out = FileHandle.standardOutput
 func send(_ line: String) {
@@ -7,11 +12,18 @@ func send(_ line: String) {
 }
 
 let programMode = CommandLine.arguments.contains("--program")
+let stubborn = CommandLine.arguments.contains("--stubborn")
+if stubborn {
+    signal(SIGTERM, SIG_IGN)
+}
 if !programMode {
     guard readLine(strippingNewline: true) != nil else { exit(3) }
 }
 send("{\"type\":\"ready\",\"protocol_version\":\(AmeHost.protocolVersion),\"tree_version\":\(AmeHost.treeVersion)}")
 send("{\"type\":\"headless_frame\",\"theme\":\"light\"}")
+if stubborn {
+    while true { Thread.sleep(forTimeInterval: 1) }
+}
 while let line = readLine(strippingNewline: true) {
     if line.contains("\"set_binding\"") {
         send("{\"type\":\"binding_updated\",\"name\":\"query\",\"value\":\"東京\"}")
