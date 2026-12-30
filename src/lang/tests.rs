@@ -81,6 +81,8 @@ fn find_checkbox_node<'a>(tree: &'a ViewTree, action: &str) -> Option<&'a crate:
 
 #[path = "tests/async_guard.rs"]
 mod async_guard;
+#[path = "tests/audit_regressions.rs"]
+mod audit_regressions;
 #[path = "tests/form_validation.rs"]
 mod form_validation;
 #[path = "tests/grp01.rs"]
@@ -131,19 +133,17 @@ mod grp19b;
 mod grp20;
 #[path = "tests/import_sandbox.rs"]
 mod import_sandbox;
+#[path = "tests/remaining_features.rs"]
+mod remaining_features;
 #[path = "tests/slider_style.rs"]
 mod slider_style;
-#[path = "tests/tabs_fallback.rs"]
-mod tabs_fallback;
 #[path = "tests/surface_shadow.rs"]
 mod surface_shadow;
+#[path = "tests/tabs_fallback.rs"]
+mod tabs_fallback;
 #[path = "tests/theme_tokens.rs"]
 mod theme_tokens;
 #[path = "tests/timeline.rs"]
 mod timeline;
 #[path = "tests/zstack_align.rs"]
 mod zstack_align;
-#[path = "tests/remaining_features.rs"]
-mod remaining_features;
-
-
