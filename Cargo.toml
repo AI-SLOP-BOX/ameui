@@ -36,20 +36,26 @@ crate-type = ["rlib", "cdylib", "staticlib"]
 
 # REQ-505 modular Cargo features. The resolver (src/feature_presets.rs) pins
 # the preset -> feature -> dependency mapping below: `compiler`, `watch`,
-# `svg`, `tray`, and `motion-fx` already wire optional dependencies / crate
-# features, while `aot-runtime` and `ffi` remain empty flags. Full
-# `#[cfg(feature)]` module gating and binary/wasm size measurement remain
-# follow-up work.
+# `svg`, `clipboard`, `tray`, and `motion-fx` wire optional dependencies or
+# crate features. `aot-runtime` and `ffi` are marker flags only: they activate
+# no dependency and gate no module yet (the feature resolver pins those empty
+# activations), but are kept so preset expansion and `--features` invocations
+# stay stable. Full `#[cfg(feature)]` module gating and binary/wasm size
+# measurement remain follow-up work.
 [features]
 default = ["studio"]
-# Minimal AOT core: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
+# Minimal AOT core marker: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
 aot-runtime = []
 # Individual opt-in capabilities.
 compiler = ["dep:toml_edit"]
 watch = ["dep:notify"]
 svg = ["dep:resvg"]
 clipboard = ["dep:arboard"]
+# `muda` is only declared for macOS/Windows below; on Linux `tray` resolves to
+# `tray-icon`'s ksni backend (`dep:muda` is a no-op on that target).
 tray = ["dep:muda", "dep:tray-icon"]
+# Reserved host-FFI marker flag: the C ABI is always compiled and this flag
+# currently adds no dependency.
 ffi = []
 motion-fx = ["ameui-motion/morph-fx"]
 # Whole-configuration presets, kept flat so pins compare one explicit list.
@@ -134,7 +140,7 @@ web-sys = { version = "0.3", features = [
     "ResizeObserver", "ResizeObserverEntry",
     "console",
 ] }
-# getrandom 0.3.x refuses to compile on wasm32-unknown-unknown without a
+# getrandom 0.4.x refuses to compile on wasm32-unknown-unknown without a
 # backend; wasm_js selects the wasm-bindgen backend. The cfg flag is required
 # in lockstep (see .cargo/config.toml) — the feature alone is not enough.
 getrandom = { version = "0.4", features = ["wasm_js"] }
