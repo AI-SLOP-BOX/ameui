@@ -21,24 +21,35 @@ impl RevealFileBackend for NoopRevealFileBackend {
     }
 }
 
+/// Absolute macOS `open` executable path.
+const MACOS_OPEN: &str = "/usr/bin/open";
+/// Absolute Windows Explorer executable path.
+const WINDOWS_EXPLORER: &str = "C:\\Windows\\explorer.exe";
+/// Absolute Linux `xdg-open` executable path.
+const LINUX_XDG_OPEN: &str = "/usr/bin/xdg-open";
+
 /// Builds the platform-native CLI command `(program, args)` for revealing `path`.
 ///
-/// Returns `None` when `path` is empty or `os` is not recognized.
+/// The executable path is absolute so the caller never resolves a program
+/// through `PATH`, and argument terminators prevent paths beginning with `-`
+/// from being parsed as options. Returns `None` when `path` is empty, not
+/// valid UTF-8, or `os` is not recognized.
 pub fn reveal_command_for_target(path: &Path, os: &str) -> Option<(&'static str, Vec<String>)> {
     if path.as_os_str().is_empty() {
         return None;
     }
-    let target = path.to_string_lossy().into_owned();
+    let target = path.to_str()?.to_owned();
     match os {
-        "macos" => Some(("open", vec!["-R".to_string(), target])),
-        "windows" => Some(("explorer", vec![format!("/select,{target}")])),
+        "macos" => Some((MACOS_OPEN, vec!["-R".to_string(), "--".to_string(), target])),
+        "windows" => Some((WINDOWS_EXPLORER, vec![format!("/select,{target}")])),
         "linux" => {
-            let fallback = path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .map(|parent| parent.to_string_lossy().into_owned())
-                .unwrap_or(target);
-            Some(("xdg-open", vec![fallback]))
+            let parent = match path.parent() {
+                Some(parent) if !parent.as_os_str().is_empty() => parent,
+                Some(_) => Path::new("."),
+                None => path,
+            };
+            let fallback = parent.to_str()?.to_owned();
+            Some((LINUX_XDG_OPEN, vec!["--".to_string(), fallback]))
         }
         _ => None,
     }
@@ -92,14 +103,48 @@ mod tests {
         let mac = reveal_command_for_target(Path::new("/tmp/a.txt"), "macos").unwrap();
         assert_eq!(
             mac,
-            ("open", vec!["-R".to_string(), "/tmp/a.txt".to_string()])
+            (
+                MACOS_OPEN,
+                vec!["-R".to_string(), "--".to_string(), "/tmp/a.txt".to_string()]
+            )
         );
 
         let win = reveal_command_for_target(Path::new("C:\\a.txt"), "windows").unwrap();
-        assert_eq!(win, ("explorer", vec!["/select,C:\\a.txt".to_string()]));
+        assert_eq!(
+            win,
+            (WINDOWS_EXPLORER, vec!["/select,C:\\a.txt".to_string()])
+        );
 
         let linux = reveal_command_for_target(Path::new("/tmp/dir/a.txt"), "linux").unwrap();
-        assert_eq!(linux, ("xdg-open", vec!["/tmp/dir".to_string()]));
+        assert_eq!(
+            linux,
+            (
+                LINUX_XDG_OPEN,
+                vec!["--".to_string(), "/tmp/dir".to_string()]
+            )
+        );
+        let linux_relative = reveal_command_for_target(Path::new("a.txt"), "linux").unwrap();
+        assert_eq!(
+            linux_relative,
+            (LINUX_XDG_OPEN, vec!["--".to_string(), ".".to_string()])
+        );
+        let linux_root = reveal_command_for_target(Path::new("/"), "linux").unwrap();
+        assert_eq!(
+            linux_root,
+            (LINUX_XDG_OPEN, vec!["--".to_string(), "/".to_string()])
+        );
+
+        let dashed = reveal_command_for_target(Path::new("-dash.txt"), "macos").unwrap();
+        assert_eq!(dashed.1[1], "--");
+
+        #[cfg(unix)]
+        {
+            use std::ffi::OsStr;
+            use std::os::unix::ffi::OsStrExt;
+            let non_utf8 = Path::new(OsStr::from_bytes(b"/tmp/\xff.txt"));
+            assert_eq!(reveal_command_for_target(non_utf8, "macos"), None);
+            assert_eq!(reveal_command_for_target(non_utf8, "linux"), None);
+        }
 
         assert!(reveal_in_file_manager(Path::new("")).is_err());
         assert!(reveal_in_file_manager(Path::new("/tmp/a.txt")).is_err());
