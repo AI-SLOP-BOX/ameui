@@ -5,20 +5,18 @@
  */
 package ui.ame
 
-import java.io.BufferedReader
-import java.io.BufferedWriter
+import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
+import java.io.InputStream
+import java.io.OutputStream
 import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.HashMap
 import java.util.concurrent.TimeUnit
-import java.util.regex.Matcher
-import java.util.regex.Pattern
 
 /** Thin JSON Lines process adapter. Ame owns layout, input, and rendering. */
 class AmeHost private constructor(private val process: Process) : AutoCloseable {
@@ -26,12 +24,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         const val PROTOCOL_VERSION = 10
         const val TREE_VERSION = 80
 
-        private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
-        private val TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
-        private val PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
-        private val TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])")
-        private val THEME = Pattern.compile("\\\"theme\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
-
+        private const val MAX_RECORD_BYTES = 8 * 1024 * 1024
         private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
         private val BINDING_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*")
         private val ACCENT = Regex("#[0-9a-fA-F]{6}")
@@ -71,21 +64,25 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
             return AmeHost(process)
         }
 
-        private fun intField(pattern: Pattern, json: String): Int {
-            val matcher: Matcher = pattern.matcher(json)
-            return if (matcher.find()) matcher.group(1).toInt() else -1
-        }
-
-        private fun stringField(pattern: Pattern, json: String): String {
-            val matcher: Matcher = pattern.matcher(json)
-            return if (matcher.find()) matcher.group(1) else ""
+        private fun parseJson(json: String): BindingValueParser {
+            val parser = BindingValueParser(json)
+            parser.parse()
+            return parser
         }
 
         @JvmStatic
-        fun eventType(event: String): String = stringField(TYPE, event)
+        fun eventType(event: String): String = try {
+            parseJson(event).stringField("type")
+        } catch (_: IllegalArgumentException) {
+            ""
+        }
 
         @JvmStatic
-        fun eventTheme(event: String): String = stringField(THEME, event)
+        fun eventTheme(event: String): String = try {
+            parseJson(event).stringField("theme")
+        } catch (_: IllegalArgumentException) {
+            ""
+        }
 
         private fun validateAssetIdentity(assetId: String?, revision: Long) {
             require(!assetId.isNullOrEmpty() && assetId.codePointCount(0, assetId.length) <= 1024) {
@@ -97,7 +94,14 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         }
 
         private fun requireTreeVersion(json: String) {
-            require(intField(VERSION, json) == TREE_VERSION) {
+            val parser = try {
+                BindingValueParser(json).also {
+                    require(it.parse()) { "ViewTree must be a JSON object" }
+                }
+            } catch (error: IllegalArgumentException) {
+                throw IllegalArgumentException("invalid ViewTree JSON: ${error.message}", error)
+            }
+            require(parser.intField("version") == TREE_VERSION) {
                 "ViewTree must use version $TREE_VERSION"
             }
         }
@@ -113,7 +117,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
                     '\n' -> out.append("\\n")
                     '\r' -> out.append("\\r")
                     '\t' -> out.append("\\t")
-                    else -> if (c < '\u0020') out.append("\\u%04x".format(c.code)) else out.append(c)
+                    else -> if (c < '\u0020' || Character.isSurrogate(c)) out.append("\\u%04x".format(c.code)) else out.append(c)
                 }
             }
             return out.append('"').toString()
@@ -132,11 +136,13 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
                 } else if (c == '"') {
                     quoted = true
                     out.append(c)
-                } else if (!c.isWhitespace()) {
+                } else if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
                     out.append(c)
                 }
             }
-            return out.toString()
+            val result = out.toString()
+            BindingValueParser(result).parse()
+            return result
         }
 
         private fun validateBindingValue(json: String) {
@@ -144,27 +150,70 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         }
     }
 
-    private val input: BufferedWriter = BufferedWriter(
-        OutputStreamWriter(process.outputStream, StandardCharsets.UTF_8)
-    )
-    private val output: BufferedReader = BufferedReader(
-        InputStreamReader(process.inputStream, StandardCharsets.UTF_8)
-    )
+    private val stdin: OutputStream = process.outputStream
+    private val stdout: InputStream = process.inputStream
+    private val readLock = Any()
+    private val writeLock = Any()
+    private val readBuffer = ByteArray(8192)
+    private var readOffset = 0
+    private var readLimit = 0
+    private var readEnd = false
+
     @Volatile
     private var closed = false
 
     /** Read one protocol event line; the runtime validates typed schemas. */
     @Throws(IOException::class)
-    fun next(): String {
-        val line = output.readLine() ?: throw IOException("Ame host closed stdout")
-        if (!isJsonObjectStrict(line)) throw IOException("Ame host event must be a JSON object")
-        return line
+    fun next(): String = synchronized(readLock) {
+        val line = readLineBounded() ?: throw IOException("Ame host closed stdout")
+        try {
+            if (!BindingValueParser(line).parse()) throw IOException("Ame host event must be a JSON object")
+        } catch (error: IllegalArgumentException) {
+            throw IOException("invalid JSON from Ame host", error)
+        }
+        line
     }
 
-    private fun isJsonObjectStrict(line: String): Boolean = try {
-        BindingValueParser(line).parse()
-    } catch (_: IllegalArgumentException) {
-        false
+    private fun readLineBounded(): String? {
+        val line = ByteArrayOutputStream()
+        var sawByte = false
+        while (true) {
+            val b = readByte()
+            if (b < 0) {
+                if (!sawByte) return null
+                break
+            }
+            sawByte = true
+            if (b == '\n'.code) break
+            if (line.size() >= MAX_RECORD_BYTES) throw IOException("Ame host event exceeded 8 MiB")
+            line.write(b)
+        }
+        val bytes = line.toByteArray()
+        var length = bytes.size
+        if (length > 0 && bytes[length - 1] == '\r'.code.toByte()) length--
+        return try {
+            StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes, 0, length))
+                .toString()
+        } catch (error: CharacterCodingException) {
+            throw IOException("Ame host produced invalid UTF-8", error)
+        }
+    }
+
+    private fun readByte(): Int {
+        if (readOffset >= readLimit) {
+            if (readEnd) return -1
+            readLimit = stdout.read(readBuffer)
+            readOffset = 0
+            if (readLimit <= 0) {
+                readEnd = true
+                readLimit = 0
+                return -1
+            }
+        }
+        return readBuffer[readOffset++].toInt() and 0xFF
     }
 
     @Throws(IOException::class, IllegalArgumentException::class)
@@ -241,23 +290,49 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
 
     private fun waitReady() {
         val ready = next()
-        if (stringField(TYPE, ready) != "ready"
-            || intField(PROTOCOL, ready) != PROTOCOL_VERSION
-            || intField(TREE, ready) != TREE_VERSION
+        val fields = try {
+            parseJson(ready)
+        } catch (error: IllegalArgumentException) {
+            throw IOException("invalid JSON from Ame host", error)
+        }
+        if (fields.stringField("type") != "ready"
+            || fields.intField("protocol_version") != PROTOCOL_VERSION
+            || fields.intField("tree_version") != TREE_VERSION
         ) {
             throw IOException("incompatible Ame host handshake: $ready")
         }
     }
 
     private fun closeQuietly() {
+        closed = true
         try {
-            input.close()
+            stdin.close()
         } catch (_: IOException) {
             // best effort
         }
-        if (process.isAlive) {
-            process.destroyForcibly()
+        process.destroyForcibly()
+        try {
             process.waitFor()
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        try {
+            stdout.close()
+        } catch (_: IOException) {
+            // best effort
+        }
+    }
+
+    private fun closePipesQuietly() {
+        try {
+            stdin.close()
+        } catch (_: IOException) {
+            // best effort
+        }
+        try {
+            stdout.close()
+        } catch (_: IOException) {
+            // best effort
         }
     }
 
@@ -266,115 +341,193 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
     override fun close() {
         if (closed) return
         closed = true
+        var failure: IOException? = null
         try {
-            input.close()
+            stdin.close()
+        } catch (error: IOException) {
+            failure = error
+        }
+        val exit: Int
+        try {
             if (!process.waitFor(2, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
                 process.waitFor()
             }
-            if (process.exitValue() != 0) {
-                throw IOException("Ame host exited with status ${process.exitValue()}")
-            }
+            exit = process.exitValue()
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
             process.destroyForcibly()
+            closePipesQuietly()
             throw IOException("interrupted while closing Ame host", error)
         }
+        try {
+            stdout.close()
+        } catch (error: IOException) {
+            if (failure == null) failure = error
+        }
+        failure?.let { throw it }
+        if (exit != 0) throw IOException("Ame host exited with status $exit")
     }
 
     // Protocol records from UI and asset worker threads must never interleave.
-    @Synchronized
     @Throws(IOException::class)
     private fun write(json: String) {
-        if (closed) throw IOException("Ame host is closed")
-        input.write(json)
-        input.newLine()
-        input.flush()
+        synchronized(writeLock) {
+            if (closed) throw IOException("Ame host is closed")
+            val payload = json.toByteArray(StandardCharsets.UTF_8)
+            if (payload.size > MAX_RECORD_BYTES) throw IOException("Ame host message exceeded 8 MiB")
+            stdin.write(payload)
+            stdin.write('\n'.code)
+            stdin.flush()
+        }
     }
 
-    /** Validates JSON syntax and the cross-language numeric value contract. */
-    private class BindingValueParser(private val source: String?) {
+    /** Validates JSON syntax and extracts top-level protocol fields safely. */
+    private class BindingValueParser(private val source: String) {
+        private val topLevelStrings = HashMap<String, String>()
+        private val topLevelNumbers = HashMap<String, BigDecimal>()
         private var offset = 0
 
         fun parse(): Boolean {
-            requireNotNull(source) { "binding value must not be null" }
             skipWhitespace()
-            val objectStart = offset < source!!.length && source!![offset] == '{'
+            val objectStart = offset < source.length && source[offset] == '{'
             parseValue(0)
             skipWhitespace()
-            if (offset != source!!.length) invalid("trailing data")
+            if (offset != source.length) invalid("trailing data")
             return objectStart
         }
 
-        private fun parseValue(depth: Int) {
+        fun stringField(key: String): String = topLevelStrings[key] ?: ""
+
+        fun intField(key: String): Int {
+            val value = topLevelNumbers[key] ?: return -1
+            return try {
+                value.intValueExact()
+            } catch (_: ArithmeticException) {
+                -1
+            }
+        }
+
+        private fun parseValue(depth: Int): Any? {
             skipWhitespace()
             if (depth > 128) invalid("binding value is nested too deeply")
-            if (offset >= source!!.length) invalid("expected a JSON value")
-            when (source!![offset]) {
-                'n' -> literal("null")
-                't' -> literal("true")
-                'f' -> literal("false")
+            if (offset >= source.length) invalid("expected a JSON value")
+            return when (source[offset]) {
+                'n' -> {
+                    literal("null")
+                    null
+                }
+                't' -> {
+                    literal("true")
+                    true
+                }
+                'f' -> {
+                    literal("false")
+                    false
+                }
                 '"' -> parseString()
                 '[' -> {
-                    offset++
-                    skipWhitespace()
-                    if (take(']')) return
-                    do {
-                        parseValue(depth + 1)
-                        skipWhitespace()
-                    } while (take(','))
-                    require(']')
+                    parseArray(depth + 1)
+                    null
                 }
                 '{' -> {
-                    offset++
-                    skipWhitespace()
-                    if (take('}')) return
-                    do {
-                        skipWhitespace()
-                        if (offset >= source!!.length || source!![offset] != '"') {
-                            invalid("object keys must be strings")
-                        }
-                        parseString()
-                        require(':')
-                        parseValue(depth + 1)
-                        skipWhitespace()
-                    } while (take(','))
-                    require('}')
+                    parseObject(depth + 1)
+                    null
                 }
                 else -> parseNumber()
             }
         }
 
-        private fun parseString() {
+        private fun parseArray(depth: Int) {
+            offset++
+            skipWhitespace()
+            if (take(']')) return
+            do {
+                parseValue(depth)
+                skipWhitespace()
+            } while (take(','))
+            require(']')
+        }
+
+        private fun parseObject(depth: Int) {
+            offset++
+            skipWhitespace()
+            if (take('}')) return
+            do {
+                skipWhitespace()
+                if (offset >= source.length || source[offset] != '"') {
+                    invalid("object keys must be strings")
+                }
+                val key = parseString()
+                require(':')
+                val value = parseValue(depth)
+                if (depth == 1) {
+                    when (value) {
+                        is String -> {
+                            topLevelStrings[key] = value
+                            topLevelNumbers.remove(key)
+                        }
+                        is BigDecimal -> {
+                            topLevelNumbers[key] = value
+                            topLevelStrings.remove(key)
+                        }
+                        else -> {
+                            topLevelStrings.remove(key)
+                            topLevelNumbers.remove(key)
+                        }
+                    }
+                }
+                skipWhitespace()
+            } while (take(','))
+            require('}')
+        }
+
+        private fun parseString(): String {
             require('"')
-            while (offset < source!!.length) {
-                val value = source!![offset++]
-                if (value == '"') return
+            val decoded = StringBuilder()
+            while (offset < source.length) {
+                val value = source[offset++]
+                if (value == '"') return decoded.toString()
                 if (value < '\u0020') invalid("unescaped control character in string")
                 if (value.isHighSurrogate()) {
-                    if (offset >= source!!.length || !source!![offset].isLowSurrogate()) {
+                    if (offset >= source.length || !source[offset].isLowSurrogate()) {
                         invalid("unpaired surrogate in string")
                     }
-                    offset++
+                    decoded.append(value).append(source[offset++])
                     continue
                 }
                 if (value.isLowSurrogate()) invalid("unpaired surrogate in string")
-                if (value != '\\') continue
-                if (offset >= source!!.length) invalid("incomplete string escape")
-                val escape = source!![offset++]
-                if (escape == 'u') {
-                    val decoded = parseUnicodeEscape()
-                    if (decoded.isHighSurrogate()) {
-                        if (offset + 1 >= source!!.length || source!![offset] != '\\' || source!![offset + 1] != 'u') {
+                if (value != '\\') {
+                    decoded.append(value)
+                    continue
+                }
+                if (offset >= source.length) invalid("incomplete string escape")
+                when (val escape = source[offset++]) {
+                    '"' -> decoded.append('"')
+                    '\\' -> decoded.append('\\')
+                    '/' -> decoded.append('/')
+                    'b' -> decoded.append('\b')
+                    'f' -> decoded.append('\u000C')
+                    'n' -> decoded.append('\n')
+                    'r' -> decoded.append('\r')
+                    't' -> decoded.append('\t')
+                    'u' -> {
+                        val first = parseUnicodeEscape()
+                        if (first.isHighSurrogate()) {
+                            if (offset + 1 >= source.length || source[offset] != '\\' || source[offset + 1] != 'u') {
+                                invalid("unpaired surrogate escape")
+                            }
+                            offset += 2
+                            val second = parseUnicodeEscape()
+                            if (!second.isLowSurrogate()) invalid("invalid surrogate pair escape")
+                            decoded.append(first).append(second)
+                        } else if (first.isLowSurrogate()) {
                             invalid("unpaired surrogate escape")
+                        } else {
+                            decoded.append(first)
                         }
-                        offset += 2
-                        if (!parseUnicodeEscape().isLowSurrogate()) invalid("invalid surrogate pair escape")
-                    } else if (decoded.isLowSurrogate()) {
-                        invalid("unpaired surrogate escape")
                     }
-                } else if ("\"\\/bfnrt".indexOf(escape) < 0) {
-                    invalid("invalid string escape")
+                    else -> invalid("invalid string escape")
                 }
             }
             invalid("unterminated string")
@@ -383,8 +536,8 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         private fun parseUnicodeEscape(): Char {
             var decoded = 0
             repeat(4) {
-                if (offset >= source!!.length) invalid("incomplete Unicode escape")
-                val digit = source!![offset++]
+                if (offset >= source.length) invalid("incomplete Unicode escape")
+                val digit = source[offset++]
                 val value = when {
                     digit in '0'..'9' -> digit - '0'
                     digit in 'a'..'f' -> digit - 'a' + 10
@@ -397,26 +550,27 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
             return decoded.toChar()
         }
 
-        private fun parseNumber() {
+        private fun parseNumber(): BigDecimal {
             val start = offset
             take('-')
             if (take('0')) {
-                if (offset < source!!.length && source!![offset] in '0'..'9') invalid("leading zero in number")
+                if (offset < source.length && source[offset] in '0'..'9') invalid("leading zero in number")
             } else {
                 requireDigitOneToNine()
-                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
+                while (offset < source.length && source[offset] in '0'..'9') offset++
             }
             if (take('.')) {
                 requireDigit()
-                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
+                while (offset < source.length && source[offset] in '0'..'9') offset++
             }
             if (take('e') || take('E')) {
                 if (!take('+')) take('-')
                 requireDigit()
-                while (offset < source!!.length && source!![offset] in '0'..'9') offset++
+                while (offset < source.length && source[offset] in '0'..'9') offset++
             }
+            if (offset - start > 1024) invalid("number is too long")
             val number = try {
-                BigDecimal(source!!.substring(start, offset))
+                BigDecimal(source.substring(start, offset))
             } catch (error: NumberFormatException) {
                 throw IllegalArgumentException("invalid JSON number at offset $start", error)
             }
@@ -426,10 +580,11 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
                 invalid("binding integers must be cross-language safe")
             }
             if (!number.toDouble().isFinite()) invalid("binding floats must be finite")
+            return number
         }
 
         private fun literal(expected: String) {
-            if (source!!.regionMatches(offset, expected, 0, expected.length, ignoreCase = false)) {
+            if (source.regionMatches(offset, expected, 0, expected.length, ignoreCase = false)) {
                 offset += expected.length
             } else {
                 invalid("invalid JSON literal")
@@ -437,7 +592,7 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         }
 
         private fun take(expected: Char): Boolean {
-            if (offset < source!!.length && source!![offset] == expected) {
+            if (offset < source.length && source[offset] == expected) {
                 offset++
                 return true
             }
@@ -450,20 +605,20 @@ class AmeHost private constructor(private val process: Process) : AutoCloseable 
         }
 
         private fun skipWhitespace() {
-            while (offset < source!!.length) {
-                val value = source!![offset]
+            while (offset < source.length) {
+                val value = source[offset]
                 if (value != ' ' && value != '\t' && value != '\n' && value != '\r') return
                 offset++
             }
         }
 
         private fun requireDigit() {
-            if (offset >= source!!.length || !source!![offset] in '0'..'9') invalid("expected a digit")
-            offset++;
+            if (offset >= source.length || source[offset] !in '0'..'9') invalid("expected a digit")
+            offset++
         }
 
         private fun requireDigitOneToNine() {
-            if (offset >= source!!.length || source!![offset] !in '1'..'9') invalid("expected a digit")
+            if (offset >= source.length || source[offset] !in '1'..'9') invalid("expected a digit")
             offset++
         }
 
