@@ -303,13 +303,15 @@ impl NativePdfRenderBackend {
     }
 
     fn require_tool(name: &str) -> Result<(), PdfRenderError> {
-        if std::process::Command::new(name)
+        if super::cli_runner::CliCommand::new(name)
             .arg("--version")
-            .output()
+            .timeout(std::time::Duration::from_secs(5))
+            .run()
             .is_ok()
-            || std::process::Command::new(name)
+            || super::cli_runner::CliCommand::new(name)
                 .arg("-v")
-                .output()
+                .timeout(std::time::Duration::from_secs(5))
+                .run()
                 .is_ok()
         {
             Ok(())
@@ -320,9 +322,10 @@ impl NativePdfRenderBackend {
 
     fn run_pdfinfo(&self, extra: &[String]) -> Result<String, PdfRenderError> {
         Self::require_tool("pdfinfo")?;
-        let output = std::process::Command::new("pdfinfo")
+        let output = super::cli_runner::CliCommand::new("pdfinfo")
             .args(pdfinfo_args(&self.path, extra))
-            .output()
+            .timeout(std::time::Duration::from_secs(30))
+            .run()
             .map_err(|e| PdfRenderError::Backend(format!("pdfinfo failed to start: {e}")))?;
         if !output.status.success() {
             return Err(PdfRenderError::Backend(format!(
@@ -405,9 +408,10 @@ impl PdfRenderBackend for NativePdfRenderBackend {
             .map_err(|e| PdfRenderError::Backend(format!("cannot create PDF temp dir: {e}")))?;
         let _temp_dir_guard = TempDirGuard(temp_dir.clone());
         let prefix = temp_dir.join("page");
-        let output = std::process::Command::new("pdftoppm")
+        let output = super::cli_runner::CliCommand::new("pdftoppm")
             .args(pdftoppm_args(&self.path, &prefix, page, width_px, height_px))
-            .output()
+            .timeout(std::time::Duration::from_secs(60))
+            .run()
             .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
         let png_path = prefix.with_extension("png");
         if !output.status.success() {

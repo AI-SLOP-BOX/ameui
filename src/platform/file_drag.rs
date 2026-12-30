@@ -122,19 +122,16 @@ impl FileDragBackend for NativeFileDragBackend {
                     .collect::<Vec<_>>(),
             )
             .map_err(|e| format!("cannot encode drag paths: {e}"))?;
-            use std::os::windows::process::CommandExt;
-            let status = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-STA", "-Command", windows_file_drag_script()])
+            let output = super::cli_runner::powershell_command(windows_file_drag_script())
                 .env("AMEUI_DRAG_PATHS", json)
-                .creation_flags(0x0800_0000)
-                .status()
+                .run()
                 .map_err(|e| format!("failed to launch Windows drag helper: {e}"))?;
-            if status.success() || status.code() == Some(2) {
+            if output.status.success() || output.status.code() == Some(2) {
                 Ok(())
             } else {
                 Err(format!(
                     "Windows drag helper failed with exit code {:?}",
-                    status.code()
+                    output.status.code()
                 ))
             }
         }
@@ -256,8 +253,16 @@ mod tests {
             "/src/platform/file_drag.rs"
         ));
         let production = source.split("#[cfg(test)]").next().unwrap_or(source);
-        let calls = production.matches(r#"Command::new("powershell")"#).count();
-        assert_eq!(calls, 1);
-        assert_eq!(calls, production.matches(".creation_flags(0x0800_0000)").count());
+        assert_eq!(production.matches("powershell_command(").count(), 1);
+        assert_eq!(
+            production.matches(r#"Command::new("powershell")"#).count(),
+            0,
+            "Windows PowerShell calls must go through cli_runner::powershell_command"
+        );
+        assert_eq!(
+            production.matches(".creation_flags(").count(),
+            0,
+            "CREATE_NO_WINDOW is applied centrally by cli_runner"
+        );
     }
 }

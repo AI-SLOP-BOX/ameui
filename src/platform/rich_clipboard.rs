@@ -370,11 +370,8 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
             "elseif ($v -is [string]) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($v)) } ",
             "}"
         );
-        use std::os::windows::process::CommandExt;
-        let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Sta", "-Command", script])
-            .creation_flags(0x0800_0000)
-            .output()
+        let output = super::cli_runner::powershell_command(script)
+            .run()
             .map_err(|error| format!("powershell could not be launched: {error}"))?;
         if !output.status.success() {
             return Err(format!(
@@ -408,10 +405,14 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
         }
         let mut saw_tool = false;
         for (program, args) in candidates {
-            let output = match std::process::Command::new(program).args(&args).output() {
+            let output = match super::cli_runner::CliCommand::new(program)
+                .args(&args)
+                .timeout(std::time::Duration::from_secs(10))
+                .run()
+            {
                 Ok(output) => output,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(format!("{program} could not be launched: {error}")),
+                Err(super::cli_runner::CliError::Missing { .. }) => continue,
+                Err(error) => return Err(error.to_string()),
             };
             saw_tool = true;
             if output.status.success() {
@@ -479,11 +480,8 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
             let script = format!(
                 "Add-Type -AssemblyName System.Windows.Forms; $bytes = [System.IO.File]::ReadAllBytes('{rtf_path}'); $ms = New-Object System.IO.MemoryStream; $ms.Write($bytes, 0, $bytes.Length); $d = New-Object System.Windows.Forms.DataObject; $d.SetData('Rich Text Format', $ms); {text_setup}[System.Windows.Forms.Clipboard]::SetDataObject($d, $true)"
             );
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|error| format!("powershell could not be launched: {error}"))?;
             if output.status.success() {
                 Ok(())
@@ -500,7 +498,6 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
     }
     #[cfg(target_os = "linux")]
     {
-        use std::io::Write as _;
         let mut candidates: Vec<(&str, Vec<&str>)> = Vec::new();
         let wayland_session = linux_prefers_wayland();
         let x11_session = std::env::var_os("DISPLAY").is_some_and(|v| !v.is_empty());
@@ -516,32 +513,25 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
         let mut saw_tool = false;
         let mut last_error = None;
         for (program, args) in candidates {
-            let mut child = match std::process::Command::new(program)
+            let output = match super::cli_runner::CliCommand::new(program)
                 .args(&args)
-                .stdin(std::process::Stdio::piped())
-                .spawn()
+                .stdin(rtf.as_bytes())
+                .timeout(std::time::Duration::from_secs(10))
+                .run()
             {
-                Ok(child) => child,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Ok(output) => output,
+                Err(super::cli_runner::CliError::Missing { .. }) => continue,
                 Err(error) => {
                     saw_tool = true;
-                    last_error = Some(format!("{program} could not be launched: {error}"));
+                    last_error = Some(error.to_string());
                     continue;
                 }
             };
             saw_tool = true;
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(rtf.as_bytes());
+            if output.status.success() {
+                return Ok(());
             }
-            match child.wait() {
-                Ok(status) if status.success() => return Ok(()),
-                Ok(_) => {
-                    last_error = Some(format!("{program} rejected the RTF clipboard payload"));
-                }
-                Err(error) => {
-                    last_error = Some(format!("{program} failed: {error}"));
-                }
-            }
+            last_error = Some(format!("{program} rejected the RTF clipboard payload"));
         }
         let _ = plain_fallback;
         if saw_tool {
