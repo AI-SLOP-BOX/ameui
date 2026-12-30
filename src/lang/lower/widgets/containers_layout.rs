@@ -99,7 +99,7 @@ pub(crate) fn lower_containers_layout(
             children,
         } => {
             let spacing = match evaluate(spacing, states)? {
-                Value::Int(value) => value as u32,
+                Value::Int(value) if (0..=256).contains(&value) => value as u32,
                 Value::Float(value) if value.is_finite() && (0.0..=256.0).contains(&value) => {
                     value as u32
                 }
