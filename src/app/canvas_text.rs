@@ -1,4 +1,5 @@
 use super::*;
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) struct CanvasTextSystem {
     scale_cx: swash::scale::ScaleContext,
@@ -11,6 +12,7 @@ impl CanvasTextSystem {
     pub(super) fn new() -> Self {
         let mut parley_font_cx = parley::FontContext::default();
         crate::parley_raster::seed_fallback_font_if_empty(&mut parley_font_cx);
+        let _ = crate::parley_raster::configure_priority_fallbacks(&mut parley_font_cx);
         Self {
             scale_cx: swash::scale::ScaleContext::new(),
             loaded_fonts: 0,
@@ -177,30 +179,30 @@ pub(crate) fn elide_canvas_text_with_overflow(
     if overflow == crate::view::TextOverflow::Visible {
         return text.to_owned();
     }
-    let chars: Vec<char> = text.chars().collect();
+    let graphemes: Vec<&str> = text.graphemes(true).collect();
     let max_width = f64::from(max_width_px);
     let build = |count: usize| -> String {
         match overflow {
             crate::view::TextOverflow::Visible => text.to_owned(),
-            crate::view::TextOverflow::Clip => chars[..count].iter().collect(),
+            crate::view::TextOverflow::Clip => graphemes[..count].concat(),
             crate::view::TextOverflow::Ellipsis => {
-                let prefix: String = chars[..count].iter().collect();
+                let prefix: String = graphemes[..count].concat();
                 format!("{prefix}…")
             }
             crate::view::TextOverflow::StartEllipsis => {
-                let suffix: String = chars[chars.len() - count..].iter().collect();
+                let suffix: String = graphemes[graphemes.len() - count..].concat();
                 format!("…{suffix}")
             }
             crate::view::TextOverflow::CenterEllipsis => {
                 let head_len = count / 2;
                 let tail_len = count - head_len;
-                let head: String = chars[..head_len].iter().collect();
-                let tail: String = chars[chars.len() - tail_len..].iter().collect();
+                let head: String = graphemes[..head_len].concat();
+                let tail: String = graphemes[graphemes.len() - tail_len..].concat();
                 format!("{head}…{tail}")
             }
         }
     };
-    let (mut lo, mut hi) = (0usize, chars.len());
+    let (mut lo, mut hi) = (0usize, graphemes.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
         let trial = build(mid);

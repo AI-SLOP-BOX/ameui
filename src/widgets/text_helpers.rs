@@ -3,11 +3,21 @@ use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
+    let index = clamp_boundary(value, index);
     let (_, start) = line_at_byte(value, index);
-    start
+    let end = start
         + value[start..]
             .find('\n')
-            .unwrap_or(value.len().saturating_sub(start))
+            .unwrap_or(value.len().saturating_sub(start));
+    if end == index && value[index..].starts_with('\n') {
+        let next_start = index + 1;
+        next_start
+            + value[next_start..]
+                .find('\n')
+                .unwrap_or(value.len().saturating_sub(next_start))
+    } else {
+        end
+    }
 }
 
 pub(super) fn vertical_line_target(value: &str, cursor: usize, down: bool) -> usize {
