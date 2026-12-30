@@ -667,3 +667,91 @@ fn coalesced_canvas_moves_respect_the_canvas_paint_transform() {
         "coalesced samples must use both the paint-transformed and canvas-local origin"
     );
 }
+
+#[test]
+fn canvas_hover_enter_and_leave_use_the_canvas_paint_transform() {
+    struct HoverApp {
+        events: Vec<crate::app::CanvasPointerEvent>,
+    }
+    impl App for HoverApp {
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            self.events.push(event);
+            false
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        HoverApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let built = View::Canvas("scene".to_owned())
+        .padding(24)
+        .frame(Some(200), Some(160))
+        .build()
+        .expect("canvas tree builds");
+    app.widgets
+        .draw_with_canvas(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::default(),
+            1.0,
+            |_, _, _| {},
+        )
+        .expect("canvas lays out");
+    let bounds = app.widgets.canvas_bounds("scene").expect("canvas bounds");
+    app.widgets.canvas_paint_transforms.clear();
+    app.widgets
+        .canvas_paint_transforms
+        .push(vello::kurbo::Affine::translate((100.0, 50.0)));
+
+    let inside_x = f64::from(bounds.x) + 100.0 + 12.0;
+    let inside_y = f64::from(bounds.y) + 50.0 + 18.0;
+    app.pointer_position = Some((inside_x, inside_y));
+    app.dispatch_canvas_pointer(&AmeEvent::PointerMoved {
+        x: inside_x,
+        y: inside_y,
+    });
+    let enter = app
+        .app
+        .events
+        .iter()
+        .find(|event| event.phase == crate::app::CanvasPointerPhase::Enter)
+        .expect("canvas enter delivered");
+    assert_eq!(
+        (enter.x, enter.y),
+        (12.0, 18.0),
+        "hover enter must be inverse-mapped through the canvas paint transform"
+    );
+
+    let (outside_x, outside_y) = (5.0, 5.0);
+    app.pointer_position = Some((outside_x, outside_y));
+    app.dispatch_canvas_pointer(&AmeEvent::PointerMoved {
+        x: outside_x,
+        y: outside_y,
+    });
+    let leave = app
+        .app
+        .events
+        .iter()
+        .find(|event| event.phase == crate::app::CanvasPointerPhase::Leave)
+        .expect("canvas leave delivered");
+    let (expected_x, expected_y) = app
+        .widgets
+        .canvas_local_point("scene", outside_x, outside_y);
+    assert_eq!(
+        (leave.x, leave.y),
+        (expected_x, expected_y),
+        "hover leave must be inverse-mapped through the canvas paint transform"
+    );
+}
