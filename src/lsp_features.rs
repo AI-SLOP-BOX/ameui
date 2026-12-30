@@ -514,7 +514,14 @@ pub fn context_at(source: &str, position: Position) -> CompletionContext {
     if head.ends_with('.') {
         CompletionContext::Member
     } else if head.ends_with(':') {
-        CompletionContext::Type
+        let trimmed = before.trim_start();
+        let in_signature = trimmed.starts_with("component ") || trimmed.starts_with("fn ");
+        let inside_parens = unmatched_open_parens(head) > 0;
+        if inside_parens && !in_signature {
+            CompletionContext::Expression
+        } else {
+            CompletionContext::Type
+        }
     } else if matches!(
         head.chars().last(),
         Some('(' | '=' | ',' | '+' | '-' | '*' | '/')
@@ -523,6 +530,18 @@ pub fn context_at(source: &str, position: Position) -> CompletionContext {
     } else {
         CompletionContext::Root
     }
+}
+
+fn unmatched_open_parens(text: &str) -> usize {
+    let mut depth = 0usize;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth
 }
 
 /// Declaration on one line, as `(kind, name)`.
@@ -612,7 +631,10 @@ impl CompletionEngine {
     /// Filtering is a case-insensitive *prefix* match; a position whose line is
     /// out of range or that lies inside a string literal yields no candidates.
     pub fn complete(&self, source: &str, position: Position) -> Vec<CompletionCandidate> {
-        if position.line >= source.lines().count() {
+        let line_count = source.lines().count();
+        let trailing_empty_line =
+            position.line == line_count && (line_count == 0 || source.ends_with('\n'));
+        if position.line >= line_count && !trailing_empty_line {
             return Vec::new();
         }
         let context = context_at(source, position);

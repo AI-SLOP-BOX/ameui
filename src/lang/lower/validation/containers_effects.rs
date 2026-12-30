@@ -43,7 +43,7 @@ fn validate_scroll_observer(
         ));
     }
     if let Some(action) = &observer.on_scroll
-        && !ctx.actions.contains_key(action)
+        && !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types)
     {
         return Err(format!("{widget_name} unknown on_scroll action `{action}`"));
     }
@@ -214,7 +214,9 @@ pub(super) fn validate_containers_effects(
                 || *width > 4096
                 || *height > 4096
             {
-                return Err("Bitmap ID, revision, or dimensions are outside the supported range".to_owned());
+                return Err(
+                    "Bitmap ID, revision, or dimensions are outside the supported range".to_owned(),
+                );
             }
         }
         Widget::AssetImage {

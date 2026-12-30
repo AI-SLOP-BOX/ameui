@@ -1266,6 +1266,11 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 256
+                },
+                "autofocus": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Whether the command palette query input requests focus on mount."
                 }
               }
             }
@@ -2756,6 +2761,11 @@
                 },
                 "disabled": {
                   "type": "boolean"
+                },
+                "strikethrough": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Controls whether checked state dims the label and draws a strikethrough."
                 }
               }
             }

@@ -369,4 +369,26 @@ mod tests {
         assert_eq!(document.word_at(pos(0, 5)).as_deref(), Some("state"));
         assert_eq!(document.word_at(pos(0, 12)).as_deref(), None);
     }
+
+    #[test]
+    fn named_argument_colon_keeps_expression_context() {
+        let source = "Button(action: ";
+        assert_eq!(
+            context_at(source, pos(0, source.len())),
+            CompletionContext::Expression
+        );
+        let signature = "component Card(title: ";
+        assert_eq!(
+            context_at(signature, pos(0, signature.len())),
+            CompletionContext::Type
+        );
+    }
+
+    #[test]
+    fn trailing_empty_line_still_completes_at_root() {
+        let source = "app A {\n";
+        let engine = CompletionEngine::new();
+        assert!(!engine.complete(source, pos(1, 0)).is_empty());
+        assert!(!engine.complete("", pos(0, 0)).is_empty());
+    }
 }
