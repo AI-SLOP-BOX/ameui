@@ -8,6 +8,11 @@ pub(crate) struct ButtonOptions {
     pub disabled: Option<Expr>,
     pub loading: Option<Expr>,
     pub icon_name: Option<Expr>,
+    pub radius: Option<Expr>,
+    pub padding: Option<Expr>,
+    pub background: Option<Expr>,
+    pub border: Option<Expr>,
+    pub text_color: Option<Expr>,
 }
 
 #[path = "display/palette_nodes.rs"]

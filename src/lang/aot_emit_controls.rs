@@ -23,6 +23,7 @@ impl super::StaticViewEmitter {
                 sort_descending_binding,
                 swatch_color,
                 press_scale,
+                ..
             } => {
                 let mut expr = format!("ame_ui::view::ButtonView::new({label:?})");
                 if let Some(icon) = icon_name {

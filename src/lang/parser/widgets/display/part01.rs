@@ -54,6 +54,11 @@ impl Parser {
         let mut disabled = None;
         let mut loading = None;
         let mut icon_name = None;
+        let mut radius = None;
+        let mut padding = None;
+        let mut background = None;
+        let mut border = None;
+        let mut text_color = None;
         let mut seen_options = HashSet::new();
         while self.at_symbol(',') {
             self.advance();
@@ -73,6 +78,21 @@ impl Parser {
             }
             if option == "loading" {
                 loading = Some(self.parse_expression()?);
+                continue;
+            }
+            if matches!(
+                option.as_str(),
+                "radius" | "padding" | "background" | "border" | "text_color"
+            ) {
+                let expr = self.parse_expression()?;
+                match option.as_str() {
+                    "radius" => radius = Some(expr),
+                    "padding" => padding = Some(expr),
+                    "background" => background = Some(expr),
+                    "border" => border = Some(expr),
+                    "text_color" => text_color = Some(expr),
+                    _ => unreachable!(),
+                }
                 continue;
             }
             if option == "icon" {
@@ -123,7 +143,7 @@ impl Parser {
                     return Err(self.error_at(
                         option_line,
                         option_column,
-                        "button options are `tone`/`variant`, `size`, `disabled`, `loading`, and `icon`",
+                        "button options are `tone`/`variant`, `size`, `disabled`, `loading`, `icon`, `radius`, `padding`, `background`, `border`, and `text_color`",
                     ));
                 }
             }
@@ -134,6 +154,11 @@ impl Parser {
             disabled,
             loading,
             icon_name,
+            radius,
+            padding,
+            background,
+            border,
+            text_color,
         })
     }
 }

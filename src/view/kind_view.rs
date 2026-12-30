@@ -730,6 +730,16 @@ pub enum ViewKind {
         swatch_color: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         press_scale: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_radius: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_padding: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_background: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_border: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom_text_color: Option<String>,
     },
     /// Invisible hit target: paints nothing of its own, still participates in the accessibility tree and hit testing like a ghost button. For
     /// hosts that need icon-only controls with no material, e.g. collapsed navigation icons.

@@ -46,6 +46,10 @@ impl WidgetRenderer {
                 swatch_color,
                 loading,
                 press_scale,
+                custom_radius,
+                custom_background,
+                custom_border,
+                custom_text_color,
                 ..
             } => {
                 let is_icon_only = icon_name.is_some()
@@ -56,7 +60,9 @@ impl WidgetRenderer {
                     ButtonSize::Regular => (theme.body_font_size * 0.875, theme.control_radius),
                     ButtonSize::Large => (theme.body_font_size, theme.control_radius),
                 };
-                let mut corner_radius = if is_icon_only {
+                let mut corner_radius = if let Some(radius) = custom_radius {
+                    f64::from(*radius)
+                } else if is_icon_only {
                     f64::from(bounds.size.width.min(bounds.size.height) * 0.5)
                 } else {
                     base_radius
@@ -221,6 +227,11 @@ impl WidgetRenderer {
                     let hovered_mix = super::color::lerp_color(idle_fill, hover_fill, hover_t);
                     super::color::lerp_color(hovered_mix, pressed_fill, press_t)
                 };
+                if let Some(color) = custom_background.as_deref() {
+                    if let Some([r, g, b]) = crate::view::hex_to_rgb(color) {
+                        fill = Color::from_rgba8(r, g, b, 255);
+                    }
+                }
                 if let Some(crate::design_tokens::PropertyValue::Color(color)) = self
                     .sample_property_transition(
                         &node.identity,
@@ -316,7 +327,10 @@ impl WidgetRenderer {
                     } else {
                         Color::from_rgba8(255, 255, 255, 92)
                     };
-                    let border_color = if *disabled {
+                    let border_color = if let Some(color) = custom_border.as_deref() {
+                        crate::view::hex_to_rgb(color)
+                            .map(|[r, g, b]| Color::from_rgba8(r, g, b, 255))
+                    } else if *disabled {
                         Some(theme.surface_border)
                     } else if selection_group.is_some() && *selected {
                         Some(primary_hairline)
@@ -425,7 +439,12 @@ impl WidgetRenderer {
                 );
                 let preview_label = fitted_label.as_str();
                 let (text_width, text_height) = self.measure_text(preview_label, font_size);
-                let label_color = if *loading || *disabled {
+                let custom_label_color = custom_text_color.as_deref().and_then(|color| {
+                    crate::view::hex_to_rgb(color).map(|[r, g, b]| Color::from_rgba8(r, g, b, 255))
+                });
+                let label_color = if let Some(color) = custom_label_color {
+                    color
+                } else if *loading || *disabled {
                     theme.disabled_text
                 } else {
                     match tone {
