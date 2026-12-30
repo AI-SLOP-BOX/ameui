@@ -8,9 +8,61 @@ pub struct BackgroundTaskHandle {
 }
 
 /// Host backend contract for acquiring and releasing bounded background execution leases.
-pub trait BackgroundTaskBackend {
+pub trait BackgroundTaskBackend: Send + Sync {
     fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String>;
     fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String>;
+}
+
+type HostBackgroundTaskBackend = std::sync::Arc<dyn BackgroundTaskBackend>;
+
+static HOST_BACKGROUND_TASK_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostBackgroundTaskBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_background_task_slot() -> &'static std::sync::Mutex<Option<HostBackgroundTaskBackend>> {
+    HOST_BACKGROUND_TASK_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host background task backend (for example an iOS
+/// `UIApplication.beginBackgroundTask` or Android `WorkManager` shim).
+/// Registering `None` clears the host backend, causing
+/// [`NativeBackgroundTaskBackend`] to return an explicit error.
+pub fn register_host_background_task_backend(
+    backend: Option<std::sync::Arc<dyn BackgroundTaskBackend>>,
+) {
+    if let Ok(mut slot) = host_background_task_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native background task backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards lease begin and end calls.
+/// - No adapter registered: returns an explicit error instead of issuing
+///   synthetic leases.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeBackgroundTaskBackend;
+
+impl BackgroundTaskBackend for NativeBackgroundTaskBackend {
+    fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
+        let Ok(slot) = host_background_task_slot().lock() else {
+            return Err("background task host backend unavailable".to_string());
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.begin_task(name),
+            None => Err("background task host backend unavailable".to_string()),
+        }
+    }
+
+    fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
+        let Ok(slot) = host_background_task_slot().lock() else {
+            return Err("background task host backend unavailable".to_string());
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.end_task(handle),
+            None => Err("background task host backend unavailable".to_string()),
+        }
+    }
 }
 
 /// Default no-op backend issuing synthetic local lease IDs.
@@ -98,37 +150,38 @@ impl BackgroundTaskRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::sync::Mutex;
 
-    struct RecordingTasks(RefCell<Vec<u64>>);
+    struct RecordingTasks(Mutex<Vec<u64>>);
     impl BackgroundTaskBackend for RecordingTasks {
         fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
-            let id = (self.0.borrow().len() as u64) + 1;
-            self.0.borrow_mut().push(id);
+            let mut ids = self.0.lock().unwrap();
+            let id = (ids.len() as u64) + 1;
+            ids.push(id);
             Ok(BackgroundTaskHandle {
                 id,
                 name: name.to_string(),
             })
         }
         fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
-            self.0.borrow_mut().retain(|id| *id != handle.id);
+            self.0.lock().unwrap().retain(|id| *id != handle.id);
             Ok(())
         }
     }
 
     #[test]
     fn acquires_and_releases_task_lease() {
-        let backend = RecordingTasks(RefCell::new(Vec::new()));
+        let backend = RecordingTasks(Mutex::new(Vec::new()));
         assert!(begin_background_task_with(" ", &backend).is_err());
         let handle = begin_background_task_with("flush_uploads", &backend).unwrap();
-        assert_eq!(backend.0.borrow().len(), 1);
+        assert_eq!(backend.0.lock().unwrap().len(), 1);
         end_background_task_with(&handle, &backend).unwrap();
-        assert!(backend.0.borrow().is_empty());
+        assert!(backend.0.lock().unwrap().is_empty());
     }
 
     #[test]
     fn registry_tracks_active_leases_and_prevents_double_end() {
-        let backend = RecordingTasks(RefCell::new(Vec::new()));
+        let backend = RecordingTasks(Mutex::new(Vec::new()));
         let mut reg = BackgroundTaskRegistry::default();
         let h1 = reg.begin("sync", &backend).unwrap();
         assert_eq!(reg.active_count(), 1);

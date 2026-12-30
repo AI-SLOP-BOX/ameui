@@ -76,6 +76,31 @@ traits require `Send + Sync` so the registered adapter can be shared behind
 Each registration hook accepts `Option<Arc<dyn ...>>`; registering `None`
 clears the host adapter and restores the explicit `Unsupported` fallback.
 
+## Remaining Tier 3 host-wired contracts (`permissions.rs`, `background_task.rs`, `splash_screen.rs`, `android_talkback.rs`, `ios_scene_lifecycle.rs`, `webauthn.rs`, `picture_in_picture.rs`, `display_capture.rs`, `gamepad_nav.rs`)
+
+The remaining Tier 3 modules follow the same process-wide `register_host_*`
+pattern. Every trait now requires `Send + Sync`, each module exposes a
+`Native*` forwarding backend, and the no-argument helpers
+(`hold_splash_screen` / `hide_splash_screen`, `current_scene_phase`) go
+through the native backend.
+
+| Module | Contract | Registration hook | Native backend | Unregistered fallback |
+| --- | --- | --- | --- | --- |
+| `permissions.rs` | `PermissionBackend` | `register_host_permission_backend` | `NativePermissionBackend` | `NotDetermined` / `Denied` |
+| `background_task.rs` | `BackgroundTaskBackend` | `register_host_background_task_backend` | `NativeBackgroundTaskBackend` | explicit error from `begin_task` / `end_task` |
+| `splash_screen.rs` | `SplashScreenBackend` | `register_host_splash_screen_backend` | `NativeSplashScreenBackend` | no-op |
+| `android_talkback.rs` | `TalkBackBridge` | `register_host_talkback_bridge` | `NativeTalkBackBridge` | `false` / `0` |
+| `ios_scene_lifecycle.rs` | `SceneLifecycleBackend` | `register_host_scene_lifecycle_backend` | `NativeSceneLifecycleBackend` | `ScenePhase::DidBecomeActive` |
+| `webauthn.rs` | `WebAuthnBackend` | `register_host_webauthn_backend` | `NativeWebAuthnBackend` | `PasskeyError::Unsupported` |
+| `picture_in_picture.rs` | `PictureInPictureBackend` | `register_host_picture_in_picture_backend` | `NativePictureInPictureBackend` | unsupported / `PipState::Inactive` |
+| `display_capture.rs` | `DisplayCaptureBackend` | `register_host_display_capture_backend` | `NativeDisplayCaptureBackend` | `CaptureError::Unsupported` |
+| `gamepad_nav.rs` | `GamepadNavBackend` | `register_host_gamepad_nav_backend` | `NativeGamepadNavBackend` | `None` |
+
+`GamepadNavBackend::poll_command` now takes `&self` so the adapter can live
+behind the shared `Arc` slot; `GamepadNavQueue` uses an internal mutex for its
+command buffer. Each hook accepts `Option<Arc<dyn ...>>`; registering `None`
+clears the adapter and restores the fallback above.
+
 ## State restoration (`state_restoration.rs`)
 
 - Desktop apps configure `FileStateRestorationBackend` through
@@ -220,14 +245,18 @@ replacements; follow-up PRs should reference #2418:
 
 ## Native backend roadmap for Noop-only modules (#2448)
 
-Status verified on `main` @ `3cd0384c`: 71 files in `src/platform/` define a
-`Noop*` type; 48 pair it with a native or host backend. The 23 modules below
-still ship only the trait contract, validators, and `Noop*` fallback
-(`media_controls.rs` and `auto_update.rs` gained host-wired backends,
-`HostMediaControlsBackend` and `HostAutoUpdateBackend`; `biometric.rs`,
-`barcode_scanner.rs`, `home_widget.rs`, `camera.rs`, and `video_player.rs`
-gained `register_host_*` hooks with `Native*` forwarding backends, and are no
-longer Noop-only). Tier 1 and Tier 2 native backends should reuse
+Status verified on `main` @ `86d6a0d8`: 71 files in `src/platform/` define a
+`Noop*` type; 57 pair it with a native or host backend. The 14 Tier 1 / Tier 2
+modules below still ship only the trait contract, validators, and `Noop*`
+fallback (`media_controls.rs` and `auto_update.rs` gained host-wired backends,
+`HostMediaControlsBackend` and `HostAutoUpdateBackend`; all 14 Tier 3
+host-provided contracts — `biometric.rs`, `barcode_scanner.rs`,
+`home_widget.rs`, `camera.rs`, `video_player.rs`, `permissions.rs`,
+`background_task.rs`, `splash_screen.rs`, `android_talkback.rs`,
+`ios_scene_lifecycle.rs`, `webauthn.rs`, `picture_in_picture.rs`,
+`display_capture.rs`, and `gamepad_nav.rs` — gained `register_host_*` hooks
+with `Native*` forwarding backends, and are no longer Noop-only). Tier 1 and
+Tier 2 native backends should reuse
 `src/platform/cli_runner.rs` (#2418) wherever they shell out to a system
 helper, and must keep the `Noop*`/explicit-`Unsupported` fallback when the host
 lacks the capability. Track each module's PR against #2448 (one small, focused
@@ -257,11 +286,13 @@ PR per module).
 | `src/platform/window_backdrop.rs` | Native window backdrop material | `NSVisualEffectView` / DWM Mica / compositor blur |
 | `src/platform/window_shadow.rs` | Window drop-shadow toggle | `NSWindow.hasShadow` / `DwmExtendFrameIntoClientArea` |
 
-### Tier 3 — host-provided contracts (no built-in OS backend planned)
+### Tier 3 — host-provided contracts (now host-wired)
 
-These modules are explicit host-provided contracts. They stay trait/validator
-surface with a `Noop*` fallback until a host (or a dedicated request) supplies
-an adapter; no built-in OS backend is planned in this roadmap.
+These modules remain host-provided contracts with no built-in OS backend
+planned, but each now exposes a `register_host_*` hook and a `Native*`
+forwarding backend (see the Tier 3 table above) so Swift/Kotlin shims can
+install adapters at startup. The `Noop*` types remain available for tests and
+hosts that deliberately want the fallback behavior.
 
 | Module | Contract |
 | --- | --- |

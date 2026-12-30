@@ -28,6 +28,10 @@ include = [
     "examples/android_native_activity/gradle/wrapper/**",
     "examples/android_native_activity/rust/Cargo.toml.template",
     "examples/android_native_activity/rust/src/**",
+    "examples/ios_app/*.md",
+    "examples/ios_app/*.toml",
+    "examples/ios_app/rust/Cargo.toml.template",
+    "examples/ios_app/rust/src/**",
     "tests/**",
 ]
 
