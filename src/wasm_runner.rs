@@ -315,6 +315,13 @@ impl WebHost {
         })
     }
 
+    /// Register a runtime-provided TTF/OTF font and invalidate text caches.
+    pub fn register_font(&mut self, bytes: &[u8]) -> Result<usize, JsValue> {
+        self.renderer
+            .load_font_data(bytes)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
     fn dispatch(&mut self, event: crate::event::AmeEvent) {
         use crate::app::App;
         self.runtime.on_event(&event);
