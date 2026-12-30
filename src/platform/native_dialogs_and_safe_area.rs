@@ -101,7 +101,10 @@ impl NativeMessageDialog {
                 icon_str,
                 buttons_str,
             );
-            let output = super::cli_runner::osascript_command(&script).run().ok();
+            let output = super::cli_runner::osascript_command(&script)
+                .no_timeout()
+                .run()
+                .ok();
             if let Some(output) = output
                 && output.status.success()
             {
@@ -132,7 +135,10 @@ impl NativeMessageDialog {
                 buttons,
                 icon
             );
-            let output = super::cli_runner::powershell_command(&script).run().ok();
+            let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
+                .run()
+                .ok();
             if let Some(output) = output
                 && output.status.success()
             {
@@ -168,6 +174,7 @@ impl NativeMessageDialog {
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
+            cmd.no_timeout();
             let output = match cmd.run() {
                 Ok(out) => Some(out),
                 Err(_) => {
@@ -188,6 +195,7 @@ impl NativeMessageDialog {
                         }
                     }
                     kcmd.arg(&self.message);
+                    kcmd.no_timeout();
                     kcmd.run().ok()
                 }
             };
@@ -819,7 +827,9 @@ mod safe_area_tests {
         assert!(osascript_dialog_confirmed("button returned:ok\r\n"));
         assert!(!osascript_dialog_confirmed("button returned:OKAY"));
         assert!(!osascript_dialog_confirmed("button returned:Cancel"));
-        assert!(!osascript_dialog_confirmed("button returned:No, gave up:false"));
+        assert!(!osascript_dialog_confirmed(
+            "button returned:No, gave up:false"
+        ));
         assert!(!osascript_dialog_confirmed("not OK"));
         assert!(!osascript_dialog_confirmed(""));
     }
