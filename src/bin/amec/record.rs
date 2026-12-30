@@ -14,7 +14,7 @@ use ame_ui::{
 
 pub(crate) fn usage() -> &'static str {
     "amec record <app.ame> --out-dir <dir> [--scenario <script.json>] \
-     [--fps <n>] [--frames <n>] [--width <n>] [--height <n>]"
+     [--fps <n>] [--frames <n>] [--width <n>] [--height <n>] [--transparent]"
 }
 
 #[derive(Debug, PartialEq, Eq)]

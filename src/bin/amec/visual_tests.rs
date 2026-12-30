@@ -257,6 +257,7 @@ fn visual_mask_excludes_rect_diagnoses_invalid_masks_and_preserves_unmasked() {
     let base_path = dir.join("base.png");
     let actual_path = dir.join("actual.png");
     let report_path = dir.join("report.json");
+    let html_path = dir.join("report.html");
 
     let base = image::RgbaImage::from_pixel(16, 16, image::Rgba([10, 20, 30, 255]));
     let mut actual = base.clone();
@@ -294,6 +295,8 @@ fn visual_mask_excludes_rect_diagnoses_invalid_masks_and_preserves_unmasked() {
         "rect:40,40,4,4".into(),
         "--output".into(),
         report_path.display().to_string(),
+        "--report-html".into(),
+        html_path.display().to_string(),
         "--format".into(),
         "text".into(),
     ]);
@@ -301,6 +304,12 @@ fn visual_mask_excludes_rect_diagnoses_invalid_masks_and_preserves_unmasked() {
         res.is_ok(),
         "expected masked visual comparison to pass: {res:?}"
     );
+    assert!(
+        html_path.is_file(),
+        "masked visual comparison must write --report-html"
+    );
+    let html = std::fs::read_to_string(&html_path).unwrap();
+    assert!(html.contains("<html"), "unexpected report HTML: {html}");
     let report: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
     assert_eq!(report["diff"]["changed_pixels"], 0);

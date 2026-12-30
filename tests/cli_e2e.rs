@@ -598,6 +598,46 @@ fn amec_measure_tactile_motion_example_passes_touch_targets() {
 }
 
 #[test]
+fn amec_check_json_reports_oversized_file_as_json() {
+    let dir = TempDir::new("check_size");
+    let huge = dir.join("huge.ame");
+    let file = std::fs::File::create(&huge).expect("oversized fixture created");
+    file.set_len(16 * 1024 * 1024 + 1).expect("fixture sized");
+    let output = amec(&["check", "--format", "json", path_str(&huge)]);
+    assert!(!output.status.success());
+    let json = json_stdout(&output, "oversized check");
+    assert_eq!(json["status"], "error");
+    assert!(
+        json["diagnostics"][0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("16 MiB")),
+        "unexpected JSON diagnostic: {json}"
+    );
+}
+
+#[test]
+fn amec_measure_accepts_source_after_flag_values_ending_in_ame() {
+    let dir = TempDir::new("measure_source_order");
+    let source = dir.join("order.ame");
+    std::fs::write(
+        &source,
+        "app OrderProbe {\n  window { title: \"Order probe\" size: 320, 200 min_size: 200, 100 }\n  bind title: String = \"a\";\n  view { Text(\"{title}\") }\n}\n",
+    )
+    .expect("fixture written");
+    let output = amec(&[
+        "measure",
+        "--bindings",
+        "title=foo.ame",
+        path_str(&source),
+        "--output",
+        "summary",
+    ]);
+    assert_ok(&output, "measure with a flag value ending in .ame before the source");
+    let report = json_stdout(&output, "measure summary");
+    assert_eq!(report["passed"], true);
+}
+
+#[test]
 fn amec_measure_detects_small_touch_targets() {
     let dir = TempDir::new("touch_targets");
     let source = dir.join("mobile.ame");

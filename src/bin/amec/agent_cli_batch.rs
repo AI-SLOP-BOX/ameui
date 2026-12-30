@@ -86,6 +86,19 @@ fn check_single_file_result(
     strict_lint: bool,
     lib_mode: bool,
 ) -> Result<BatchCheckOk, BatchCheckErr> {
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > super::MAX_AGENT_CLI_BYTES {
+        let message = format!("{path}: file exceeds 16 MiB limit");
+        return Err((
+            vec![json!({
+                "source": path,
+                "line": 1,
+                "column": 1,
+                "code": "io_error",
+                "message": message,
+            })],
+            message,
+        ));
+    }
     let source = std::fs::read_to_string(path).map_err(|error| {
         let message = format!("{path}: {error}");
         (
