@@ -367,7 +367,7 @@ impl WidgetRenderer {
                 let children = node
                     .children
                     .iter()
-                    .map(|child| self.create_layout_node_in_parent(layout, child, true))
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(child) = children.first() {
                     layout.fill_frame_child(*child, true, false)?;
@@ -420,7 +420,15 @@ impl WidgetRenderer {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(child) = children.first() {
-                    layout.set_grow_item(*child, 1.0, parent_is_horizontal)?;
+                    let preserves_limits = node
+                        .children
+                        .first()
+                        .is_some_and(|c| matches!(c.kind, ViewKind::LayoutLimits { .. }));
+                    if preserves_limits {
+                        layout.set_grow_item_preserving_min(*child, 1.0, parent_is_horizontal)?;
+                    } else {
+                        layout.set_grow_item(*child, 1.0, parent_is_horizontal)?;
+                    }
                     layout.fill_frame_child(*child, parent_is_horizontal, !parent_is_horizontal)?;
                     if !parent_is_horizontal
                         && node
