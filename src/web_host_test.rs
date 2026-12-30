@@ -79,6 +79,7 @@ mod host_page_tests {
         let runner = include_str!("wasm_runner.rs");
         for marker in [
             "pub fn paint_scene(",
+            "pub fn register_font(",
             "fn record_scene(",
             "view_tree_node_count(&tree.root)",
             "self.renderer",
