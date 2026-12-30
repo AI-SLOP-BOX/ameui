@@ -102,8 +102,26 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.5.2"
 block2 = "0.5.1"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSOperation", "NSString", "NSThread", "NSValue", "block2"] }
-objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIPasteboard", "UIScreen", "UIView", "UIWindow"] }
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSValue", "block2"] }
+objc2-ui-kit = { version = "0.2.2", features = [
+    "block2",
+    "UIApplication",
+    "UIApplicationShortcutItem",
+    "UIFeedbackGenerator",
+    "UIImpactFeedbackGenerator",
+    "UINotificationFeedbackGenerator",
+    "UIOrientation",
+    "UIPasteboard",
+    "UIResponder",
+    "UIScene",
+    "UIScreen",
+    "UISelectionFeedbackGenerator",
+    "UIView",
+    "UIWindow",
+    "UIWindowScene",
+    "UIWindowSceneGeometryPreferences",
+    "UIWindowSceneGeometryPreferencesIOS",
+] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"

@@ -168,57 +168,73 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
     }
     let bottom_px = vm
         .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let window = env
-                .call_method(
-                    &*activity,
-                    jni_str!("getWindow"),
-                    jni_sig!("()Landroid/view/Window;"),
-                    &[],
-                )?
-                .l()?;
-            if window.is_null() {
-                return Ok(0);
+            let result = (|| -> Result<i32, JniErr> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let sdk_int = env
+                    .get_static_field(
+                        jni_str!("android/os/Build$VERSION"),
+                        jni_str!("SDK_INT"),
+                        jni_sig!("I"),
+                    )?
+                    .i()?;
+                if sdk_int < 30 {
+                    return Ok(0);
+                }
+                let window = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getWindow"),
+                        jni_sig!("()Landroid/view/Window;"),
+                        &[],
+                    )?
+                    .l()?;
+                if window.is_null() {
+                    return Ok(0);
+                }
+                let decor = env
+                    .call_method(
+                        &window,
+                        jni_str!("getDecorView"),
+                        jni_sig!("()Landroid/view/View;"),
+                        &[],
+                    )?
+                    .l()?;
+                if decor.is_null() {
+                    return Ok(0);
+                }
+                let insets = env
+                    .call_method(
+                        &decor,
+                        jni_str!("getRootWindowInsets"),
+                        jni_sig!("()Landroid/view/WindowInsets;"),
+                        &[],
+                    )?
+                    .l()?;
+                if insets.is_null() {
+                    return Ok(0);
+                }
+                // WindowInsets.Type.ime() == 8 (API 30+).
+                let ime = env
+                    .call_method(
+                        &insets,
+                        jni_str!("getInsets"),
+                        jni_sig!("(I)Landroid/graphics/Insets;"),
+                        &[JValue::Int(8)],
+                    )?
+                    .l()?;
+                if ime.is_null() {
+                    return Ok(0);
+                }
+                let bottom = env
+                    .get_field(&ime, jni_str!("bottom"), jni_sig!("I"))?
+                    .i()?;
+                Ok(bottom)
+            })();
+            if result.is_err() {
+                // Leave no pending Java exception on the attached event-loop thread.
+                env.exception_clear();
             }
-            let decor = env
-                .call_method(
-                    &window,
-                    jni_str!("getDecorView"),
-                    jni_sig!("()Landroid/view/View;"),
-                    &[],
-                )?
-                .l()?;
-            if decor.is_null() {
-                return Ok(0);
-            }
-            let insets = env
-                .call_method(
-                    &decor,
-                    jni_str!("getRootWindowInsets"),
-                    jni_sig!("()Landroid/view/WindowInsets;"),
-                    &[],
-                )?
-                .l()?;
-            if insets.is_null() {
-                return Ok(0);
-            }
-            // WindowInsets.Type.ime() == 8 (API 30+). Older API levels return an
-            // error for getInsets and fail closed to a hidden keyboard.
-            let ime = env
-                .call_method(
-                    &insets,
-                    jni_str!("getInsets"),
-                    jni_sig!("(I)Landroid/graphics/Insets;"),
-                    &[JValue::Int(8)],
-                )?
-                .l()?;
-            if ime.is_null() {
-                return Ok(0);
-            }
-            let bottom = env
-                .get_field(&ime, jni_str!("bottom"), jni_sig!("I"))?
-                .i()?;
-            Ok(bottom)
+            result
         })
         .ok()?;
     Some(SoftKeyboardInset::new(
@@ -234,11 +250,11 @@ pub fn install_ios_keyboard_observer() {
     use objc2_ui_kit::UIKeyboardWillChangeFrameNotification;
     use std::sync::Once;
 
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
     static INSTALLED: Once = Once::new();
     INSTALLED.call_once(|| {
-        if MainThreadMarker::new().is_none() {
-            return;
-        }
         let handler = block2::RcBlock::new(|notification: std::ptr::NonNull<NSNotification>| {
             let Some(window_height_pt) = ios_key_window_height_pt() else {
                 return;
@@ -297,13 +313,20 @@ pub fn install_ios_keyboard_observer() {
 #[cfg(target_os = "ios")]
 fn ios_key_window_height_pt() -> Option<f64> {
     use objc2_foundation::MainThreadMarker;
-    use objc2_ui_kit::UIApplication;
+    use objc2_ui_kit::{UIApplication, UIScreen};
 
     let marker = MainThreadMarker::new()?;
     let application = UIApplication::sharedApplication(marker);
     #[allow(deprecated)]
-    let key_window = unsafe { application.keyWindow() }?;
-    Some(key_window.bounds().size.height)
+    let windows = application.windows();
+    if let Some(window) = windows
+        .iter()
+        .find(|window| window.isKeyWindow())
+        .or_else(|| windows.iter().next())
+    {
+        return Some(window.bounds().size.height);
+    }
+    Some(UIScreen::mainScreen(marker).bounds().size.height)
 }
 
 /// Convert an Android `WindowInsets.Type.ime().bottom` value (in physical

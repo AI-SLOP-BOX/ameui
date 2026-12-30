@@ -197,15 +197,25 @@ impl Clipboard {
         }
         #[cfg(target_os = "ios")]
         {
-            use objc2_foundation::{NSData, NSString};
+            use objc2::rc::Retained;
+            use objc2::runtime::AnyObject;
+            use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
             use objc2_ui_kit::UIPasteboard;
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
-            let data = NSData::from_vec(html.into_bytes());
-            unsafe {
-                pasteboard.setData_forPasteboardType(&data, &NSString::from_str("public.html"))
-            };
+            // Both representations must live in one pasteboard item: calling
+            // setData:... and then setString: separately replaces the first.
+            let html_key = NSString::from_str("public.html");
+            let text_key = NSString::from_str("public.utf8-plain-text");
+            let html_data = NSData::from_vec(html.into_bytes());
             let text = NSString::from_str(&fallback);
-            unsafe { pasteboard.setString(Some(&text)) };
+            let item = NSDictionary::from_vec(
+                &[&html_key, &text_key],
+                vec![unsafe { Retained::cast::<AnyObject>(html_data) }, unsafe {
+                    Retained::cast::<AnyObject>(text)
+                }],
+            );
+            let items = NSArray::from_vec(vec![item]);
+            unsafe { pasteboard.setItems(&items) };
             Ok(())
         }
         #[cfg(target_os = "android")]
@@ -421,24 +431,31 @@ mod android_jni {
             }
         }
         vm.attach_current_thread(|env| -> Result<T, JniErr> {
-            // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
-            // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let service_name = env.new_string("clipboard")?;
-            let manager = env
-                .call_method(
-                    &*activity,
-                    jni_str!("getSystemService"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                    &[JValue::Object(&service_name)],
-                )?
-                .l()?;
-            if manager.is_null() {
-                return Err(JniErr(
-                    "Android ClipboardManager service is unavailable".to_owned(),
-                ));
+            let result = (|| -> Result<T, JniErr> {
+                // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
+                // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let service_name = env.new_string("clipboard")?;
+                let manager = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getSystemService"),
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&service_name)],
+                    )?
+                    .l()?;
+                if manager.is_null() {
+                    return Err(JniErr(
+                        "Android ClipboardManager service is unavailable".to_owned(),
+                    ));
+                }
+                f(env, &manager).map_err(JniErr)
+            })();
+            if result.is_err() {
+                // Leave no pending Java exception on the attached event-loop thread.
+                env.exception_clear();
             }
-            f(env, &manager).map_err(JniErr)
+            result
         })
         .map_err(|error| error.0)
     }
@@ -633,11 +650,6 @@ mod tests {
         assert!(validate_clipboard_image(&ClipboardImage::new(2, 2, vec![0; 16])).is_ok());
         assert!(validate_clipboard_image(&ClipboardImage::new(2, 2, vec![0; 15])).is_err());
         assert!(validate_clipboard_image(&ClipboardImage::new(0, 0, Vec::new())).is_err());
-        assert!(validate_clipboard_image(&ClipboardImage::new(
-            usize::MAX,
-            2,
-            vec![0; 8]
-        ))
-        .is_err());
+        assert!(validate_clipboard_image(&ClipboardImage::new(usize::MAX, 2, vec![0; 8])).is_err());
     }
 }
