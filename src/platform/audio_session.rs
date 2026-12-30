@@ -92,7 +92,8 @@ impl AudioSessionBackend for NativeAudioSessionBackend {
     }
 }
 
-type HostAudioSessionHandler = Box<dyn Fn(AudioSessionCategory) -> Result<(), String> + Send + Sync>;
+type HostAudioSessionHandler =
+    Box<dyn Fn(AudioSessionCategory) -> Result<(), String> + Send + Sync>;
 
 static HOST_AUDIO_SESSION: std::sync::OnceLock<std::sync::Mutex<Option<HostAudioSessionHandler>>> =
     std::sync::OnceLock::new();
@@ -119,7 +120,7 @@ fn dispatch_host_audio_session(category: AudioSessionCategory) -> Option<Result<
 #[cfg(target_os = "ios")]
 fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
     use objc2::msg_send;
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
 
     #[link(name = "AVFoundation", kind = "framework")]
@@ -140,13 +141,13 @@ fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
         }
         let category_string = NSString::from_str(name);
         let mut error: *mut AnyObject = std::ptr::null_mut();
-        let ok: bool = msg_send![session, setCategory: &*category_string, error: &mut error];
-        if !ok {
+        let ok: Bool = msg_send![session, setCategory: &*category_string, error: &mut error];
+        if !ok.as_bool() {
             return Err("AVAudioSession setCategory failed".to_string());
         }
         let mut error: *mut AnyObject = std::ptr::null_mut();
-        let active: bool = msg_send![session, setActive: true, error: &mut error];
-        if !active {
+        let active: Bool = msg_send![session, setActive: Bool::YES, error: &mut error];
+        if !active.as_bool() {
             return Err("AVAudioSession setActive failed".to_string());
         }
     }
