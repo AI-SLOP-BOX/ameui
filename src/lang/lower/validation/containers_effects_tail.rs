@@ -36,6 +36,35 @@ pub(super) fn validate_containers_effects_tail(
         Widget::Shadow { child, .. } => {
             validate_widget(child, ctx)?;
         }
+        Widget::PressScale { min_scale, child } => {
+            if !min_scale.is_finite() || !(0.1..=2.0).contains(min_scale) {
+                return Err("Press scale must be finite and in [0.1, 2.0]".to_owned());
+            }
+            validate_widget(child, ctx)?;
+        }
+        Widget::Ripple { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Ripple duration must be in (0, 10000] milliseconds".to_owned());
+            }
+            validate_widget(child, ctx)?;
+        }
+        Widget::DragInertia {
+            stiffness,
+            damping,
+            max_offset,
+            child,
+        } => {
+            if !stiffness.is_finite() || !(1.0..=10_000.0).contains(stiffness) {
+                return Err("Drag inertia stiffness must be in [1, 10000]".to_owned());
+            }
+            if !damping.is_finite() || !(0.0..=1_000.0).contains(damping) {
+                return Err("Drag inertia damping must be in [0, 1000]".to_owned());
+            }
+            if !max_offset.is_finite() || !(1.0..=4096.0).contains(max_offset) {
+                return Err("Drag inertia max_offset must be in [1, 4096]".to_owned());
+            }
+            validate_widget(child, ctx)?;
+        }
         Widget::Shimmer { duration_ms, child } => {
             if *duration_ms == 0 || *duration_ms > 10_000 {
                 return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());

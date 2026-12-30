@@ -218,6 +218,9 @@ impl WidgetRenderer {
             | ViewKind::Shimmer { .. }
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
+            | ViewKind::PressScale { .. }
+            | ViewKind::Ripple { .. }
+            | ViewKind::DragInertia { .. }
             | ViewKind::BorderTracer { .. }
             | ViewKind::Reveal { .. }
             | ViewKind::Haze { .. }

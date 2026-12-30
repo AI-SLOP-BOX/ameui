@@ -411,6 +411,197 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::PressScale { min_scale } => {
+                let pressed = self.tactile_pointer_down
+                    && self.pointer_position.is_some_and(|(px, py)| {
+                        px >= f64::from(x)
+                            && py >= f64::from(y)
+                            && px <= f64::from(x + bounds.size.width)
+                            && py <= f64::from(y + bounds.size.height)
+                    });
+                let now = self.animation_now();
+                let entry = self
+                    .tactile_press
+                    .entry(node.identity.clone())
+                    .or_insert_with(|| (crate::tactile::TapSpring::new(*min_scale), now));
+                let dt = now.saturating_duration_since(entry.1).as_secs_f32().min(0.25);
+                entry.1 = now;
+                entry.0.set_pressed(pressed);
+                if self.reduced_motion {
+                    entry.0.snap_to_target();
+                } else if entry.0.advance(dt) && !entry.0.is_settled() {
+                    self.active_time_animations.set(true);
+                }
+                let scale = f64::from(entry.0.scale());
+                let cx = f64::from(x + bounds.size.width * 0.5);
+                let cy = f64::from(y + bounds.size.height * 0.5);
+                let transform = vello::kurbo::Affine::translate((cx, cy))
+                    * vello::kurbo::Affine::scale(scale)
+                    * vello::kurbo::Affine::translate((-cx, -cy));
+                let mut child_scene = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&child_scene, Some(transform));
+                Ok(true)
+            }
+            ViewKind::Ripple { duration_ms } => {
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                let now = self.animation_now();
+                let pointer = self.pointer_position;
+                let inside = pointer.is_some_and(|(px, py)| {
+                    px >= f64::from(x)
+                        && py >= f64::from(y)
+                        && px <= f64::from(x + bounds.size.width)
+                        && py <= f64::from(y + bounds.size.height)
+                });
+                let entry = self
+                    .tactile_ripples
+                    .entry(node.identity.clone())
+                    .or_insert((now, x, y, false));
+                if self.tactile_pointer_down && inside {
+                    if !entry.3 {
+                        let (px, py) = pointer.unwrap_or((f64::from(x), f64::from(y)));
+                        *entry = (now, px as f32, py as f32, true);
+                    }
+                } else {
+                    entry.3 = false;
+                }
+                let elapsed_ms = now
+                    .saturating_duration_since(entry.0)
+                    .as_secs_f32()
+                    * 1000.0;
+                let spec = crate::tactile::RippleSpec::new(*duration_ms);
+                let frame = spec.sample(elapsed_ms);
+                if spec.is_active(elapsed_ms) && frame.alpha > 0.0 {
+                    self.active_time_animations.set(true);
+                    let max_radius = (bounds.size.width.powi(2) + bounds.size.height.powi(2))
+                        .sqrt()
+                        .max(1.0);
+                    let radius = f64::from(frame.radius) * f64::from(max_radius);
+                    let clip = RoundedRect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y + bounds.size.height),
+                        theme.panel_radius.min(24.0),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
+                    let accent = theme.accent.to_rgba8();
+                    let alpha = (frame.alpha * 150.0).clamp(0.0, 255.0) as u8;
+                    let ring = vello::kurbo::Circle::new(
+                        (f64::from(entry.1), f64::from(entry.2)),
+                        radius,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.0),
+                        Affine::IDENTITY,
+                        Color::from_rgba8(accent.r, accent.g, accent.b, alpha),
+                        None,
+                        &ring,
+                    );
+                    scene.pop_layer();
+                }
+                Ok(true)
+            }
+            ViewKind::DragInertia {
+                stiffness,
+                damping,
+                max_offset,
+            } => {
+                let now = self.animation_now();
+                let pointer = self.pointer_position;
+                let inside = pointer.is_some_and(|(px, py)| {
+                    px >= f64::from(x)
+                        && py >= f64::from(y)
+                        && px <= f64::from(x + bounds.size.width)
+                        && py <= f64::from(y + bounds.size.height)
+                });
+                let entry = self
+                    .tactile_drags
+                    .entry(node.identity.clone())
+                    .or_insert_with(|| {
+                        let mut drag_x = crate::tactile::DragInertia::new(*stiffness, *damping);
+                        drag_x.set_max_offset(*max_offset);
+                        let mut drag_y = crate::tactile::DragInertia::new(*stiffness, *damping);
+                        drag_y.set_max_offset(*max_offset);
+                        (drag_x, drag_y, now, None)
+                    });
+                let dt = now.saturating_duration_since(entry.2).as_secs_f32().min(0.25);
+                entry.2 = now;
+                let dragging = self.tactile_pointer_down && inside;
+                if dragging {
+                    let (px, py) = pointer.unwrap_or((f64::from(x), f64::from(y)));
+                    let origin = *entry.3.get_or_insert((px, py));
+                    if self.reduced_motion {
+                        entry.0.snap_to_rest();
+                        entry.1.snap_to_rest();
+                    } else {
+                        entry.0.drag_to((px - origin.0) as f32, dt);
+                        entry.1.drag_to((py - origin.1) as f32, dt);
+                    }
+                    self.active_time_animations.set(true);
+                } else {
+                    entry.3 = None;
+                    if self.reduced_motion {
+                        entry.0.snap_to_rest();
+                        entry.1.snap_to_rest();
+                    } else {
+                        let moving_x = entry.0.advance(dt);
+                        let moving_y = entry.1.advance(dt);
+                        if (moving_x || moving_y)
+                            && !(entry.0.is_settled() && entry.1.is_settled())
+                        {
+                            self.active_time_animations.set(true);
+                        }
+                    }
+                }
+                let transform = vello::kurbo::Affine::translate((
+                    f64::from(entry.0.offset()),
+                    f64::from(entry.1.offset()),
+                ));
+                let mut child_scene = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&child_scene, Some(transform));
+                Ok(true)
+            }
             _ => Ok(false),
         }
     }

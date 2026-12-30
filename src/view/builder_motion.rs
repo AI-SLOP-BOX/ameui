@@ -303,6 +303,73 @@ pub(crate) fn build_motion_node(
                 )?],
             )
         }
+        View::PressScale { min_scale, child } => {
+            if !min_scale.is_finite() || !(0.1..=2.0).contains(&min_scale) {
+                return Err(ViewBuildError::InvalidTree(
+                    "press scale must be finite and in [0.1, 2.0]".to_owned(),
+                ));
+            }
+            (
+                ViewKind::PressScale { min_scale },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Ripple { duration_ms, child } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "ripple duration must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Ripple { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::DragInertia {
+            stiffness,
+            damping,
+            max_offset,
+            child,
+        } => {
+            if !stiffness.is_finite() || !(1.0..=10_000.0).contains(&stiffness) {
+                return Err(ViewBuildError::InvalidTree(
+                    "drag inertia stiffness must be in [1, 10000]".to_owned(),
+                ));
+            }
+            if !damping.is_finite() || !(0.0..=1_000.0).contains(&damping) {
+                return Err(ViewBuildError::InvalidTree(
+                    "drag inertia damping must be in [0, 1000]".to_owned(),
+                ));
+            }
+            if !max_offset.is_finite() || !(1.0..=4096.0).contains(&max_offset) {
+                return Err(ViewBuildError::InvalidTree(
+                    "drag inertia max_offset must be in [1, 4096]".to_owned(),
+                ));
+            }
+            (
+                ViewKind::DragInertia {
+                    stiffness,
+                    damping,
+                    max_offset,
+                },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         view => return Ok(Err(view)),
     };
     Ok(Ok(result))

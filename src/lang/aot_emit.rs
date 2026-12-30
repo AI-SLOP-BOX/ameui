@@ -353,6 +353,9 @@ impl StaticViewEmitter {
             | crate::view::ViewKind::BottomSheetPanel { .. }
             | crate::view::ViewKind::ZoomLod { .. }
             | crate::view::ViewKind::Pendulum { .. }
+            | crate::view::ViewKind::PressScale { .. }
+            | crate::view::ViewKind::Ripple { .. }
+            | crate::view::ViewKind::DragInertia { .. }
             | crate::view::ViewKind::MotionBlur { .. }
             | crate::view::ViewKind::PageCurl { .. }
             | crate::view::ViewKind::Chain { .. }

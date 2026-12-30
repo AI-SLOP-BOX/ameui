@@ -199,6 +199,9 @@ impl ViewTree {
                 | ViewKind::Shimmer { .. }
                 | ViewKind::Liquid { .. }
                 | ViewKind::Pendulum { .. }
+                | ViewKind::PressScale { .. }
+                | ViewKind::Ripple { .. }
+                | ViewKind::DragInertia { .. }
                 | ViewKind::BorderTracer { .. }
                 | ViewKind::MotionBlur { .. }
                 | ViewKind::PageCurl { .. }
@@ -311,6 +314,9 @@ impl ViewTree {
                     | ViewKind::Shimmer { .. }
                     | ViewKind::Liquid { .. }
                     | ViewKind::Pendulum { .. }
+                    | ViewKind::PressScale { .. }
+                    | ViewKind::Ripple { .. }
+                    | ViewKind::DragInertia { .. }
                     | ViewKind::BorderTracer { .. }
                     | ViewKind::MotionBlur { .. }
                     | ViewKind::PageCurl { .. }
