@@ -127,6 +127,26 @@ fn native_set_ignore(
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+const WS_EX_TRANSPARENT: isize = 0x0000_0020;
+
+#[cfg(any(target_os = "windows", test))]
+const WS_EX_LAYERED: isize = 0x0008_0000;
+
+#[cfg(any(target_os = "windows", test))]
+fn win32_click_through_ex_style(current: isize, ignore: bool) -> isize {
+    if ignore {
+        current | WS_EX_TRANSPARENT | WS_EX_LAYERED
+    } else {
+        current & !WS_EX_TRANSPARENT
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn win32_style_update_failed(previous: isize, last_error: u32) -> bool {
+    previous == 0 && last_error != 0
+}
+
 #[cfg(target_os = "windows")]
 fn native_set_ignore(
     target: super::window_opacity::NativeWindowTarget,
@@ -141,9 +161,12 @@ fn native_set_ignore(
         fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
         fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
     }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLastError() -> u32;
+        fn SetLastError(error: u32);
+    }
     const GWL_EXSTYLE: i32 = -20;
-    const WS_EX_TRANSPARENT: isize = 0x0000_0020;
-    const WS_EX_LAYERED: isize = 0x0008_0000;
     let hwnd = match target {
         NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
         NativeWindowTarget::Main => {
@@ -156,15 +179,22 @@ fn native_set_ignore(
         }
     };
     // SAFETY: `hwnd` is a live window handle.
-    let mut ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as isize;
-    if ignore {
-        ex_style |= WS_EX_TRANSPARENT | WS_EX_LAYERED;
-    } else {
-        ex_style &= !WS_EX_TRANSPARENT;
+    let previous_style = unsafe {
+        SetLastError(0);
+        GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    };
+    if win32_style_update_failed(previous_style, unsafe { GetLastError() }) {
+        return Err(CursorHittestError::Backend(
+            "GetWindowLongPtrW failed".to_string(),
+        ));
     }
+    let ex_style = win32_click_through_ex_style(previous_style, ignore);
     // SAFETY: same handle, writing back the modified extended style.
-    let previous = unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style) };
-    if previous == 0 && ignore {
+    let previous = unsafe {
+        SetLastError(0);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style)
+    };
+    if win32_style_update_failed(previous, unsafe { GetLastError() }) {
         return Err(CursorHittestError::Backend(
             "SetWindowLongPtrW failed".to_string(),
         ));
@@ -305,5 +335,20 @@ mod tests {
         assert_eq!(rec.calls.get(), 2);
         tracker.clear_on_close(&rec).unwrap();
         assert_eq!(rec.calls.get(), 2);
+    }
+
+    #[test]
+    fn win32_click_through_style_and_error_detection() {
+        let ignoring = win32_click_through_ex_style(WS_EX_LAYERED, true);
+        assert_eq!(ignoring & WS_EX_TRANSPARENT, WS_EX_TRANSPARENT);
+        assert_eq!(ignoring & WS_EX_LAYERED, WS_EX_LAYERED);
+
+        let restored = win32_click_through_ex_style(ignoring, false);
+        assert_eq!(restored & WS_EX_TRANSPARENT, 0);
+        assert_eq!(restored & WS_EX_LAYERED, WS_EX_LAYERED);
+
+        assert!(!win32_style_update_failed(0, 0));
+        assert!(win32_style_update_failed(0, 5));
+        assert!(!win32_style_update_failed(0x10, 0));
     }
 }
