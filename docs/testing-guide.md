@@ -148,6 +148,23 @@ cargo test --release --test perf_baselines -- --ignored --nocapture
   python3 scripts/check_adapter_versions.py
   ```
 
+### CI runner classes
+
+- `.github/workflows/ci.yml` runs its Linux, macOS, and Windows jobs on
+  GitHub-hosted `ubuntu-latest`, `macos-latest`, and `windows-latest` runners.
+  The macOS `verify` entry exercises `aarch64-apple-darwin`; the
+  `mobile-cross-check` macOS entry cross-checks `aarch64-apple-ios` and runs
+  `xcrun simctl list devices available`, which depends on the Xcode selected
+  by the hosted macOS image (it does not boot a simulator).
+- `.github/workflows/perf-baseline.yml` is the only self-hosted job, pinned to
+  the `[self-hosted, linux, x64, ameui-perf]` label set. That runner must be
+  provisioned with Rust stable, `pkg-config`, `libfontconfig1-dev`, the Linux
+  window-system headers, Mesa/Vulkan drivers, and the hardware the committed
+  budgets were recorded on. It runs on push to `main`, weekly, and manual
+  dispatch — never on pull requests.
+- `release.yml` build jobs use GitHub-hosted runners for the three release
+  targets; the publish job uses `ubuntu-latest`.
+
 ## 6. Known current testing caveats
 
 See [docs/troubleshooting.md](troubleshooting.md) for active issues:

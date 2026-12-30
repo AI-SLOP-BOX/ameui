@@ -48,10 +48,29 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Install fontconfig build dependencies
+      - name: Install Linux window-system and headless display dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes pkg-config libfontconfig1-dev mesa-vulkan-drivers
+          sudo apt-get install --yes \
+            pkg-config \
+            libfontconfig1-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxfixes-dev \
+            libxrandr-dev \
+            libxinerama-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxext-dev \
+            libxkbcommon-x11-0 \
+            mesa-vulkan-drivers \
+            xdotool \
+            xvfb \
+            weston
 
       - name: Preflight environment
         run: ./scripts/preflight.sh
@@ -186,22 +205,23 @@ jobs:
         run: cargo doc --locked --no-deps --lib --target ${{ matrix.target }}
 
       - name: Run Clippy
-        run: cargo clippy --all-targets --target ${{ matrix.target }} -- -D warnings
+        run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
 
       - name: Run tests
+        shell: bash
         run: |
           if [ "${{ runner.os }}" = "Linux" ]; then
-            RUST_TEST_THREADS=1 cargo test --all-targets --target ${{ matrix.target }}
+            RUST_TEST_THREADS=1 cargo test --locked --all-targets --target ${{ matrix.target }}
           else
-            cargo test --all-targets --target ${{ matrix.target }}
+            cargo test --locked --all-targets --target ${{ matrix.target }}
           fi
 
       - name: Run live X11 & Wayland display-server smoke + GPU/input E2E
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |
-          cargo build --example e2e_emulator_probe --target ${{ matrix.target }}
-          env -u WAYLAND_DISPLAY AMEUI_REQUIRE_DISPLAY_SERVER=1 xvfb-run -a cargo test --test display_server_smoke --target ${{ matrix.target }}
-          env -u WAYLAND_DISPLAY AMEUI_E2E_XDOTOOL=1 timeout 45 xvfb-run -a cargo run --example e2e_emulator_probe --target ${{ matrix.target }}
+          cargo build --locked --example e2e_emulator_probe --target ${{ matrix.target }}
+          env -u WAYLAND_DISPLAY AMEUI_REQUIRE_DISPLAY_SERVER=1 xvfb-run -a cargo test --locked --test display_server_smoke --target ${{ matrix.target }}
+          env -u WAYLAND_DISPLAY AMEUI_E2E_XDOTOOL=1 timeout 45 xvfb-run -a cargo run --locked --example e2e_emulator_probe --target ${{ matrix.target }}
           XDG_DIR="$(mktemp -d)"
           chmod 700 "$XDG_DIR"
           XDG_RUNTIME_DIR="$XDG_DIR" weston --backend=headless-backend.so --socket=wayland-ci --idle-time=0 >/tmp/weston-ci.log 2>&1 &
@@ -211,18 +231,18 @@ jobs:
             [ -S "$XDG_DIR/wayland-ci" ] && break
             sleep 0.1
           done
-          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci AMEUI_REQUIRE_DISPLAY_SERVER=1 cargo test --test display_server_smoke --target ${{ matrix.target }}
-          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci timeout 45 cargo run --example e2e_emulator_probe --target ${{ matrix.target }}
+          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci AMEUI_REQUIRE_DISPLAY_SERVER=1 cargo test --locked --test display_server_smoke --target ${{ matrix.target }}
+          env -u DISPLAY XDG_RUNTIME_DIR="$XDG_DIR" WAYLAND_DISPLAY=wayland-ci timeout 45 cargo run --locked --example e2e_emulator_probe --target ${{ matrix.target }}
 
       - name: Check .ame examples compile
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: sh scripts/check_examples.sh
 
       - name: Check library and examples
-        run: cargo check --all-targets --target ${{ matrix.target }}
+        run: cargo check --locked --all-targets --target ${{ matrix.target }}
 
       - name: Build native JSON host
-        run: cargo build --example json_host --target ${{ matrix.target }}
+        run: cargo build --locked --example json_host --target ${{ matrix.target }}
 
       - name: Set up Go host adapter toolchain
         if: runner.os == 'Linux'
@@ -268,6 +288,68 @@ jobs:
           python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_json_host.py').read_text(encoding='utf-8'))"
           python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_notes.py').read_text(encoding='utf-8')); ast.parse(pathlib.Path('examples/host_runner.py').read_text(encoding='utf-8'))"
           python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_ame_program.py').read_text(encoding='utf-8'))"
+
+  language-bindings:
+    name: C ABI language bindings (dotnet, Ruby, Zig)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux window-system and headless display dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            pkg-config \
+            libfontconfig1-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxfixes-dev \
+            libxrandr-dev \
+            libxinerama-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxext-dev \
+            libxkbcommon-x11-0 \
+            mesa-vulkan-drivers
+
+      - name: Build C ABI shared library
+        run: cargo build --locked --lib
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build and run .NET binding smoke test
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
+        run: dotnet run --project dotnet/smoke/AmeUI.Smoke.csproj --configuration Release
+
+      - name: Run Ruby binding smoke tests
+        env:
+          AME_UI_LIB: ${{ github.workspace }}/target/debug/libame_ui.so
+        run: ruby -I ruby/lib ruby/ame_ui_test.rb
+
+      - name: Install Zig
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Build and run Zig binding smoke test
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
+        run: |
+          zig test zig/ame_ui.zig -lc -L target/debug -lame_ui
+          zig build-exe zig/smoke.zig -lc -Iinclude -L target/debug -lame_ui -rpath "${{ github.workspace }}/target/debug" --name ame_ui_zig_smoke
+          ./ame_ui_zig_smoke
 
   mobile-cross-check:
     name: Mobile library check / ${{ matrix.target }}
