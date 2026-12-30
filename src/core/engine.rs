@@ -69,6 +69,25 @@ fn create_pipeline_cache(
     (Some(cache), None)
 }
 
+fn write_pipeline_cache_file(path: &std::path::Path, bytes: &[u8]) {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "ame-ui: failed to create pipeline cache directory {}: {error}",
+            parent.display()
+        );
+        return;
+    }
+    if let Err(error) = crate::atomic_file::write_file_atomic(path, bytes) {
+        eprintln!(
+            "ame-ui: failed to write pipeline cache {}: {error}",
+            path.display()
+        );
+    }
+}
+
 fn renderer_options(
     use_cpu: bool,
     pipeline_cache: Option<vello::wgpu::PipelineCache>,
@@ -263,26 +282,7 @@ impl Engine {
             && let Some(bytes) = cache.get_data()
             && !bytes.is_empty()
         {
-            if let Some(parent) = path.parent()
-                && !parent.as_os_str().is_empty()
-                && let Err(error) = std::fs::create_dir_all(parent)
-            {
-                eprintln!(
-                    "ame-ui: failed to create pipeline cache directory {}: {error}",
-                    parent.display()
-                );
-                return;
-            }
-            let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
-            if let Err(error) =
-                std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, path))
-            {
-                let _ = std::fs::remove_file(&tmp);
-                eprintln!(
-                    "ame-ui: failed to write pipeline cache {}: {error}",
-                    path.display()
-                );
-            }
+            write_pipeline_cache_file(path, &bytes);
         }
     }
 
@@ -539,6 +539,67 @@ impl std::fmt::Display for RenderError {
 }
 
 impl std::error::Error for RenderError {}
+
+#[cfg(test)]
+mod pipeline_cache_tests {
+    use super::*;
+
+    #[test]
+    fn pipeline_cache_write_creates_parents_and_leaves_no_temp_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_pipeline_cache_write_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let nested = dir.join("nested");
+        let target = nested.join("pipeline.bin");
+
+        write_pipeline_cache_file(&target, b"first-version");
+        assert_eq!(std::fs::read(&target).unwrap(), b"first-version");
+
+        write_pipeline_cache_file(&target, b"second-version");
+        assert_eq!(std::fs::read(&target).unwrap(), b"second-version");
+
+        let entries: Vec<_> = std::fs::read_dir(&nested)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0], "pipeline.bin");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pipeline_cache_write_rejects_symlink_destination_without_touching_target() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_pipeline_cache_symlink_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("real.bin");
+        let link = dir.join("pipeline.bin");
+        std::fs::write(&real, b"keep-me").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        write_pipeline_cache_file(&link, b"new-cache");
+
+        assert_eq!(std::fs::read(&real).unwrap(), b"keep-me");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
 
 #[cfg(test)]
 mod hdr_overlay_gpu_tests {
