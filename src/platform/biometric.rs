@@ -51,6 +51,11 @@ fn host_biometric_slot() -> &'static std::sync::Mutex<Option<HostBiometricBacken
     HOST_BIOMETRIC_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_biometric_backend() -> Option<HostBiometricBackend> {
+    let slot = host_biometric_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host biometric backend (for example an Android
 /// `BiometricPrompt` or iOS `LAContext` shim). Registering `None` clears the
 /// host backend, causing [`NativeBiometricBackend`] to report
@@ -70,23 +75,15 @@ pub struct NativeBiometricBackend;
 
 impl BiometricBackend for NativeBiometricBackend {
     fn capability(&self) -> BiometricCapability {
-        let Ok(slot) = host_biometric_slot().lock() else {
-            return BiometricCapability::Unavailable;
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.capability(),
-            None => BiometricCapability::Unavailable,
-        }
+        host_biometric_backend().map_or(BiometricCapability::Unavailable, |backend| {
+            backend.capability()
+        })
     }
 
     fn authenticate(&self, reason: &str) -> BiometricOutcome {
-        let Ok(slot) = host_biometric_slot().lock() else {
-            return BiometricOutcome::Unavailable;
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.authenticate(reason),
-            None => BiometricOutcome::Unavailable,
-        }
+        host_biometric_backend().map_or(BiometricOutcome::Unavailable, |backend| {
+            backend.authenticate(reason)
+        })
     }
 }
 
@@ -170,5 +167,36 @@ mod tests {
             BiometricOutcome::Unavailable
         );
         assert!(BiometricOutcome::Cancelled.is_cancelled());
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ClearingBio;
+
+    impl BiometricBackend for ClearingBio {
+        fn capability(&self) -> BiometricCapability {
+            BiometricCapability::Available
+        }
+
+        fn authenticate(&self, _reason: &str) -> BiometricOutcome {
+            register_host_biometric_backend(None);
+            BiometricOutcome::Success
+        }
+    }
+
+    #[test]
+    fn host_adapter_can_re_register_during_authentication_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        register_host_biometric_backend(Some(std::sync::Arc::new(ClearingBio)));
+        let native = NativeBiometricBackend;
+        assert_eq!(native.capability(), BiometricCapability::Available);
+        assert_eq!(native.authenticate("Unlock"), BiometricOutcome::Success);
+        assert_eq!(native.capability(), BiometricCapability::Unavailable);
+        register_host_biometric_backend(None);
     }
 }

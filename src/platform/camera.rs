@@ -37,6 +37,11 @@ fn host_camera_slot() -> &'static std::sync::Mutex<Option<HostCameraBackend>> {
     HOST_CAMERA_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_camera_backend() -> Option<HostCameraBackend> {
+    let slot = host_camera_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host camera backend (for example an Android
 /// `CameraX` or iOS `AVCaptureSession` shim). Registering `None` clears the
 /// host backend, causing [`NativeCameraBackend`] to return
@@ -57,33 +62,19 @@ pub struct NativeCameraBackend;
 
 impl CameraBackend for NativeCameraBackend {
     fn start_preview(&self, facing: CameraFacing) -> Result<CameraState, CameraError> {
-        let Ok(slot) = host_camera_slot().lock() else {
-            return Err(CameraError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.start_preview(facing),
-            None => Err(CameraError::Unsupported),
-        }
+        host_camera_backend().map_or(Err(CameraError::Unsupported), |backend| {
+            backend.start_preview(facing)
+        })
     }
 
     fn capture_photo(&self) -> Result<Vec<u8>, CameraError> {
-        let Ok(slot) = host_camera_slot().lock() else {
-            return Err(CameraError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.capture_photo(),
-            None => Err(CameraError::Unsupported),
-        }
+        host_camera_backend().map_or(Err(CameraError::Unsupported), |backend| {
+            backend.capture_photo()
+        })
     }
 
     fn stop(&self) -> CameraState {
-        let Ok(slot) = host_camera_slot().lock() else {
-            return CameraState::Stopped;
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.stop(),
-            None => CameraState::Stopped,
-        }
+        host_camera_backend().map_or(CameraState::Stopped, |backend| backend.stop())
     }
 }
 
@@ -117,5 +108,46 @@ mod tests {
         );
         assert_eq!(b.capture_photo(), Err(CameraError::Unsupported));
         assert_eq!(b.stop(), CameraState::Stopped);
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ClearingCamera;
+
+    impl CameraBackend for ClearingCamera {
+        fn start_preview(&self, _facing: CameraFacing) -> Result<CameraState, CameraError> {
+            register_host_camera_backend(None);
+            Ok(CameraState::Previewing)
+        }
+
+        fn capture_photo(&self) -> Result<Vec<u8>, CameraError> {
+            Ok(vec![1, 2, 3])
+        }
+
+        fn stop(&self) -> CameraState {
+            CameraState::Stopped
+        }
+    }
+
+    #[test]
+    fn host_adapter_can_re_register_during_preview_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        register_host_camera_backend(Some(std::sync::Arc::new(ClearingCamera)));
+        let native = NativeCameraBackend;
+        assert_eq!(
+            native.start_preview(CameraFacing::Back),
+            Ok(CameraState::Previewing)
+        );
+        assert_eq!(
+            native.capture_photo(),
+            Err(CameraError::Unsupported),
+            "cleared host adapter must disable further calls"
+        );
+        register_host_camera_backend(None);
     }
 }
