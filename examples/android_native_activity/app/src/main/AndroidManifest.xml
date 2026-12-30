@@ -1,11 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Add <uses-permission android:name="android.permission.INTERNET" /> if your app fetches network resources. -->
     <application
         android:allowBackup="false"
-        android:hasCode="false"
+        android:hasCode="true"
         android:label="Ame UI"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name="android.app.NativeActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"
             android:label="Ame UI">
