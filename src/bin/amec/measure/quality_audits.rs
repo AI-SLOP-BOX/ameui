@@ -450,6 +450,14 @@ pub(crate) fn evaluate_frame(
         .nodes
         .iter()
         .any(|n| matches!(n.kind.as_str(), "scroll_view" | "virtual_list"));
+    if opts.probe_production && !opts.sweep_scroll && !has_scroll {
+        assertions.push(serde_json::json!({
+            "kind": "sweep_scroll",
+            "skipped": true,
+            "reason": "no scrollable view in view tree",
+            "passed": true,
+        }));
+    }
     if opts.sweep_scroll || (opts.probe_production && has_scroll) {
         let (entry, passed) = sweep_scroll_audit::run_sweep_scroll_audit(
             harness,
@@ -602,6 +610,13 @@ pub(crate) fn evaluate_frame(
         let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
         all_passed &= passed;
         assertions.push(probe);
+    } else if opts.probe_production {
+        assertions.push(serde_json::json!({
+            "kind": "ime_probe",
+            "skipped": true,
+            "reason": "no editable text_field or text_area in view tree",
+            "passed": true,
+        }));
     }
 
     if opts.probe_motion {
