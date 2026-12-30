@@ -3,12 +3,10 @@
 //! Covers Windows Jump List Recent (`SHAddToRecentDocs`), macOS Open Recent
 //! (`NSDocumentController`), and Linux `recently-used.xbel`.
 
-use std::io::{Read as _, Write as _};
+use std::io::Read as _;
 use std::path::{Component, Path};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const MAX_RECENT_STORE_BYTES: u64 = 2 * 1024 * 1024;
-static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Errors reported by a recent-documents store backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -251,28 +249,9 @@ impl XbelRecentStore {
     }
 
     fn write_atomic(&self, bytes: &[u8]) -> Result<(), RecentDocsError> {
-        let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
-        let file_name = self
-            .path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("recently-used.xbel");
-        let unique = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let temp_path = parent.join(format!(".{file_name}.tmp-{}-{unique}", std::process::id()));
-        let write_result = (|| -> Result<(), std::io::Error> {
-            let mut file = std::fs::File::create(&temp_path)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            drop(file);
-            std::fs::rename(&temp_path, &self.path)
-        })();
-        if let Err(error) = write_result {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(RecentDocsError::Backend(format!(
-                "cannot write recent-docs store: {error}"
-            )));
-        }
-        Ok(())
+        crate::atomic_file::write_file_atomic(&self.path, bytes).map_err(|error| {
+            RecentDocsError::Backend(format!("cannot write recent-docs store: {error}"))
+        })
     }
 }
 
@@ -773,6 +752,33 @@ mod tests {
         let xml = std::fs::read_to_string(store.path()).unwrap();
         assert!(xml.starts_with("<?xml"));
         assert!(xml.ends_with("</xbel>\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn xbel_store_rejects_symlink_destination_without_touching_target() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-recent-symlink-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("target.xbel");
+        std::fs::write(&target, b"keep-me").unwrap();
+        let link = dir.join("recently-used.xbel");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let store = XbelRecentStore::new(&link);
+        assert!(store.clear_recent_documents().is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"keep-me");
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
