@@ -65,14 +65,15 @@ fn escape_html_attr(input: &str) -> String {
 
 /// Returns `true` when `target` is safe to place in `<a href="...">`:
 /// allows `http://`, `https://`, `mailto:`, `tel:`, and relative URLs, while
-/// rejecting executable/scriptable schemes like `javascript:`, `vbscript:`,
-/// `data:`, or `file:` (even with embedded whitespace/control characters).
+/// rejecting protocol-relative URLs and executable/scriptable schemes like
+/// `javascript:`, `vbscript:`, `data:`, or `file:` (even with embedded
+/// whitespace/control characters).
 fn is_safe_link_target(target: &str) -> bool {
     let cleaned: String = target
         .chars()
-        .filter(|ch| !ch.is_ascii_whitespace() && !ch.is_control())
+        .filter(|ch| !ch.is_whitespace() && !ch.is_control())
         .collect();
-    if cleaned.is_empty() {
+    if cleaned.is_empty() || cleaned.starts_with("//") {
         return false;
     }
     // Find scheme separator before any path/query/fragment delimiter.
@@ -273,7 +274,7 @@ pub fn spans_from_html(source: &str) -> Result<Vec<TextSpan>, String> {
                             "a" => {
                                 let href = attribute(attributes, "href")?;
                                 if !is_safe_link_target(&href) {
-                                    return Err(format!("unsafe link URL scheme in href: {href}"));
+                                    return Err("unsafe link URL scheme in href".to_owned());
                                 }
                                 state.link = Some(href);
                             }
@@ -394,13 +395,18 @@ fn decode_entities_in(input: &str) -> String {
     out
 }
 
+const MAX_ENTITY_BODY_BYTES: usize = 32;
+
 fn decode_entity(source: &str, from: usize) -> Option<(char, usize)> {
     let rest = &source[from..];
     if !rest.starts_with('&') {
         return None;
     }
     let body = &rest[1..];
-    let end = body.find(';')?;
+    let search_len = body.len().min(MAX_ENTITY_BODY_BYTES + 1);
+    let end = body.as_bytes()[..search_len]
+        .iter()
+        .position(|&byte| byte == b';')?;
     let raw = &body[..end];
     let character = match raw {
         "amp" => '&',
@@ -573,5 +579,30 @@ mod tests {
             color: None,
         }]);
         assert_eq!(html, "<a href=\"#\">click</a>");
+    }
+}
+
+#[cfg(test)]
+mod parser_bounds_tests {
+    use super::*;
+
+    #[test]
+    fn protocol_relative_links_are_rejected() {
+        assert!(!is_safe_link_target("//evil.example/path"));
+        assert!(is_safe_link_target("https://example.com"));
+        assert!(is_safe_link_target("/relative/path"));
+    }
+
+    #[test]
+    fn unicode_whitespace_cannot_hide_unsafe_scheme() {
+        assert!(!is_safe_link_target("java\u{00a0}script:alert(1)"));
+        assert!(spans_from_html("<a href=\"java&#x09;script:alert(1)\">x</a>").is_err());
+    }
+
+    #[test]
+    fn long_entity_like_runs_are_not_scanned_to_eof() {
+        let input = "&".repeat(4096);
+        assert!(spans_from_html(&input).is_err());
+        assert_eq!(decode_entity(&input, 0), None);
     }
 }
