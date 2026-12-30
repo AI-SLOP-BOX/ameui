@@ -226,13 +226,14 @@ fn build_lp_args(request: &PrintRequest, path: &Path) -> Vec<String> {
         args.push("-o".to_string());
         args.push("print-color-mode=monochrome".to_string());
     }
+    args.push("--".to_string());
     args.push(path.display().to_string());
     args
 }
 
 #[cfg(any(target_os = "windows", test))]
 fn powershell_print_command(path: &Path) -> String {
-    let escaped = path.display().to_string().replace('\'', "''");
+    let escaped = super::escape_powershell_single_quoted(&path.display().to_string());
     format!(
         "$p = Start-Process -FilePath '{escaped}' -Verb Print -PassThru -ErrorAction Stop; if ($p) {{ 'SUBMITTED' }} else {{ 'FAILED' }}"
     )
@@ -422,18 +423,25 @@ mod tests {
                 "page-ranges=2-5",
                 "-o",
                 "print-color-mode=monochrome",
+                "--",
                 "/tmp/report.pdf",
             ]
         );
         let default_request = PrintRequest::file_path(None, "/tmp/plain.pdf");
         assert_eq!(
             build_lp_args(&default_request, Path::new("/tmp/plain.pdf")),
-            vec!["-o", "sides=one-sided", "/tmp/plain.pdf"]
+            vec!["-o", "sides=one-sided", "--", "/tmp/plain.pdf"]
         );
+        let dashed = build_lp_args(&default_request, Path::new("-plain.pdf"));
+        assert_eq!(dashed[dashed.len() - 2], "--");
+        assert_eq!(dashed.last().unwrap(), "-plain.pdf");
 
         let script = powershell_print_command(Path::new("/tmp/it's.pdf"));
         assert!(script.contains("-Verb Print"));
         assert!(script.contains("it''s.pdf"));
+        let hostile = powershell_print_command(Path::new("/tmp/it\u{2019}s.pdf"));
+        assert!(hostile.contains("it''s.pdf"));
+        assert!(!hostile.contains('\u{2019}'));
     }
 
     #[test]

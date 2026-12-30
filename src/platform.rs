@@ -160,7 +160,25 @@ mod high_contrast_tests {
             format_windows_file_filter(&filters).as_deref(),
             Some("Bob''s Images|*.png;*.jpeg")
         );
+        let unicode_quote = vec![FileDialogFilter {
+            name: "A\u{2019}B".to_owned(),
+            extensions: vec![".png".to_owned()],
+        }];
+        assert_eq!(
+            format_windows_file_filter(&unicode_quote).as_deref(),
+            Some("A''B|*.png")
+        );
         assert_eq!(format_windows_file_filter(&[]), None);
+    }
+
+    #[test]
+    fn escape_powershell_single_quoted_handles_unicode_terminators_and_controls() {
+        assert_eq!(
+            super::escape_powershell_single_quoted(
+                "a'b\u{2018}c\u{2019}d\u{201A}e\u{201B}f\n\r\0g"
+            ),
+            "a''b''c''d''e''f   g"
+        );
     }
 
     #[test]
@@ -191,6 +209,24 @@ pub(crate) fn escape_applescript_string(value: &str) -> String {
     out
 }
 
+/// Escapes a string for safe interpolation inside a PowerShell single-quoted literal.
+///
+/// Windows PowerShell treats ASCII `'` and the Unicode single-quote terminators
+/// (`‘`, `’`, `‚`, `‛`) as string delimiters, so every one is doubled. Control
+/// characters are replaced with spaces so they cannot break out of the literal.
+#[must_use]
+pub(crate) fn escape_powershell_single_quoted(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 8);
+    for ch in value.chars() {
+        match ch {
+            '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}' => out.push_str("''"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Build a Windows Forms `FileDialog.Filter` string escaped for interpolation
 /// inside a PowerShell single-quoted literal. Strips delimiter characters from
 /// labels/extensions and omits filters with no valid extensions so Windows Forms
@@ -212,7 +248,7 @@ pub(crate) fn format_windows_file_filter(filters: &[FileDialogFilter]) -> Option
         let label = filter.name.replace('|', " ");
         parts.push(format!("{}|{}", label, patterns.join(";")));
     }
-    (!parts.is_empty()).then(|| parts.join("|").replace('\'', "''"))
+    (!parts.is_empty()).then(|| escape_powershell_single_quoted(&parts.join("|")))
 }
 
 /// Build Linux `zenity --file-filter=...` arguments, sanitizing `|` in labels
