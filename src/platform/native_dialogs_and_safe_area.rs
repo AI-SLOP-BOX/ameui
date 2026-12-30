@@ -1,5 +1,16 @@
 pub use super::*;
 
+#[cfg(any(target_os = "macos", test))]
+fn osascript_dialog_confirmed(stdout: &str) -> bool {
+    stdout.lines().any(|line| {
+        let Some(rest) = line.trim().strip_prefix("button returned:") else {
+            return false;
+        };
+        let button = rest.split(',').next().unwrap_or(rest).trim();
+        button.eq_ignore_ascii_case("OK") || button.eq_ignore_ascii_case("Yes")
+    })
+}
+
 impl NativeMessageDialog {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
@@ -99,7 +110,7 @@ impl NativeMessageDialog {
                 && output.status.success()
             {
                 let out = String::from_utf8_lossy(&output.stdout);
-                return out.contains("OK") || out.contains("Yes");
+                return osascript_dialog_confirmed(&out);
             }
             false
         }
@@ -811,6 +822,18 @@ pub fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
 #[cfg(test)]
 mod safe_area_tests {
     use super::*;
+
+    #[test]
+    fn osascript_dialog_result_requires_exact_button_value() {
+        assert!(osascript_dialog_confirmed("button returned:OK\n"));
+        assert!(osascript_dialog_confirmed("button returned:Yes"));
+        assert!(osascript_dialog_confirmed("button returned:ok\r\n"));
+        assert!(!osascript_dialog_confirmed("button returned:OKAY"));
+        assert!(!osascript_dialog_confirmed("button returned:Cancel"));
+        assert!(!osascript_dialog_confirmed("button returned:No, gave up:false"));
+        assert!(!osascript_dialog_confirmed("not OK"));
+        assert!(!osascript_dialog_confirmed(""));
+    }
 
     #[test]
     fn desktop_platforms_maintain_consistent_primary_modifier_and_font_defaults() {
