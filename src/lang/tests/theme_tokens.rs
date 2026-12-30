@@ -1,5 +1,5 @@
 /// REQ-711: `theme { ... }` can retarget the selection tint and the focus ring,
-/// so a monochrome or cinema-dark app stops showing the lavender `#5e6ad2`
+/// so a monochrome or cinema-dark app stops showing the default azure accent
 /// ring on sliders, text fields, and focus outlines. The accent token already
 /// existed; these two were the missing half of "control the accent family from
 /// `.ame`".

@@ -53,7 +53,7 @@ const PATHS: &[(&str, &str)] = &[
     ("calendar", "<path d='M4 6h16v15H4zM4 10h16M8 3v4m8-4v4'/>"),
     (
         "camera",
-        "<path d='M4 8h4l1.5-2h5L16 8h4v11H4z'/><circle cx='12' cy='13.5' r='3.5' stroke='#5e6ad2'/>",
+        "<path d='M4 8h4l1.5-2h5L16 8h4v11H4z'/><circle cx='12' cy='13.5' r='3.5' stroke='#0277b5'/>",
     ),
     (
         "check",
@@ -80,7 +80,7 @@ const PATHS: &[(&str, &str)] = &[
     ("code", "<path d='m8 8-4 4 4 4m8-8 4 4-4 4M14 5l-4 14'/>"),
     (
         "collision",
-        "<circle cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='3' stroke='#5e6ad2'/><path d='M12 2v3m10 7h-3M12 22v-3M2 12h3'/>",
+        "<circle cx='12' cy='12' r='8'/><circle cx='12' cy='12' r='3' stroke='#0277b5'/><path d='M12 2v3m10 7h-3M12 22v-3M2 12h3'/>",
     ),
     (
         "comment_plus",
@@ -105,7 +105,7 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "diamond",
-        "<path d='M12 3l7 9-7 9-7-9z' fill='#5e6ad2' fill-opacity='.35'/>",
+        "<path d='M12 3l7 9-7 9-7-9z' fill='#0277b5' fill-opacity='.35'/>",
     ),
     ("diamond_outline", "<path d='M12 3l7 9-7 9-7-9z'/>"),
     ("download", "<path d='M12 4v11m-5-4 5 5 5-5M4 19h16'/>"),
@@ -119,11 +119,11 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "effect",
-        "<path d='M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#5e6ad2' fill-opacity='.35'/>",
+        "<path d='M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#0277b5' fill-opacity='.35'/>",
     ),
     (
         "emitter",
-        "<circle cx='12' cy='12' r='3' fill='#5e6ad2' stroke='none'/><circle cx='12' cy='12' r='7'/><path d='M12 1v3m0 16v3M1 12h3m16 0h3'/>",
+        "<circle cx='12' cy='12' r='3' fill='#0277b5' stroke='none'/><circle cx='12' cy='12' r='7'/><path d='M12 1v3m0 16v3M1 12h3m16 0h3'/>",
     ),
     (
         "environment",
@@ -147,7 +147,7 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "eye",
-        "<path d='M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6z'/><circle cx='12' cy='12' r='2.5' stroke='#5e6ad2'/>",
+        "<path d='M2.5 12s3.3-6 9.5-6 9.5 6 9.5 6-3.3 6-9.5 6-9.5-6-9.5-6z'/><circle cx='12' cy='12' r='2.5' stroke='#0277b5'/>",
     ),
     (
         "eye_off",
@@ -189,15 +189,15 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "folder",
-        "<path d='M3 6h6l2 2h10v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z' fill='#5e6ad2' fill-opacity='.15' stroke='#d7dadd' stroke-width='1.6' stroke-linejoin='round'/>",
+        "<path d='M3 6h6l2 2h10v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z' fill='#0277b5' fill-opacity='.15' stroke='#d7dadd' stroke-width='1.6' stroke-linejoin='round'/>",
     ),
     (
         "folder_open",
-        "<path d='M3 6h7l2 2h9l-2 10H3z' fill='#5e6ad2' fill-opacity='.18'/><path d='M3 10h18'/>",
+        "<path d='M3 6h7l2 2h9l-2 10H3z' fill='#0277b5' fill-opacity='.18'/><path d='M3 10h18'/>",
     ),
     (
         "force",
-        "<path d='M3 12c3-7 6 7 9 0s6-7 9 0' stroke='#5e6ad2'/><circle cx='12' cy='12' r='2' fill='#5e6ad2' stroke='none'/>",
+        "<path d='M3 12c3-7 6 7 9 0s6-7 9 0' stroke='#0277b5'/><circle cx='12' cy='12' r='2' fill='#0277b5' stroke='none'/>",
     ),
     ("forward", "<path d='M5 12h14m-6-6 6 6-6 6'/>"),
     (
@@ -337,7 +337,7 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "particle",
-        "<circle cx='12' cy='12' r='2.3' fill='#5e6ad2' stroke='none'/><circle cx='5' cy='7' r='1.1'/><circle cx='18' cy='5' r='1.3'/><circle cx='19' cy='17' r='1.1'/><circle cx='7' cy='19' r='1.3'/><path d='M12 5v4m7 0-3 2m2 6-4-2m-6 2-1 3m0-9L5 8'/>",
+        "<circle cx='12' cy='12' r='2.3' fill='#0277b5' stroke='none'/><circle cx='5' cy='7' r='1.1'/><circle cx='18' cy='5' r='1.3'/><circle cx='19' cy='17' r='1.1'/><circle cx='7' cy='19' r='1.3'/><path d='M12 5v4m7 0-3 2m2 6-4-2m-6 2-1 3m0-9L5 8'/>",
     ),
     (
         "paste",
@@ -366,7 +366,7 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "play",
-        "<path d='m8 5 11 7-11 7z' fill='#5e6ad2' stroke='none'/>",
+        "<path d='m8 5 11 7-11 7z' fill='#0277b5' stroke='none'/>",
     ),
     (
         "plus_circle",
@@ -436,7 +436,7 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "spark",
-        "<path d='M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#5e6ad2' fill-opacity='.26'/>",
+        "<path d='M12 2 14.4 9.6 22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z' fill='#0277b5' fill-opacity='.26'/>",
     ),
     (
         "sparkle",
@@ -474,11 +474,11 @@ const PATHS: &[(&str, &str)] = &[
     ),
     (
         "tree_branch",
-        "<path d='M5 2v20M5 7h7' stroke='#7d858c'/><path d='M12 3h9l-3 4h-6z' fill='#5e6ad2' fill-opacity='.24'/>",
+        "<path d='M5 2v20M5 7h7' stroke='#7d858c'/><path d='M12 3h9l-3 4h-6z' fill='#0277b5' fill-opacity='.24'/>",
     ),
     (
         "tree_end",
-        "<path d='M5 2v11q0 4 4 4h3' stroke='#7d858c'/><path d='M12 14h9l-3 4h-6z' fill='#5e6ad2' fill-opacity='.24'/>",
+        "<path d='M5 2v11q0 4 4 4h3' stroke='#7d858c'/><path d='M12 14h9l-3 4h-6z' fill='#0277b5' fill-opacity='.24'/>",
     ),
     ("triangle", "<path d='M12 4 21 20H3z'/>"),
     ("type", "<path d='M4 7V5h16v2M12 5v14M9 19h6'/>"),

@@ -2,10 +2,10 @@
 //!
 //! [`Theme::dark`] is pinned against Linear's near-black token ladder;
 //! [`Theme::light`] is pinned against Linear's *inverse* tokens (near-white
-//! canvas, recessed surfaces, light hairlines) and must share the **same**
-//! lavender-blue accent `#5e6ad2`, because Linear uses one brand hue across
-//! modes. The old light palette's loud `#0066dc` and flat `#f6f6f8` gray are
-//! kept only as *fixtures* that must fail these checks.
+//! canvas, recessed surfaces, light hairlines). Both modes share a modern
+//! azure-blue primary accent (`#02A5E7` dark / `#0277B5` light) instead of the
+//! old flat indigo `#5e6ad2`. The old light palette's loud `#0066dc` and flat
+//! `#f6f6f8` gray are kept only as *fixtures* that must fail these checks.
 //!
 //! Attribution and provenance:
 //!
@@ -20,13 +20,11 @@
 //! - The measured token ladder transcribed into `DESIGN.md` (V1–V4): Canvas
 //!   Void `#08090a`, Carbon `#0f1011`, surface 2–4 `#141516`/`#18191a`/
 //!   `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`, Tertiary
-//!   `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, secondary `#d0d6e0`, and the
-//!   restrained lavender-blue accent `#5e6ad2`.
+//!   `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, and secondary `#d0d6e0`.
 //! - Linear's published light / inverse tokens (`DESIGN.md` and the product
 //!   light theme): inverse-canvas `#ffffff`, inverse-surface-1 `#f5f6f6`,
 //!   surface 2 `#f6f7f7` / `#e6e8eb`, light hairline `#e2e4e9`, focus/input
-//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`,
-//!   and the one shared accent `#5e6ad2` (white text on it is 4.70:1 AA).
+//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`.
 //!
 //! Nothing here is derived from our own projects. Every assertion uses the
 //! public [`Theme`] API plus the public OKLCH helpers; no paint path, engine or
@@ -47,9 +45,10 @@ const LOUD_BLUE: Color = Color::from_rgb8(10, 132, 255); // #0a84ff
 /// light mode moved to Linear's inverse tokens. Fixture only — never shipped.
 const OLD_LIGHT_BLUE: Color = Color::from_rgb8(0, 102, 220); // #0066dc
 
-/// OKLCH chroma ceiling for a "restrained" accent. Linear's `#5e6ad2`
-/// measures ~0.159, the rejected `#0a84ff` ~0.206, so 0.18 accepts the
-/// shipped lavender-blue while rejecting the loud blue.
+/// OKLCH chroma ceiling for a "restrained" accent. The retired indigo
+/// `#5e6ad2` measured ~0.159, the shipped azure `#02A5E7` ~0.147, and the
+/// rejected `#0a84ff` ~0.206, so 0.18 accepts the modern azure while rejecting
+/// the loud blue.
 const LOUD_CHROMA_THRESHOLD: f32 = 0.18;
 
 /// Opaque sRGB channels of a theme color.
@@ -79,8 +78,8 @@ fn chroma(color: Color) -> f32 {
     srgb_to_oklch(rgb_f32(color))[1]
 }
 
-/// Is this color in the lavender-blue family of `#5e6ad2`?
-fn is_lavender_blue(color: Color) -> bool {
+/// Is this color in the cool azure-blue family of the shipped accent?
+fn is_azure_blue(color: Color) -> bool {
     let [r, g, b] = rgb8(color);
     b > g && g > r && b >= r.saturating_add(60)
 }
@@ -97,7 +96,7 @@ fn fixture_old_loud_blue_fails_the_restraint_check() {
         "fixture sanity: rejected #0a84ff must be too saturated ({loud:.3})"
     );
     assert!(
-        !is_lavender_blue(LOUD_BLUE) || loud >= LOUD_CHROMA_THRESHOLD,
+        !is_azure_blue(LOUD_BLUE) || loud >= LOUD_CHROMA_THRESHOLD,
         "loud blue must be rejected by at least one accent check"
     );
 }
@@ -134,11 +133,11 @@ fn dark_background_is_tinted_near_black_linear_void() {
 }
 
 // ---------------------------------------------------------------------------
-// (b) Accent is Linear's restrained lavender-blue, not the loud macOS blue.
+// (b) Accent is the modern azure-blue, not flat indigo or the loud macOS blue.
 // ---------------------------------------------------------------------------
 
 #[test]
-fn dark_accent_is_linear_lavender_blue_family() {
+fn dark_accent_is_modern_azure_blue_family() {
     let theme = Theme::dark();
     let accent = theme.accent;
     assert!(
@@ -147,10 +146,15 @@ fn dark_accent_is_linear_lavender_blue_family() {
         rgb8(accent)
     );
     assert_ne!(accent, LOUD_BLUE, "the rejected #0a84ff must not ship");
-    assert_eq!(
+    assert_ne!(
         rgb8(accent),
         [94, 106, 210],
-        "shipped lavender-blue accent is #5e6ad2"
+        "the retired indigo #5e6ad2 must not ship"
+    );
+    assert_eq!(
+        rgb8(accent),
+        [2, 165, 231],
+        "shipped azure-blue accent is #02a5e7"
     );
     let text_contrast = contrast_ratio(rgb_f32(accent), rgb_f32(theme.accent_text));
     assert!(
@@ -213,7 +217,7 @@ fn shipped_accent_is_restrained_below_loud_blue_chroma() {
     let loud = chroma(LOUD_BLUE);
     assert!(
         shipped < LOUD_CHROMA_THRESHOLD,
-        "#5e6ad2 must be restrained ({shipped:.3} < {LOUD_CHROMA_THRESHOLD})"
+        "#02a5e7 must be restrained ({shipped:.3} < {LOUD_CHROMA_THRESHOLD})"
     );
     assert!(shipped < loud, "shipped accent quieter than #0a84ff");
 }
@@ -249,8 +253,8 @@ fn dark_accent_states_are_harmonized() {
     let hover = relative_luminance(rgb_f32(theme.accent_hover));
     let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
     assert!(
-        rest > hover && hover > pressed,
-        "{rest} > {hover} > {pressed}"
+        hover > rest && rest > pressed,
+        "hover lifts the bright dark accent while pressed deepens it: {hover} > {rest} > {pressed}"
     );
 }
 
@@ -280,9 +284,9 @@ fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
 // LIGHT MODE — Linear inverse tokens, sharing dark's single brand accent.
 // ---------------------------------------------------------------------------
 
-// (a) One brand hue across modes: light accent == dark accent, never #0066dc.
+// (a) One azure hue family across modes: light uses the deeper AA fill, never #0066dc.
 #[test]
-fn light_accent_is_the_single_shared_linear_brand_hue() {
+fn light_accent_is_modern_azure_blue_family() {
     let light = Theme::light();
     assert!(
         is_tinted_neutral(light.accent),
@@ -291,8 +295,13 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
     );
     assert_eq!(
         rgb8(light.accent),
+        [2, 119, 181],
+        "light azure accent is #0277b5"
+    );
+    assert_ne!(
+        rgb8(light.accent),
         [79, 91, 196],
-        "shared brand accent is #4f5bc4"
+        "the retired indigo #4f5bc4 must not ship"
     );
     assert_ne!(
         rgb8(light.accent),
@@ -317,7 +326,10 @@ fn light_accent_is_the_single_shared_linear_brand_hue() {
         shipped_chroma < LOUD_CHROMA_THRESHOLD,
         "light accent must stay below the loud-blue ceiling ({shipped_chroma:.3})"
     );
-    assert!(is_lavender_blue(light.accent), "light accent keeps the brand hue");
+    assert!(
+        is_azure_blue(light.accent),
+        "light accent keeps the azure hue"
+    );
 }
 
 // (b) Near-white tinted inverse-canvas, not the old flat gray #f6f6f8.
