@@ -123,6 +123,17 @@ for _ in range(4):
             with self.assertRaisesRegex(HostProtocolError, "invalid JSON"):
                 list(host.events())
 
+    def test_rejects_non_finite_json_constants(self):
+        host_program = (
+            'import sys\n'
+            'sys.stdout.write(\'{"type":"ready","protocol_version":%d,"tree_version":%d}\\n\')\n'
+            'sys.stdout.write(\'{"type":"frame","value":NaN}\\n\')\n'
+            'sys.stdout.flush()\n'
+        ) % (HOST_PROTOCOL_VERSION, TREE_VERSION)
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            with self.assertRaisesRegex(HostProtocolError, "invalid JSON"):
+                list(host.events())
+
 
 if __name__ == "__main__":
     unittest.main()

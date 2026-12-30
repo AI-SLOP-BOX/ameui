@@ -478,25 +478,48 @@ def validate_tree(tree: Any) -> None:
             action_fields(value, {"action_id"})
 
     def validate_accessibility(accessibility: Any) -> None:
-        allowed_roles = {"group", "heading", "button", "checkbox", "text_field", "text_area", "slider", "image", "status", "select"}
+        allowed_roles = {
+            "group", "heading", "button", "checkbox", "radio_group", "radio_button",
+            "text_field", "text_area", "slider", "select", "image", "status", "table",
+            "row", "cell", "column_header", "tree", "tree_item",
+        }
         allowed_live = {"off", "polite", "assertive"}
-        meta = optional_fields(
-            accessibility,
-            set(),
-            {"role", "name", "description", "live", "reading_order"},
-            "node accessibility",
-        )
-        if not any(key in meta for key in ("role", "name", "description")):
-            raise ValueError("node accessibility requires at least one of role, name, or description")
+        optional = {
+            "role", "name", "description", "live", "reading_order", "fallback_name",
+            "custom_actions", "expanded", "selected", "level", "row_index",
+            "column_index", "row_count", "column_count",
+        }
+        meta = optional_fields(accessibility, set(), optional, "node accessibility")
+        if not any(key in meta for key in optional):
+            raise ValueError("node accessibility requires at least one property")
         if "role" in meta and meta["role"] not in allowed_roles:
             raise ValueError("node accessibility role is invalid")
-        for text_key in ("name", "description"):
-            if text_key in meta and (not isinstance(meta[text_key], str) or not 1 <= len(meta[text_key]) <= 4096):
+        for text_key in ("name", "description", "fallback_name"):
+            if text_key in meta and (
+                not isinstance(meta[text_key], str)
+                or not meta[text_key].strip()
+                or len(meta[text_key]) > 4096
+            ):
                 raise ValueError(f"node accessibility {text_key} must contain 1–4096 characters")
         if "live" in meta and meta["live"] not in allowed_live:
             raise ValueError("node accessibility live is invalid")
-        if "reading_order" in meta:
-            safe_dimension(meta["reading_order"], "node accessibility reading_order", 0, 4_294_967_295)
+        for int_key in (
+            "reading_order", "level", "row_index", "column_index", "row_count", "column_count",
+        ):
+            if int_key in meta:
+                safe_dimension(meta[int_key], f"node accessibility {int_key}", 0, 4_294_967_295)
+        for bool_key in ("expanded", "selected"):
+            if bool_key in meta and type(meta[bool_key]) is not bool:
+                raise ValueError(f"node accessibility {bool_key} must be a boolean")
+        if "custom_actions" in meta:
+            actions = meta["custom_actions"]
+            if not isinstance(actions, list):
+                raise ValueError("node accessibility custom_actions must be an array")
+            for action in actions:
+                action = require_mapping(action, {"name", "action_id"}, "node accessibility custom action")
+                for field in ("name", "action_id"):
+                    if not isinstance(action[field], str) or not action[field]:
+                        raise ValueError(f"node accessibility custom action {field} must be a non-empty string")
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
         node_required = {"id", "identity", "kind", "children"}
