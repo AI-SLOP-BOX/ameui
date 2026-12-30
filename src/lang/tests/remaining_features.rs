@@ -82,7 +82,7 @@ app DeckSwitcherProbe {
   action close_tab;
   action page_changed;
   view {
-    DeckSwitcher(card_width: 280, card_height: 360, spacing: 32, header: true, dismiss_action: close_tab, change_action: page_changed) {
+    DeckSwitcher(card_width: 280, card_height: 360, spacing: 32, header: true, dots: true, dismiss_action: close_tab, change_action: page_changed) {
       Card { Text("Home") }
       Card { Text("Docs") }
     }
@@ -100,6 +100,7 @@ app DeckSwitcherProbe {
         crate::view::ViewKind::DeckSwitcher {
             config,
             header: true,
+            dots: true,
             dismiss_action: Some(close),
             change_action: Some(change),
         } if config.card_width == 280.0
