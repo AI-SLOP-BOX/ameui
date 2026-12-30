@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 const DEFAULT_FPS: u32 = 60;
-const DEFAULT_MOTION_FRAMES: usize = 12;
+const DEFAULT_MOTION_FRAMES: usize = 60;
 
 /// Options controlling [`probe_motion_with_options`].
 #[derive(Debug, Clone, Copy)]
@@ -69,7 +69,7 @@ pub(crate) struct ProbeOutcome {
 
 pub(crate) fn evaluate_probe_outcome(input: ProbeOutcomeInput) -> ProbeOutcome {
     let capture_ok = input.error_count == 0;
-    let motion_observed = input.any_animation_seen || input.any_visual_or_geom_change;
+    let motion_observed = input.any_visual_or_geom_change;
     let first_frame_ok = if input.expect_motion {
         motion_observed && input.first_frame_changed
     } else {
@@ -83,6 +83,8 @@ pub(crate) fn evaluate_probe_outcome(input: ProbeOutcomeInput) -> ProbeOutcome {
 
     let status = if !capture_ok {
         "capture_error"
+    } else if input.any_animation_seen && !input.any_visual_or_geom_change {
+        "animation_without_visual_change"
     } else if input.expect_motion && !motion_observed {
         "missing_motion"
     } else if !settled {
