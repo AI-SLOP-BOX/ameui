@@ -38,6 +38,7 @@ pub(crate) struct WidgetValidationCtx<'a> {
     pub components: &'a HashMap<String, Component>,
     pub component_stack: &'a mut Vec<String>,
     pub records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub record_ids: &'a HashMap<String, u32>,
     pub collection_types: &'a HashMap<String, String>,
 }
 

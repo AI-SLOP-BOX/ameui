@@ -57,22 +57,34 @@ pub(super) fn validate_text_display(
             validate_template(template, ctx.state_types)?;
         }
         Widget::SelectableTextExpression(expression) => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("SelectableText expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpression(expression) => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpressionSecondary(expression) => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
         Widget::TextExpressionAccent(expression) => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
         }
@@ -90,7 +102,10 @@ pub(super) fn validate_text_display(
         }
         Widget::TextExpressionSecondarySized(expression, size)
         | Widget::TextExpressionAccentSized(expression, size) => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
             if !(1..=512).contains(size) {
@@ -98,7 +113,10 @@ pub(super) fn validate_text_display(
             }
         }
         Widget::TextExpressionSized { expression, size } => {
-            if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+            if matches!(
+                check_expression(expression, ctx.state_types)?,
+                AmeType::ListRecord | AmeType::Record(_)
+            ) {
                 return Err("Text expression must produce a scalar value".to_owned());
             }
             if !(1..=512).contains(size) {
