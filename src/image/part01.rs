@@ -16,6 +16,9 @@ pub const MAX_CACHE_ENTRIES: usize = 32;
 // shared retained frame cache independently from the still-image LRU.
 pub const MAX_ANIMATION_FRAMES: usize = 48;
 pub const MAX_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
+// Bounded cache of sources already known to be static so repeated animation
+// probes do not re-decode them on every frame.
+pub const MAX_STATIC_ANIMATION_PROBES: usize = 64;
 
 impl<K: Clone + Eq + Hash> ImageCache<K> {
     pub(crate) fn stats(&self) -> (usize, usize) {
@@ -167,6 +170,9 @@ impl ImageDecoder {
             let Some((frames, delays, bytes)) =
                 Self::decode_animated_frames(&encoded, kind, width, height, fit)?
             else {
+                if self.static_animation_probes.len() >= MAX_STATIC_ANIMATION_PROBES {
+                    self.static_animation_probes.clear();
+                }
                 self.static_animation_probes.insert(key);
                 return Ok(None);
             };
@@ -231,17 +237,32 @@ impl ImageDecoder {
         fit: ImageFit,
     ) -> Result<Option<AnimatedFrames>, String> {
         validate_dimensions(width, height)?;
+        let max_encoded = usize::try_from(MAX_PIXELS)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(4);
+        if encoded.len() > max_encoded {
+            return Err("encoded animated image exceeds the 64 MiB decode limit".to_owned());
+        }
+        let format = match kind {
+            "gif" => image::ImageFormat::Gif,
+            "png" => image::ImageFormat::Png,
+            "webp" => image::ImageFormat::WebP,
+            _ => return Err(format!("unsupported animated image kind: {kind}")),
+        };
+        probe_image_dimensions(encoded, format)?;
+        let limits = decode_limits(MAX_DIMENSION, MAX_PIXELS);
         match kind {
-            "gif" => Self::collect_frames(
-                image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
-                    .map_err(|error| format!("invalid GIF data: {error}"))?,
-                width,
-                height,
-                fit,
-            ),
+            "gif" => {
+                let mut decoder = image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
+                    .map_err(|error| format!("invalid GIF data: {error}"))?;
+                image::ImageDecoder::set_limits(&mut decoder, limits)
+                    .map_err(|error| format!("invalid GIF data: {error}"))?;
+                Self::collect_frames(decoder, width, height, fit)
+            }
             "png" => {
-                let decoder = image::codecs::png::PngDecoder::new(Cursor::new(encoded))
-                    .map_err(|error| format!("invalid PNG data: {error}"))?;
+                let decoder =
+                    image::codecs::png::PngDecoder::with_limits(Cursor::new(encoded), limits)
+                        .map_err(|error| format!("invalid PNG data: {error}"))?;
                 // Static PNGs are not animated; the decoder yields zero
                 // animation frames and `collect_frames` returns None (same
                 // contract as the GIF path).
@@ -250,14 +271,14 @@ impl ImageDecoder {
                     .map_err(|error| format!("invalid APNG data: {error}"))?;
                 Self::collect_frames(apng, width, height, fit)
             }
-            "webp" => Self::collect_frames(
-                image::codecs::webp::WebPDecoder::new(Cursor::new(encoded))
-                    .map_err(|error| format!("invalid WebP data: {error}"))?,
-                width,
-                height,
-                fit,
-            ),
-            _ => Err(format!("unsupported animated image kind: {kind}")),
+            "webp" => {
+                let mut decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(encoded))
+                    .map_err(|error| format!("invalid WebP data: {error}"))?;
+                image::ImageDecoder::set_limits(&mut decoder, limits)
+                    .map_err(|error| format!("invalid WebP data: {error}"))?;
+                Self::collect_frames(decoder, width, height, fit)
+            }
+            _ => unreachable!(),
         }
     }
 
@@ -435,24 +456,9 @@ impl ImageDecoder {
         if encoded.len() > max_encoded {
             return Err("encoded image exceeds the 64 MiB decode limit".to_owned());
         }
-        let (header_w, header_h) = image::ImageReader::with_format(Cursor::new(&encoded), format)
-            .into_dimensions()
-            .map_err(|error| format!("invalid image data: {error}"))?;
-        if header_w == 0 || header_h == 0 {
-            return Err("source image has zero width or height".to_owned());
-        }
-        if header_w > MAX_DIMENSION
-            || header_h > MAX_DIMENSION
-            || u64::from(header_w) * u64::from(header_h) > MAX_PIXELS
-        {
-            return Err("source image exceeds the 4096 pixel / 16 megapixel limit".to_owned());
-        }
+        probe_image_dimensions(&encoded, format)?;
         let mut reader = image::ImageReader::with_format(Cursor::new(&encoded), format);
-        let mut limits = image::Limits::default();
-        limits.max_image_width = Some(MAX_DIMENSION);
-        limits.max_image_height = Some(MAX_DIMENSION);
-        limits.max_alloc = Some(MAX_PIXELS.saturating_mul(8));
-        reader.limits(limits);
+        reader.limits(decode_limits(MAX_DIMENSION, MAX_PIXELS));
         let decoded = reader
             .decode()
             .map_err(|error| format!("invalid image data: {error}"))?;
@@ -611,6 +617,33 @@ pub fn fit_image(
             .resize_exact(width, height, image::imageops::FilterType::Lanczos3)
             .into_rgba8(),
     }
+}
+
+fn decode_limits(max_dimension: u32, max_pixels: u64) -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(max_dimension);
+    limits.max_image_height = Some(max_dimension);
+    limits.max_alloc = Some(max_pixels.saturating_mul(8));
+    limits
+}
+
+fn probe_image_dimensions(
+    encoded: &[u8],
+    format: image::ImageFormat,
+) -> Result<(u32, u32), String> {
+    let (width, height) = image::ImageReader::with_format(Cursor::new(encoded), format)
+        .into_dimensions()
+        .map_err(|error| format!("invalid image data: {error}"))?;
+    if width == 0 || height == 0 {
+        return Err("source image has zero width or height".to_owned());
+    }
+    if width > MAX_DIMENSION
+        || height > MAX_DIMENSION
+        || u64::from(width) * u64::from(height) > MAX_PIXELS
+    {
+        return Err("source image exceeds the 4096 pixel / 16 megapixel limit".to_owned());
+    }
+    Ok((width, height))
 }
 
 pub fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {
