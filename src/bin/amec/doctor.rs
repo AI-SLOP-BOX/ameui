@@ -311,7 +311,8 @@ fn is_valid_module_fragment(source: &str) -> bool {
     let mut brackets = 0i32;
     let mut in_string = false;
     let mut escaped = false;
-    for ch in source.chars() {
+    let mut chars = source.chars().peekable();
+    while let Some(ch) = chars.next() {
         if in_string {
             if escaped {
                 escaped = false;
@@ -319,6 +320,14 @@ fn is_valid_module_fragment(source: &str) -> bool {
                 escaped = true;
             } else if ch == '"' {
                 in_string = false;
+            }
+            continue;
+        }
+        if ch == '/' && chars.peek() == Some(&'/') {
+            while let Some(comment_char) = chars.next() {
+                if comment_char == '\n' {
+                    break;
+                }
             }
             continue;
         }
@@ -423,5 +432,12 @@ mod tests {
         assert_eq!(mod_res["stage"], "module");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn module_fragment_ignores_braces_inside_line_comments() {
+        assert!(super::is_valid_module_fragment(
+            "const OPEN: String = \"{\"; // } stays commented\n"
+        ));
     }
 }

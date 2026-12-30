@@ -23,7 +23,7 @@ v77 adds the `animated_visibility` container kind (a unit kind with exactly one 
 
 ## View tree v79 to v80
 
-v80 adds five optional properties to the `slider` value object: `track_color`, `active_color`, `thumb_color` (`#RRGGBB`), `track_thickness` (`2`–`24` logical pixels) and `height` (`16`–`96` logical pixels). All are optional and `None` keeps the shipped 6px bar / 8px thumb / 32px box byte-for-byte, so v79 producers keep working. `view-tree-v80.json` is the fixture; pre-1.0 consumers must reject unknown kinds and unknown slider properties (`additionalProperties: false`).
+v80 adds five optional properties to the `slider` value object: `track_color`, `active_color`, `thumb_color` (`#RRGGBB`), `track_thickness` (`2`–`24` logical pixels) and `height` (`16`–`96` logical pixels). All are optional and `None` keeps the shipped 6px bar / 8px thumb / 32px box byte-for-byte, so v79 producers keep working. The v80 schema also carries the already-accepted `command_palette.autofocus` and `checkbox.strikethrough` optional boolean properties. `view-tree-v80.json` is the fixture; pre-1.0 consumers must reject unknown kinds and unknown slider properties (`additionalProperties: false`).
 
 ## View tree v78 to v79
 

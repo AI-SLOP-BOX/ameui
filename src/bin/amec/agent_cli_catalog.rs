@@ -71,6 +71,7 @@ pub(super) const WIDGET_NAMES: &[&str] = &[
     "MaxWidth",
     "MinWidth",
     "Modal",
+    "NamedGrid",
     "NativeSurface",
     "MultiSplit",
     "NavigationItem",
@@ -98,6 +99,7 @@ pub(super) const WIDGET_NAMES: &[&str] = &[
     "Stepper",
     "Surface",
     "Svg",
+    "SvgAsset",
     "Swatch",
     "Switch",
     "SyncScroll",
@@ -293,6 +295,17 @@ pub(super) const THEME_KEYS: &[&str] = &[
     "accent_hover",
     "accent_pressed",
     "accent_text",
+    "secondary_button",
+    "secondary_button_hover",
+    "secondary_button_pressed",
+    "secondary_button_text",
+    "destructive_button",
+    "destructive_button_hover",
+    "destructive_button_pressed",
+    "destructive_text",
+    "disabled_button",
+    "disabled_text",
+    "ime_underline",
 ];
 
 /// Keys accepted by `accessibility { ... }` and `.accessibility(...)`.
@@ -350,6 +363,21 @@ mod tests {
             for arg in *args {
                 assert!(!arg.is_empty(), "empty arg name in signature for `{name}`");
             }
+        }
+    }
+
+    #[test]
+    fn catalog_lists_all_builtin_widgets_and_theme_tokens() {
+        for widget in ["NamedGrid", "SvgAsset"] {
+            assert!(WIDGET_NAMES.contains(&widget), "missing widget `{widget}`");
+        }
+        for token in [
+            "secondary_button",
+            "destructive_button",
+            "disabled_text",
+            "ime_underline",
+        ] {
+            assert!(THEME_KEYS.contains(&token), "missing theme token `{token}`");
         }
     }
 }
