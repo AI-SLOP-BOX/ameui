@@ -74,6 +74,59 @@ app RecordParam {
 }
 
 #[test]
+fn component_accepts_for_each_item_as_record_parameter_with_dnd_widgets() {
+    let source = r#"
+app ForEachRecordComponent {
+  window { title: "ForEach Record" size: 640, 480 min_size: 320, 240 }
+  theme dark;
+  record Row { id: String; name: String; selected: Bool; }
+  bind rows: List<Row> = [
+    { id: "r1", name: "First", selected: true }
+  ];
+  action row_drag;
+  action row_drop;
+  component RowItem(row: Row) {
+    ReorderTarget(action: row_drop, key: row.id, group: rows, selected: row.selected) {
+      DragSource(row.id, action: row_drag) {
+        Text("{row.name}")
+      }
+    }
+  }
+  view {
+    ForEach(rows, row, key: id) {
+      RowItem(row: row)
+    }
+  }
+}
+"#;
+    let runtime = compile("foreach_record_component.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    tree.validate().expect("tree validates");
+    let mut stack = vec![&tree.root];
+    let mut saw_drag = false;
+    let mut saw_drop = false;
+    let mut saw_text = false;
+    while let Some(node) = stack.pop() {
+        match &node.kind {
+            crate::view::ViewKind::DragSource { action_id, payload } => {
+                saw_drag |= action_id == "row_drag" && payload == "r1";
+            }
+            crate::view::ViewKind::DropTarget { action_id, .. } => {
+                saw_drop |= action_id == "row_drop";
+            }
+            crate::view::ViewKind::Text(text) => {
+                saw_text |= text == "First";
+            }
+            _ => {}
+        }
+        stack.extend(node.children.iter());
+    }
+    assert!(saw_drag, "DragSource inside component must lower for the row item");
+    assert!(saw_drop, "ReorderTarget inside component must lower for the row item");
+    assert!(saw_text, "record parameter field template must render");
+}
+
+#[test]
 fn component_accepts_list_record_parameter_as_foreach_source() {
     let source = r#"
 app ListParam {

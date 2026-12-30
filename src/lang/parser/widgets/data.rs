@@ -38,8 +38,13 @@ impl Parser {
                 let row_fields = self.record_fields.get(record_name).ok_or_else(|| {
                     self.error_here(format!("unknown record type `{record_name}`"))
                 })?;
-                self.visible_types
-                    .insert(item_name.clone(), AmeType::ListRecord);
+                let item_type = self
+                    .record_ids
+                    .get(record_name)
+                    .copied()
+                    .map(AmeType::Record)
+                    .unwrap_or(AmeType::ListRecord);
+                self.visible_types.insert(item_name.clone(), item_type);
                 for (field, ty) in row_fields {
                     self.visible_types
                         .insert(format!("{item_name}.{field}"), *ty);

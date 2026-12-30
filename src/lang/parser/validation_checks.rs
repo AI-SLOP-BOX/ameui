@@ -20,6 +20,7 @@ pub(crate) struct ViewValidationCtx<'a> {
     pub host_action_types: &'a mut HashMap<String, Vec<AmeType>>,
     pub bindings: &'a HashSet<String>,
     pub records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub record_ids: &'a HashMap<String, u32>,
     pub collection_types: &'a HashMap<String, String>,
 }
 
@@ -228,6 +229,7 @@ impl Parser {
             host_action_types,
             bindings,
             records,
+            record_ids,
             collection_types,
         } = ctx;
         let mut component_stack = Vec::new();
@@ -242,6 +244,7 @@ impl Parser {
                 components,
                 component_stack: &mut component_stack,
                 records,
+                record_ids,
                 collection_types,
             },
         ) {
@@ -255,6 +258,7 @@ impl Parser {
                     bindings,
                     components,
                     records,
+                    record_ids,
                     collection_types,
                 },
             );
@@ -310,6 +314,7 @@ impl Parser {
                     components,
                     component_stack: &mut body_stack,
                     records,
+                    record_ids,
                     collection_types: &component_collection_types,
                 },
             ) {
@@ -323,6 +328,7 @@ impl Parser {
                         bindings: &component_bindings,
                         components,
                         records,
+                        record_ids,
                         collection_types: &component_collection_types,
                     },
                 );
