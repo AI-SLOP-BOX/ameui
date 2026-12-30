@@ -6,7 +6,7 @@
 //! document symbols, rename, and semantic tokens.
 
 use std::collections::HashMap;
-use std::io::{self, BufRead, BufReader, BufWriter, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -488,30 +488,69 @@ fn publish_diagnostics<W: Write>(
     write_notification(writer, "textDocument/publishDiagnostics", params)
 }
 
+const MAX_LSP_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_LSP_HEADER_LINE_BYTES: usize = 8 * 1024;
+const MAX_LSP_HEADERS: usize = 64;
+
+fn invalid_framing(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+fn read_header_line<R: BufRead>(reader: &mut R) -> io::Result<Option<Vec<u8>>> {
+    let mut line = Vec::new();
+    let mut limited = reader.by_ref().take((MAX_LSP_HEADER_LINE_BYTES + 1) as u64);
+    if limited.read_until(b'\n', &mut line)? == 0 {
+        return Ok(None);
+    }
+    if line.len() > MAX_LSP_HEADER_LINE_BYTES {
+        return Err(invalid_framing("LSP header line exceeds limit"));
+    }
+    Ok(Some(line))
+}
+
 /// Reads one `Content-Length` framed JSON-RPC message; `Ok(None)` on EOF.
 pub(crate) fn read_message<R: BufRead>(reader: &mut R) -> io::Result<Option<Value>> {
     let mut content_length: Option<usize> = None;
-    let mut line = String::new();
+    let mut header_count = 0usize;
     loop {
-        line.clear();
-        let bytes_read = reader.read_line(&mut line)?;
-        if bytes_read == 0 {
-            return Ok(None);
-        }
+        let Some(line) = read_header_line(reader)? else {
+            if header_count == 0 {
+                return Ok(None);
+            }
+            return Err(invalid_framing("unexpected EOF while reading LSP headers"));
+        };
+        let line = std::str::from_utf8(&line)
+            .map_err(|_| invalid_framing("LSP header line is not valid UTF-8"))?;
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
         }
-        if let Some((name, value)) = trimmed.split_once(':')
-            && name.trim().eq_ignore_ascii_case("Content-Length")
-            && let Ok(len) = value.trim().parse::<usize>()
-        {
+        header_count += 1;
+        if header_count > MAX_LSP_HEADERS {
+            return Err(invalid_framing("too many LSP headers"));
+        }
+        let Some((name, value)) = trimmed.split_once(':') else {
+            return Err(invalid_framing("malformed LSP header"));
+        };
+        if name.trim().eq_ignore_ascii_case("Content-Length") {
+            let len = value
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| invalid_framing("invalid Content-Length header"))?;
+            if let Some(existing) = content_length
+                && existing != len
+            {
+                return Err(invalid_framing("conflicting Content-Length headers"));
+            }
             content_length = Some(len);
         }
     }
     let Some(len) = content_length else {
-        return Ok(None);
+        return Err(invalid_framing("missing Content-Length header"));
     };
+    if len > MAX_LSP_MESSAGE_BYTES {
+        return Err(invalid_framing("LSP message exceeds maximum size"));
+    }
     let mut body = vec![0u8; len];
     reader.read_exact(&mut body)?;
     let parsed: Value = serde_json::from_slice(&body)

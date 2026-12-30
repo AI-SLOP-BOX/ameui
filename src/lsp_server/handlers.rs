@@ -36,8 +36,17 @@ const EXTRA_WIDGETS: &[&str] = &[
 ];
 
 pub(crate) fn uri_to_path(uri: &str) -> Option<PathBuf> {
-    let raw = uri.strip_prefix("file://")?;
-    let decoded = percent_decode(raw);
+    let rest = uri.strip_prefix("file://")?;
+    let path_part = if rest.starts_with('/') {
+        rest.to_owned()
+    } else {
+        let (host, path) = rest.split_once('/')?;
+        if !host.eq_ignore_ascii_case("localhost") {
+            return None;
+        }
+        format!("/{path}")
+    };
+    let decoded = percent_decode(&path_part)?;
     #[cfg(windows)]
     let decoded = {
         let bytes = decoded.as_bytes();
@@ -47,26 +56,36 @@ pub(crate) fn uri_to_path(uri: &str) -> Option<PathBuf> {
             decoded
         }
     };
+    if decoded.is_empty() {
+        return None;
+    }
     Some(PathBuf::from(decoded))
 }
 
-fn percent_decode(input: &str) -> String {
+fn percent_decode(input: &str) -> Option<String> {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
-        {
-            out.push((hi << 4) | lo);
+        let byte = if bytes[i] == b'%' {
+            let hi = bytes.get(i + 1).copied().and_then(hex_val);
+            let lo = bytes.get(i + 2).copied().and_then(hex_val);
+            let (Some(hi), Some(lo)) = (hi, lo) else {
+                return None;
+            };
             i += 3;
-            continue;
+            (hi << 4) | lo
+        } else {
+            let byte = bytes[i];
+            i += 1;
+            byte
+        };
+        if byte == 0 || byte.is_ascii_control() {
+            return None;
         }
-        out.push(bytes[i]);
-        i += 1;
+        out.push(byte);
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).ok()
 }
 
 fn hex_val(b: u8) -> Option<u8> {
