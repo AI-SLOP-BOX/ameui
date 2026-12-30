@@ -510,6 +510,7 @@ app BenchInteractionProbe {
 #[test]
 fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
     let mut total_ms = vec![10.0, 20.0, 30.0, 40.0];
+    let mut layout_ms = vec![4.0, 5.0, 6.0, 7.0];
     let mut record_ms = vec![5.0, 6.0, 7.0, 8.0];
     let mut gpu_ms = vec![1.0, 2.0, 3.0, 4.0];
     let opts = QualityAuditOptions {
@@ -518,8 +519,11 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         ..Default::default()
     };
     let (entry, passed) =
-        frame_benchmark_assertion(&mut total_ms, &mut record_ms, &mut gpu_ms, &opts, true);
+        frame_benchmark_assertion(&mut total_ms, &mut layout_ms, &mut record_ms, &mut gpu_ms, &opts, true);
     assert!(passed, "benchmark should pass under budget: {entry}");
+    assert_eq!(entry["layout_p50_ms"], 6.0);
+    assert_eq!(entry["paint_p50_ms"], 7.0);
+    assert_eq!(entry["raster_p50_ms"], 3.0);
     assert_eq!(entry["p50_ms"], 30.0);
     assert_eq!(entry["p95_ms"], 40.0);
     assert_eq!(entry["max_ms"], 40.0);
@@ -531,6 +535,7 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
     assert_ne!(entry["gpu_p95_ms"], entry["p95_ms"]);
 
     let mut total_ms = vec![10.0, 20.0, 30.0, 40.0];
+    let mut layout_ms = vec![4.0, 5.0, 6.0, 7.0];
     let mut record_ms = vec![5.0, 6.0, 7.0, 8.0];
     let mut gpu_ms = vec![1.0, 2.0, 3.0, 4.0];
     let tight = QualityAuditOptions {
@@ -538,6 +543,6 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         ..opts
     };
     let (_, passed_tight) =
-        frame_benchmark_assertion(&mut total_ms, &mut record_ms, &mut gpu_ms, &tight, true);
+        frame_benchmark_assertion(&mut total_ms, &mut layout_ms, &mut record_ms, &mut gpu_ms, &tight, true);
     assert!(!passed_tight, "gpu p95 above budget must fail the benchmark");
 }

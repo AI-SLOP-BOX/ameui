@@ -118,7 +118,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             name,
             &output,
             &temp,
-            &display_name_override.unwrap_or_else(|| name.to_owned()),
+            &display_name,
         );
     }
 

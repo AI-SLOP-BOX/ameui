@@ -208,7 +208,7 @@ pub(super) fn lower_virtual_list(
                 .as_ref()
                 .map(|options| -> Result<crate::view::AdaptiveGridSpec, String> {
                     let spacing = match evaluate(&options.spacing, states)? {
-                        Value::Int(value) => value as u32,
+                        Value::Int(value) if (0..=256).contains(&value) => value as u32,
                         Value::Float(value)
                             if value.is_finite() && (0.0..=256.0).contains(&value) =>
                         {
