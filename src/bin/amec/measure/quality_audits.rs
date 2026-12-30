@@ -718,49 +718,14 @@ pub(crate) fn evaluate_frame(
                 gpu_samples_ms.push(sample.gpu_ms);
             }
         }
-        samples_ms.sort_by(f64::total_cmp);
-        record_samples_ms.sort_by(f64::total_cmp);
-        gpu_samples_ms.sort_by(f64::total_cmp);
-        let p50_ms = percentile_ms(&samples_ms, 0.50);
-        let p95_ms = percentile_ms(&samples_ms, 0.95);
-        let max_ms = samples_ms.last().copied().unwrap_or(0.0);
-        let mean_ms = if samples_ms.is_empty() {
-            0.0
-        } else {
-            samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
-        };
-        let gpu_render_p50_ms = percentile_ms(&gpu_samples_ms, 0.50);
-        let gpu_render_p95_ms = percentile_ms(&gpu_samples_ms, 0.95);
-        let budget_ok =
-            !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
-        let gpu_budget_ok = !samples_ms.is_empty()
-            && opts
-                .max_gpu_p95_ms
-                .is_none_or(|budget| gpu_render_p95_ms <= budget);
-        let passed = bench_ok && !samples_ms.is_empty() && budget_ok && gpu_budget_ok;
+        let (entry, passed) = frame_benchmark_assertion(
+            &mut samples_ms,
+            &mut record_samples_ms,
+            &mut gpu_samples_ms,
+            opts,
+            bench_ok,
+        );
         all_passed &= passed;
-        let mut entry = serde_json::json!({
-            "kind": "frame_benchmark",
-            "frames": samples_ms.len(),
-            "p50_ms": p50_ms,
-            "p95_ms": p95_ms,
-            "max_ms": max_ms,
-            "mean_ms": mean_ms,
-            "max_p95_ms": opts.max_p95_ms,
-            "max_gpu_p95_ms": opts.max_gpu_p95_ms,
-            "passed": passed,
-        });
-        if opts.gpu_probe {
-            entry["gpu_p50_ms"] = serde_json::json!(p50_ms);
-            entry["gpu_p95_ms"] = serde_json::json!(p95_ms);
-            entry["gpu_max_ms"] = serde_json::json!(max_ms);
-            entry["record_p50_ms"] = serde_json::json!(percentile_ms(&record_samples_ms, 0.50));
-            entry["gpu_render_p50_ms"] = serde_json::json!(gpu_render_p50_ms);
-            entry["gpu_render_p95_ms"] = serde_json::json!(gpu_render_p95_ms);
-            entry["timing_scope"] = serde_json::json!(
-                "wgpu + Vello offscreen render (persistent pipeline, no readback)"
-            );
-        }
         assertions.push(entry);
     }
 
@@ -789,6 +754,59 @@ pub(crate) fn evaluate_frame(
         all_passed,
         failed_kinds,
     ))
+}
+
+fn frame_benchmark_assertion(
+    samples_ms: &mut [f64],
+    record_samples_ms: &mut [f64],
+    gpu_samples_ms: &mut [f64],
+    opts: &QualityAuditOptions,
+    bench_ok: bool,
+) -> (serde_json::Value, bool) {
+    samples_ms.sort_by(f64::total_cmp);
+    record_samples_ms.sort_by(f64::total_cmp);
+    gpu_samples_ms.sort_by(f64::total_cmp);
+    let p50_ms = percentile_ms(samples_ms, 0.50);
+    let p95_ms = percentile_ms(samples_ms, 0.95);
+    let max_ms = samples_ms.last().copied().unwrap_or(0.0);
+    let mean_ms = if samples_ms.is_empty() {
+        0.0
+    } else {
+        samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
+    };
+    let gpu_render_p50_ms = percentile_ms(gpu_samples_ms, 0.50);
+    let gpu_render_p95_ms = percentile_ms(gpu_samples_ms, 0.95);
+    let gpu_render_max_ms = gpu_samples_ms.last().copied().unwrap_or(0.0);
+    let budget_ok =
+        !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+    let gpu_budget_ok = !samples_ms.is_empty()
+        && opts
+            .max_gpu_p95_ms
+            .is_none_or(|budget| gpu_render_p95_ms <= budget);
+    let passed = bench_ok && !samples_ms.is_empty() && budget_ok && gpu_budget_ok;
+    let mut entry = serde_json::json!({
+        "kind": "frame_benchmark",
+        "frames": samples_ms.len(),
+        "p50_ms": p50_ms,
+        "p95_ms": p95_ms,
+        "max_ms": max_ms,
+        "mean_ms": mean_ms,
+        "max_p95_ms": opts.max_p95_ms,
+        "max_gpu_p95_ms": opts.max_gpu_p95_ms,
+        "passed": passed,
+    });
+    if opts.gpu_probe {
+        entry["gpu_p50_ms"] = serde_json::json!(gpu_render_p50_ms);
+        entry["gpu_p95_ms"] = serde_json::json!(gpu_render_p95_ms);
+        entry["gpu_max_ms"] = serde_json::json!(gpu_render_max_ms);
+        entry["record_p50_ms"] = serde_json::json!(percentile_ms(record_samples_ms, 0.50));
+        entry["gpu_render_p50_ms"] = serde_json::json!(gpu_render_p50_ms);
+        entry["gpu_render_p95_ms"] = serde_json::json!(gpu_render_p95_ms);
+        entry["timing_scope"] = serde_json::json!(
+            "wgpu + Vello offscreen render (persistent pipeline, no readback)"
+        );
+    }
+    (entry, passed)
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
