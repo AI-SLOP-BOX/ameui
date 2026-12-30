@@ -124,8 +124,7 @@ pub(super) fn software_present_x11(ctx: SoftwarePresentX11Ctx<'_>) -> Result<(),
 
 #[cfg(test)]
 mod tray_standby_tests {
-    use crate::app::App;
-    use crate::core::window::AmeApplication;
+    use crate::core::window::{AmeApplication, App};
     use crate::state::StateContext;
     use crate::wasm_time::Instant;
     use std::sync::Arc;
