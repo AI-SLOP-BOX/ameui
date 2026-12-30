@@ -3,7 +3,7 @@ use std::ptr::null_mut;
 
 use super::{
     BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane,
-    TrackedWindow,
+    TrackedWindow, validate_custom_settings_uri,
 };
 
 #[repr(C)]
@@ -356,14 +356,14 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     unsafe {
         if SafeArrayGetLBound(rects_sa, 1, &mut lbound) >= 0
             && SafeArrayGetUBound(rects_sa, 1, &mut ubound) >= 0
-            && ubound - lbound + 1 >= 4
+            && i64::from(ubound) - i64::from(lbound) + 1 >= 4
         {
             let mut raw: *mut c_void = null_mut();
             if SafeArrayAccessData(rects_sa, &mut raw) >= 0 && !raw.is_null() {
                 let coords = std::slice::from_raw_parts(raw as *const f64, 4);
-                let w = coords[2].max(1.0);
-                let h = coords[3].max(1.0);
-                if coords[0].is_finite() && coords[1].is_finite() {
+                if coords.iter().all(|v| v.is_finite()) {
+                    let w = coords[2].max(1.0);
+                    let h = coords[3].max(1.0);
                     result = Some(ScreenRect::new(coords[0], coords[1], w, h));
                 }
                 let _ = SafeArrayUnaccessData(rects_sa);
@@ -380,8 +380,8 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
 pub struct WindowsResidentBackend;
 
 impl WindowsResidentBackend {
-    fn settings_uri(pane: &SystemSettingsPane) -> String {
-        match pane {
+    fn settings_uri(pane: &SystemSettingsPane) -> Result<String, BridgeError> {
+        let uri = match pane {
             SystemSettingsPane::ScreenCapture => {
                 "ms-settings:privacy-broadfilesystemaccess".to_owned()
             }
@@ -389,8 +389,12 @@ impl WindowsResidentBackend {
             SystemSettingsPane::Microphone => "ms-settings:privacy-microphone".to_owned(),
             SystemSettingsPane::Camera => "ms-settings:privacy-webcam".to_owned(),
             SystemSettingsPane::Privacy => "ms-settings:privacy".to_owned(),
-            SystemSettingsPane::Custom(uri) => uri.clone(),
-        }
+            SystemSettingsPane::Custom(uri) => {
+                validate_custom_settings_uri(uri, "ms-settings")?;
+                uri.clone()
+            }
+        };
+        Ok(uri)
     }
 }
 
@@ -411,13 +415,13 @@ impl ResidentSystemBackend for WindowsResidentBackend {
                 if ClientToScreen(info.hwnd_caret, &mut top_left) != 0
                     && ClientToScreen(info.hwnd_caret, &mut bottom_right) != 0
                 {
-                    let w = (bottom_right.x - top_left.x).max(1);
-                    let h = (bottom_right.y - top_left.y).max(1);
+                    let w = (i64::from(bottom_right.x) - i64::from(top_left.x)).max(1);
+                    let h = (i64::from(bottom_right.y) - i64::from(top_left.y)).max(1);
                     return Ok(Some(ScreenRect::new(
                         f64::from(top_left.x),
                         f64::from(top_left.y),
-                        f64::from(w),
-                        f64::from(h),
+                        w as f64,
+                        h as f64,
                     )));
                 }
             }
@@ -546,7 +550,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
     }
 
     fn open_system_settings_pane(&self, pane: SystemSettingsPane) -> Result<(), BridgeError> {
-        let uri = Self::settings_uri(&pane);
+        let uri = Self::settings_uri(&pane)?;
         let op: Vec<u16> = "open\0".encode_utf16().collect();
         let file: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
         unsafe {
@@ -593,6 +597,8 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             }
             let mut pid = 0u32;
             unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+            let width = (i64::from(rect.right) - i64::from(rect.left)).max(0);
+            let height = (i64::from(rect.bottom) - i64::from(rect.top)).max(0);
             state.found = Some(TrackedWindow {
                 title,
                 app_id: String::new(),
@@ -600,8 +606,8 @@ impl ResidentSystemBackend for WindowsResidentBackend {
                 bounds: ScreenRect::new(
                     f64::from(rect.left),
                     f64::from(rect.top),
-                    f64::from((rect.right - rect.left).max(0)),
-                    f64::from((rect.bottom - rect.top).max(0)),
+                    width as f64,
+                    height as f64,
                 ),
             });
             0
