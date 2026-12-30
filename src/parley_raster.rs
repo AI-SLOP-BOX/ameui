@@ -61,34 +61,18 @@ pub(crate) fn configure_priority_fallbacks(font_cx: &mut parley::FontContext) ->
         .filter_map(|name| font_cx.collection.family_id(name))
         .collect();
     if !fallback_ids.is_empty() {
-        font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(
-                parley::fontique::Script::from_bytes(*b"Latn"),
-                None,
-            ),
-            fallback_ids.iter().copied(),
-        );
-        font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(
-                parley::fontique::Script::from_bytes(*b"Hani"),
-                None,
-            ),
-            fallback_ids.iter().copied(),
-        );
-        font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(
-                parley::fontique::Script::from_bytes(*b"Kana"),
-                None,
-            ),
-            fallback_ids.iter().copied(),
-        );
-        font_cx.collection.append_fallbacks(
-            parley::fontique::FallbackKey::new(
-                parley::fontique::Script::from_bytes(*b"Hira"),
-                None,
-            ),
-            fallback_ids.into_iter(),
-        );
+        for script in [
+            b"Latn", b"Hani", b"Kana", b"Hira", b"Hang", b"Arab", b"Hebr", b"Cyrl", b"Grek",
+            b"Deva", b"Thai",
+        ] {
+            font_cx.collection.append_fallbacks(
+                parley::fontique::FallbackKey::new(
+                    parley::fontique::Script::from_bytes(*script),
+                    None,
+                ),
+                fallback_ids.iter().copied(),
+            );
+        }
     }
     ui_family
 }

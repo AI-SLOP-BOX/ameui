@@ -171,8 +171,8 @@ impl WidgetRenderer {
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
-        let cursor = self.cursor_index_at(&field, x, y);
         let before = field.editor.get();
+        let cursor = self.cursor_index_at(&field, x, y);
         field.editor.update(|editor| {
             editor.block_selection = None;
             editor.block_selection_anchor = None;
@@ -182,7 +182,9 @@ impl WidgetRenderer {
             editor.last_insert_cursor = None;
         });
         self.machines.selection.abort();
-        let changed = before.cursor != field.editor.get().cursor;
+        let after = field.editor.get();
+        let changed =
+            before.cursor != after.cursor || before.cursor_affinity != after.cursor_affinity;
         if changed {
             // The next frame must repaint to show the new selection.
             self.invalidate_paint_cache();
@@ -497,7 +499,12 @@ impl WidgetRenderer {
         y: f64,
     ) -> usize {
         if field.multiline {
-            return self.text_area_cursor_index_at_local(field, x, y);
+            let (index, affinity) = self.text_area_cursor_hit_at_local(field, x, y);
+            field.editor.update(|editor| {
+                editor.cursor_affinity = affinity;
+                editor.anchor_affinity = affinity;
+            });
+            return index;
         }
         let editor = field.editor.get();
         let icon = self
@@ -542,12 +549,12 @@ impl WidgetRenderer {
         nearest
     }
 
-    pub(crate) fn text_area_cursor_index_at_local(
+    pub(crate) fn text_area_cursor_hit_at_local(
         &mut self,
         field: &TextFieldBounds,
         x: f64,
         y: f64,
-    ) -> usize {
+    ) -> (usize, Affinity) {
         let scale = self.scale_factor;
         let width_logical = (field.width - 24.0).max(1.0);
         let point_x = ((x as f32 - field.x - 12.0) * scale).max(0.0);
@@ -560,7 +567,10 @@ impl WidgetRenderer {
             Wrap::WordOrGlyph,
             |layout| {
                 let cursor = parley::Cursor::from_point(layout, point_x, point_y);
-                clamp_boundary(&field.value, cursor.index())
+                (
+                    clamp_boundary(&field.value, cursor.index()),
+                    Affinity::from_parley(cursor.affinity()),
+                )
             },
         )
     }

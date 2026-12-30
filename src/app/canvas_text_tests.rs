@@ -100,3 +100,32 @@ fn text_overflow_modes_trim_appropriately() {
     assert!(!center_elided.ends_with('…'));
     assert!(measure_canvas_text(&center_elided, size, None).0 <= half);
 }
+
+#[test]
+fn elision_never_splits_a_grapheme_cluster() {
+    use crate::view::TextOverflow;
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let cluster = "👩‍💻";
+    let text = format!("{cluster}{cluster}");
+    let size = 20.0;
+    let cluster_width = measure_canvas_text(cluster, size, None).0;
+    assert!(cluster_width > 0, "the fixture cluster must shape");
+    let clipped = elide_canvas_text_with_overflow(
+        &text,
+        cluster_width as f32,
+        size,
+        None,
+        TextOverflow::Clip,
+    );
+    assert!(
+        clipped.is_empty() || clipped == cluster,
+        "clip split the grapheme cluster: {clipped:?}"
+    );
+    assert!(
+        text.grapheme_indices(true)
+            .any(|(index, _)| index == clipped.len())
+            || clipped.is_empty(),
+        "clip must end on a grapheme boundary"
+    );
+}
