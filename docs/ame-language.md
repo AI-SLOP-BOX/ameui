@@ -1906,6 +1906,12 @@ Rust Android targets, and `cargo-ndk` are required; Gradle itself is downloaded
 by the checked-in Wrapper. Play signing and AAB publishing are not generated
 yet. See [`android.md`](android.md).
 
+`amec new NAME --web` creates a browser starter with `web/index.html` and
+`web/main.ame`. It wires pointer, wheel, keyboard, IME composition, clipboard,
+and drag/drop DOM events into the wasm `WebHost` and repaints on
+`requestAnimationFrame`. See [`web-wasm.md`](web-wasm.md) for build steps and
+the Playwright smoke test.
+
 For a native visual preview of a source file, run
 `cargo run --bin amec -- preview path/to/app.ame`. Add `--watch` to recompile
 on save and update the open window without restarting it. A failed compile is
