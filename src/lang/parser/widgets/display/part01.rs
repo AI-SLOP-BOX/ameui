@@ -4,9 +4,10 @@ fn parse_button_tone_ident(ident: &str) -> Option<ButtonTone> {
     match ident {
         "primary" => Some(ButtonTone::Primary),
         "secondary" => Some(ButtonTone::Secondary),
-        "destructive" => Some(ButtonTone::Destructive),
+        "destructive" | "danger" => Some(ButtonTone::Destructive),
         "ghost" => Some(ButtonTone::Ghost),
         "overlay" => Some(ButtonTone::Overlay),
+        "outline" => Some(ButtonTone::Secondary),
         _ => None,
     }
 }
@@ -98,13 +99,13 @@ impl Parser {
                 continue;
             }
             match option.as_str() {
-                "tone" => {
+                "tone" | "variant" => {
                     let expr = self.parse_expression()?;
                     tone = expr_to_enum_expr(expr, parse_button_tone_ident).ok_or_else(|| {
                         self.error_at(
                             option_line,
                             option_column,
-                            "button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`",
+                            "button tone/variant must be `primary`, `secondary`, `outline`, `destructive`/`danger`, `ghost`, or `overlay`",
                         )
                     })?;
                 }
@@ -122,7 +123,7 @@ impl Parser {
                     return Err(self.error_at(
                         option_line,
                         option_column,
-                        "button options are `tone`, `size`, `disabled`, `loading`, and `icon`",
+                        "button options are `tone`/`variant`, `size`, `disabled`, `loading`, and `icon`",
                     ));
                 }
             }
