@@ -17,6 +17,13 @@ pub(crate) fn step_canvas_item_focus(
                 0
             }
         }
+        Some(idx) if idx >= items_len => {
+            if backwards {
+                items_len - 1
+            } else {
+                0
+            }
+        }
         Some(idx) => {
             if backwards {
                 if idx == 0 { items_len - 1 } else { idx - 1 }
@@ -114,12 +121,14 @@ impl<A: App> AmeApplication<A> {
                 .as_ref()
                 .filter(|(id, _)| id == &canvas_id)
                 .map(|(_, idx)| *idx);
-            if let Some(next_idx) = step_canvas_item_focus(items.len(), current, shift) {
+            if let Some(next_idx) = step_canvas_item_focus(items.len(), current, shift)
+                && let Some(item) = items.get(next_idx)
+            {
                 self.widgets.focused_canvas_item = Some((canvas_id.clone(), next_idx));
                 let _ = self.app.on_canvas_item_action(
                     &canvas_id,
                     next_idx,
-                    &items[next_idx],
+                    item,
                     CanvasAccessibilityAction::Focus,
                 );
                 if let Some(window) = &self.window {
@@ -291,6 +300,17 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn stale_canvas_item_focus_step_stays_in_bounds() {
+        assert_eq!(step_canvas_item_focus(2, Some(5), false), Some(0));
+        assert_eq!(step_canvas_item_focus(2, Some(5), true), Some(1));
+        assert_eq!(step_canvas_item_focus(0, Some(1), false), None);
+        for backwards in [false, true] {
+            let next = step_canvas_item_focus(3, Some(9), backwards).expect("next item");
+            assert!(next < 3);
         }
     }
 
