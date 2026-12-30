@@ -209,6 +209,7 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         {
             let script = macos_media_picker_script(request)?;
             let output = super::cli_runner::osascript_command(&script)
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
@@ -231,6 +232,7 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         {
             let script = windows_media_picker_script(request)?;
             let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
@@ -255,6 +257,7 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
             let args = linux_media_picker_args(request)?;
             let mut command = super::cli_runner::CliCommand::new("zenity");
             command.args(&args);
+            command.no_timeout();
             let mut output = match command.run() {
                 Ok(out) => out,
                 Err(_) => {
@@ -269,6 +272,7 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
                     }
                     super::cli_runner::CliCommand::new("kdialog")
                         .args(kargs)
+                        .no_timeout()
                         .run()
                         .map_err(|e| format!("no zenity or kdialog available: {e}"))?
                 }
@@ -378,7 +382,10 @@ mod tests {
         assert!(selection_was_cancelled(&[]));
 
         assert!(classify_media_picker_failure("", 1).is_empty());
-        assert!(classify_media_picker_failure("not authorized to read", 1).contains("permission denied"));
+        assert!(
+            classify_media_picker_failure("not authorized to read", 1)
+                .contains("permission denied")
+        );
         assert!(classify_media_picker_failure("boom", 2).contains("boom"));
     }
 
@@ -395,13 +402,23 @@ mod tests {
         assert!(linux.iter().any(|a| a.contains("--file-filter")));
 
         let single = MediaPickerRequest::photos(false);
-        assert!(!windows_media_picker_script(&single).unwrap().contains("$true"));
-        assert!(!linux_media_picker_args(&single).unwrap().contains(&"--multiple".to_string()));
+        assert!(
+            !windows_media_picker_script(&single)
+                .unwrap()
+                .contains("$true")
+        );
+        assert!(
+            !linux_media_picker_args(&single)
+                .unwrap()
+                .contains(&"--multiple".to_string())
+        );
         assert!(
             macos_media_picker_script(&MediaPickerRequest::camera())
                 .unwrap_err()
                 .contains("camera")
         );
-        assert!(extensions_for_mime_types(&["application/pdf".into()]).contains(&"pdf".to_string()));
+        assert!(
+            extensions_for_mime_types(&["application/pdf".into()]).contains(&"pdf".to_string())
+        );
     }
 }
