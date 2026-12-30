@@ -429,6 +429,8 @@ impl WidgetRenderer {
                 field.editor.update(|editor| {
                     editor.cursor = end;
                     editor.anchor = end;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
                     editor.last_insert = None;
@@ -437,6 +439,7 @@ impl WidgetRenderer {
             }
         }
         self.ensure_focus_visible(&target.identity);
+        self.invalidate_paint_cache();
         true
     }
 
@@ -588,6 +591,8 @@ impl WidgetRenderer {
                 field.editor.update(|editor| {
                     editor.cursor = end;
                     editor.anchor = end;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
                     editor.last_insert = None;
