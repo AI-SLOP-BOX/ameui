@@ -52,9 +52,21 @@ pub fn validate_rich_clipboard_payload_with_limit(
     Ok(())
 }
 
+fn clamp_rich_payload(input: &str) -> &str {
+    if input.len() <= MAX_RICH_CLIPBOARD_BYTES {
+        return input;
+    }
+    let mut end = MAX_RICH_CLIPBOARD_BYTES;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    &input[..end]
+}
+
 /// Extracts a plain-text fallback from HTML for the clipboard's text flavor.
 #[must_use]
 pub fn html_to_plain_text(html: &str) -> String {
+    let html = clamp_rich_payload(html);
     let without_scripts = strip_script_and_style(html);
     let with_blocks = strip_tags_preserving_blocks(&without_scripts);
     normalize_whitespace(&decode_html_entities(&with_blocks))
@@ -63,94 +75,245 @@ pub fn html_to_plain_text(html: &str) -> String {
 /// Extracts a plain-text fallback from RTF for the clipboard's text flavor.
 #[must_use]
 pub fn rtf_to_plain_text(rtf: &str) -> String {
+    let rtf = clamp_rich_payload(rtf);
     let bytes = rtf.as_bytes();
     let mut out = String::new();
+    let mut groups = vec![RtfGroupState { skip: false, uc: 1 }];
     let mut i = 0;
     while i < bytes.len() {
+        let skip = groups.last().is_some_and(|group| group.skip);
         match bytes[i] {
-            b'{' | b'}' => i += 1,
+            b'{' => {
+                let inherited =
+                    groups
+                        .last()
+                        .map_or(RtfGroupState { skip: false, uc: 1 }, |group| {
+                            RtfGroupState {
+                                skip: group.skip,
+                                uc: group.uc,
+                            }
+                        });
+                groups.push(inherited);
+                i += 1;
+            }
+            b'}' => {
+                if groups.len() > 1 {
+                    groups.pop();
+                }
+                i += 1;
+            }
             b'\\' => {
                 i += 1;
                 if i >= bytes.len() {
                     break;
                 }
-                match bytes[i] {
-                    b'\\' | b'{' | b'}' => {
-                        out.push(bytes[i] as char);
+                let symbol = bytes[i];
+                if symbol.is_ascii_alphabetic() {
+                    let start = i;
+                    while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
                         i += 1;
                     }
-                    b'~' => {
-                        out.push(' ');
+                    let word = &rtf[start..i];
+                    let (param, next) = parse_rtf_number(bytes, i);
+                    i = next;
+                    if i < bytes.len() && bytes[i] == b' ' {
                         i += 1;
                     }
-                    b'\'' => {
-                        if i + 2 < bytes.len()
-                            && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
-                            && let Ok(byte) = u8::from_str_radix(hex, 16)
-                        {
-                            out.push(cp1252_char(byte));
-                            i += 3;
-                        } else {
-                            i += 1;
-                        }
-                    }
-                    b'u' => {
-                        i += 1;
-                        let start = i;
-                        if i < bytes.len() && bytes[i] == b'-' {
-                            i += 1;
-                        }
-                        while i < bytes.len() && bytes[i].is_ascii_digit() {
-                            i += 1;
-                        }
-                        if let Ok(code) = std::str::from_utf8(&bytes[start..i])
-                            .unwrap_or("")
-                            .parse::<i32>()
-                        {
-                            let code = if code < 0 { code + 65536 } else { code } as u32;
-                            if let Some(ch) = char::from_u32(code) {
+                    match word {
+                        "u" => {
+                            let uc = groups.last().map_or(1, |group| group.uc);
+                            if let Some(code) = param
+                                && let Some(ch) = decode_rtf_unicode(code)
+                                && !skip
+                            {
                                 out.push(ch);
                             }
+                            i = skip_rtf_fallback_chars(rtf, i, uc);
                         }
-                        if i < bytes.len() && !matches!(bytes[i], b'\\' | b'{' | b'}') {
-                            i += 1;
+                        "uc" => {
+                            if let Some(group) = groups.last_mut() {
+                                group.uc = param.unwrap_or(1).clamp(0, 32) as usize;
+                            }
                         }
+                        "bin" => {
+                            let count = param.unwrap_or(0).max(0) as usize;
+                            i = i.saturating_add(count).min(bytes.len());
+                        }
+                        _ if RTF_SKIP_DESTINATIONS.contains(&word) => {
+                            if let Some(group) = groups.last_mut() {
+                                group.skip = true;
+                            }
+                        }
+                        "par" | "line" => {
+                            if !skip {
+                                out.push('\n');
+                            }
+                        }
+                        "tab" => {
+                            if !skip {
+                                out.push('\t');
+                            }
+                        }
+                        _ => {}
                     }
-                    b'\n' | b'\r' => {
-                        out.push('\n');
-                        i += 1;
-                    }
-                    _ => {
-                        let start = i;
-                        while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                } else {
+                    match symbol {
+                        b'\\' | b'{' | b'}' => {
+                            if !skip {
+                                out.push(symbol as char);
+                            }
                             i += 1;
                         }
-                        let word = std::str::from_utf8(&bytes[start..i]).unwrap_or("");
-                        if i < bytes.len() && bytes[i] == b'-' {
+                        b'~' => {
+                            if !skip {
+                                out.push(' ');
+                            }
                             i += 1;
                         }
-                        while i < bytes.len() && bytes[i].is_ascii_digit() {
+                        b'_' => {
+                            if !skip {
+                                out.push('-');
+                            }
                             i += 1;
                         }
-                        if i < bytes.len() && bytes[i] == b' ' {
+                        b'\n' | b'\r' => {
+                            if !skip {
+                                out.push('\n');
+                            }
                             i += 1;
                         }
-                        match word {
-                            "par" | "line" => out.push('\n'),
-                            "tab" => out.push('\t'),
-                            _ => {}
+                        b'*' => {
+                            if let Some(group) = groups.last_mut() {
+                                group.skip = true;
+                            }
+                            i += 1;
                         }
+                        b'\'' => {
+                            if i + 2 < bytes.len()
+                                && let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3])
+                                && let Ok(byte) = u8::from_str_radix(hex, 16)
+                            {
+                                if !skip {
+                                    out.push(cp1252_char(byte));
+                                }
+                                i += 3;
+                            } else {
+                                i += 1;
+                            }
+                        }
+                        _ => i += 1,
                     }
                 }
             }
             b'\r' | b'\n' => i += 1,
-            other => {
-                out.push(cp1252_char(other));
-                i += 1;
+            _ => {
+                let Some(ch) = rtf[i..].chars().next() else {
+                    break;
+                };
+                if !skip {
+                    out.push(ch);
+                }
+                i += ch.len_utf8();
             }
         }
     }
     normalize_whitespace(&out)
+}
+
+const RTF_SKIP_DESTINATIONS: &[&str] = &[
+    "bkmkend",
+    "bkmkstart",
+    "colortbl",
+    "colorschememapping",
+    "datastore",
+    "filetbl",
+    "fldinst",
+    "fonttbl",
+    "footer",
+    "footerf",
+    "footerl",
+    "footerr",
+    "generator",
+    "header",
+    "headerf",
+    "headerl",
+    "headerr",
+    "info",
+    "latentstyles",
+    "listoverridetable",
+    "listtable",
+    "nonshppict",
+    "object",
+    "pict",
+    "revtbl",
+    "rsidtbl",
+    "shp",
+    "shpinst",
+    "stylesheet",
+    "themedata",
+    "xmlnstbl",
+];
+
+struct RtfGroupState {
+    skip: bool,
+    uc: usize,
+}
+
+fn parse_rtf_number(bytes: &[u8], start: usize) -> (Option<i32>, usize) {
+    let mut i = start;
+    let negative = if i < bytes.len() && bytes[i] == b'-' {
+        i += 1;
+        true
+    } else {
+        false
+    };
+    let digits_start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if digits_start == i {
+        return (None, start);
+    }
+    let value = std::str::from_utf8(&bytes[digits_start..i])
+        .ok()
+        .and_then(|digits| digits.parse::<i64>().ok())
+        .unwrap_or(0);
+    let value = if negative { -value } else { value };
+    let value = value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    (Some(value), i)
+}
+
+fn decode_rtf_unicode(code: i32) -> Option<char> {
+    let code = if code < 0 { code + 65536 } else { code };
+    u32::try_from(code).ok().and_then(char::from_u32)
+}
+
+fn skip_rtf_fallback_chars(rtf: &str, mut i: usize, count: usize) -> usize {
+    let bytes = rtf.as_bytes();
+    for _ in 0..count {
+        if i >= bytes.len() {
+            break;
+        }
+        match bytes[i] {
+            b'{' | b'}' => break,
+            b'\\' => {
+                if i + 1 >= bytes.len() {
+                    i += 1;
+                } else if bytes[i + 1] == b'\'' && i + 3 < bytes.len() {
+                    i += 4;
+                } else if bytes[i + 1].is_ascii_alphabetic() {
+                    break;
+                } else {
+                    i += 2;
+                }
+            }
+            _ => {
+                let len = rtf[i..].chars().next().map_or(1, char::len_utf8);
+                i += len;
+            }
+        }
+    }
+    i
 }
 
 /// Maps a byte from RTF's default `\ansi` (Windows-1252) charset to Unicode.
@@ -192,31 +355,63 @@ fn strip_script_and_style(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut pos = 0;
     while pos < html.len() {
-        let script = lower[pos..].find("<script").map(|offset| pos + offset);
-        let style = lower[pos..].find("<style").map(|offset| pos + offset);
+        let script = find_html_open_tag(&lower, pos, "script");
+        let style = find_html_open_tag(&lower, pos, "style");
         let next = match (script, style) {
-            (Some(script), Some(style)) if style < script => Some((style, "</style")),
-            (Some(script), _) => Some((script, "</script")),
-            (None, Some(style)) => Some((style, "</style")),
+            (Some(script), Some(style)) if style < script => Some((style, "style")),
+            (Some(script), _) => Some((script, "script")),
+            (None, Some(style)) => Some((style, "style")),
             (None, None) => None,
         };
-        let Some((idx, close_tag)) = next else {
+        let Some((idx, tag)) = next else {
             out.push_str(&html[pos..]);
             break;
         };
         out.push_str(&html[pos..idx]);
-        match lower[idx..].find(close_tag) {
-            Some(offset) => {
-                let close_idx = idx + offset;
-                match html[close_idx..].find('>') {
-                    Some(gt) => pos = close_idx + gt + 1,
-                    None => pos = html.len(),
-                }
-            }
+        match find_html_close_tag(&lower, idx + 1 + tag.len(), tag) {
+            Some(close_idx) => match html[close_idx..].find('>') {
+                Some(gt) => pos = close_idx + gt + 1,
+                None => pos = html.len(),
+            },
             None => pos = html.len(),
         }
     }
     out
+}
+
+fn find_html_open_tag(lower: &str, from: usize, name: &str) -> Option<usize> {
+    let needle = format!("<{name}");
+    let mut search = from;
+    while let Some(rel) = lower[search..].find(&needle) {
+        let idx = search + rel;
+        let after = idx + needle.len();
+        if is_html_tag_boundary(lower.as_bytes().get(after).copied(), true) {
+            return Some(idx);
+        }
+        search = after;
+    }
+    None
+}
+
+fn find_html_close_tag(lower: &str, from: usize, name: &str) -> Option<usize> {
+    let needle = format!("</{name}");
+    let mut search = from;
+    while let Some(rel) = lower[search..].find(&needle) {
+        let idx = search + rel;
+        let after = idx + needle.len();
+        if is_html_tag_boundary(lower.as_bytes().get(after).copied(), false) {
+            return Some(idx);
+        }
+        search = after;
+    }
+    None
+}
+
+fn is_html_tag_boundary(byte: Option<u8>, allow_slash: bool) -> bool {
+    match byte {
+        None => true,
+        Some(byte) => byte.is_ascii_whitespace() || byte == b'>' || (allow_slash && byte == b'/'),
+    }
 }
 
 fn strip_tags_preserving_blocks(html: &str) -> String {
@@ -609,6 +804,66 @@ mod tests {
             rtf_bytes_to_string(&[b'{', b'c', b'a', b'f', 0xE9, b'}']),
             "{café}"
         );
+    }
+
+    #[test]
+    fn decodes_utf8_text_in_rtf_payloads() {
+        assert_eq!(rtf_to_plain_text("{\\rtf1 café — 日本語}"), "café — 日本語");
+    }
+
+    #[test]
+    fn skips_rtf_metadata_groups() {
+        let rtf = concat!(
+            "{\\rtf1",
+            "{\\fonttbl{\\f0 Arial;}}",
+            "{\\colortbl;\\red255\\green0\\blue0;}",
+            "{\\stylesheet{\\s0 Normal;}}",
+            "{\\info{\\title Secret}}",
+            "{\\*\\generator AmeUI;}",
+            "{\\pict\\pngblip 89504e47}",
+            "Hello}"
+        );
+        assert_eq!(rtf_to_plain_text(rtf), "Hello");
+    }
+
+    #[test]
+    fn honors_rtf_unicode_fallback_counts() {
+        assert_eq!(rtf_to_plain_text("{\\rtf1\\uc2\\u9731?? snow}"), "☃ snow");
+        assert_eq!(rtf_to_plain_text("{\\rtf1\\uc0\\u9731?}"), "☃?");
+        assert_eq!(
+            rtf_to_plain_text("{\\rtf1\\uc0{\\u9731}A{\\uc1\\u9732?}B}"),
+            "☃A☄B"
+        );
+        assert_eq!(rtf_to_plain_text("{\\rtf1\\u9731\\'3f snow}"), "☃ snow");
+        assert_eq!(
+            rtf_to_plain_text("{\\rtf1\\ul underlined\\ulnone text}"),
+            "underlined text"
+        );
+    }
+
+    #[test]
+    fn matches_exact_script_and_style_tags() {
+        assert_eq!(html_to_plain_text("<scripture>keep</scripture>"), "keep");
+        assert_eq!(html_to_plain_text("<styles>keep</styles>"), "keep");
+        assert_eq!(html_to_plain_text("<stylesheet>keep</stylesheet>"), "keep");
+        assert_eq!(
+            html_to_plain_text("<script type=\"text/javascript\">alert(1)</script>safe"),
+            "safe"
+        );
+        assert_eq!(
+            html_to_plain_text("<style media=\"all\">p{color:red}</style>styled"),
+            "styled"
+        );
+    }
+
+    #[test]
+    fn standalone_converters_clamp_oversized_payloads() {
+        let huge = "a".repeat(MAX_RICH_CLIPBOARD_BYTES + 17);
+        assert_eq!(html_to_plain_text(&huge).len(), MAX_RICH_CLIPBOARD_BYTES);
+        assert_eq!(rtf_to_plain_text(&huge).len(), MAX_RICH_CLIPBOARD_BYTES);
+        let multibyte = format!("a{}", "é".repeat(MAX_RICH_CLIPBOARD_BYTES / 2 + 2));
+        assert!(html_to_plain_text(&multibyte).len() <= MAX_RICH_CLIPBOARD_BYTES);
+        assert!(rtf_to_plain_text(&multibyte).len() <= MAX_RICH_CLIPBOARD_BYTES);
     }
 
     #[test]
