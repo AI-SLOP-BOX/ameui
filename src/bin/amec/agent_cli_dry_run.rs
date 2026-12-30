@@ -3,22 +3,18 @@
 use super::agent_cli_targets::collect_targets;
 use super::*;
 
-fn actions_in_source(source: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("action ") {
-            let name = rest
-                .trim_start_matches("undoable ")
-                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-                .next()
-                .unwrap_or("");
-            if !name.is_empty() && !names.iter().any(|item| item == name) {
-                names.push(name.to_owned());
-            }
-        }
-    }
-    names
+fn selector_matches(selector: &crate::target_selector::TargetSelector, target: &Value) -> bool {
+    use crate::target_selector::SelectorClause;
+    selector.clauses.iter().all(|clause| {
+        let (field, expected) = match clause {
+            SelectorClause::Id(value) => ("id", value),
+            SelectorClause::Role(value) => ("role", value),
+            SelectorClause::Name(value) => ("label", value),
+            SelectorClause::Action(value) => ("action", value),
+            SelectorClause::Binding(value) => ("binding", value),
+        };
+        target[field].as_str() == Some(expected.as_str())
+    })
 }
 
 pub(crate) fn dry_run_command(
@@ -47,30 +43,53 @@ pub(crate) fn dry_run_command(
     };
     let tree = runtime.view_tree().map_err(|error| error.to_string())?;
     let targets = collect_targets(&tree, 1.0, source);
-    let mut actions = runtime.declared_action_names();
-    for name in actions_in_source(source) {
-        if !actions.iter().any(|item| item == &name) {
-            actions.push(name);
-        }
-    }
+    let actions = runtime.declared_action_names();
     let mut results = Vec::new();
     let mut ok = true;
     for step in &steps {
-        let op = step.get("op").and_then(Value::as_str).unwrap_or("");
-        let label = step.get("label").and_then(Value::as_str).unwrap_or("");
+        let op = step
+            .get("op")
+            .or_else(|| step.get("type"))
+            .or_else(|| step.get("kind"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let target = step
+            .get("target")
+            .or_else(|| step.get("selector"))
+            .or_else(|| step.get("label"))
+            .or_else(|| step.get("field"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
         let (resolved, reason) = match op {
             "click" | "type" => {
-                let need_typable = op == "type";
-                match targets.iter().find(|target| {
-                    target["label"].as_str() == Some(label)
-                        && (if need_typable {
-                            target["typable"].as_bool() == Some(true)
-                        } else {
-                            target["clickable"].as_bool() == Some(true)
-                        })
-                }) {
-                    Some(_) => (true, "target resolved".to_owned()),
-                    None => (false, format!("no {op} target labelled `{label}` found")),
+                if target.is_empty() {
+                    (false, format!("{op} requires target/label"))
+                } else if let Some(selector) = crate::target_selector::parse_selector(target)
+                    .map_err(|error| format!("{error}"))?
+                {
+                    let matched = targets.iter().any(|candidate| {
+                        selector_matches(&selector, candidate)
+                            && (op != "type" || candidate["typable"].as_bool() == Some(true))
+                            && (op != "click" || candidate["clickable"].as_bool() == Some(true))
+                    });
+                    if matched {
+                        (true, "target selector resolved".to_owned())
+                    } else {
+                        (false, format!("no {op} target matched selector `{target}`"))
+                    }
+                } else {
+                    let need_typable = op == "type";
+                    match targets.iter().find(|candidate| {
+                        candidate["label"].as_str() == Some(target)
+                            && (if need_typable {
+                                candidate["typable"].as_bool() == Some(true)
+                            } else {
+                                candidate["clickable"].as_bool() == Some(true)
+                            })
+                    }) {
+                        Some(_) => (true, "target resolved".to_owned()),
+                        None => (false, format!("no {op} target labelled `{target}` found")),
+                    }
                 }
             }
             "action" => {
@@ -81,6 +100,11 @@ pub(crate) fn dry_run_command(
                     (false, format!("action `{name}` is not declared"))
                 }
             }
+            "key" | "key_press" | "scroll" | "drag" | "tab" | "pointer" | "wait"
+            | "wait_for" | "assert_text" | "assert_state" | "assert_target"
+            | "assert_enabled" | "assert_visible" | "assert_focused"
+            | "probe_focus_order" | "probe_motion" | "probe_microinteractions"
+            | "screenshot" | "snapshot" => (true, "supported scenario op".to_owned()),
             other => (false, format!("unknown scenario op `{other}`")),
         };
         if !resolved {
@@ -88,7 +112,7 @@ pub(crate) fn dry_run_command(
         }
         results.push(json!({
             "op": op,
-            "label": label,
+            "label": target,
             "resolved": resolved,
             "reason": reason,
         }));
