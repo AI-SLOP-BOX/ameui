@@ -9,6 +9,11 @@ use std::time::{Duration, Instant};
 /// Maximum bytes retained from each captured output stream.
 pub(crate) const DEFAULT_MAX_OUTPUT_BYTES: usize = 256 * 1024;
 
+/// Default timeout applied to non-interactive external helpers so a hung tool
+/// cannot block its caller indefinitely. Interactive dialogs and pickers opt
+/// out via [`CliCommand::no_timeout`].
+pub(crate) const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -99,7 +104,10 @@ where
 /// Builder around a hardened `Command` invocation:
 /// - applies `CREATE_NO_WINDOW` on Windows,
 /// - bounds captured stdout/stderr to [`DEFAULT_MAX_OUTPUT_BYTES`] by default,
-/// - supports an optional timeout that kills the child and joins its readers,
+/// - applies [`DEFAULT_TIMEOUT`] unless the caller opts out with
+///   [`CliCommand::no_timeout`] or overrides it with [`CliCommand::timeout`],
+/// - on timeout terminates the child (and its process group on Unix) without
+///   blocking on pipe reader threads held open by surviving descendants,
 /// - maps missing binaries and non-zero exits to [`CliError`].
 pub(crate) struct CliCommand {
     program: String,
@@ -116,7 +124,7 @@ impl CliCommand {
             args: Vec::new(),
             env: Vec::new(),
             stdin: None,
-            timeout: None,
+            timeout: Some(DEFAULT_TIMEOUT),
         }
     }
 
@@ -148,6 +156,13 @@ impl CliCommand {
 
     pub(crate) fn timeout(&mut self, timeout: Duration) -> &mut Self {
         self.timeout = Some(timeout);
+        self
+    }
+
+    /// Opt out of the default timeout for interactive dialogs and pickers that
+    /// must wait for user input.
+    pub(crate) fn no_timeout(&mut self) -> &mut Self {
+        self.timeout = None;
         self
     }
 
@@ -186,6 +201,13 @@ impl CliCommand {
             use std::os::windows::process::CommandExt;
             command.creation_flags(CREATE_NO_WINDOW);
         }
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            // Make the child its own process group leader so a timeout can
+            // terminate descendants that inherited the stdout/stderr pipes.
+            command.process_group(0);
+        }
 
         let mut child = command.spawn().map_err(|error| self.spawn_error(error))?;
         let stdin_thread = self.stdin.as_ref().and_then(|input| {
@@ -211,17 +233,21 @@ impl CliCommand {
             Some(timeout) => wait_with_timeout(&mut child, timeout),
             None => child.wait().map(Some),
         };
-        let stdout = stdout_thread.join().unwrap_or_default();
-        let stderr = stderr_thread.join().unwrap_or_default();
-        if let Some(thread) = stdin_thread {
-            let _ = thread.join();
-        }
         match wait {
-            Ok(Some(status)) => Ok(Output {
-                status,
-                stdout,
-                stderr,
-            }),
+            Ok(Some(status)) => {
+                let stdout = stdout_thread.join().unwrap_or_default();
+                let stderr = stderr_thread.join().unwrap_or_default();
+                if let Some(thread) = stdin_thread {
+                    let _ = thread.join();
+                }
+                Ok(Output {
+                    status,
+                    stdout,
+                    stderr,
+                })
+            }
+            // Do not join the reader threads here: a surviving descendant that
+            // inherited the pipes would keep them open and block the join.
             Ok(None) => Err(CliError::Timeout {
                 program: self.program.clone(),
                 timeout: self.timeout.unwrap_or_default(),
@@ -268,12 +294,34 @@ fn wait_with_timeout(child: &mut Child, timeout: Duration) -> std::io::Result<Op
             return Ok(Some(status));
         }
         if Instant::now() >= deadline {
-            let _ = child.kill();
+            terminate_process_tree(child);
             let _ = child.wait();
             return Ok(None);
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+#[cfg(unix)]
+fn terminate_process_tree(child: &mut Child) {
+    const SIGKILL: i32 = 9;
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let pid = child.id() as i32;
+    if pid > 0 {
+        // SAFETY: `pid` is the child we spawned as leader of its own process
+        // group, so `-pid` targets only that child and its descendants.
+        unsafe {
+            kill(-pid, SIGKILL);
+        }
+    }
+    let _ = child.kill();
+}
+
+#[cfg(not(unix))]
+fn terminate_process_tree(child: &mut Child) {
+    let _ = child.kill();
 }
 
 fn read_bounded(mut reader: impl Read, limit: usize) -> Vec<u8> {
@@ -377,6 +425,14 @@ mod tests {
         assert!(error.to_string().contains("boom"));
     }
 
+    #[test]
+    fn new_commands_default_to_a_bounded_timeout() {
+        let mut command = CliCommand::new("sh");
+        assert_eq!(command.timeout, Some(DEFAULT_TIMEOUT));
+        command.no_timeout();
+        assert_eq!(command.timeout, None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn timeout_kills_the_child_process() {
@@ -399,6 +455,19 @@ mod tests {
         let output = command.run().unwrap();
         assert!(output.status.success());
         assert_eq!(output.stdout, b"value:payload");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_returns_without_waiting_for_grandchild_pipes() {
+        let mut command = CliCommand::new("sh");
+        command
+            .args(["-c", "sleep 30 & sleep 30"])
+            .timeout(Duration::from_millis(50));
+        let started = Instant::now();
+        let error = command.run().unwrap_err();
+        assert!(matches!(error, CliError::Timeout { .. }));
+        assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[cfg(unix)]

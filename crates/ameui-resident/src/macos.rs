@@ -4,7 +4,10 @@ use std::ptr::null_mut;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL};
 
-use super::{BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane};
+use super::{
+    BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane,
+    validate_custom_settings_uri,
+};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -85,8 +88,36 @@ const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 0x0010_0000;
 const K_AX_VALUE_CGRECT_TYPE: i32 = 3;
 const K_VK_ANSI_V: u16 = 0x09;
 
-fn cf_str(c_str: &CStr) -> *const c_void {
-    unsafe { CFStringCreateWithCString(null_mut(), c_str.as_ptr(), K_CF_STRING_ENCODING_UTF8) }
+struct CFType(*const c_void);
+
+impl CFType {
+    fn new(ptr: *const c_void) -> Option<Self> {
+        if ptr.is_null() { None } else { Some(Self(ptr)) }
+    }
+
+    const fn as_ptr(&self) -> *const c_void {
+        self.0
+    }
+}
+
+impl Drop for CFType {
+    fn drop(&mut self) {
+        unsafe { CFRelease(self.0) };
+    }
+}
+
+struct CGImage(*mut c_void);
+
+impl Drop for CGImage {
+    fn drop(&mut self) {
+        unsafe { CGImageRelease(self.0) };
+    }
+}
+
+fn cf_str(c_str: &CStr) -> Option<CFType> {
+    let ptr =
+        unsafe { CFStringCreateWithCString(null_mut(), c_str.as_ptr(), K_CF_STRING_ENCODING_UTF8) };
+    CFType::new(ptr)
 }
 
 /// macOS native resident backend using CoreGraphics, ApplicationServices AX, and NSWorkspace.
@@ -100,8 +131,8 @@ impl MacOsResidentBackend {
         unsafe { AXIsProcessTrusted() }
     }
 
-    fn settings_url(pane: &SystemSettingsPane) -> String {
-        match pane {
+    fn settings_url(pane: &SystemSettingsPane) -> Result<String, BridgeError> {
+        let url = match pane {
             SystemSettingsPane::ScreenCapture => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
                     .to_owned()
@@ -120,50 +151,66 @@ impl MacOsResidentBackend {
             SystemSettingsPane::Privacy => {
                 "x-apple.systempreferences:com.apple.preference.security".to_owned()
             }
-            SystemSettingsPane::Custom(uri) => uri.clone(),
-        }
+            SystemSettingsPane::Custom(uri) => {
+                validate_custom_settings_uri(uri, "x-apple.systempreferences")?;
+                uri.clone()
+            }
+        };
+        Ok(url)
     }
 }
 
 impl ResidentSystemBackend for MacOsResidentBackend {
     fn system_caret_rect(&self) -> Result<Option<ScreenRect>, BridgeError> {
         unsafe {
-            let sys = AXUIElementCreateSystemWide();
-            if sys.is_null() {
+            let Some(sys) = CFType::new(AXUIElementCreateSystemWide()) else {
                 return Ok(None);
-            }
-            let attr_focused = cf_str(c"AXFocusedUIElement");
+            };
+            let Some(attr_focused) = cf_str(c"AXFocusedUIElement") else {
+                return Ok(None);
+            };
             let mut focused: *mut c_void = null_mut();
-            let err = AXUIElementCopyAttributeValue(sys, attr_focused, &mut focused);
-            CFRelease(attr_focused);
-            CFRelease(sys);
-            if err != 0 || focused.is_null() {
+            let err =
+                AXUIElementCopyAttributeValue(sys.as_ptr(), attr_focused.as_ptr(), &mut focused);
+            if err != 0 {
                 return Ok(None);
             }
+            let Some(focused) = CFType::new(focused) else {
+                return Ok(None);
+            };
 
-            let attr_range = cf_str(c"AXSelectedTextRange");
+            let Some(attr_range) = cf_str(c"AXSelectedTextRange") else {
+                return Ok(None);
+            };
             let mut range_val: *mut c_void = null_mut();
-            let err = AXUIElementCopyAttributeValue(focused, attr_range, &mut range_val);
-            CFRelease(attr_range);
-            if err != 0 || range_val.is_null() {
-                CFRelease(focused);
+            let err = AXUIElementCopyAttributeValue(
+                focused.as_ptr(),
+                attr_range.as_ptr(),
+                &mut range_val,
+            );
+            if err != 0 {
                 return Ok(None);
             }
+            let Some(range_val) = CFType::new(range_val) else {
+                return Ok(None);
+            };
 
-            let attr_bounds = cf_str(c"AXBoundsForRange");
+            let Some(attr_bounds) = cf_str(c"AXBoundsForRange") else {
+                return Ok(None);
+            };
             let mut bounds_val: *mut c_void = null_mut();
             let err = AXUIElementCopyParameterizedAttributeValue(
-                focused,
-                attr_bounds,
-                range_val,
+                focused.as_ptr(),
+                attr_bounds.as_ptr(),
+                range_val.as_ptr(),
                 &mut bounds_val,
             );
-            CFRelease(attr_bounds);
-            CFRelease(range_val);
-            CFRelease(focused);
-            if err != 0 || bounds_val.is_null() {
+            if err != 0 {
                 return Ok(None);
             }
+            let Some(bounds_val) = CFType::new(bounds_val) else {
+                return Ok(None);
+            };
 
             let mut rect = CGRect {
                 origin: CGPoint { x: 0.0, y: 0.0 },
@@ -173,11 +220,10 @@ impl ResidentSystemBackend for MacOsResidentBackend {
                 },
             };
             let ok = AXValueGetValue(
-                bounds_val,
+                bounds_val.as_ptr(),
                 K_AX_VALUE_CGRECT_TYPE,
                 (&mut rect as *mut CGRect).cast::<c_void>(),
             );
-            CFRelease(bounds_val);
             if !ok {
                 return Ok(None);
             }
@@ -192,14 +238,12 @@ impl ResidentSystemBackend for MacOsResidentBackend {
 
     fn cursor_screen_position(&self) -> Result<(f64, f64), BridgeError> {
         unsafe {
-            let event = CGEventCreate(null_mut());
-            if event.is_null() {
+            let Some(event) = CFType::new(CGEventCreate(null_mut())) else {
                 return Err(BridgeError::Failed(
                     "CGEventCreate returned null".to_owned(),
                 ));
-            }
-            let loc = CGEventGetLocation(event);
-            CFRelease(event);
+            };
+            let loc = CGEventGetLocation(event.as_ptr());
             Ok((loc.x, loc.y))
         }
     }
@@ -207,50 +251,76 @@ impl ResidentSystemBackend for MacOsResidentBackend {
     fn capture_display(&self, display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
         unsafe {
             let did = display_id.unwrap_or_else(|| CGMainDisplayID());
-            let image = CGDisplayCreateImage(did);
-            if image.is_null() {
+            let image_ptr = CGDisplayCreateImage(did);
+            if image_ptr.is_null() {
                 return Err(BridgeError::PermissionDenied(
                     "CGDisplayCreateImage returned null (Screen Recording permission may be required)".to_owned(),
                 ));
             }
-            let width = CGImageGetWidth(image);
-            let height = CGImageGetHeight(image);
-            let bytes_per_row = CGImageGetBytesPerRow(image);
+            let image = CGImage(image_ptr);
+            let width = CGImageGetWidth(image.0);
+            let height = CGImageGetHeight(image.0);
+            let bytes_per_row = CGImageGetBytesPerRow(image.0);
             let logical_wide = CGDisplayPixelsWide(did).max(1);
             let scale_factor = (width as f64 / logical_wide as f64).max(1.0);
-            let provider = CGImageGetDataProvider(image);
+            let provider = CGImageGetDataProvider(image.0);
             if provider.is_null() {
-                CGImageRelease(image);
                 return Err(BridgeError::Failed(
                     "CGImageGetDataProvider returned null".to_owned(),
                 ));
             }
-            let data = CGDataProviderCopyData(provider);
-            if data.is_null() {
-                CGImageRelease(image);
+            let Some(data) = CFType::new(CGDataProviderCopyData(provider)) else {
                 return Err(BridgeError::Failed(
                     "CGDataProviderCopyData returned null".to_owned(),
                 ));
+            };
+            let ptr = CFDataGetBytePtr(data.as_ptr());
+            let len = CFDataGetLength(data.as_ptr()).max(0) as usize;
+            if ptr.is_null() || len == 0 {
+                return Err(BridgeError::Failed(
+                    "CFDataGetBytePtr returned null or empty image data".to_owned(),
+                ));
             }
-            let ptr = CFDataGetBytePtr(data);
-            let len = CFDataGetLength(data).max(0) as usize;
             let raw = std::slice::from_raw_parts(ptr, len);
-            let mut rgba_bytes = Vec::with_capacity(width * height * 4);
+            let row_bytes = width
+                .checked_mul(4)
+                .ok_or_else(|| BridgeError::Failed("display row byte size overflow".to_owned()))?;
+            if width == 0 || height == 0 || bytes_per_row < row_bytes {
+                return Err(BridgeError::Failed(
+                    "invalid display image geometry".to_owned(),
+                ));
+            }
+            let required_len = height
+                .checked_mul(bytes_per_row)
+                .ok_or_else(|| BridgeError::Failed("display image size overflow".to_owned()))?;
+            if raw.len() < required_len {
+                return Err(BridgeError::Failed(format!(
+                    "CFData length {} is smaller than required image size {required_len}",
+                    raw.len()
+                )));
+            }
+            let capacity = width
+                .checked_mul(height)
+                .and_then(|pixels| pixels.checked_mul(4))
+                .ok_or_else(|| BridgeError::Failed("RGBA buffer size overflow".to_owned()))?;
+            let mut rgba_bytes = Vec::with_capacity(capacity);
             for y in 0..height {
                 let row_start = y * bytes_per_row;
                 for x in 0..width {
                     let idx = row_start + x * 4;
-                    if idx + 3 < raw.len() {
-                        // CGDisplayCreateImage returns BGRA8
-                        rgba_bytes.push(raw[idx + 2]);
-                        rgba_bytes.push(raw[idx + 1]);
-                        rgba_bytes.push(raw[idx]);
-                        rgba_bytes.push(raw[idx + 3]);
-                    }
+                    // CGDisplayCreateImage returns BGRA8
+                    rgba_bytes.push(raw[idx + 2]);
+                    rgba_bytes.push(raw[idx + 1]);
+                    rgba_bytes.push(raw[idx]);
+                    rgba_bytes.push(raw[idx + 3]);
                 }
             }
-            CFRelease(data);
-            CGImageRelease(image);
+            if rgba_bytes.len() != capacity {
+                return Err(BridgeError::Failed(format!(
+                    "RGBA buffer length {} does not match expected {capacity}",
+                    rgba_bytes.len()
+                )));
+            }
             Ok(CapturedDisplay {
                 width: width as u32,
                 height: height as u32,
@@ -262,31 +332,28 @@ impl ResidentSystemBackend for MacOsResidentBackend {
 
     fn paste_to_previous_app(&self) -> Result<(), BridgeError> {
         unsafe {
-            let down = CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, true);
-            let up = CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, false);
-            if down.is_null() || up.is_null() {
-                if !down.is_null() {
-                    CFRelease(down);
-                }
-                if !up.is_null() {
-                    CFRelease(up);
-                }
+            let Some(down) = CFType::new(CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, true))
+            else {
                 return Err(BridgeError::Failed(
                     "CGEventCreateKeyboardEvent returned null".to_owned(),
                 ));
-            }
-            CGEventSetFlags(down, K_CG_EVENT_FLAG_MASK_COMMAND);
-            CGEventSetFlags(up, K_CG_EVENT_FLAG_MASK_COMMAND);
-            CGEventPost(K_CG_HID_EVENT_TAP, down);
-            CGEventPost(K_CG_HID_EVENT_TAP, up);
-            CFRelease(down);
-            CFRelease(up);
+            };
+            let Some(up) = CFType::new(CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, false))
+            else {
+                return Err(BridgeError::Failed(
+                    "CGEventCreateKeyboardEvent returned null".to_owned(),
+                ));
+            };
+            CGEventSetFlags(down.as_ptr().cast_mut(), K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventSetFlags(up.as_ptr().cast_mut(), K_CG_EVENT_FLAG_MASK_COMMAND);
+            CGEventPost(K_CG_HID_EVENT_TAP, down.as_ptr().cast_mut());
+            CGEventPost(K_CG_HID_EVENT_TAP, up.as_ptr().cast_mut());
             Ok(())
         }
     }
 
     fn open_system_settings_pane(&self, pane: SystemSettingsPane) -> Result<(), BridgeError> {
-        let url_string = Self::settings_url(&pane);
+        let url_string = Self::settings_url(&pane)?;
         unsafe {
             let ns_str = NSString::from_str(&url_string);
             let Some(url) = NSURL::URLWithString(&ns_str) else {

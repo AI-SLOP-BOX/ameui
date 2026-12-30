@@ -28,6 +28,23 @@ pub enum SystemSettingsPane {
     Custom(String),
 }
 
+#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+pub(crate) fn validate_custom_settings_uri(
+    uri: &str,
+    allowed_scheme: &str,
+) -> Result<(), BridgeError> {
+    let has_control_or_space = uri.chars().any(|c| c.is_control() || c.is_whitespace());
+    let has_allowed_scheme = uri.split_once(':').is_some_and(|(scheme, rest)| {
+        scheme.eq_ignore_ascii_case(allowed_scheme) && !rest.is_empty()
+    });
+    if has_control_or_space || !has_allowed_scheme {
+        return Err(BridgeError::Failed(format!(
+            "unsupported settings URI (expected `{allowed_scheme}:`): `{uri}`"
+        )));
+    }
+    Ok(())
+}
+
 /// Metadata & screen bounds for an external OS window tracked by an overlay.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackedWindow {
@@ -414,6 +431,42 @@ mod tests {
         .expect("paste must succeed");
         assert!(backend.pasted.load(std::sync::atomic::Ordering::SeqCst));
         assert_eq!(clipboard.text.as_deref(), Some("original-secret"));
+    }
+
+    #[test]
+    fn custom_settings_uri_validation_enforces_scheme_and_rejects_control_chars() {
+        assert!(
+            validate_custom_settings_uri(
+                "x-apple.systempreferences:com.apple.preference.security",
+                "x-apple.systempreferences"
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_custom_settings_uri("ms-settings:privacy-microphone", "ms-settings").is_ok()
+        );
+        assert!(validate_custom_settings_uri("MS-SETTINGS:privacy", "ms-settings").is_ok());
+
+        for bad in [
+            "",
+            "ms-settings",
+            "ms-settings:",
+            "https://example.invalid",
+            "ms-settings:privacy-microphone\n",
+            "ms-settings:privacy microphone",
+            "ms-settings:privacy\0",
+            "javascript:alert(1)",
+        ] {
+            assert!(
+                validate_custom_settings_uri(bad, "ms-settings").is_err(),
+                "expected `{bad}` to be rejected"
+            );
+        }
+
+        assert!(
+            validate_custom_settings_uri("ms-settings:privacy", "x-apple.systempreferences")
+                .is_err()
+        );
     }
 
     #[test]

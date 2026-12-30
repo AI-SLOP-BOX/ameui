@@ -295,7 +295,10 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     #[cfg(target_os = "macos")]
     {
         let script = applescript_color_script(initial);
-        match super::cli_runner::osascript_command(&script).run() {
+        match super::cli_runner::osascript_command(&script)
+            .no_timeout()
+            .run()
+        {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
                 match parse_applescript_color(&text) {
@@ -325,7 +328,10 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     #[cfg(target_os = "windows")]
     {
         let script = powershell_color_script(initial);
-        match super::cli_runner::powershell_command(&script).run() {
+        match super::cli_runner::powershell_command(&script)
+            .no_timeout()
+            .run()
+        {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
                 if text.trim().eq_ignore_ascii_case("cancelled") {
@@ -356,6 +362,7 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     {
         let output = super::cli_runner::CliCommand::new("zenity")
             .args(zenity_color_args(initial))
+            .no_timeout()
             .run();
         match output {
             Ok(out) if out.status.success() => {
@@ -377,6 +384,7 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
                 .arg(format_rgba_hex(c)[..7].to_string());
         }
         cmd.arg("--getcolor");
+        cmd.no_timeout();
         match cmd.run() {
             Ok(out) if out.status.success() => {
                 let text = String::from_utf8_lossy(&out.stdout);

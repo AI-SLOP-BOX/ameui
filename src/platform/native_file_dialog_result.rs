@@ -9,11 +9,13 @@ fn run_linux_dialog(
 ) -> Result<std::process::Output, String> {
     match super::cli_runner::CliCommand::new("zenity")
         .args(zenity_args)
+        .no_timeout()
         .run()
     {
         Ok(output) => Ok(output),
         Err(zenity_err) => super::cli_runner::CliCommand::new("kdialog")
             .args(kdialog_args)
+            .no_timeout()
             .run()
             .map_err(|kdialog_err| {
                 format!(
@@ -125,6 +127,7 @@ impl NativeFileDialog {
             }
             script.push_str(" as «class furl»");
             let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
@@ -146,7 +149,10 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
+                script.push_str(&format!(
+                    " $f.Title = '{}';",
+                    super::escape_powershell_single_quoted(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -159,6 +165,7 @@ impl NativeFileDialog {
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
@@ -263,6 +270,7 @@ impl NativeFileDialog {
                 "set items_ to ({script})\nset out_ to \"\"\nrepeat with f_ in items_\nset out_ to out_ & POSIX path of f_ & linefeed\nend repeat\nreturn out_"
             );
             let output = super::cli_runner::osascript_command(&full_script)
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
@@ -286,7 +294,10 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog; $f.Multiselect = $true;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
+                script.push_str(&format!(
+                    " $f.Title = '{}';",
+                    super::escape_powershell_single_quoted(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -299,6 +310,7 @@ impl NativeFileDialog {
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileNames | ForEach-Object { Write-Output $_ } }");
             let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
                 .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {

@@ -209,6 +209,7 @@ impl NativeFileDialog {
             }
             script.push_str(" as «class furl»");
             let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .no_timeout()
                 .run()
                 .ok()?;
             if output.status.success() {
@@ -228,7 +229,10 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
+                script.push_str(&format!(
+                    " $f.Title = '{}';",
+                    super::escape_powershell_single_quoted(title)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -240,7 +244,10 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
-            let output = super::cli_runner::powershell_command(&script).run().ok()?;
+            let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
+                .run()
+                .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -265,6 +272,7 @@ impl NativeFileDialog {
             for arg in super::format_zenity_file_filters(&self.filters) {
                 cmd.arg(arg);
             }
+            cmd.no_timeout();
             let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
@@ -282,6 +290,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
+                    kcmd.no_timeout();
                     kcmd.run().ok()?
                 }
             };
@@ -328,6 +337,7 @@ impl NativeFileDialog {
             }
             script.push_str(" as «class furl»");
             let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .no_timeout()
                 .run()
                 .ok()?;
             if output.status.success() {
@@ -358,7 +368,10 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }");
-            let output = super::cli_runner::powershell_command(&script).run().ok()?;
+            let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
+                .run()
+                .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -379,6 +392,7 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 cmd.arg(format!("--filename={}/", dir.display()));
             }
+            cmd.no_timeout();
             let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
@@ -393,6 +407,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
+                    kcmd.no_timeout();
                     kcmd.run().ok()?
                 }
             };
@@ -445,6 +460,7 @@ impl NativeFileDialog {
             }
             script.push_str(" as «class furl»");
             let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .no_timeout()
                 .run()
                 .ok()?;
             if output.status.success() {
@@ -463,10 +479,16 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.SaveFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
+                script.push_str(&format!(
+                    " $f.Title = '{}';",
+                    super::escape_powershell_single_quoted(title)
+                ));
             }
             if let Some(name) = &self.file_name {
-                script.push_str(&format!(" $f.FileName = '{}';", super::escape_powershell_single_quoted(name)));
+                script.push_str(&format!(
+                    " $f.FileName = '{}';",
+                    super::escape_powershell_single_quoted(name)
+                ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
@@ -478,7 +500,10 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
-            let output = super::cli_runner::powershell_command(&script).run().ok()?;
+            let output = super::cli_runner::powershell_command(&script)
+                .no_timeout()
+                .run()
+                .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -513,6 +538,7 @@ impl NativeFileDialog {
             for arg in super::format_zenity_file_filters(&self.filters) {
                 cmd.arg(arg);
             }
+            cmd.no_timeout();
             let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
@@ -528,6 +554,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
+                    kcmd.no_timeout();
                     kcmd.run().ok()?
                 }
             };
