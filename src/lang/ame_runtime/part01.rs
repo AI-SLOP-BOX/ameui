@@ -427,6 +427,7 @@ impl AmeRuntime {
         for (name, value) in updates {
             if self.states.get(name) != Some(&value) {
                 self.states.insert(name.to_owned(), value);
+                self.bump_binding_generation(name);
                 changed = true;
             }
         }

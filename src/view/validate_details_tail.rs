@@ -4,16 +4,14 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
     match &node.kind {
         ViewKind::ScrollView {
             height, scroll_to, ..
-        } if *height == 0
-            || *height > 16_384
+        } if *height > 16_384
             || scroll_to.is_some_and(|offset| !(-1..=9_007_199_254_740_991).contains(&offset)) =>
         {
             return Err("scroll view height or command is outside the supported range".to_owned());
         }
         ViewKind::HorizontalScrollView {
             width, scroll_to, ..
-        } if *width == 0
-            || *width > 32768
+        } if *width > 32768
             || scroll_to.is_some_and(|offset| !(-1..=9_007_199_254_740_991).contains(&offset)) =>
         {
             return Err(
@@ -207,9 +205,7 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             height,
             source,
             ..
-        } if *width == 0
-            || *height == 0
-            || *width > 4096
+        } if *width > 4096
             || *height > 4096
             || source.chars().count() > 4_194_304 =>
         {

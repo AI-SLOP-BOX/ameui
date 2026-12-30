@@ -411,7 +411,7 @@ fn reading_order_alone_is_valid_accessibility_metadata() {
 }
 
 #[test]
-fn validation_rejects_zero_sized_image_and_scroll_viewports() {
+fn validation_accepts_zero_size_fill_sentinels_and_rejects_oversized_media() {
     let base = View::Text("x".into()).build().expect("builds").tree;
 
     let mut image = base.clone();
@@ -423,7 +423,18 @@ fn validation_rejects_zero_sized_image_and_scroll_viewports() {
         corner_radius: None,
         tint: None,
     };
-    assert!(image.validate().unwrap_err().contains("image"));
+    assert!(image.validate().is_ok(), "zero dimension means auto-size");
+
+    let mut oversized_image = base.clone();
+    oversized_image.root.kind = ViewKind::Image {
+        source: "data:image/png;base64,AA==".into(),
+        width: 4097,
+        height: 16,
+        fit: view::ImageFit::Contain,
+        corner_radius: None,
+        tint: None,
+    };
+    assert!(oversized_image.validate().unwrap_err().contains("image"));
 
     let mut scroll = base.clone();
     scroll.root.kind = ViewKind::ScrollView {
@@ -434,9 +445,23 @@ fn validation_rejects_zero_sized_image_and_scroll_viewports() {
         scrollbar: view::ScrollbarVisibility::Auto,
         observer: None,
     };
-    assert!(scroll.validate().unwrap_err().contains("scroll view"));
+    assert!(scroll.validate().is_ok(), "zero height means fill");
 
-    let mut horizontal = base;
+    let mut oversized_scroll = base.clone();
+    oversized_scroll.root.kind = ViewKind::ScrollView {
+        height: 16_385,
+        auto_height: false,
+        follow_bottom: false,
+        scroll_to: None,
+        scrollbar: view::ScrollbarVisibility::Auto,
+        observer: None,
+    };
+    assert!(oversized_scroll
+        .validate()
+        .unwrap_err()
+        .contains("scroll view"));
+
+    let mut horizontal = base.clone();
     horizontal.root.kind = ViewKind::HorizontalScrollView {
         width: 0,
         id: None,
@@ -444,7 +469,17 @@ fn validation_rejects_zero_sized_image_and_scroll_viewports() {
         scrollbar: view::ScrollbarVisibility::Auto,
         observer: None,
     };
-    assert!(horizontal
+    assert!(horizontal.validate().is_ok(), "zero width means fill");
+
+    let mut oversized_horizontal = base;
+    oversized_horizontal.root.kind = ViewKind::HorizontalScrollView {
+        width: 32_769,
+        id: None,
+        scroll_to: None,
+        scrollbar: view::ScrollbarVisibility::Auto,
+        observer: None,
+    };
+    assert!(oversized_horizontal
         .validate()
         .unwrap_err()
         .contains("horizontal scroll view"));
