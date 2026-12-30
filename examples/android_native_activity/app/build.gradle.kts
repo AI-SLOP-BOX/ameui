@@ -33,7 +33,7 @@ tasks.register("prepareRustManifest") {
 tasks.register<Exec>("buildRustAndroid") {
     group = "build"
     description = "Build the Ame NativeActivity library for arm64 and x86_64."
-    workingDir = rootProject.projectDir
+    workingDir = rootProject.file("rust")
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
