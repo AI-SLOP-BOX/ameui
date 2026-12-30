@@ -1,3 +1,6 @@
+#[cfg(target_os = "linux")]
+use super::{Scene, Window};
+
 pub(super) fn tree_contains_backdrop_blur(node: &crate::view::ViewNode) -> bool {
     matches!(node.kind, crate::view::ViewKind::BackdropBlur { .. })
         || node.children.iter().any(tree_contains_backdrop_blur)
