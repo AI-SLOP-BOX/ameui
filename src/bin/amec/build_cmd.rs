@@ -4,6 +4,7 @@ use std::{
 };
 
 use super::{build_profile, bundle, compile_headless, usage};
+use ame_ui::atomic_file::atomic_write;
 
 pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut source_path: Option<String> = None;
@@ -289,13 +290,7 @@ pub(super) fn run_pack(path: String, args: impl Iterator<Item = String>) -> Resu
         p.with_extension("amec").to_string_lossy().into_owned()
     });
     let blob = ame_ui::lang::emit_packed_amec(std::path::Path::new(&source_path))?;
-    let tmp = format!("{dest}.tmp-{}", std::process::id());
-    fs::write(&tmp, &blob)
-        .and_then(|()| fs::rename(&tmp, &dest))
-        .map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("{dest}: {e}")
-        })?;
+    atomic_write(std::path::Path::new(&dest), &blob).map_err(|e| format!("{dest}: {e}"))?;
     println!("packed {} bytes -> {dest}", blob.len());
     Ok(())
 }
@@ -351,5 +346,34 @@ mod tests {
             safe_asset_destination(root, "icons/logo.png").unwrap(),
             PathBuf::from("/tmp/assets/icons/logo.png")
         );
+    }
+
+    #[test]
+    fn pack_writes_output_without_temp_artifacts() {
+        let dir = std::env::temp_dir().join(format!("amec_pack_atomic_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("main.ame");
+        fs::write(
+            &source,
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  view { Text(\"ok\") }\n}\n",
+        )
+        .unwrap();
+        let dest = dir.join("main.amec");
+
+        run_pack(
+            source.to_str().unwrap().to_owned(),
+            ["-o".to_owned(), dest.to_str().unwrap().to_owned()].into_iter(),
+        )
+        .unwrap();
+
+        assert!(dest.is_file());
+        let mut names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["main.ame", "main.amec"]);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

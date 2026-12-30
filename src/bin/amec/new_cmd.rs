@@ -1,3 +1,4 @@
+use ame_ui::atomic_file::atomic_write;
 use std::{env, fs, path::PathBuf};
 
 use super::usage;
@@ -263,13 +264,8 @@ pub(super) fn format_file(path: &str, check_only: bool) -> Result<(), String> {
         println!("{path}: already formatted");
         Ok(())
     } else {
-        let tmp = format!("{path}.tmp-{}", std::process::id());
-        fs::write(&tmp, formatted)
-            .and_then(|()| fs::rename(&tmp, path))
-            .map_err(|error| {
-                let _ = fs::remove_file(&tmp);
-                format!("{path}: {error}")
-            })?;
+        atomic_write(std::path::Path::new(path), formatted.as_bytes())
+            .map_err(|error| format!("{path}: {error}"))?;
         println!("{path}: formatted");
         Ok(())
     }
@@ -288,7 +284,7 @@ fn strip_windows_verbatim_prefix(path: &std::path::Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::strip_windows_verbatim_prefix;
+    use super::{format_file, strip_windows_verbatim_prefix};
     use std::path::Path;
 
     #[test]
@@ -306,6 +302,54 @@ mod tests {
             strip_windows_verbatim_prefix(Path::new("/tmp/ameui")),
             "/tmp/ameui"
         );
+    }
+
+    #[test]
+    fn format_file_rewrites_atomically_without_temp_files() {
+        let dir = std::env::temp_dir().join(format!("amec_fmt_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("unformatted.ame");
+        let raw = "app A{window{title:\"A\" size:300,200 min_size:200,120} view{Text(\"a\")}}";
+        std::fs::write(&path, raw).unwrap();
+
+        format_file(path.to_str().unwrap(), false).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            ame_ui::lang::format_source(raw)
+        );
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries, vec![std::ffi::OsString::from("unformatted.ame")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn format_file_rejects_symlink_destination_without_following_it() {
+        let dir = std::env::temp_dir().join(format!("amec_fmt_symlink_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("real.ame");
+        let link = dir.join("link.ame");
+        let raw = "app A{window{title:\"A\" size:300,200 min_size:200,120} view{Text(\"a\")}}";
+        std::fs::write(&real, raw).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let err = format_file(link.to_str().unwrap(), false).unwrap_err();
+
+        assert!(err.contains("link.ame"));
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), raw);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

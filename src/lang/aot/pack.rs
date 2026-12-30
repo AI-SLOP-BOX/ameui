@@ -178,16 +178,26 @@ pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
     Ok(PackedAmecBundle { entry_rel, files })
 }
 
-static AMEP_RT_NONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+struct TempDirGuard(std::path::PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn create_amec_temp_dir() -> Result<TempDirGuard, String> {
+    crate::atomic_file::create_private_temp_dir(&std::env::temp_dir(), "ame_rt_")
+        .map(TempDirGuard)
+        .map_err(|e| format!("failed to create temporary amec directory: {e}"))
+}
 
 /// Run either a dynamic `AMEP` `.amec` bundle or a static `AMEC` `.amec` blob.
 pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
     if blob.starts_with(AMEP_MAGIC) {
         let bundle = decode_packed_amec(blob)?;
-        let nonce = AMEP_RT_NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let temp_root = std::env::temp_dir().join(format!("ame_rt_{}_{nonce}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp_root);
-        std::fs::create_dir_all(&temp_root).map_err(|e| format!("{}: {e}", temp_root.display()))?;
+        let temp_guard = create_amec_temp_dir()?;
+        let temp_root = &temp_guard.0;
         let result = (|| -> Result<(), String> {
             for (rel, data) in &bundle.files {
                 validate_packed_rel_path(rel)?;
@@ -196,13 +206,8 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                     std::fs::create_dir_all(parent)
                         .map_err(|e| format!("{}: {e}", parent.display()))?;
                 }
-                let tmp = dest.with_extension(format!("tmp-{}", std::process::id()));
-                std::fs::write(&tmp, data)
-                    .and_then(|()| std::fs::rename(&tmp, &dest))
-                    .map_err(|e| {
-                        let _ = std::fs::remove_file(&tmp);
-                        format!("{}: {e}", dest.display())
-                    })?;
+                crate::atomic_file::write_file_atomic(&dest, data)
+                    .map_err(|e| format!("{}: {e}", dest.display()))?;
             }
             let entry = temp_root.join(&bundle.entry_rel);
             let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
@@ -210,7 +215,6 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                 .run()
                 .map_err(|e| format!("failed to run .amec: {e}"))
         })();
-        let _ = std::fs::remove_dir_all(&temp_root);
         return result;
     }
     if blob.starts_with(AMEC_MAGIC) {
@@ -339,5 +343,36 @@ mod pack_tests {
         assert_eq!(decoded.entry_rel, "main.ame");
         assert_eq!(decoded.files.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn amec_temp_dir_is_private_and_cleaned_up_on_drop() {
+        let a = create_amec_temp_dir().expect("creates temp dir");
+        let b = create_amec_temp_dir().expect("creates temp dir");
+        assert_ne!(a.0, b.0);
+        assert!(a.0.is_dir());
+        assert!(b.0.is_dir());
+        assert!(
+            a.0.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("ame_rt_"))
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&a.0).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+        }
+
+        let a_path = a.0.clone();
+        drop(a);
+        assert!(!a_path.exists());
+
+        let panicked_path = b.0.clone();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = b;
+            panic!("simulated unwind");
+        }));
+        assert!(!panicked_path.exists());
     }
 }

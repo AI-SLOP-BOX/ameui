@@ -1,3 +1,4 @@
+use ame_ui::atomic_file::atomic_write;
 use std::path::{Path, PathBuf};
 
 fn escape_html(raw: &str) -> String {
@@ -327,15 +328,8 @@ pub(crate) fn write_offline_html_report(
         escape_html(&raw_json),
     );
 
-    {
-        let tmp = report_path.with_extension(format!("tmp-{}", std::process::id()));
-        std::fs::write(&tmp, html)
-            .and_then(|()| std::fs::rename(&tmp, report_path))
-            .inspect_err(|_| {
-                let _ = std::fs::remove_file(&tmp);
-            })
-    }
-    .map_err(|error| format!("{}: {error}", report_path.display()))?;
+    atomic_write(report_path, html.as_bytes())
+        .map_err(|error| format!("{}: {error}", report_path.display()))?;
     Ok(())
 }
 
@@ -388,6 +382,15 @@ app HtmlReportProbe {
         assert!(html.contains("amec measure"));
         assert!(!html.contains("https://"));
         assert!(!html.contains("http://"));
+        let temp_artifacts: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("tmp-"))
+            .collect();
+        assert!(
+            temp_artifacts.is_empty(),
+            "leftover temps: {temp_artifacts:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
