@@ -593,3 +593,35 @@ fn transformed_clips_are_inverse_mapped_for_slider_split_and_password_reveal() {
     });
     assert!(renderer.toggle_password_reveal_at(240.0 + 185.0, 120.0 + 16.0));
 }
+
+#[test]
+fn named_cursor_at_respects_the_paint_transform() {
+    let transform = vello::kurbo::Affine::translate((300.0, 200.0));
+    let bounds = [CursorBounds {
+        name: "pointer".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 40.0,
+        tooltip: None,
+        paint_transform: transform,
+    }];
+    assert_eq!(
+        named_cursor_at(&bounds, 20.0, 20.0),
+        None,
+        "local coordinates must not match a transformed cursor region"
+    );
+    assert_eq!(
+        named_cursor_at(&bounds, 300.0, 200.0),
+        Some("pointer".to_owned())
+    );
+    assert_eq!(
+        named_cursor_at(&bounds, 320.0, 220.0),
+        Some("pointer".to_owned())
+    );
+    assert_eq!(
+        named_cursor_at(&bounds, 400.0, 240.0),
+        None,
+        "point past the transformed region must miss"
+    );
+}
