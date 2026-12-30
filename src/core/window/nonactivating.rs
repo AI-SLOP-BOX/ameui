@@ -11,12 +11,16 @@ pub(crate) fn apply_nonactivating_window_style(
 ) -> Result<(), String> {
     use objc2::{msg_send, runtime::AnyObject};
     use objc2_app_kit::NSView;
+    use objc2_foundation::MainThreadMarker;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     const NS_WINDOW_STYLE_MASK_NONACTIVATING_PANEL: usize = 1 << 7;
     const NS_WINDOW_COLLECTION_BEHAVIOR_CAN_JOIN_ALL_SPACES: usize = 1 << 0;
     const NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_AUXILIARY: usize = 1 << 8;
 
+    if MainThreadMarker::new().is_none() {
+        return Err("nonactivating window style must be applied on the main thread".to_string());
+    }
     let handle = window
         .window_handle()
         .map_err(|error| format!("failed to read window handle: {error}"))?;
@@ -54,8 +58,6 @@ pub(crate) fn apply_nonactivating_window_style(
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
     const GWL_EXSTYLE: i32 = -20;
-    const WS_EX_NOACTIVATE: isize = 0x0800_0000;
-    const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
     const SWP_NOSIZE: u32 = 0x0001;
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOZORDER: u32 = 0x0004;
@@ -80,6 +82,11 @@ pub(crate) fn apply_nonactivating_window_style(
             u_flags: u32,
         ) -> i32;
     }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLastError() -> u32;
+        fn SetLastError(error: u32);
+    }
 
     let handle = window
         .window_handle()
@@ -89,10 +96,18 @@ pub(crate) fn apply_nonactivating_window_style(
     };
     let hwnd = win32.hwnd.get() as *mut std::ffi::c_void;
     unsafe {
+        SetLastError(0);
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let next_style = ex_style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
-        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
-        SetWindowPos(
+        if win32_style_update_failed(ex_style, GetLastError()) {
+            return Err("GetWindowLongPtrW failed when applying nonactivating style".to_string());
+        }
+        let next_style = win32_nonactivating_ex_style(ex_style);
+        SetLastError(0);
+        let previous_style = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next_style);
+        if win32_style_update_failed(previous_style, GetLastError()) {
+            return Err("SetWindowLongPtrW failed when applying nonactivating style".to_string());
+        }
+        let positioned = SetWindowPos(
             hwnd,
             std::ptr::null_mut(),
             0,
@@ -101,8 +116,31 @@ pub(crate) fn apply_nonactivating_window_style(
             0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         );
+        if win32_window_pos_failed(positioned) {
+            return Err("SetWindowPos failed when applying nonactivating style".to_string());
+        }
     }
     Ok(())
+}
+
+#[cfg(any(target_os = "windows", test))]
+const WS_EX_NOACTIVATE: isize = 0x0800_0000;
+#[cfg(any(target_os = "windows", test))]
+const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
+
+#[cfg(any(target_os = "windows", test))]
+fn win32_nonactivating_ex_style(current: isize) -> isize {
+    current | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn win32_style_update_failed(previous: isize, last_error: u32) -> bool {
+    previous == 0 && last_error != 0
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn win32_window_pos_failed(result: i32) -> bool {
+    result == 0
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -110,4 +148,28 @@ pub(crate) fn apply_nonactivating_window_style(
     _window: &winit::window::Window,
 ) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn win32_nonactivating_style_preserves_existing_bits() {
+        let styled = win32_nonactivating_ex_style(0x0000_0020);
+        assert_eq!(styled & 0x0000_0020, 0x0000_0020);
+        assert_eq!(styled & WS_EX_NOACTIVATE, WS_EX_NOACTIVATE);
+        assert_eq!(styled & WS_EX_TOOLWINDOW, WS_EX_TOOLWINDOW);
+        assert_eq!(win32_nonactivating_ex_style(styled), styled);
+    }
+
+    #[test]
+    fn win32_style_and_window_pos_failure_detection() {
+        assert!(!win32_style_update_failed(0, 0));
+        assert!(win32_style_update_failed(0, 5));
+        assert!(!win32_style_update_failed(0x10, 0));
+
+        assert!(win32_window_pos_failed(0));
+        assert!(!win32_window_pos_failed(1));
+    }
 }
