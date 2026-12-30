@@ -517,6 +517,7 @@ impl<A: App> AmeApplication<A> {
         self.canvas_redraw_due = None;
         self.canvas_only_redraw = false;
         self.slider_undo_coalescer.cancel_all();
+        self.color_undo_coalescer.cancel_all();
         self.widgets.clear_standby_resources();
         self.last_view_tree = None;
         if let Some(window) = &self.window {

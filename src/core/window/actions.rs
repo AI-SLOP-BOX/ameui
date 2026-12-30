@@ -533,6 +533,11 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn notify_color_change(&mut self, id: crate::view::ViewId, color: String) {
+        let key = format!("color:{}", id.0);
+        if !self.color_undo_coalescer.is_dragging(&key) {
+            self.color_undo_coalescer.begin_drag(key.clone());
+        }
+        self.color_undo_coalescer.update(&key, color.clone());
         self.actions.invoke_color_change(id, color.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -560,6 +565,19 @@ impl<A: App> AmeApplication<A> {
             let _ = self.slider_undo_coalescer.take_entries();
         }
         self.actions.invoke_slider_release(id, value);
+    }
+
+    /// Delivers the one-per-gesture color commit (drag release or keyboard
+    /// step) to the host's Rust callback. The binding update path is not
+    /// re-fired: every intermediate color already updated the binding.
+    pub(crate) fn notify_color_release(&mut self, id: crate::view::ViewId, color: String) {
+        let key = format!("color:{}", id.0);
+        self.color_undo_coalescer.update(&key, color.clone());
+        if self.color_undo_coalescer.is_dragging(&key) {
+            let _ = self.color_undo_coalescer.end_drag(&key);
+            let _ = self.color_undo_coalescer.take_entries();
+        }
+        self.actions.invoke_color_release(id, color);
     }
 
     /// Fires text-field `on_focus_change` callbacks when the focused field

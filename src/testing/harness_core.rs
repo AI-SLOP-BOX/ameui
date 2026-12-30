@@ -369,9 +369,10 @@ impl<A: App> UiTestHarness<A> {
         }
         let (final_changed, final_id, final_color) = self.renderer.end_color_picker_drag(x, y);
         if final_changed {
-            self.notify_color_change(final_id, final_color);
+            self.notify_color_change(final_id, final_color.clone());
             changed = true;
         }
+        self.actions.invoke_color_release(final_id, final_color);
         if changed {
             self.rebuild()?;
         }

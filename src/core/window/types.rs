@@ -218,6 +218,7 @@ pub(crate) struct AmeApplication<A> {
     ))]
     pub(crate) last_native_menus: Vec<crate::app::NativeMenu>,
     pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
+    pub(crate) color_undo_coalescer: crate::undo_coalesce::UndoCoalescer<String>,
     pub(crate) multi_window: multi_window_host::MultiWindowHost,
     pub(crate) smoke: Option<super::smoke::NativeSmokeSession>,
 }
