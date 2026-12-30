@@ -13,10 +13,13 @@ use wasm_bindgen::prelude::*;
 /// Surface Rust panics to the browser console with a real message instead of a
 /// bare `unreachable` wasm trap (REQ-385 WebGPU diagnostics).
 fn install_panic_hook() {
-    std::panic::set_hook(Box::new(|info| {
-        let msg = format!("AMEUI PANIC: {info}");
-        web_sys::console::error_1(&JsValue::from_str(&msg));
-    }));
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        std::panic::set_hook(Box::new(|info| {
+            let msg = format!("AMEUI PANIC: {info}");
+            web_sys::console::error_1(&JsValue::from_str(&msg));
+        }));
+    });
 }
 
 /// Compile an `.ame` source string and return the app name, or a diagnostic.
