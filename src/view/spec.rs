@@ -1,5 +1,9 @@
 use super::*;
 
+/// Sentinel radius that clamps to a full pill (half the shorter side) at any
+/// supported viewport size. Used for `radius: full` in `.ame`.
+pub const PILL_RADIUS: f32 = 65_535.0;
+
 /// Insets applied around a child view, in logical pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

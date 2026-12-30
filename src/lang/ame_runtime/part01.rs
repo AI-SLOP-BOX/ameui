@@ -416,6 +416,10 @@ impl AmeRuntime {
             ("safe_area_right", Value::Float(f64::from(safe.right))),
             ("safe_area_bottom", Value::Float(f64::from(safe.bottom))),
             ("safe_area_left", Value::Float(f64::from(safe.left))),
+            ("safe_top", Value::Float(f64::from(safe.top))),
+            ("safe_right", Value::Float(f64::from(safe.right))),
+            ("safe_bottom", Value::Float(f64::from(safe.bottom))),
+            ("safe_left", Value::Float(f64::from(safe.left))),
             ("ime_height", Value::Float(f64::from(ime))),
         ];
         let mut changed = false;

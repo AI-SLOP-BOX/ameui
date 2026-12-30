@@ -29,6 +29,7 @@ impl StaticViewEmitter {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             } => {
                 let lh = opt_u32(*line_height);
                 let dec = opt_text_decoration(decoration.as_ref());
@@ -37,8 +38,9 @@ impl StaticViewEmitter {
                     None => "None".to_owned(),
                 };
                 let ml = opt_u32(*max_lines);
+                let color = opt_string(color.as_deref());
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::TextSized {{ text: {text:?}.to_owned(), size: {size}, role: ame_ui::view::TextRole::{role:?}, line_height: {lh}, decoration: {dec}, text_overflow: {ov}, max_lines: {ml} }}"
+                    "ame_ui::view::View::TextSized {{ text: {text:?}.to_owned(), size: {size}, role: ame_ui::view::TextRole::{role:?}, line_height: {lh}, decoration: {dec}, text_overflow: {ov}, max_lines: {ml}, color: {color} }}"
                 ));
             }
             crate::view::ViewKind::TextWeighted {
@@ -50,6 +52,7 @@ impl StaticViewEmitter {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             } => {
                 let lh = opt_u32(*line_height);
                 let dec = opt_text_decoration(decoration.as_ref());
@@ -58,8 +61,9 @@ impl StaticViewEmitter {
                     None => "None".to_owned(),
                 };
                 let ml = opt_u32(*max_lines);
+                let color = opt_string(color.as_deref());
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::TextWeighted {{ text: {text:?}.to_owned(), size: {size}, role: ame_ui::view::TextRole::{role:?}, weight: ame_ui::view::TextWeight::{weight:?}, line_height: {lh}, decoration: {dec}, text_overflow: {ov}, max_lines: {ml} }}"
+                    "ame_ui::view::View::TextWeighted {{ text: {text:?}.to_owned(), size: {size}, role: ame_ui::view::TextRole::{role:?}, weight: ame_ui::view::TextWeight::{weight:?}, line_height: {lh}, decoration: {dec}, text_overflow: {ov}, max_lines: {ml}, color: {color} }}"
                 ));
             }
             crate::view::ViewKind::ProgressBar { value } => {

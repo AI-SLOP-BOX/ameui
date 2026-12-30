@@ -18,11 +18,28 @@ impl Parser {
     /// Second half of the modifier dispatch table (800-line file budget).
     pub(super) fn parse_modifier_tail2(
         &mut self,
-        mut widget: Widget,
+        widget: Widget,
         modifier: &str,
         line: usize,
         column: usize,
     ) -> Result<Widget, Diagnostic> {
+        let (pending_color, mut widget) = if matches!(
+            modifier,
+            "font_size"
+                | "weight"
+                | "contrast"
+                | "secondary"
+                | "accent"
+                | "line_height"
+                | "decorate"
+        ) {
+            match widget {
+                Widget::TextColor { color, child } => (Some(color), *child),
+                other => (None, other),
+            }
+        } else {
+            (None, widget)
+        };
         match modifier {
             "font_size" => {
                 let size = self.take_u32("font size")?;
@@ -605,6 +622,12 @@ impl Parser {
             _ => {
                 return Err(self.error_at(line, column, format!("unknown modifier `.{modifier}`")));
             }
+        }
+        if let Some(color) = pending_color {
+            widget = Widget::TextColor {
+                color,
+                child: Box::new(widget),
+            };
         }
         Ok(widget)
     }

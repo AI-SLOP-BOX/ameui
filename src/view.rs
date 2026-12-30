@@ -599,6 +599,7 @@ pub enum View {
         decoration: Option<crate::view::TextDecoration>,
         text_overflow: Option<TextOverflow>,
         max_lines: Option<u32>,
+        color: Option<String>,
     },
     /// Text with an explicit font weight, retained through layout and painting.
     TextWeighted {
@@ -610,6 +611,7 @@ pub enum View {
         decoration: Option<crate::view::TextDecoration>,
         text_overflow: Option<TextOverflow>,
         max_lines: Option<u32>,
+        color: Option<String>,
     },
     Title(String),
     Caption(String),

@@ -1,6 +1,21 @@
 use super::*;
 
 impl Parser {
+    /// Parses a surface corner radius. `full` (and any numeric radius above the
+    /// legacy 256 cap) maps to a pill sentinel; rendering clamps it to half the
+    /// shorter side.
+    fn take_surface_radius(&mut self, label: &str) -> Result<f32, Diagnostic> {
+        if matches!(&self.current().kind, TokenKind::Ident(name) if name == "full") {
+            self.advance();
+            return Ok(crate::view::PILL_RADIUS);
+        }
+        let value = self.take_f64(label)? as f32;
+        if !value.is_finite() || value < 0.0 {
+            return Err(self.error_here(format!("{label} must be a non-negative number or `full`")));
+        }
+        Ok(value.min(crate::view::PILL_RADIUS))
+    }
+
     /// Tail of the layout dispatch table (800-line file budget).
     pub(super) fn parse_layout_widget_tail(
         &mut self,
@@ -214,26 +229,18 @@ impl Parser {
                                 }
                             }
                             "radius" => {
-                                let value = self.take_f64("surface radius")? as f32;
-                                if !value.is_finite() || !(0.0..=256.0).contains(&value) {
-                                    return Err(
-                                        self.error_here("Card radius must be between 0 and 256")
-                                    );
-                                }
+                                let value = self.take_surface_radius("Card radius")?;
                                 if radius.replace(value).is_some() {
                                     return Err(
                                         self.error_here("Card property `radius` is repeated")
                                     );
                                 }
                             }
-                            "radius_top_left" | "radius_top_right" | "radius_bottom_left"
+                            "radius_top_left"
+                            | "radius_top_right"
+                            | "radius_bottom_left"
                             | "radius_bottom_right" => {
-                                let value = self.take_f64("surface corner radius")? as f32;
-                                if !value.is_finite() || !(0.0..=256.0).contains(&value) {
-                                    return Err(self.error_here(
-                                        "Card corner radius must be between 0 and 256",
-                                    ));
-                                }
+                                let value = self.take_surface_radius("Card corner radius")?;
                                 let mut radii = corner_radii.unwrap_or([0.0; 4]);
                                 let index = match property.as_str() {
                                     "radius_top_left" => 0,

@@ -183,6 +183,13 @@ pub(crate) enum Widget {
         vertical: u32,
         child: Box<Widget>,
     },
+    SafeArea {
+        top: bool,
+        right: bool,
+        bottom: bool,
+        left: bool,
+        child: Box<Widget>,
+    },
     Indent {
         depth: Expr,
         child: Box<Widget>,
@@ -316,6 +323,10 @@ pub(crate) enum Widget {
     },
     TextContrast {
         contrast: TextContrast,
+        child: Box<Widget>,
+    },
+    TextColor {
+        color: String,
         child: Box<Widget>,
     },
     Title(String),
