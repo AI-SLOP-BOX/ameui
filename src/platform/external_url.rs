@@ -182,6 +182,9 @@ pub fn validate_external_url(url: &str) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("external URL must not be empty".to_string());
     }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("external URL must not contain whitespace".to_string());
+    }
     let Some((scheme, rest)) = trimmed.split_once(':') else {
         return Err("external URL is missing a scheme".to_string());
     };
