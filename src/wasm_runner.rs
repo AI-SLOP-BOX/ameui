@@ -292,6 +292,9 @@ pub struct WebHost {
     runtime: crate::lang::AmeRuntime,
     renderer: crate::widgets::WidgetRenderer,
     states: crate::state::ViewStateStore,
+    last_view_tree: Option<std::sync::Arc<crate::view::ViewTree>>,
+    pointer_pos: (f64, f64),
+    dragging_slider: bool,
     dpr: f64,
     logical_size: Option<(u32, u32)>,
     gpu: Option<WebGpuState>,
@@ -309,6 +312,9 @@ impl WebHost {
             runtime,
             renderer: crate::widgets::WidgetRenderer::new(),
             states: crate::state::StateContext::default().view_state_store(),
+            last_view_tree: None,
+            pointer_pos: (0.0, 0.0),
+            dragging_slider: false,
             dpr,
             logical_size: None,
             gpu: None,
@@ -325,6 +331,43 @@ impl WebHost {
     fn dispatch(&mut self, event: crate::event::AmeEvent) {
         use crate::app::App;
         self.runtime.on_event(&event);
+    }
+
+    fn activate_control(&mut self, id: crate::view::ViewId) {
+        self.dispatch(crate::event::AmeEvent::ButtonClicked(id));
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            crate::event::action_invoked(tree, id, crate::event::ActionKind::ButtonPress, None)
+        }) {
+            self.dispatch(action);
+        }
+    }
+
+    fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {
+        self.dispatch(crate::event::AmeEvent::SliderChanged { target: id, value });
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            crate::event::action_invoked(
+                tree,
+                id,
+                crate::event::ActionKind::SliderChange,
+                Some(crate::event::ActionValue::Number(f64::from(value))),
+            )
+        }) {
+            self.dispatch(action);
+        }
+    }
+
+    fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
+        self.dispatch(crate::event::AmeEvent::TextFieldChanged(id, value.clone()));
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            crate::event::action_invoked(
+                tree,
+                id,
+                crate::event::ActionKind::TextChange,
+                Some(crate::event::ActionValue::Text(value)),
+            )
+        }) {
+            self.dispatch(action);
+        }
     }
 
     /// Resize the backing canvas for the given CSS logical viewport and DPR,
@@ -353,50 +396,207 @@ impl WebHost {
         vec![x, y]
     }
 
-    /// Dispatch a pointer down/up (DOM button number, logical x/y, pressed).
-    pub fn pointer(&mut self, button: i16, x: f64, y: f64, pressed: bool) {
+    /// Route a pointer down/up through shared `WidgetRenderer` hit-testing,
+    /// focus, slider drag, and single-fire button action dispatch.
+    pub fn pointer(&mut self, button: i16, x: f64, y: f64, pressed: bool) -> bool {
         use crate::dom_event_map::{dom_pointer_down, dom_pointer_up};
+        self.pointer_pos = (x, y);
+        let mut consumed = false;
+        if button == 0 {
+            if pressed {
+                let focused = self.renderer.set_focus_at(x, y);
+                if let Some((id, value)) = self.renderer.begin_slider_drag(x, y) {
+                    self.dragging_slider = true;
+                    self.notify_slider_change(id, value);
+                    consumed = true;
+                } else if self.renderer.begin_button_press(x, y).is_some() {
+                    consumed = true;
+                } else {
+                    consumed = focused;
+                }
+            } else if self.dragging_slider {
+                self.dragging_slider = false;
+                if let Some((id, value)) = self.renderer.end_slider_drag() {
+                    self.notify_slider_change(id, value);
+                }
+                consumed = true;
+            } else if let Some(id) = self.renderer.end_button_press(x, y) {
+                self.activate_control(id);
+                consumed = true;
+            }
+        }
         let event = if pressed {
             dom_pointer_down(button, x, y)
         } else {
             dom_pointer_up(button, x, y)
         };
         self.dispatch(event);
+        consumed
     }
 
-    /// Dispatch a pointer move (logical x/y).
-    pub fn pointer_move(&mut self, x: f64, y: f64) {
+    /// Route a pointer move, updating an active slider drag when captured.
+    pub fn pointer_move(&mut self, x: f64, y: f64) -> bool {
         use crate::dom_event_map::dom_pointer_move;
+        self.pointer_pos = (x, y);
+        let mut consumed = false;
+        if self.dragging_slider {
+            if let Some((id, value)) = self.renderer.update_slider_drag(x, y) {
+                self.notify_slider_change(id, value);
+            }
+            consumed = true;
+        }
         self.dispatch(dom_pointer_move(x, y));
+        consumed
     }
 
-    /// Dispatch a wheel event (logical deltas).
-    pub fn wheel(&mut self, delta_x: f64, delta_y: f64) {
-        use crate::dom_event_map::dom_wheel;
-        self.dispatch(dom_wheel(delta_x, delta_y));
+    /// Cancel any in-flight pointer gesture.
+    pub fn pointer_cancel(&mut self) -> bool {
+        let mut canceled = self.renderer.cancel_button_press();
+        if self.dragging_slider {
+            self.dragging_slider = false;
+            if let Some((id, value)) = self.renderer.cancel_slider_drag() {
+                self.notify_slider_change(id, value);
+            }
+            canceled = true;
+        }
+        let (x, y) = self.pointer_pos;
+        self.dispatch(crate::dom_event_map::dom_pointer_cancel(0, x, y));
+        canceled
     }
 
-    /// Forward IME composition text from the browser.
-    pub fn ime_preedit(&mut self, text: &str) {
-        self.dispatch(crate::event::AmeEvent::ImePreedit {
-            text: text.to_owned(),
-            cursor_range: None,
-        });
+    /// Route wheel deltas through widget scroll containers.
+    pub fn wheel(&mut self, delta_x: f64, delta_y: f64) -> bool {
+        let event = crate::dom_event_map::dom_wheel(delta_x, delta_y);
+        let (scroll_x, scroll_y) = match event {
+            crate::event::AmeEvent::Scroll { delta_x, delta_y } => (delta_x, delta_y),
+            _ => (delta_x, -delta_y),
+        };
+        let (x, y) = self.pointer_pos;
+        let consumed = self
+            .renderer
+            .scroll_at_with_axes(x, y, scroll_x, scroll_y, false);
+        self.dispatch(event);
+        consumed
     }
 
-    /// Forward a committed IME composition string.
-    pub fn ime_commit(&mut self, text: &str) {
-        self.dispatch(crate::event::AmeEvent::ImeCommit(text.to_owned()));
+    /// Update IME composition pre-edit text on the focused editable control.
+    pub fn ime_preedit(
+        &mut self,
+        text: &str,
+        cursor_start: Option<u32>,
+        cursor_end: Option<u32>,
+    ) -> bool {
+        let cursor_range = match (cursor_start, cursor_end) {
+            (Some(start), Some(end)) => Some((start as usize, end as usize)),
+            _ => None,
+        };
+        let consumed = self.renderer.update_preedit(text.to_owned(), cursor_range);
+        self.dispatch(crate::dom_event_map::dom_ime_preedit(text, cursor_range));
+        consumed
     }
 
-    /// Cancel an active pointer gesture when the browser sends pointercancel.
-    pub fn pointer_cancel(&mut self, button: i16, x: f64, y: f64) {
-        self.dispatch(crate::dom_event_map::dom_pointer_up(button, x, y));
+    /// Commit IME composition text into the focused editable control.
+    pub fn ime_commit(&mut self, text: &str) -> bool {
+        let mut consumed = false;
+        if let Some((id, value)) = self.renderer.commit_preedit() {
+            self.notify_text_change(id, value);
+            consumed = true;
+        } else if !text.is_empty()
+            && let Some((id, value)) = self.renderer.insert_text(text)
+        {
+            self.notify_text_change(id, value);
+            consumed = true;
+        }
+        self.dispatch(crate::dom_event_map::dom_ime_commit(text));
+        consumed
     }
 
-    /// Notify the runtime that the canvas lost focus.
-    pub fn blur(&mut self) {
-        self.dispatch(crate::event::AmeEvent::Focused(false));
+    /// Cancel active IME pre-edit text.
+    pub fn ime_cancel(&mut self) -> bool {
+        self.renderer.cancel_preedit()
+    }
+
+    /// Route DOM `beforeinput` text insertion directly to the focused field.
+    pub fn text_input(&mut self, text: &str) -> bool {
+        if text.is_empty() {
+            return false;
+        }
+        if let Some((id, value)) = self.renderer.insert_text(text) {
+            self.notify_text_change(id, value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn clipboard_copy(&mut self) -> Option<String> {
+        self.renderer.selected_text()
+    }
+
+    pub fn clipboard_cut(&mut self) -> Option<String> {
+        let text = self.renderer.selected_text()?;
+        if let Some((id, value)) = self.renderer.delete_selection() {
+            self.notify_text_change(id, value);
+        }
+        Some(text)
+    }
+
+    pub fn clipboard_paste(&mut self, text: &str) -> bool {
+        let (kept, _) = crate::cap_policy::clamp_paste_text(text);
+        if kept.is_empty() {
+            return false;
+        }
+        if let Some((id, value)) = self.renderer.insert_text(kept) {
+            self.notify_text_change(id, value);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Release pointer/IME captures and notify focus loss for a DOM `blur`.
+    pub fn blur(&mut self) -> bool {
+        let had_preedit = self.renderer.cancel_preedit();
+        let mut released = self.renderer.cancel_button_press();
+        if self.dragging_slider {
+            self.dragging_slider = false;
+            if let Some((id, value)) = self.renderer.cancel_slider_drag() {
+                self.notify_slider_change(id, value);
+            }
+            released = true;
+        }
+        self.dispatch(crate::dom_event_map::dom_blur());
+        had_preedit || released
+    }
+
+    pub fn focus(&mut self) {
+        self.dispatch(crate::dom_event_map::dom_focus());
+    }
+
+    pub fn file_drag_enter(&mut self, path: &str, x: f64, y: f64) {
+        self.renderer
+            .update_external_file_drag(path.to_owned(), x, y);
+        self.dispatch(crate::dom_event_map::dom_file_drag_entered(path, x, y));
+    }
+
+    pub fn file_drag_exit(&mut self) {
+        self.renderer.clear_external_file_drag();
+        self.dispatch(crate::dom_event_map::dom_file_drag_exited());
+    }
+
+    pub fn file_drop(&mut self, path: &str, x: f64, y: f64) {
+        self.renderer.cancel_pointer_drag();
+        self.renderer.clear_external_file_drag();
+        self.dispatch(crate::dom_event_map::dom_file_dropped(path, x, y));
+    }
+
+    pub fn dispose(&mut self) {
+        let _ = self.renderer.cancel_preedit();
+        let _ = self.renderer.cancel_button_press();
+        if self.dragging_slider {
+            self.dragging_slider = false;
+            let _ = self.renderer.cancel_slider_drag();
+        }
     }
 
     /// Dispatch an IME-aware key event with DOM primitives.
@@ -412,9 +612,9 @@ impl WebHost {
         ctrl: bool,
         alt: bool,
         meta: bool,
-    ) {
+    ) -> bool {
         use crate::dom_event_map::{ComposedKeyInput, dom_key_composed};
-        if let Some(event) = dom_key_composed(ComposedKeyInput {
+        let Some(event) = dom_key_composed(ComposedKeyInput {
             key,
             code: code.as_deref(),
             is_composing,
@@ -424,9 +624,11 @@ impl WebHost {
             ctrl,
             alt,
             meta,
-        }) {
-            self.dispatch(event);
-        }
+        }) else {
+            return false;
+        };
+        self.dispatch(event);
+        true
     }
 
     /// Dispatch a key event with DOM primitives.
@@ -481,6 +683,7 @@ impl WebHost {
                 self.dpr as f32,
             )
             .map_err(|error| JsValue::from_str(&format!("widget paint failed: {error}")))?;
+        self.last_view_tree = Some(tree);
 
         let summary = format!(
             "nodes={node_count} bounds=0,0,{width}x{height} draws={}",
@@ -542,7 +745,7 @@ impl WebHost {
             .copied()
             .unwrap_or(wgpu::TextureFormat::Bgra8Unorm);
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             width: surf_w,
             height: surf_h,

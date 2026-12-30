@@ -309,6 +309,13 @@ impl<A: App> AmeApplication<A> {
             return false;
         }
         if matches!(command, ClipboardCommand::Copy | ClipboardCommand::Cut)
+            && (self.widgets.searchable_select_open()
+                || self.widgets.palette_focused()
+                || !self.widgets.has_text_focus())
+        {
+            return true;
+        }
+        if matches!(command, ClipboardCommand::Copy | ClipboardCommand::Cut)
             && self.widgets.focused_field_is_password()
         {
             // Password values stay out of the system clipboard even when a
