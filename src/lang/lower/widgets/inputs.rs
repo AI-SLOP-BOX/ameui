@@ -1,6 +1,25 @@
 use super::*;
 use crate::view::SwitchView;
 
+fn evaluate_number(expr: &Expr, states: &dyn StateLookup, label: &str) -> Result<f32, String> {
+    let value = match evaluate(expr, states)? {
+        Value::Int(value) => value as f64,
+        Value::Float(value) => value,
+        _ => return Err(format!("{label} must be a number")),
+    };
+    if !value.is_finite() || value < 0.0 || value > 4096.0 {
+        return Err(format!("{label} must be a finite non-negative number"));
+    }
+    Ok(value as f32)
+}
+
+fn evaluate_string(expr: &Expr, states: &dyn StateLookup, label: &str) -> Result<String, String> {
+    match evaluate(expr, states)? {
+        Value::String(value) => Ok(value),
+        _ => Err(format!("{label} must be a string")),
+    }
+}
+
 pub(super) fn lower_inputs(
     widget: &Widget,
     states: &dyn StateLookup,
@@ -18,6 +37,11 @@ pub(super) fn lower_inputs(
             loading,
             icon_name,
             content,
+            radius,
+            padding,
+            background,
+            border,
+            text_color,
         } => {
             let is_disabled = match disabled {
                 Some(expression) => match evaluate(expression, states)? {
@@ -82,11 +106,28 @@ pub(super) fn lower_inputs(
                 ButtonTone::Ghost => button.ghost(),
                 ButtonTone::Overlay => button.overlay(),
             };
-            let button = match size {
+            let mut button = match size {
                 ButtonSize::Small => button.small(),
                 ButtonSize::Regular => button,
                 ButtonSize::Large => button.large(),
             };
+            if let Some(expr) = radius {
+                button.custom_radius = Some(evaluate_number(expr, states, "Button radius")?);
+            }
+            if let Some(expr) = padding {
+                button.custom_padding = Some(evaluate_number(expr, states, "Button padding")?);
+            }
+            if let Some(expr) = background {
+                button.custom_background =
+                    Some(evaluate_string(expr, states, "Button background")?);
+            }
+            if let Some(expr) = border {
+                button.custom_border = Some(evaluate_string(expr, states, "Button border")?);
+            }
+            if let Some(expr) = text_color {
+                button.custom_text_color =
+                    Some(evaluate_string(expr, states, "Button text_color")?);
+            }
             View::Button(button)
         }
         Widget::TextField {

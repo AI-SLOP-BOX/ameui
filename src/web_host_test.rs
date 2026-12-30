@@ -136,14 +136,41 @@ mod host_page_tests {
             "presented=1",
             "server_address[1]",
         ] {
-            assert!(
-                smoke.contains(marker),
-                "webgpu_smoke.py lost `{marker}`"
-            );
+            assert!(smoke.contains(marker), "webgpu_smoke.py lost `{marker}`");
         }
         assert!(
             !smoke.contains("8791"),
             "webgpu_smoke.py must not hardcode a port"
         );
+    }
+
+    #[test]
+    fn web_starter_only_calls_exported_web_host_methods() {
+        let starter = include_str!("../examples/web_starter/web/index.html");
+        let runner = include_str!("wasm_runner.rs");
+        for method in [
+            "dispose",
+            "text_input",
+            "clipboard_copy",
+            "clipboard_cut",
+            "clipboard_paste",
+            "focus",
+            "file_drag_enter",
+            "file_drag_exit",
+            "file_drop",
+            "pointer_cancel",
+            "ime_preedit",
+            "ime_commit",
+            "blur",
+            "wheel",
+            "pointer",
+            "pointer_move",
+        ] {
+            assert!(starter.contains(&format!("ameHost.{method}(")));
+            assert!(
+                runner.contains(&format!("pub fn {method}(")),
+                "WebHost must export `{method}`"
+            );
+        }
     }
 }

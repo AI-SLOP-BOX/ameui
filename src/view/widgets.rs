@@ -28,6 +28,11 @@ pub struct ButtonView {
     pub(crate) icon_name: Option<String>,
     pub(crate) content: Option<Box<View>>,
     pub(crate) tone: ButtonTone,
+    pub(crate) custom_radius: Option<f32>,
+    pub(crate) custom_padding: Option<f32>,
+    pub(crate) custom_background: Option<String>,
+    pub(crate) custom_border: Option<String>,
+    pub(crate) custom_text_color: Option<String>,
     pub(crate) size: ButtonSize,
     pub(crate) tooltip: Option<String>,
     pub(crate) shortcut_hint: Option<String>,
@@ -200,9 +205,7 @@ pub fn parse_iso_date(date: &str) -> Option<(i32, u32, u32)> {
     let year: i32 = parts.next()?.parse().ok()?;
     let month: u32 = parts.next()?.parse().ok()?;
     let day: u32 = parts.next()?.parse().ok()?;
-    if parts.next().is_some()
-        || !(1..=12).contains(&month)
-        || !(-999_999..=999_999).contains(&year)
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(-999_999..=999_999).contains(&year)
     {
         return None;
     }
@@ -409,6 +412,11 @@ impl ButtonView {
             icon_name: None,
             content: None,
             tone: ButtonTone::Primary,
+            custom_radius: None,
+            custom_padding: None,
+            custom_background: None,
+            custom_border: None,
+            custom_text_color: None,
             size: ButtonSize::Regular,
             tooltip: None,
             shortcut_hint: None,

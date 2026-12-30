@@ -170,7 +170,6 @@ impl PersistentStateContext {
                 if let Some(obj) = raw.as_object()
                     && let (Some(ver), Some(data)) =
                         (obj.get("version").and_then(|v| v.as_u64()), obj.get("data"))
-                    && obj.len() == 2
                 {
                     let version = u32::try_from(ver).map_err(|_| {
                         PersistentStateError::corrupt(format!(
@@ -184,7 +183,14 @@ impl PersistentStateContext {
                             path.display()
                         )));
                     }
-                    let value = if version < current_version {
+                    let value = if obj.len() != 2 {
+                        serde_json::from_value::<T>(raw.clone()).map_err(|error| {
+                            PersistentStateError::corrupt(format!(
+                                "{}: invalid persisted JSON: {error}",
+                                path.display()
+                            ))
+                        })?
+                    } else if version < current_version {
                         migrate(version, data.clone())?
                     } else {
                         serde_json::from_value::<T>(data.clone()).map_err(|error| {
@@ -194,7 +200,7 @@ impl PersistentStateContext {
                             ))
                         })?
                     };
-                    (value, version < current_version)
+                    (value, obj.len() == 2 && version < current_version)
                 } else {
                     let value = serde_json::from_value::<T>(raw).map_err(|error| {
                         PersistentStateError::corrupt(format!(

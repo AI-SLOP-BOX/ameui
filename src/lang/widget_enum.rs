@@ -504,6 +504,11 @@ pub(crate) enum Widget {
         loading: Option<Expr>,
         icon_name: Option<Expr>,
         content: Option<Box<Widget>>,
+        radius: Option<Expr>,
+        padding: Option<Expr>,
+        background: Option<Expr>,
+        border: Option<Expr>,
+        text_color: Option<Expr>,
     },
     RadioGroup {
         binding: String,
