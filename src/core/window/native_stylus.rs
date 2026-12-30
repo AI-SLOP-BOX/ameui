@@ -18,6 +18,9 @@ impl NativeStylusMonitor {
         window: &Window,
         proxy: EventLoopProxy<RuntimeEvent>,
     ) -> Result<Self, String> {
+        let Some(_mtm) = objc2_foundation::MainThreadMarker::new() else {
+            return Err("installing the native stylus monitor requires the main thread".to_owned());
+        };
         let handle = window
             .window_handle()
             .map_err(|error| format!("failed to get native window handle: {error}"))?;
