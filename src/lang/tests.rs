@@ -145,5 +145,7 @@ mod timeline;
 mod zstack_align;
 #[path = "tests/remaining_features.rs"]
 mod remaining_features;
+#[path = "tests/audit_regressions.rs"]
+mod audit_regressions;
 
 
