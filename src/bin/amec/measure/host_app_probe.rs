@@ -1,16 +1,26 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
 use super::measure_args::parse_arguments;
 use super::measure_helpers::MeasureInteraction;
 
+const MAX_PROBE_LINE_BYTES: usize = 16 * 1024 * 1024;
+const PROBE_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
+
+fn kill_and_reap(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 struct ProbeClient {
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
+    reaped: bool,
 }
 
 impl ProbeClient {
@@ -27,18 +37,19 @@ impl ProbeClient {
                     app_bin.display()
                 )
             })?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| "host app binary stdin was not piped".to_owned())?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| "host app binary stdout was not piped".to_owned())?;
+        let Some(stdin) = child.stdin.take() else {
+            kill_and_reap(&mut child);
+            return Err("host app binary stdin was not piped".to_owned());
+        };
+        let Some(stdout) = child.stdout.take() else {
+            kill_and_reap(&mut child);
+            return Err("host app binary stdout was not piped".to_owned());
+        };
         Ok(Self {
             child,
             stdin,
             stdout: BufReader::new(stdout),
+            reaped: false,
         })
     }
 
@@ -48,12 +59,18 @@ impl ProbeClient {
             .flush()
             .map_err(|err| format!("probe flush failed: {err}"))?;
         let mut line = String::new();
-        let read = self
-            .stdout
+        let limit = u64::try_from(MAX_PROBE_LINE_BYTES).unwrap_or(u64::MAX);
+        let read = (&mut self.stdout)
+            .take(limit.saturating_add(1))
             .read_line(&mut line)
             .map_err(|err| format!("probe read failed: {err}"))?;
         if read == 0 {
             return Err("host app binary closed probe stdout unexpectedly".to_owned());
+        }
+        if line.len() > MAX_PROBE_LINE_BYTES {
+            return Err(format!(
+                "probe response exceeded {MAX_PROBE_LINE_BYTES} bytes"
+            ));
         }
         let resp: Value = serde_json::from_str(line.trim())
             .map_err(|err| format!("invalid probe JSON response `{}`: {err}", line.trim()))?;
@@ -69,8 +86,29 @@ impl ProbeClient {
 
     fn shutdown(mut self) -> Result<(), String> {
         let _ = self.call(json!({ "op": "quit" }));
-        let _ = self.child.wait();
+        let deadline = Instant::now() + PROBE_SHUTDOWN_TIMEOUT;
+        while Instant::now() < deadline {
+            match self.child.try_wait() {
+                Ok(Some(_)) => {
+                    self.reaped = true;
+                    return Ok(());
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+        kill_and_reap(&mut self.child);
+        self.reaped = true;
         Ok(())
+    }
+}
+
+impl Drop for ProbeClient {
+    fn drop(&mut self) {
+        if !self.reaped {
+            kill_and_reap(&mut self.child);
+            self.reaped = true;
+        }
     }
 }
 
@@ -322,4 +360,84 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     }
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn write_probe_script(name: &str, body: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!(
+            "amec-host-probe-test-{name}-{}.sh",
+            std::process::id()
+        ));
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        path
+    }
+
+    fn process_alive(pid: u32) -> bool {
+        Command::new("kill")
+            .arg("-0")
+            .arg(pid.to_string())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[test]
+    fn returns_parsed_probe_response() {
+        let script = write_probe_script(
+            "ok",
+            "read line\necho '{\"ok\":true,\"data\":{\"value\":7}}'",
+        );
+        let mut client = ProbeClient::spawn(&script).unwrap();
+        let data = client.call(json!({ "op": "state" })).unwrap();
+        assert_eq!(data["value"], 7);
+        assert!(client.shutdown().is_ok());
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn rejects_oversized_probe_response() {
+        let script = write_probe_script(
+            "oversized",
+            &format!("read line\nhead -c {} /dev/zero", MAX_PROBE_LINE_BYTES + 16),
+        );
+        let mut client = ProbeClient::spawn(&script).unwrap();
+        let err = client.call(json!({ "op": "state" })).unwrap_err();
+        assert!(err.contains("exceeded"), "unexpected error: {err}");
+        assert!(client.shutdown().is_ok());
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn shutdown_kills_hanging_child() {
+        let script = write_probe_script("hang", "read line\nexec sleep 30 1>/dev/null");
+        let client = ProbeClient::spawn(&script).unwrap();
+        let pid = client.child.id();
+        let started = Instant::now();
+        client.shutdown().unwrap();
+        assert!(
+            started.elapsed() < PROBE_SHUTDOWN_TIMEOUT + Duration::from_secs(2),
+            "shutdown took {:?}",
+            started.elapsed()
+        );
+        assert!(!process_alive(pid), "child {pid} survived shutdown");
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn drop_kills_child_without_shutdown() {
+        let script = write_probe_script("drop", "exec sleep 30");
+        let client = ProbeClient::spawn(&script).unwrap();
+        let pid = client.child.id();
+        drop(client);
+        assert!(!process_alive(pid), "child {pid} survived drop");
+        let _ = std::fs::remove_file(script);
+    }
 }
