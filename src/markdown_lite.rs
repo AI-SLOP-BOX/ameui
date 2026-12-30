@@ -2,12 +2,20 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InlineSpan {
     Text(String),
     Bold(String),
     Code(String),
-    Link { label: String, url: String },
+    /// Link span. `parse_inline` only emits links whose URL uses an allowed
+    /// scheme (`http`, `https`, `mailto`, `tel`) or a relative target; unsafe
+    /// URLs are left as literal text.
+    Link {
+        label: String,
+        url: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +76,52 @@ pub fn parse_markdown(input: &str) -> Vec<MarkdownBlock> {
 }
 
 pub fn parse_inline(text: &str) -> Vec<InlineSpan> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut bracket_prefix = Vec::with_capacity(len + 1);
+    bracket_prefix.push(0);
+    let mut open_brackets = 0usize;
+    for &byte in bytes {
+        if byte == b'[' {
+            open_brackets += 1;
+        }
+        bracket_prefix.push(open_brackets);
+    }
+    let mut double_star_positions = Vec::new();
+    let mut link_separator_positions = Vec::new();
+    for pos in 0..len.saturating_sub(1) {
+        match bytes[pos] {
+            b'*' if bytes[pos + 1] == b'*' => double_star_positions.push(pos),
+            b']' if bytes[pos + 1] == b'(' => link_separator_positions.push(pos),
+            _ => {}
+        }
+    }
+    let mut backtick_runs: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut cursor = 0usize;
+    while cursor < len {
+        if bytes[cursor] == b'`' {
+            let start = cursor;
+            while cursor < len && bytes[cursor] == b'`' {
+                cursor += 1;
+            }
+            backtick_runs.entry(cursor - start).or_default().push(start);
+        } else {
+            cursor += 1;
+        }
+    }
+    let mut paren_matches = vec![usize::MAX; len];
+    let mut paren_stack = Vec::new();
+    for (pos, &byte) in bytes.iter().enumerate() {
+        match byte {
+            b'(' => paren_stack.push(pos),
+            b')' => {
+                if let Some(open) = paren_stack.pop() {
+                    paren_matches[open] = pos;
+                }
+            }
+            _ => {}
+        }
+    }
     let mut spans = Vec::new();
     let mut i = 0_usize;
     let mut buf = String::new();
@@ -78,65 +132,45 @@ pub fn parse_inline(text: &str) -> Vec<InlineSpan> {
         }
     };
 
-    while i < text.len() {
+    while i < len {
         let rest = &text[i..];
-        if let Some(after) = rest.strip_prefix("**")
-            && let Some(end) = after.find("**")
+        if rest.starts_with("**")
+            && let Some(end) = next_position(&double_star_positions, i + 2)
         {
             flush(&mut buf, &mut spans);
-            spans.push(InlineSpan::Bold(after[..end].to_owned()));
-            i += 2 + end + 2;
+            spans.push(InlineSpan::Bold(text[i + 2..end].to_owned()));
+            i = end + 2;
             continue;
         }
-        if rest.starts_with('`') {
-            let ticks = rest.bytes().take_while(|&b| b == b'`').count();
-            let delim = &rest[..ticks];
-            let after = &rest[ticks..];
-            let mut search = 0_usize;
-            let mut found = None;
-            while let Some(pos) = after[search..].find(delim) {
-                let start = search + pos;
-                let run_len = after[start..].bytes().take_while(|&b| b == b'`').count();
-                if run_len == ticks {
-                    found = Some(start);
-                    break;
-                }
-                search = start + run_len;
-            }
+        if bytes[i] == b'`' {
+            let ticks = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+            let found = backtick_runs
+                .get(&ticks)
+                .and_then(|positions| next_position(positions, i + ticks));
             if let Some(end) = found {
                 flush(&mut buf, &mut spans);
-                spans.push(InlineSpan::Code(after[..end].to_owned()));
-                i += ticks + end + ticks;
+                spans.push(InlineSpan::Code(text[i + ticks..end].to_owned()));
+                i = end + ticks;
                 continue;
             }
-            buf.push_str(delim);
+            buf.push_str(&text[i..i + ticks]);
             i += ticks;
             continue;
         }
-        if rest.starts_with('[')
-            && let Some(mid) = rest.find("](")
+        if bytes[i] == b'['
+            && let Some(mid) = next_position(&link_separator_positions, i + 1)
+            && bracket_prefix[mid] == bracket_prefix[i + 1]
+            && paren_matches[mid + 1] != usize::MAX
         {
-            let url_part = &rest[mid + 2..];
-            let mut depth = 0_usize;
-            let mut end = None;
-            for (idx, ch) in url_part.char_indices() {
-                match ch {
-                    '(' => depth += 1,
-                    ')' if depth == 0 => {
-                        end = Some(idx);
-                        break;
-                    }
-                    ')' => depth -= 1,
-                    _ => {}
-                }
-            }
-            if let Some(end) = end {
+            let end = paren_matches[mid + 1];
+            let url = &text[mid + 2..end];
+            if is_safe_link_url(url) {
                 flush(&mut buf, &mut spans);
                 spans.push(InlineSpan::Link {
-                    label: rest[1..mid].to_owned(),
-                    url: url_part[..end].to_owned(),
+                    label: text[i + 1..mid].to_owned(),
+                    url: url.to_owned(),
                 });
-                i += mid + 2 + end + 1;
+                i = end + 1;
                 continue;
             }
         }
@@ -148,6 +182,34 @@ pub fn parse_inline(text: &str) -> Vec<InlineSpan> {
     }
     flush(&mut buf, &mut spans);
     spans
+}
+
+fn next_position(positions: &[usize], from: usize) -> Option<usize> {
+    let index = positions.partition_point(|&position| position < from);
+    positions.get(index).copied()
+}
+
+/// Returns `true` when a Markdown link target uses `http`, `https`, `mailto`,
+/// `tel`, or a relative path. Protocol-relative and scriptable targets are
+/// rejected, including when whitespace or control characters are embedded.
+fn is_safe_link_url(url: &str) -> bool {
+    let cleaned: String = url
+        .chars()
+        .filter(|ch| !ch.is_whitespace() && !ch.is_control())
+        .collect();
+    if cleaned.is_empty() || cleaned.starts_with("//") {
+        return false;
+    }
+    let prefix = cleaned.split(['/', '?', '#']).next().unwrap_or("");
+    if let Some(colon) = prefix.find(':') {
+        let scheme = &prefix[..colon];
+        scheme.eq_ignore_ascii_case("http")
+            || scheme.eq_ignore_ascii_case("https")
+            || scheme.eq_ignore_ascii_case("mailto")
+            || scheme.eq_ignore_ascii_case("tel")
+    } else {
+        true
+    }
 }
 
 #[cfg(test)]
@@ -179,6 +241,81 @@ mod nested_fence_tests {
                 lang: "markdown".into(),
                 code: "```rust\nlet x = 1;\n```".into(),
             }]
+        );
+    }
+}
+
+#[cfg(test)]
+mod inline_parser_tests {
+    use super::*;
+
+    #[test]
+    fn nested_open_bracket_does_not_swallow_inner_link() {
+        let spans = parse_inline("[a [b](https://example.com)");
+        assert_eq!(
+            spans,
+            vec![
+                InlineSpan::Text("[a ".into()),
+                InlineSpan::Link {
+                    label: "b".into(),
+                    url: "https://example.com".into(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn link_urls_require_safe_schemes() {
+        for unsafe_input in [
+            "[x](javascript:alert(1))",
+            "[x](java script:alert(1))",
+            "[x](//evil.example/path)",
+            "[x](data:text/html,hi)",
+        ] {
+            let spans = parse_inline(unsafe_input);
+            assert!(
+                spans
+                    .iter()
+                    .all(|span| !matches!(span, InlineSpan::Link { .. })),
+                "unsafe link was accepted: {unsafe_input}"
+            );
+        }
+        for safe_input in [
+            "[x](https://example.com/a_(b))",
+            "[x](/docs/start#top)",
+            "[x](mailto:hi@example.com)",
+            "[x](tel:+123)",
+        ] {
+            assert!(
+                parse_inline(safe_input)
+                    .iter()
+                    .any(|span| matches!(span, InlineSpan::Link { .. })),
+                "safe link was rejected: {safe_input}"
+            );
+        }
+        assert_eq!(
+            parse_inline("[x](https://example.com/a_(b))"),
+            vec![InlineSpan::Link {
+                label: "x".into(),
+                url: "https://example.com/a_(b)".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn unmatched_inline_delimiters_remain_literal_text() {
+        let brackets = "[".repeat(2048);
+        assert_eq!(
+            parse_inline(&brackets),
+            vec![InlineSpan::Text(brackets.clone())]
+        );
+        assert_eq!(
+            parse_inline("`unclosed"),
+            vec![InlineSpan::Text("`unclosed".into())]
+        );
+        assert_eq!(
+            parse_inline("**unclosed"),
+            vec![InlineSpan::Text("**unclosed".into())]
         );
     }
 }
