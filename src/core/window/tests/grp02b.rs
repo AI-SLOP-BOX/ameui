@@ -524,6 +524,62 @@ fn animation_redraw_deadline_is_preserved_across_about_to_wait_calls() {
 }
 
 #[test]
+fn wake_after_long_sleep_reschedules_animation_tick_without_backlog_burst() {
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let mut app = AmeApplication::new(RecordingApp { events: Vec::new() }, ctx, vs);
+    let built = View::Skeleton {
+        width: 240,
+        height: 36,
+        radius: 4,
+    }
+    .build()
+    .unwrap();
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &built.tree,
+            Viewport {
+                width: 640,
+                height: 360,
+            },
+            &mut app.view_state,
+            &crate::Theme::dark(),
+            1.0,
+        )
+        .unwrap();
+    assert!(app.widgets.has_active_animations());
+
+    let t0 = std::time::Instant::now();
+    let (_, before_sleep, _, active) = app.sync_animation_and_drag_deadlines(t0, false);
+    assert!(active);
+    let due = before_sleep.expect("animation tick scheduled before sleep");
+    assert_eq!(due, t0 + std::time::Duration::from_millis(16));
+
+    // Suspend clears every pending timer instead of letting it pile up.
+    app.reset_native_window_generation_state();
+    assert!(app.window_suspended);
+    assert_eq!(app.animation_redraw_due, None);
+    assert!(!app.widgets.has_drag_autoscroll_candidate());
+
+    // Resume after an hour must schedule exactly one fresh tick at wake+16ms,
+    // never a burst of past-due frames for the elapsed sleep time.
+    app.window_suspended = false;
+    let wake = t0 + std::time::Duration::from_secs(3600);
+    let (_, after_wake, _, active_after) = app.sync_animation_and_drag_deadlines(wake, false);
+    assert!(active_after);
+    let resumed = after_wake.expect("animation tick rescheduled on wake");
+    assert_eq!(resumed, wake + std::time::Duration::from_millis(16));
+    assert!(resumed > wake);
+    let (_, repeated, _, _) = app.sync_animation_and_drag_deadlines(
+        wake + std::time::Duration::from_millis(5),
+        false,
+    );
+    assert_eq!(repeated, Some(resumed));
+}
+
+#[test]
 fn accessibility_expand_collapse_and_custom_actions_dispatch_action_invoked() {
     use crate::view::{AccessibilityRole, ButtonView, View};
 

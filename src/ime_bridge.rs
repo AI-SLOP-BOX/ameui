@@ -19,6 +19,8 @@
 //! implemented here. Those hosts must translate their native events into the
 //! `start` / `update` / `end` calls below.
 
+use unicode_segmentation::UnicodeSegmentation;
+
 /// Default logical-pixel height of the candidate window anchored under a caret.
 pub const DEFAULT_CANDIDATE_HEIGHT: f64 = 24.0;
 
@@ -71,19 +73,32 @@ pub fn utf8_to_utf16_offset(text: &str, byte_offset: usize) -> usize {
     text[..clamped].encode_utf16().count()
 }
 
+/// Snaps a byte index into `text` down to the nearest extended grapheme-cluster
+/// boundary so combining marks and emoji ZWJ sequences are never split.
+pub fn clamp_grapheme_boundary(text: &str, byte: usize) -> usize {
+    let end = clamp_byte_boundary(text, byte);
+    for (index, grapheme) in text.grapheme_indices(true) {
+        if index + grapheme.len() > end {
+            return index;
+        }
+    }
+    end
+}
+
 /// Visual x of a caret inside a preedit string.
 ///
 /// `origin_x` is the logical x where the preedit starts, `caret_byte` is the
 /// (UTF-8 byte) caret offset inside `text`, and `advance` is the width of one
-/// character. The caret x is `origin_x + advance * chars_before_caret`, which
-/// makes it track the caret as the user edits or moves inside the composition.
+/// grapheme cluster. The caret x is `origin_x + advance * graphemes_before_caret`,
+/// which makes it track the caret as the user edits or moves inside the
+/// composition without counting combining marks or ZWJ emoji as separate cells.
 /// Non-finite inputs yield a finite result.
 pub fn caret_x(origin_x: f64, text: &str, caret_byte: usize, advance: f64) -> f64 {
     let origin = finite_or(origin_x, 0.0);
     let advance = finite_or(advance, 0.0).max(0.0);
-    let caret = clamp_byte_boundary(text, caret_byte);
-    let chars_before = text[..caret].chars().count() as f64;
-    finite_or(origin + advance * chars_before, origin)
+    let caret = clamp_grapheme_boundary(text, caret_byte);
+    let graphemes_before = text[..caret].graphemes(true).count() as f64;
+    finite_or(origin + advance * graphemes_before, origin)
 }
 
 /// Logical-pixel caret rectangle used to anchor the IME candidate window.
@@ -180,6 +195,38 @@ pub fn candidate_rect(caret: CaretGeometry, candidate_height: f64) -> CandidateR
         y: finite_or(y + caret_height, y),
         width,
         height,
+    }
+}
+
+/// Builds the candidate-window anchor rectangle and keeps it inside the screen.
+///
+/// The base [`candidate_rect`] sits below the caret; near the bottom edge it
+/// flips above the caret, and on every axis the rectangle is clamped so it
+/// never hangs off the screen. Non-finite screen dimensions collapse to zero
+/// and still yield a finite rectangle.
+pub fn candidate_rect_within(
+    caret: CaretGeometry,
+    candidate_height: f64,
+    screen_width: f64,
+    screen_height: f64,
+) -> CandidateRect {
+    let candidate = candidate_rect(caret, candidate_height);
+    let sw = finite_or(screen_width, 0.0).max(0.0);
+    let sh = finite_or(screen_height, 0.0).max(0.0);
+    let caret_y = finite_or(caret.y, 0.0);
+    let mut y = candidate.y;
+    if y + candidate.height > sh {
+        let above = caret_y - candidate.height;
+        if above >= 0.0 {
+            y = above;
+        }
+    }
+    let max_x = (sw - candidate.width).max(0.0);
+    let max_y = (sh - candidate.height).max(0.0);
+    CandidateRect {
+        x: candidate.x.clamp(0.0, max_x),
+        y: y.clamp(0.0, max_y),
+        ..candidate
     }
 }
 
@@ -321,6 +368,32 @@ impl CompositionState {
                 height: caret_height,
             },
             candidate_height,
+        )
+    }
+
+    /// Candidate rect anchored at the composition caret and clamped to the
+    /// provided screen rectangle (flipping above the caret at the bottom edge).
+    #[allow(clippy::too_many_arguments)]
+    pub fn candidate_rect_within(
+        &self,
+        origin_x: f64,
+        y: f64,
+        caret_height: f64,
+        candidate_height: f64,
+        advance: f64,
+        screen_width: f64,
+        screen_height: f64,
+    ) -> CandidateRect {
+        candidate_rect_within(
+            CaretGeometry {
+                x: self.caret_x(origin_x, advance),
+                y,
+                width: MIN_RECT_EXTENT,
+                height: caret_height,
+            },
+            candidate_height,
+            screen_width,
+            screen_height,
         )
     }
 }
@@ -519,5 +592,85 @@ mod tests {
         assert_eq!(utf8_to_utf16_offset(sample, 2), 1);
         assert_eq!(utf8_to_utf16_offset(sample, 5), 3);
         assert_eq!(utf8_to_utf16_offset(sample, 6), 4);
+    }
+
+    #[test]
+    fn multi_segment_cjk_composition_and_combining_marks_track_grapheme_carets() {
+        // Multi-segment Japanese conversion: "にほん" -> "にほんご" -> "日本語"
+        // -> "日本語の" -> "日本語の確認", with mid-composition cursor movement.
+        let mut state = CompositionState::default();
+        assert!(state.start(0, "にほん", 9));
+        assert!(state.update("にほんご", 12));
+        assert!(state.update("日本語", 9));
+        assert!(state.update("日本語の", 12));
+        assert!(state.update("日本語の確認", 18));
+        assert_eq!(state.preedit_text(), Some("日本語の確認"));
+        // Caret at the very end is 6 graphemes to the right of the origin.
+        assert!((state.caret_x(10.0, 8.0) - 58.0).abs() < 1e-9);
+        // Moving the cursor back between "日本語" and "の" is 3 graphemes.
+        assert!(state.update("日本語の確認", 9));
+        assert!((state.caret_x(10.0, 8.0) - 34.0).abs() < 1e-9);
+        let commit = state.end(Some("日本語の確認")).expect("commit");
+        assert_eq!(commit.text, "日本語の確認");
+        assert_eq!(commit.caret, 18);
+
+        // Combining marks stay attached to their base: "e" + U+0301 is one
+        // grapheme, so the caret after it advances by one cell, not two.
+        let combining = "e\u{301}x";
+        assert_eq!(combining.chars().count(), 3);
+        assert_eq!(clamp_grapheme_boundary(combining, 1), 0);
+        assert_eq!(clamp_grapheme_boundary(combining, 2), 0);
+        assert_eq!(clamp_grapheme_boundary(combining, 3), 3);
+        assert!((caret_x(0.0, combining, 3, 9.0) - 9.0).abs() < 1e-9);
+        assert!((caret_x(0.0, combining, combining.len(), 9.0) - 18.0).abs() < 1e-9);
+
+        // ZWJ emoji family and skin-tone modifier are single grapheme cells.
+        let family = "👨\u{200d}👩\u{200d}👧\u{200d}👦";
+        assert_eq!(family.graphemes(true).count(), 1);
+        assert!((caret_x(0.0, family, family.len(), 14.0) - 14.0).abs() < 1e-9);
+        let thumbs = "👍🏽!";
+        assert!((caret_x(0.0, thumbs, 8, 14.0) - 14.0).abs() < 1e-9);
+        assert!((caret_x(0.0, thumbs, thumbs.len(), 14.0) - 28.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn candidate_window_clamps_and_flips_near_screen_edges() {
+        // Right edge: caret sits at the far right of an 800px screen.
+        let state = CompositionState::default();
+        let right = state.candidate_rect_within(798.0, 200.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+        assert!(right.x + right.width <= 800.0 + 1e-9);
+        assert!((right.x - 798.0).abs() < 1e-9);
+        assert!((right.y - 218.0).abs() < 1e-9);
+
+        // Beyond the right edge clamps to the last screen pixel column.
+        let past_right =
+            state.candidate_rect_within(1200.0, 200.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+        assert!((past_right.x - 799.0).abs() < 1e-9);
+
+        // Bottom edge: the candidate flips above the caret instead of hanging
+        // off-screen.
+        let bottom = state.candidate_rect_within(100.0, 590.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+        assert!((bottom.y - (590.0 - 24.0)).abs() < 1e-9);
+        assert!(bottom.y + bottom.height <= 600.0 + 1e-9);
+
+        // Negative origin clamps horizontally to the left edge and stays
+        // below the (off-screen) caret line.
+        let top_left = state.candidate_rect_within(-40.0, -10.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+        assert_eq!((top_left.x, top_left.y), (0.0, 8.0));
+
+        // Degenerate / non-finite screen bounds still produce finite output.
+        let degenerate = candidate_rect_within(
+            CaretGeometry {
+                x: f64::NAN,
+                y: f64::INFINITY,
+                width: 1.0,
+                height: f64::NAN,
+            },
+            24.0,
+            f64::NAN,
+            f64::INFINITY,
+        );
+        assert!(degenerate.x.is_finite() && degenerate.y.is_finite());
+        assert!(degenerate.width >= MIN_RECT_EXTENT && degenerate.height >= MIN_RECT_EXTENT);
     }
 }

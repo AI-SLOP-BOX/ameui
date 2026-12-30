@@ -461,4 +461,52 @@ mod tests {
             (320, 100)
         );
     }
+
+    #[test]
+    fn restore_clamps_after_monitor_disconnect_or_dpi_change() {
+        // Saved on a 2x external 1440x900 work area (logical 1440x900).
+        let saved = WindowPlacement {
+            x: 1400,
+            y: 820,
+            width: 1200,
+            height: 800,
+            maximized: false,
+            monitor_id: Some("external".to_owned()),
+        };
+        let laptop = MonitorWorkArea {
+            x: 0,
+            y: 25,
+            width: 1280,
+            height: 720,
+        };
+
+        // Monitor disconnected: fall back to the laptop work area and clamp
+        // the origin and size into it.
+        let after_disconnect = saved
+            .restore_within(&[(Some("laptop"), laptop)])
+            .expect("fallback monitor restores");
+        assert_eq!(after_disconnect.width, 1200);
+        assert_eq!(after_disconnect.height, 720);
+        assert_eq!(after_disconnect.x, 80);
+        assert_eq!(after_disconnect.y, 25);
+
+        // The saved monitor is still connected but its scale increased so its
+        // logical work area shrank: clamp into the new smaller area too.
+        let smaller_external = MonitorWorkArea {
+            x: 1280,
+            y: 0,
+            width: 1024,
+            height: 640,
+        };
+        let after_dpi_change = saved
+            .restore_within(&[(Some("external"), smaller_external)])
+            .expect("matching monitor restores");
+        assert_eq!(after_dpi_change.width, 1024);
+        assert_eq!(after_dpi_change.height, 640);
+        assert_eq!(after_dpi_change.x, 1280);
+        assert_eq!(after_dpi_change.y, 0);
+
+        // Both monitors are gone: nothing to restore into.
+        assert_eq!(saved.restore_within(&[]), None);
+    }
 }
