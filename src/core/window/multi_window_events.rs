@@ -613,7 +613,15 @@ impl MultiWindowHost {
             }
             WindowEvent::RedrawRequested => {
                 if let Some(engine) = engine {
-                    self.render_secondary(&key, context, engine, app, state_context, view_state);
+                    self.render_secondary(
+                        &key,
+                        context,
+                        engine,
+                        primary_window,
+                        app,
+                        state_context,
+                        view_state,
+                    );
                 }
                 return true;
             }
