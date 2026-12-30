@@ -143,12 +143,14 @@ primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | in
                 | button | text-field | text-area | checkbox | switch | slider | tabs | icon | svg | conditional | component-call | for-each
 modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".padding" "(" "horizontal:" integer "," "vertical:" integer ")"
+                | ".safe_area" "(" [side ("," side)*] ")" // sides: top|right|bottom|left, optional ": true|false"
                 | ".card" "(" ")"
                 | ".max_width" "(" integer ")"
                 | ".min_width" "(" integer ")"
                 | ".grow" "(" integer ")"
                 | ".align" "(" ("start" | "center" | "end" | "stretch" | "baseline") ")"
                 | ".font_size" "(" integer ")"       // Text only
+                | ".color" "(" ("#RRGGBB" | "#RRGGBBAA") ")" // Text only; explicit text color override
                 | ".line_height" "(" integer ")"    // Text only; explicit line-box height in logical px (1-512)
                 | ".cursor" "(" string ")"         // Any widget; marks the subtree as a named custom cursor region
                 | ".weight" "(" ("regular" | "medium" | "semibold" | "bold") ")" // Text only
@@ -1420,7 +1422,9 @@ ramp as the `.ame` theme block without replacing the whole palette.
   padding and spacing are integer logical pixels, hover colors use `#RRGGBB`,
   and hover strength is a number from `0.0` to `1.0`. `Surface(...) { ... }`
   also accepts `background: "#RRGGBB"`, `border: true|false`,
-  `border_color: "#RRGGBB"`, and `radius: 0..256` to style its fill and outline.
+  `border_color: "#RRGGBB"`, and `radius` to style its fill and outline.
+  `radius: full` produces a pill (half the shorter side), and numeric radii above
+  the legacy 256 cap clamp to that same pill shape; per-corner radii accept `full` too.
   Both styled containers accept `hover_border_color: "#RRGGBB"` to tint the
   outline during pointer hover; keyboard focus retains the theme focus ring.
   `hover_duration_ms: 1..10000` and `hover_easing: linear|ease_in|ease_out|ease_in_out`
@@ -1546,6 +1550,9 @@ ramp as the `.ame` theme block without replacing the whole palette.
   The parent must have a definite width; it composes with `.grow()` in horizontal layouts.
   `.secondary()` and `.accent()` use theme semantic colors while keeping body-sized typography.
   `.contrast(high|medium|low)` selects the primary, secondary, or placeholder theme text color.
+  `.color("#RRGGBB")` (or `#RRGGBBAA`) overrides the rendered text color without
+  changing its role, size, weight, or decoration, so light text stays readable on
+  dark surfaces even in a light theme.
   `.weight(regular|medium|semibold|bold)` selects an explicit text weight; its
   measured width and rendered glyphs use the same font weight.
   `Text(...)`, `Title(...)`, `Caption(...)`, `.secondary()`, and `.accent()` text
@@ -1569,6 +1576,12 @@ ramp as the `.ame` theme block without replacing the whole palette.
   modifiers wrap any widget. `.max_width(...)`, `.min_width(...)`, `.grow(...)`,
   and `.align(...)` use the same shared layout behavior as their block forms;
   `.card()` applies the built-in surface treatment around a widget.
+  `.safe_area()` pads a widget by the runtime's safe-area insets on all four sides;
+  pass explicit sides such as `.safe_area(top: true, bottom: true)` (or bare
+  `.safe_area(top, bottom)`) to opt out of other edges. The live insets are also
+  exposed to expressions as `safe_area_top`/`safe_area_right`/`safe_area_bottom`/
+  `safe_area_left` and the shorter aliases `safe_top`/`safe_right`/`safe_bottom`/
+  `safe_left`.
 - `Align(start) { ... }` positions a subtree at the start of its parent's
   cross-axis. Use `start`/`top`/`leading`, `center`, `end`/`bottom`/`trailing`,
   or `stretch`; direction-sensitive aliases keep the same source readable in

@@ -534,6 +534,7 @@ impl View {
             decoration: None,
             text_overflow: None,
             max_lines: Some(1),
+            color: None,
         });
         let body = View::VStack(vec![
             View::HStack(header_children),

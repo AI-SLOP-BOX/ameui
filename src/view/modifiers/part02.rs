@@ -245,16 +245,17 @@ impl View {
 
     /// Sets the logical-pixel font size of text.
     pub fn font_size(self, size: u32) -> Self {
-        let (text, role, decoration, text_overflow, max_lines) = match self {
-            Self::Text(text) => (text, TextRole::Body, None, None, None),
-            Self::Title(text) => (text, TextRole::Title, None, None, None),
-            Self::Caption(text) => (text, TextRole::Caption, None, None, None),
+        let (text, role, decoration, text_overflow, max_lines, color) = match self {
+            Self::Text(text) => (text, TextRole::Body, None, None, None, None),
+            Self::Title(text) => (text, TextRole::Title, None, None, None, None),
+            Self::Caption(text) => (text, TextRole::Caption, None, None, None, None),
             Self::TextSized {
                 text,
                 role,
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             }
             | Self::TextWeighted {
@@ -263,8 +264,9 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
-            } => (text, role, decoration, text_overflow, max_lines),
+            } => (text, role, decoration, text_overflow, max_lines, color),
             other => return other,
         };
         Self::TextSized {
@@ -275,6 +277,7 @@ impl View {
             decoration,
             text_overflow,
             max_lines,
+            color,
         }
     }
 
@@ -293,6 +296,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::Title(text) => Self::TextWeighted {
                 text,
@@ -303,6 +307,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::Caption(text) => Self::TextWeighted {
                 text,
@@ -313,6 +318,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::TextSized {
                 text,
@@ -321,6 +327,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             } => Self::TextSized {
                 text,
@@ -330,6 +337,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Self::TextWeighted {
                 text,
@@ -339,6 +347,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             } => Self::TextWeighted {
                 text,
@@ -349,6 +358,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             other => other,
         }
@@ -367,6 +377,7 @@ impl View {
                 decoration,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::Title(text) => Self::TextSized {
                 text,
@@ -376,6 +387,7 @@ impl View {
                 decoration,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::Caption(text) => Self::TextSized {
                 text,
@@ -385,6 +397,7 @@ impl View {
                 decoration,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             },
             Self::TextSized {
                 text,
@@ -393,6 +406,7 @@ impl View {
                 line_height,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             } => Self::TextSized {
                 text,
@@ -402,6 +416,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Self::TextWeighted {
                 text,
@@ -411,6 +426,7 @@ impl View {
                 line_height,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             } => Self::TextWeighted {
                 text,
@@ -421,6 +437,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             other => other,
         }
@@ -438,6 +455,7 @@ impl View {
                 decoration: None,
                 text_overflow,
                 max_lines: None,
+                color: None,
             },
             Self::Title(text) => Self::TextSized {
                 text,
@@ -447,6 +465,7 @@ impl View {
                 decoration: None,
                 text_overflow,
                 max_lines: None,
+                color: None,
             },
             Self::Caption(text) => Self::TextSized {
                 text,
@@ -456,6 +475,7 @@ impl View {
                 decoration: None,
                 text_overflow,
                 max_lines: None,
+                color: None,
             },
             Self::TextSized {
                 text,
@@ -464,6 +484,7 @@ impl View {
                 line_height,
                 decoration,
                 max_lines,
+                color,
                 ..
             } => Self::TextSized {
                 text,
@@ -473,6 +494,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Self::TextWeighted {
                 text,
@@ -482,6 +504,7 @@ impl View {
                 line_height,
                 decoration,
                 max_lines,
+                color,
                 ..
             } => Self::TextWeighted {
                 text,
@@ -492,6 +515,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             other => other,
         }
@@ -509,6 +533,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines,
+                color: None,
             },
             Self::Title(text) => Self::TextSized {
                 text,
@@ -518,6 +543,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines,
+                color: None,
             },
             Self::Caption(text) => Self::TextSized {
                 text,
@@ -527,6 +553,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines,
+                color: None,
             },
             Self::TextSized {
                 text,
@@ -535,6 +562,7 @@ impl View {
                 line_height,
                 decoration,
                 text_overflow,
+                color,
                 ..
             } => Self::TextSized {
                 text,
@@ -544,6 +572,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Self::TextWeighted {
                 text,
@@ -553,6 +582,7 @@ impl View {
                 line_height,
                 decoration,
                 text_overflow,
+                color,
                 ..
             } => Self::TextWeighted {
                 text,
@@ -563,6 +593,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             other => other,
         }
@@ -570,10 +601,10 @@ impl View {
 
     /// Sets the font weight while preserving the text's semantic role and size.
     pub fn weight(self, weight: TextWeight) -> Self {
-        let (text, size, role, decoration, text_overflow, max_lines) = match self {
-            Self::Text(text) => (text, 16, TextRole::Body, None, None, None),
-            Self::Title(text) => (text, 28, TextRole::Title, None, None, None),
-            Self::Caption(text) => (text, 13, TextRole::Caption, None, None, None),
+        let (text, size, role, decoration, text_overflow, max_lines, color) = match self {
+            Self::Text(text) => (text, 16, TextRole::Body, None, None, None, None),
+            Self::Title(text) => (text, 28, TextRole::Title, None, None, None, None),
+            Self::Caption(text) => (text, 13, TextRole::Caption, None, None, None, None),
             Self::TextSized {
                 text,
                 size,
@@ -581,6 +612,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             }
             | Self::TextWeighted {
@@ -590,8 +622,9 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
-            } => (text, size, role, decoration, text_overflow, max_lines),
+            } => (text, size, role, decoration, text_overflow, max_lines, color),
             other => return other,
         };
         Self::TextWeighted {
@@ -603,6 +636,7 @@ impl View {
             decoration,
             text_overflow,
             max_lines,
+            color,
         }
     }
 
@@ -626,17 +660,103 @@ impl View {
         self.with_text_role(TextRole::Caption)
     }
 
+    /// Overrides the rendered text color with an explicit `#RRGGBB` or
+    /// `#RRGGBBAA` value while preserving size, role, weight, and decoration.
+    pub fn text_color(self, color: impl Into<String>) -> Self {
+        let color = Some(color.into());
+        match self {
+            Self::Text(text) => Self::TextSized {
+                text,
+                size: 16,
+                role: TextRole::Body,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color,
+            },
+            Self::Title(text) => Self::TextSized {
+                text,
+                size: 28,
+                role: TextRole::Title,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color,
+            },
+            Self::Caption(text) => Self::TextSized {
+                text,
+                size: 13,
+                role: TextRole::Caption,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color,
+            },
+            Self::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                ..
+            } => Self::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                color,
+            },
+            Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                ..
+            } => Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                color,
+            },
+            Self::Markdown(mut spans) => {
+                for span in &mut spans {
+                    span.color = color.clone();
+                }
+                Self::Markdown(spans)
+            }
+            other => other,
+        }
+    }
+
     pub(crate) fn with_text_role(self, role: TextRole) -> Self {
-        let (text, size, weight, decoration, text_overflow, max_lines) = match self {
-            Self::Text(text) => (text, 16, TextWeight::Regular, None, None, None),
-            Self::Title(text) => (text, 28, TextWeight::Regular, None, None, None),
-            Self::Caption(text) => (text, 13, TextWeight::Regular, None, None, None),
+        let (text, size, weight, decoration, text_overflow, max_lines, color) = match self {
+            Self::Text(text) => (text, 16, TextWeight::Regular, None, None, None, None),
+            Self::Title(text) => (text, 28, TextWeight::Regular, None, None, None, None),
+            Self::Caption(text) => (text, 13, TextWeight::Regular, None, None, None, None),
             Self::TextSized {
                 text,
                 size,
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
             } => (
                 text,
@@ -645,6 +765,7 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             ),
             Self::TextWeighted {
                 text,
@@ -653,8 +774,9 @@ impl View {
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
                 ..
-            } => (text, size, weight, decoration, text_overflow, max_lines),
+            } => (text, size, weight, decoration, text_overflow, max_lines, color),
             other => return other,
         };
         Self::TextWeighted {
@@ -666,6 +788,7 @@ impl View {
             decoration,
             text_overflow,
             max_lines,
+            color,
         }
     }
 }

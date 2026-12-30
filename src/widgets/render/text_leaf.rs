@@ -30,6 +30,28 @@ fn paint_from_decoration(
     }
 }
 
+fn parse_text_color_override(value: &str) -> Option<Color> {
+    let hex = value.strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
+    match hex.len() {
+        6 => Some(Color::from_rgba8(
+            u8::from_str_radix(&hex[0..2], 16).ok()?,
+            u8::from_str_radix(&hex[2..4], 16).ok()?,
+            u8::from_str_radix(&hex[4..6], 16).ok()?,
+            255,
+        )),
+        8 => Some(Color::from_rgba8(
+            u8::from_str_radix(&hex[0..2], 16).ok()?,
+            u8::from_str_radix(&hex[2..4], 16).ok()?,
+            u8::from_str_radix(&hex[4..6], 16).ok()?,
+            u8::from_str_radix(&hex[6..8], 16).ok()?,
+        )),
+        _ => None,
+    }
+}
+
 impl WidgetRenderer {
     pub(super) fn paint_text_or_progress(
         &mut self,
@@ -84,6 +106,15 @@ impl WidgetRenderer {
                     ),
                     _ => (theme.body_font_size, theme.text),
                 };
+                let color_override = match &node.kind {
+                    ViewKind::TextSized { color, .. } | ViewKind::TextWeighted { color, .. } => {
+                        color.as_deref()
+                    }
+                    _ => None,
+                };
+                let color = color_override
+                    .and_then(parse_text_color_override)
+                    .unwrap_or(color);
                 let selectable = matches!(node.kind, ViewKind::SelectableText(_));
                 let is_table_cell_text = !self.table_cell_paths.is_empty()
                     && self.table_cell_paths.contains(&node.identity);

@@ -229,6 +229,7 @@ pub(super) fn build_leaves(
             decoration,
             text_overflow,
             max_lines,
+            color,
         } => (
             ViewKind::TextSized {
                 text,
@@ -238,6 +239,7 @@ pub(super) fn build_leaves(
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Vec::new(),
         ),
@@ -250,6 +252,7 @@ pub(super) fn build_leaves(
             decoration,
             text_overflow,
             max_lines,
+            color,
         } => (
             ViewKind::TextWeighted {
                 text,
@@ -260,6 +263,7 @@ pub(super) fn build_leaves(
                 decoration,
                 text_overflow,
                 max_lines,
+                color,
             },
             Vec::new(),
         ),

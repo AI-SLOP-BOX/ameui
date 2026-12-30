@@ -15,6 +15,31 @@ pub(super) fn supports_text_decoration(widget: &Widget) -> bool {
     )
 }
 
+pub(super) fn supports_text_color(widget: &Widget) -> bool {
+    matches!(
+        widget,
+        Widget::Text(_)
+            | Widget::TextExpression(_)
+            | Widget::TextSecondary(_)
+            | Widget::TextExpressionSecondary(_)
+            | Widget::TextSecondarySized(..)
+            | Widget::TextExpressionSecondarySized(..)
+            | Widget::TextAccent(_)
+            | Widget::TextExpressionAccent(_)
+            | Widget::TextAccentSized(..)
+            | Widget::TextExpressionAccentSized(..)
+            | Widget::TextSized { .. }
+            | Widget::TextExpressionSized { .. }
+            | Widget::TextWeight { .. }
+            | Widget::TextContrast { .. }
+            | Widget::LineHeight { .. }
+            | Widget::Decorate { .. }
+            | Widget::TextDecoration { .. }
+            | Widget::Title(_)
+            | Widget::Caption(_)
+    )
+}
+
 pub(super) fn text_role_for_decoration(widget: &Widget) -> Option<crate::view::TextRole> {
     match widget {
         Widget::Title(_) => Some(crate::view::TextRole::Title),

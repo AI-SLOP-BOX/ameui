@@ -455,6 +455,9 @@ pub enum ViewKind {
         text_overflow: Option<TextOverflow>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_lines: Option<u32>,
+        /// Optional `#RRGGBB` / `#RRGGBBAA` color overriding the theme role.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
     },
     TextWeighted {
         text: String,
@@ -469,6 +472,9 @@ pub enum ViewKind {
         text_overflow: Option<TextOverflow>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_lines: Option<u32>,
+        /// Optional `#RRGGBB` / `#RRGGBBAA` color overriding the theme role.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
     },
     /// Backup history / saved-search ledger pane. Paints a header band and ordered row slots for composed children; row actions come from the
     /// children (e.g. a Restore button per row). Used by Backup history and Saved-search panels as a shared chrome.
