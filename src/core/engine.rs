@@ -310,6 +310,11 @@ impl Engine {
         self.device_lost.swap(false, Ordering::AcqRel)
     }
 
+    #[cfg(test)]
+    pub(crate) fn mark_device_lost_for_test(&self) {
+        self.device_lost.store(true, Ordering::Release);
+    }
+
     /// Recreates the internal Vello renderer and clears cached GPU pass
     /// resources (HDR tone-map / overlay / alpha-mask) after a device reset
     /// or surface loss while keeping the pipeline cache path intact.
