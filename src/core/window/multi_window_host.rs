@@ -775,7 +775,8 @@ pub(crate) fn route_secondary_ime_event(
                 let _ = state.widgets.select_search_clear_preedit();
                 let _ = state.widgets.palette_clear_preedit();
                 state.widgets.cancel_preedit();
-            } else if state.widgets.select_search_append(text) {
+            } else if state.widgets.searchable_select_open() {
+                let _ = state.widgets.select_search_append(text);
             } else if state.widgets.palette_focused() {
                 if state.widgets.palette_append_text(view_state, text)
                     && let Some((id, query)) = state.widgets.focused_palette_query(view_state)

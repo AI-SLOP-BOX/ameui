@@ -54,10 +54,14 @@ impl WidgetRenderer {
         }
         let (clamped, _) = crate::cap_policy::clamp_paste_text(text);
         let filtered: String = clamped.chars().filter(|c| !c.is_control()).collect();
+        let cleared_preedit = !self.select_search_preedit.is_empty();
+        self.select_search_preedit.clear();
         if filtered.is_empty() {
+            if cleared_preedit {
+                self.invalidate_paint_cache();
+            }
             return false;
         }
-        self.select_search_preedit.clear();
         self.select_search_query.push_str(&filtered);
         self.select_menu_cursor = self.first_enabled_select_cursor();
         self.select_menu_scroll = 0;

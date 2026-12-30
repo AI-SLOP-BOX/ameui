@@ -42,16 +42,15 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if text.is_empty() {
-                    if self.widgets.searchable_select_open() {
-                        self.widgets.select_search_clear_preedit();
-                    } else if !self.widgets.palette_clear_preedit() {
-                        self.widgets.cancel_preedit();
-                    }
+                    let _ = self.widgets.select_search_clear_preedit();
+                    let _ = self.widgets.palette_clear_preedit();
+                    self.widgets.cancel_preedit();
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
-                } else if self.widgets.select_search_append(text) {
+                } else if self.widgets.searchable_select_open() {
+                    let _ = self.widgets.select_search_append(text);
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
