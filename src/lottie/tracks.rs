@@ -214,6 +214,7 @@ pub enum LottieError {
     MalformedJson,
     MissingLayers,
     MissingField(&'static str),
+    NonFiniteValue(&'static str),
 }
 
 impl fmt::Display for LottieError {
@@ -222,6 +223,7 @@ impl fmt::Display for LottieError {
             Self::MalformedJson => write!(f, "malformed Lottie JSON"),
             Self::MissingLayers => write!(f, "Lottie composition has no `layers` array"),
             Self::MissingField(name) => write!(f, "Lottie property missing `{name}`"),
+            Self::NonFiniteValue(name) => write!(f, "Lottie property `{name}` is non-finite"),
         }
     }
 }
