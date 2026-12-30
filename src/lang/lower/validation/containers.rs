@@ -113,6 +113,7 @@ pub(super) fn validate_containers(
             }
             validate_widget(child, ctx)?;
         }
+        Widget::SafeArea { child, .. } => validate_widget(child, ctx)?,
         Widget::Static { child } | Widget::AnimatedVisibility { child } => {
             validate_widget(child, ctx)?;
         }

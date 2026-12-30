@@ -358,10 +358,12 @@ pub(super) fn validate_containers_effects(
         }
         Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
+        | Widget::TextColor { child, .. }
         | Widget::LineHeight { child, .. }
         | Widget::Decorate { child, .. }
         | Widget::TextDecoration { child, .. }
         | Widget::Cursor { child, .. } => validate_widget(child, ctx)?,
+        Widget::SafeArea { child, .. } => validate_widget(child, ctx)?,
         Widget::Opacity { binding, child, .. } => {
             validate_control_value_path(
                 binding,
