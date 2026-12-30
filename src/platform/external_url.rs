@@ -1,7 +1,152 @@
 //! Safe outgoing external URL launcher contract (`open_external_url`) (#873).
+//!
+//! Backends must hand the validated URL directly to the OS default-handler
+//! API or spawn the handler with the URL as one literal argument. They must
+//! never invoke a shell or interpolate the URL into a command string.
 
 /// Allowed outgoing URL schemes for `open_external_url`.
 pub const ALLOWED_URL_SCHEMES: &[&str] = &["https", "http", "mailto"];
+
+/// Maximum accepted external URL length in bytes.
+pub const MAX_EXTERNAL_URL_LEN: usize = 2048;
+
+fn is_bidi_control(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+    )
+}
+
+fn hex_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn has_percent_encoded_control(url: &str) -> bool {
+    let bytes = url.as_bytes();
+    let mut index = 0;
+    while index + 2 < bytes.len() {
+        if bytes[index] == b'%'
+            && let (Some(high), Some(low)) =
+                (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
+        {
+            let value = high * 16 + low;
+            if value < 0x20 || value == 0x7F {
+                return true;
+            }
+            index += 3;
+            continue;
+        }
+        index += 1;
+    }
+    false
+}
+
+fn validate_port(port: &str) -> Result<(), String> {
+    if port.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("external URL authority has an invalid port".to_string());
+    }
+    port.parse::<u16>()
+        .map(|_| ())
+        .map_err(|_| "external URL authority has an invalid port".to_string())
+}
+
+fn validate_host(host: &str) -> Result<(), String> {
+    if host.is_empty() || host == "." || host == ".." || host.starts_with('.') {
+        return Err("external URL authority has an invalid host".to_string());
+    }
+    if host.len() > 253 {
+        return Err("external URL authority host is too long".to_string());
+    }
+    if host.chars().any(|ch| {
+        ch.is_whitespace()
+            || ch.is_control()
+            || matches!(ch, '/' | '\\' | '@' | '?' | '#' | ':' | '[' | ']')
+    }) {
+        return Err("external URL authority has an invalid host".to_string());
+    }
+    Ok(())
+}
+
+fn validate_http_authority(authority: &str) -> Result<(), String> {
+    if authority.is_empty() {
+        return Err("external URL must include an authority".to_string());
+    }
+    if authority.contains('@') {
+        return Err("external URL must not include credentials".to_string());
+    }
+    if let Some(without_open) = authority.strip_prefix('[') {
+        let Some((host, after)) = without_open.split_once(']') else {
+            return Err("external URL authority has an invalid IPv6 host".to_string());
+        };
+        if host.is_empty()
+            || !host
+                .chars()
+                .all(|ch| ch.is_ascii_hexdigit() || matches!(ch, ':' | '.' | '%'))
+        {
+            return Err("external URL authority has an invalid IPv6 host".to_string());
+        }
+        if !after.is_empty() {
+            let port = after
+                .strip_prefix(':')
+                .ok_or_else(|| "external URL authority has an invalid host".to_string())?;
+            validate_port(port)?;
+        }
+        return Ok(());
+    }
+    if authority.matches(':').count() > 1 {
+        return Err("external URL authority has an invalid host".to_string());
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    validate_host(host)?;
+    if let Some(port) = port {
+        validate_port(port)?;
+    }
+    Ok(())
+}
+
+fn validate_http_url(rest: &str) -> Result<(), String> {
+    let Some(authority_and_path) = rest.strip_prefix("//") else {
+        return Err("http URL must include an authority".to_string());
+    };
+    if rest.contains('\\') {
+        return Err("http URL must not contain backslashes".to_string());
+    }
+    let authority = authority_and_path
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    validate_http_authority(authority)
+}
+
+fn validate_mailto_url(rest: &str) -> Result<(), String> {
+    let address = rest.split('?').next().unwrap_or_default();
+    if address.is_empty() {
+        return Err("mailto URL must include an address".to_string());
+    }
+    for mailbox in address.split(',') {
+        let Some((local, domain)) = mailbox.split_once('@') else {
+            return Err("mailto URL address is invalid".to_string());
+        };
+        if local.is_empty()
+            || domain.is_empty()
+            || domain.contains('@')
+            || mailbox
+                .chars()
+                .any(|ch| ch.is_whitespace() || ch.is_control())
+        {
+            return Err("mailto URL address is invalid".to_string());
+        }
+    }
+    Ok(())
+}
 
 /// Extracts the lowercased URL scheme from `url`, when present.
 #[must_use]
@@ -14,26 +159,44 @@ pub fn url_scheme(url: &str) -> Option<String> {
     Some(scheme.to_ascii_lowercase())
 }
 
-/// Validates that `url` uses an allowlisted scheme and contains no control characters.
+/// Validates that `url` uses an allowlisted scheme, has a valid authority,
+/// and contains no control, bidirectional, or percent-encoded control
+/// characters. Error messages never include the URL.
 pub fn validate_external_url(url: &str) -> Result<(), String> {
-    if url.chars().any(char::is_control) {
+    if url.len() > MAX_EXTERNAL_URL_LEN {
+        return Err("external URL exceeds maximum length".to_string());
+    }
+    if url
+        .chars()
+        .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}'))
+    {
         return Err("external URL must not contain control characters".to_string());
+    }
+    if url.chars().any(is_bidi_control) {
+        return Err("external URL must not contain bidirectional control characters".to_string());
+    }
+    if has_percent_encoded_control(url) {
+        return Err("external URL must not contain percent-encoded control characters".to_string());
     }
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return Err("external URL must not be empty".to_string());
     }
     let Some((scheme, rest)) = trimmed.split_once(':') else {
-        return Err(format!("external URL missing scheme: {trimmed}"));
+        return Err("external URL is missing a scheme".to_string());
     };
     if rest.is_empty() {
         return Err("external URL body must not be empty".to_string());
     }
     let lower = scheme.to_ascii_lowercase();
     if !ALLOWED_URL_SCHEMES.contains(&lower.as_str()) {
-        return Err(format!("disallowed external URL scheme: {scheme}"));
+        return Err("external URL scheme is not allowed".to_string());
     }
-    Ok(())
+    match lower.as_str() {
+        "http" | "https" => validate_http_url(rest),
+        "mailto" => validate_mailto_url(rest),
+        _ => Err("external URL scheme is not allowed".to_string()),
+    }
 }
 
 /// Returns `true` when `url` passes [`validate_external_url`].
@@ -43,6 +206,9 @@ pub fn is_allowed_external_url(url: &str) -> bool {
 }
 
 /// Host backend contract for opening validated external URLs in the OS default handler.
+///
+/// Implementations must launch the URL directly without a shell: never use
+/// `sh -c`, `cmd /C`, command concatenation, or string interpolation.
 pub trait ExternalUrlBackend {
     fn open_url(&self, url: &str) -> Result<(), String>;
 }
@@ -52,10 +218,8 @@ pub trait ExternalUrlBackend {
 pub struct NoopExternalUrlBackend;
 
 impl ExternalUrlBackend for NoopExternalUrlBackend {
-    fn open_url(&self, url: &str) -> Result<(), String> {
-        Err(format!(
-            "open_external_url is not connected on this platform: {url}"
-        ))
+    fn open_url(&self, _url: &str) -> Result<(), String> {
+        Err("open_external_url is not connected on this platform".to_string())
     }
 }
 
@@ -88,6 +252,11 @@ mod tests {
         assert_eq!(url_scheme("HTTPS://example.com"), Some("https".to_string()));
         assert_eq!(url_scheme("no-scheme"), None);
         assert!(is_allowed_external_url("https://example.com"));
+        assert!(is_allowed_external_url(
+            "http://example.com:8080/path?q=1#frag"
+        ));
+        assert!(is_allowed_external_url("https://[::1]:8443/path"));
+        assert!(is_allowed_external_url("mailto:test@example.com"));
         assert!(!is_allowed_external_url("javascript:alert(1)"));
 
         assert!(open_external_url("javascript:alert(1)").is_err());
@@ -102,5 +271,55 @@ mod tests {
             backend.0.borrow().as_slice(),
             &["https://example.com", "mailto:test@example.com"]
         );
+    }
+
+    #[test]
+    fn rejects_length_control_bidi_and_encoded_newline_inputs() {
+        let long = format!("https://example.com/{}", "a".repeat(MAX_EXTERNAL_URL_LEN));
+        assert!(validate_external_url(&long).is_err());
+        assert!(validate_external_url("https://example.com/path\t").is_err());
+        assert!(validate_external_url("https://example.com/\u{202E}gnp.exe").is_err());
+        assert!(validate_external_url("https://example.com/\u{2066}hidden").is_err());
+        assert!(validate_external_url("https://example.com/%0aHost:evil").is_err());
+        assert!(validate_external_url("https://example.com/%0D%0AHeader").is_err());
+        assert!(validate_external_url("https://example.com/%00").is_err());
+        assert!(validate_external_url("https://example.com/100%25").is_ok());
+    }
+
+    #[test]
+    fn rejects_malformed_authorities_and_mailto_addresses() {
+        assert!(validate_external_url("https:").is_err());
+        assert!(validate_external_url("https:example.com").is_err());
+        assert!(validate_external_url("https:/example.com").is_err());
+        assert!(validate_external_url("https:///path").is_err());
+        assert!(validate_external_url("https://").is_err());
+        assert!(validate_external_url("https://user:pass@example.com").is_err());
+        assert!(validate_external_url("https://example.com@evil.test").is_err());
+        assert!(validate_external_url("https://:443").is_err());
+        assert!(validate_external_url("https://example.com:").is_err());
+        assert!(validate_external_url("https://example.com:99999").is_err());
+        assert!(validate_external_url("https://example.com:abc").is_err());
+        assert!(validate_external_url("https://[::1").is_err());
+        assert!(validate_external_url("https://[zz]/").is_err());
+        assert!(validate_external_url("https://example.com\\evil.test").is_err());
+        assert!(validate_external_url("mailto:").is_err());
+        assert!(validate_external_url("mailto:not-an-address").is_err());
+        assert!(validate_external_url("mailto:a@b@c").is_err());
+        assert!(validate_external_url("mailto:test@example.com?subject=hello").is_ok());
+    }
+
+    #[test]
+    fn errors_do_not_echo_url_or_credentials() {
+        let credential_url = "https://user:super-secret@example.com";
+        let error = validate_external_url(credential_url).unwrap_err();
+        assert!(!error.contains("super-secret"));
+        assert!(!error.contains(credential_url));
+
+        let long = format!("https://example.com/{}", "secret".repeat(500));
+        let error = validate_external_url(&long).unwrap_err();
+        assert!(!error.contains("secret"));
+
+        let error = open_external_url("https://example.com").unwrap_err();
+        assert!(!error.contains("https://example.com"));
     }
 }
