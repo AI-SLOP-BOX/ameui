@@ -7,6 +7,7 @@ use std::{
 
 use ame_ui::{
     app::Viewport,
+    atomic_file::atomic_write,
     lang::{compile_file, emit_bytecode_amec, format_source},
     testing::UiTestHarness,
 };
@@ -173,9 +174,7 @@ fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     let formatted = format_source(&source);
     let mut fmt_ok = formatted == source;
     if fix_fmt && !fmt_ok {
-        let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
-        if let Err(e) = fs::write(&tmp, &formatted).and_then(|()| fs::rename(&tmp, path)) {
-            let _ = fs::remove_file(&tmp);
+        if let Err(e) = atomic_write(path, formatted.as_bytes()) {
             return json!({
                 "file": path_str,
                 "ok": false,
@@ -431,6 +430,15 @@ mod tests {
         assert_eq!(mod_res["ok"], true, "expected module ok: {mod_res}");
         assert_eq!(mod_res["stage"], "module");
 
+        let temp_artifacts: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.contains("tmp-"))
+            .collect();
+        assert!(
+            temp_artifacts.is_empty(),
+            "leftover temps: {temp_artifacts:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
