@@ -333,7 +333,7 @@ fn linux_prefers_wayland() -> bool {
 
 #[cfg(target_os = "windows")]
 fn powershell_single_quoted(path: &std::path::Path) -> String {
-    path.to_string_lossy().replace('\'', "''")
+    super::escape_powershell_single_quoted(&path.to_string_lossy())
 }
 
 /// Reads RTF from the native desktop clipboard (`Ok(None)` when no RTF is present).
