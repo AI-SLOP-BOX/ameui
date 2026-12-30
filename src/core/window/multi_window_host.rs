@@ -753,8 +753,7 @@ pub(crate) fn route_secondary_ime_event(
         winit::event::Ime::Enabled => state.ime_enabled = true,
         winit::event::Ime::Disabled => {
             state.ime_enabled = false;
-            let _ = state.widgets.select_search_clear_preedit();
-            let _ = state.widgets.palette_clear_preedit();
+            state.widgets.clear_search_preedits();
             state.widgets.cancel_preedit();
         }
         winit::event::Ime::Preedit(text, cursor) => {
@@ -772,8 +771,7 @@ pub(crate) fn route_secondary_ime_event(
         }
         winit::event::Ime::Commit(text) => {
             if text.is_empty() {
-                let _ = state.widgets.select_search_clear_preedit();
-                let _ = state.widgets.palette_clear_preedit();
+                state.widgets.clear_search_preedits();
                 state.widgets.cancel_preedit();
             } else if state.widgets.searchable_select_open() {
                 let _ = state.widgets.select_search_append(text);

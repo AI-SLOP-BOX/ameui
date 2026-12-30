@@ -204,6 +204,12 @@ impl WidgetRenderer {
         true
     }
 
+    /// Clear IME preedit state for every transient search surface.
+    pub fn clear_search_preedits(&mut self) {
+        let _ = self.select_search_clear_preedit();
+        let _ = self.palette_clear_preedit();
+    }
+
     /// Commits or clears the IME preedit. Empty commits clear it.
     pub fn palette_clear_preedit(&mut self) -> bool {
         if self.palette_preedit.is_empty() {
