@@ -55,9 +55,50 @@ impl CaptureError {
 }
 
 /// Host backend contract for capturing a display surface.
-pub trait DisplayCaptureBackend {
+pub trait DisplayCaptureBackend: Send + Sync {
     /// Captures the full display identified by `display_id`.
     fn capture_display(&self, display_id: u32) -> Result<CapturedImage, CaptureError>;
+}
+
+type HostDisplayCaptureBackend = std::sync::Arc<dyn DisplayCaptureBackend>;
+
+static HOST_DISPLAY_CAPTURE_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostDisplayCaptureBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_display_capture_slot() -> &'static std::sync::Mutex<Option<HostDisplayCaptureBackend>> {
+    HOST_DISPLAY_CAPTURE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host display capture backend (for example a
+/// macOS `ScreenCaptureKit`, Windows `Windows.Graphics.Capture`, or XDG Portal
+/// shim). Registering `None` clears the host backend, causing
+/// [`NativeDisplayCaptureBackend`] to return [`CaptureError::Unsupported`].
+pub fn register_host_display_capture_backend(
+    backend: Option<std::sync::Arc<dyn DisplayCaptureBackend>>,
+) {
+    if let Ok(mut slot) = host_display_capture_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native display capture backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards `capture_display` calls.
+/// - No adapter registered: returns explicit [`CaptureError::Unsupported`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeDisplayCaptureBackend;
+
+impl DisplayCaptureBackend for NativeDisplayCaptureBackend {
+    fn capture_display(&self, display_id: u32) -> Result<CapturedImage, CaptureError> {
+        let Ok(slot) = host_display_capture_slot().lock() else {
+            return Err(CaptureError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.capture_display(display_id),
+            None => Err(CaptureError::Unsupported),
+        }
+    }
 }
 
 /// Default no-op backend returning `Unsupported`.

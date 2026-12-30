@@ -142,18 +142,13 @@ fn live_activity_lifecycle_and_disabled_state() {
     let encoded = payload.encode().unwrap();
     assert!(encoded.contains("\"activity_type\":\"Timer\""));
     let mut manager = LiveActivityManager::new();
-    let id = manager
-        .start(&bridge, &payload, 0, Some(1_000))
-        .unwrap();
+    let id = manager.start(&bridge, &payload, 0, Some(1_000)).unwrap();
     assert_eq!(id.0, "id-1");
     assert_eq!(
         manager.update(&bridge, "{\"remaining\":5}", 2_000),
         Err(LiveActivityError::Expired)
     );
-    assert_eq!(
-        manager.start(&bridge, &payload, 0, None).unwrap().0,
-        "id-2"
-    );
+    assert_eq!(manager.start(&bridge, &payload, 0, None).unwrap().0, "id-2");
     manager.end(&bridge, None).unwrap();
     assert_eq!(
         *bridge.calls.lock().unwrap(),
@@ -161,10 +156,12 @@ fn live_activity_lifecycle_and_disabled_state() {
     );
 
     register_live_activity_bridge(None);
-    assert!(NativeLiveActivityBridge
-        .start(&payload)
-        .unwrap_err()
-        .is_unsupported());
+    assert!(
+        NativeLiveActivityBridge
+            .start(&payload)
+            .unwrap_err()
+            .is_unsupported()
+    );
 }
 
 #[test]
@@ -319,9 +316,15 @@ fn haptics_gamepad_audio_and_media_controls_validate_events() {
 
     let mut queue = GamepadNavQueue::new().with_repeat_interval_ms(50);
     queue.handle_button_press(GamepadButton::South);
-    assert_eq!(queue.handle_stick(0.0, -0.9, 0), Some(GamepadNavCommand::FocusUp));
+    assert_eq!(
+        queue.handle_stick(0.0, -0.9, 0),
+        Some(GamepadNavCommand::FocusUp)
+    );
     assert_eq!(queue.handle_stick(0.0, -0.9, 10), None);
-    assert_eq!(queue.handle_stick(0.0, -0.9, 60), Some(GamepadNavCommand::FocusUp));
+    assert_eq!(
+        queue.handle_stick(0.0, -0.9, 60),
+        Some(GamepadNavCommand::FocusUp)
+    );
     assert_eq!(queue.poll_command(), Some(GamepadNavCommand::Activate));
     assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusUp));
     assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusUp));
@@ -407,10 +410,7 @@ app DarkBars {
 fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
     // Initial state: no host adapter registered, all hooks report Unsupported.
     let biometric = NativeBiometricBackend;
-    assert_eq!(
-        biometric.capability(),
-        BiometricCapability::Unavailable
-    );
+    assert_eq!(biometric.capability(), BiometricCapability::Unavailable);
     assert_eq!(
         authenticate_biometric_with("Unlock", &biometric),
         BiometricOutcome::Unavailable
@@ -441,7 +441,10 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
     assert_eq!(camera.stop(), CameraState::Stopped);
 
     let player = NativeVideoPlayerBackend;
-    assert_eq!(player.load("file:///demo.mp4"), Err(VideoError::Unsupported));
+    assert_eq!(
+        player.load("file:///demo.mp4"),
+        Err(VideoError::Unsupported)
+    );
     assert_eq!(player.set_playing(true), Err(VideoError::Unsupported));
     assert_eq!(player.seek_ms(500), Err(VideoError::Unsupported));
 
@@ -536,7 +539,10 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
     let fake_widget = Arc::new(FakeWidget::default());
     register_host_home_widget_bridge(Some(fake_widget.clone()));
     set_and_reload(&widget, "headline", "Sunny", Some("WeatherWidget")).unwrap();
-    assert_eq!(widget.get_value("headline").unwrap(), Some("Sunny".to_owned()));
+    assert_eq!(
+        widget.get_value("headline").unwrap(),
+        Some("Sunny".to_owned())
+    );
     assert_eq!(
         fake_widget.reloads.lock().unwrap().as_slice(),
         &[Some("WeatherWidget".to_owned())]
@@ -566,7 +572,10 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
         camera.start_preview(CameraFacing::Front),
         Ok(CameraState::Previewing)
     );
-    assert_eq!(*fake_camera.started.lock().unwrap(), vec![CameraFacing::Front]);
+    assert_eq!(
+        *fake_camera.started.lock().unwrap(),
+        vec![CameraFacing::Front]
+    );
     assert_eq!(camera.capture_photo(), Ok(vec![1, 2, 3]));
     assert_eq!(camera.stop(), CameraState::Stopped);
 
@@ -591,10 +600,7 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
         }
     }
     register_host_video_player_backend(Some(Arc::new(FakePlayer)));
-    assert_eq!(
-        player.load("file:///demo.mp4"),
-        Ok(PlaybackState::Playing)
-    );
+    assert_eq!(player.load("file:///demo.mp4"), Ok(PlaybackState::Playing));
     assert_eq!(player.load("bad"), Err(VideoError::InvalidSource));
     assert_eq!(player.set_playing(false), Ok(PlaybackState::Paused));
     assert_eq!(player.seek_ms(750), Ok(750));
@@ -605,10 +611,7 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
     register_host_home_widget_bridge(None);
     register_host_camera_backend(None);
     register_host_video_player_backend(None);
-    assert_eq!(
-        biometric.capability(),
-        BiometricCapability::Unavailable
-    );
+    assert_eq!(biometric.capability(), BiometricCapability::Unavailable);
     assert!(
         scanner
             .start_scan(&[BarcodeFormat::QrCode])
@@ -617,5 +620,300 @@ fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
     );
     assert!(widget.get_value("headline").unwrap_err().is_unsupported());
     assert_eq!(camera.capture_photo(), Err(CameraError::Unsupported));
-    assert_eq!(player.load("file:///demo.mp4"), Err(VideoError::Unsupported));
+    assert_eq!(
+        player.load("file:///demo.mp4"),
+        Err(VideoError::Unsupported)
+    );
+}
+
+#[test]
+fn remaining_tier3_host_hooks_forward_and_fall_back() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    // Unregistered fallbacks.
+    let permissions = NativePermissionBackend;
+    assert_eq!(
+        check_permission_with(Permission::Camera, &permissions),
+        PermissionStatus::NotDetermined
+    );
+    assert_eq!(
+        request_permission_with(Permission::Camera, &permissions),
+        PermissionStatus::Denied
+    );
+
+    let tasks = NativeBackgroundTaskBackend;
+    assert!(begin_background_task_with("sync", &tasks).is_err());
+
+    let splash = NativeSplashScreenBackend;
+    hold_splash_screen_with(&splash);
+    hide_splash_screen_with(&splash);
+
+    let talkback = NativeTalkBackBridge;
+    assert!(!talkback.announce("Saved"));
+    assert_eq!(talkback.update_nodes(&[]), 0);
+    assert!(!talkback.perform_action(1, TalkBackAction::Click));
+
+    let scene = NativeSceneLifecycleBackend;
+    assert_eq!(scene.current_phase(), ScenePhase::DidBecomeActive);
+    assert_eq!(current_scene_phase(), ScenePhase::DidBecomeActive);
+
+    let webauthn = NativeWebAuthnBackend;
+    let challenge = PasskeyChallenge {
+        rp_id: "example.com".to_owned(),
+        challenge: vec![1, 2, 3, 4],
+    };
+    assert_eq!(
+        webauthn.register(&challenge),
+        Err(PasskeyError::Unsupported)
+    );
+    assert_eq!(
+        webauthn.authenticate(&challenge),
+        Err(PasskeyError::Unsupported)
+    );
+
+    let pip = NativePictureInPictureBackend;
+    assert!(!pip.is_supported());
+    assert_eq!(pip.state(), PipState::Inactive);
+    assert_eq!(
+        pip.enter_pip(PipAspectRatio::default()),
+        Err(PipError::Unsupported)
+    );
+    assert_eq!(pip.exit_pip(), Err(PipError::Unsupported));
+
+    let capture = NativeDisplayCaptureBackend;
+    assert_eq!(capture_display(&capture, 0), Err(CaptureError::Unsupported));
+
+    let gamepad = NativeGamepadNavBackend;
+    assert_eq!(gamepad.poll_command(), None);
+
+    // Register host adapters and verify forwarding.
+    struct FakePermissions;
+    impl PermissionBackend for FakePermissions {
+        fn check(&self, permission: Permission) -> PermissionStatus {
+            if permission == Permission::Camera {
+                PermissionStatus::Granted
+            } else {
+                PermissionStatus::NotDetermined
+            }
+        }
+        fn request(&self, _permission: Permission) -> PermissionStatus {
+            PermissionStatus::Granted
+        }
+    }
+    register_host_permission_backend(Some(Arc::new(FakePermissions)));
+    assert_eq!(
+        ensure_permission_with(Permission::Camera, &permissions),
+        PermissionStatus::Granted
+    );
+    assert_eq!(
+        ensure_permission_with(Permission::Location, &permissions),
+        PermissionStatus::Granted
+    );
+
+    #[derive(Default)]
+    struct FakeTasks {
+        ended: Mutex<Vec<u64>>,
+    }
+    impl BackgroundTaskBackend for FakeTasks {
+        fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
+            Ok(BackgroundTaskHandle {
+                id: 7,
+                name: name.to_owned(),
+            })
+        }
+        fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
+            self.ended.lock().unwrap().push(handle.id);
+            Ok(())
+        }
+    }
+    let fake_tasks = Arc::new(FakeTasks::default());
+    register_host_background_task_backend(Some(fake_tasks.clone()));
+    let handle = begin_background_task_with("sync", &tasks).unwrap();
+    assert_eq!(handle.id, 7);
+    assert_eq!(handle.name, "sync");
+    end_background_task_with(&handle, &tasks).unwrap();
+    assert_eq!(*fake_tasks.ended.lock().unwrap(), vec![7]);
+
+    #[derive(Default)]
+    struct FakeSplash {
+        held: AtomicBool,
+        calls: AtomicUsize,
+    }
+    impl SplashScreenBackend for FakeSplash {
+        fn hold(&self) {
+            self.held.store(true, Ordering::SeqCst);
+            self.calls.fetch_add(1, Ordering::SeqCst);
+        }
+        fn hide(&self) {
+            self.held.store(false, Ordering::SeqCst);
+            self.calls.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let fake_splash = Arc::new(FakeSplash::default());
+    register_host_splash_screen_backend(Some(fake_splash.clone()));
+    hold_splash_screen();
+    assert!(fake_splash.held.load(Ordering::SeqCst));
+    hide_splash_screen();
+    assert!(!fake_splash.held.load(Ordering::SeqCst));
+    assert_eq!(fake_splash.calls.load(Ordering::SeqCst), 2);
+
+    struct FakeTalkBack;
+    impl TalkBackBridge for FakeTalkBack {
+        fn announce(&self, text: &str) -> bool {
+            text == "Saved"
+        }
+        fn update_nodes(&self, nodes: &[TalkBackNode]) -> usize {
+            nodes.len()
+        }
+        fn perform_action(&self, node_id: u64, action: TalkBackAction) -> bool {
+            node_id == 1 && action == TalkBackAction::Click
+        }
+    }
+    register_host_talkback_bridge(Some(Arc::new(FakeTalkBack)));
+    let nodes = vec![TalkBackNode {
+        id: 1,
+        label: "Submit".to_owned(),
+        role: "button".to_owned(),
+        focusable: true,
+    }];
+    assert!(talkback.announce("Saved"));
+    assert_eq!(talkback.update_nodes(&nodes), 1);
+    assert!(talkback.perform_action(1, TalkBackAction::Click));
+    assert!(!talkback.perform_action(1, TalkBackAction::Focus));
+
+    struct FakeScene;
+    impl SceneLifecycleBackend for FakeScene {
+        fn current_phase(&self) -> ScenePhase {
+            ScenePhase::DidEnterBackground
+        }
+    }
+    register_host_scene_lifecycle_backend(Some(Arc::new(FakeScene)));
+    assert_eq!(scene.current_phase(), ScenePhase::DidEnterBackground);
+    assert_eq!(current_scene_phase(), ScenePhase::DidEnterBackground);
+    assert!(current_scene_phase().should_suspend_rendering());
+
+    struct FakeWebAuthn;
+    impl WebAuthnBackend for FakeWebAuthn {
+        fn register(&self, _request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+            Ok(PasskeyResponse {
+                credential_id: vec![9],
+                payload: b"attestation".to_vec(),
+            })
+        }
+        fn authenticate(
+            &self,
+            _request: &PasskeyChallenge,
+        ) -> Result<PasskeyResponse, PasskeyError> {
+            Err(PasskeyError::Cancelled)
+        }
+    }
+    register_host_webauthn_backend(Some(Arc::new(FakeWebAuthn)));
+    assert_eq!(
+        webauthn.register(&challenge).unwrap().credential_id,
+        vec![9]
+    );
+    assert_eq!(
+        webauthn.authenticate(&challenge),
+        Err(PasskeyError::Cancelled)
+    );
+
+    struct FakePip;
+    impl PictureInPictureBackend for FakePip {
+        fn is_supported(&self) -> bool {
+            true
+        }
+        fn enter_pip(&self, _aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
+            Ok(())
+        }
+        fn exit_pip(&self) -> Result<(), PipError> {
+            Ok(())
+        }
+        fn state(&self) -> PipState {
+            PipState::Active
+        }
+    }
+    register_host_picture_in_picture_backend(Some(Arc::new(FakePip)));
+    assert!(pip.is_supported());
+    assert_eq!(pip.state(), PipState::Active);
+    let ratio = PipAspectRatio::default();
+    assert!(enter_pip_validated(&pip, ratio).is_ok());
+    assert_eq!(
+        enter_pip_validated(
+            &pip,
+            PipAspectRatio {
+                width: 0,
+                height: 9,
+            },
+        ),
+        Err(PipError::InvalidAspectRatio)
+    );
+    assert!(pip.exit_pip().is_ok());
+
+    struct FakeCapture;
+    impl DisplayCaptureBackend for FakeCapture {
+        fn capture_display(&self, display_id: u32) -> Result<CapturedImage, CaptureError> {
+            if display_id == 0 {
+                Ok(CapturedImage {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![7, 8, 9, 255],
+                })
+            } else {
+                Err(CaptureError::PermissionDenied)
+            }
+        }
+    }
+    register_host_display_capture_backend(Some(Arc::new(FakeCapture)));
+    let image = capture_display(&capture, 0).unwrap();
+    assert!(image.is_valid());
+    assert_eq!(image.rgba, vec![7, 8, 9, 255]);
+    assert_eq!(
+        capture_display(&capture, 1),
+        Err(CaptureError::PermissionDenied)
+    );
+
+    #[derive(Default)]
+    struct FakeGamepad {
+        polls: AtomicUsize,
+    }
+    impl GamepadNavBackend for FakeGamepad {
+        fn poll_command(&self) -> Option<GamepadNavCommand> {
+            if self.polls.fetch_add(1, Ordering::SeqCst) == 0 {
+                Some(GamepadNavCommand::Activate)
+            } else {
+                None
+            }
+        }
+    }
+    let fake_gamepad = Arc::new(FakeGamepad::default());
+    register_host_gamepad_nav_backend(Some(fake_gamepad.clone()));
+    assert_eq!(gamepad.poll_command(), Some(GamepadNavCommand::Activate));
+    assert_eq!(gamepad.poll_command(), None);
+    assert_eq!(fake_gamepad.polls.load(Ordering::SeqCst), 2);
+
+    // Clearing the host adapters restores the explicit fallbacks.
+    register_host_permission_backend(None);
+    register_host_background_task_backend(None);
+    register_host_splash_screen_backend(None);
+    register_host_talkback_bridge(None);
+    register_host_scene_lifecycle_backend(None);
+    register_host_webauthn_backend(None);
+    register_host_picture_in_picture_backend(None);
+    register_host_display_capture_backend(None);
+    register_host_gamepad_nav_backend(None);
+
+    assert_eq!(
+        check_permission_with(Permission::Camera, &permissions),
+        PermissionStatus::NotDetermined
+    );
+    assert!(begin_background_task_with("sync", &tasks).is_err());
+    assert!(!talkback.announce("Saved"));
+    assert_eq!(current_scene_phase(), ScenePhase::DidBecomeActive);
+    assert_eq!(
+        webauthn.register(&challenge),
+        Err(PasskeyError::Unsupported)
+    );
+    assert!(!pip.is_supported());
+    assert_eq!(capture_display(&capture, 0), Err(CaptureError::Unsupported));
+    assert_eq!(gamepad.poll_command(), None);
 }

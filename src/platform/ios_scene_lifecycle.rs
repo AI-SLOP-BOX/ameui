@@ -57,8 +57,52 @@ impl ScenePhase {
 }
 
 /// Host backend contract for receiving iOS `UIScene` lifecycle notifications.
-pub trait SceneLifecycleBackend {
+pub trait SceneLifecycleBackend: Send + Sync {
     fn current_phase(&self) -> ScenePhase;
+}
+
+type HostSceneLifecycleBackend = std::sync::Arc<dyn SceneLifecycleBackend>;
+
+static HOST_SCENE_LIFECYCLE_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostSceneLifecycleBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_scene_lifecycle_slot() -> &'static std::sync::Mutex<Option<HostSceneLifecycleBackend>> {
+    HOST_SCENE_LIFECYCLE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host `UIScene` lifecycle backend. The Swift
+/// scene delegate updates the reported phase from
+/// `sceneDidBecomeActive` / `sceneWillResignActive` / `sceneDidEnterBackground`
+/// / `sceneWillEnterForeground`. Registering `None` clears the host backend,
+/// causing [`NativeSceneLifecycleBackend`] to report
+/// [`ScenePhase::DidBecomeActive`].
+pub fn register_host_scene_lifecycle_backend(
+    backend: Option<std::sync::Arc<dyn SceneLifecycleBackend>>,
+) {
+    if let Ok(mut slot) = host_scene_lifecycle_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native scene lifecycle backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: reports the phase pushed by the `UIScene` delegate.
+/// - No adapter registered: reports [`ScenePhase::DidBecomeActive`], matching
+///   [`NoopSceneLifecycleBackend`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeSceneLifecycleBackend;
+
+impl SceneLifecycleBackend for NativeSceneLifecycleBackend {
+    fn current_phase(&self) -> ScenePhase {
+        let Ok(slot) = host_scene_lifecycle_slot().lock() else {
+            return ScenePhase::DidBecomeActive;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.current_phase(),
+            None => ScenePhase::DidBecomeActive,
+        }
+    }
 }
 
 /// Default backend used before an iOS `UIScene` bridge is attached.
@@ -80,7 +124,7 @@ pub fn current_scene_phase_with(backend: &dyn SceneLifecycleBackend) -> ScenePha
 /// Queries the current scene phase from the default backend.
 #[must_use]
 pub fn current_scene_phase() -> ScenePhase {
-    current_scene_phase_with(&NoopSceneLifecycleBackend)
+    current_scene_phase_with(&NativeSceneLifecycleBackend)
 }
 
 #[cfg(test)]
