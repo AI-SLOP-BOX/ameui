@@ -83,7 +83,13 @@ impl From<NetFetchError> for ViewFailure {
 
 impl From<NetImageError> for ViewFailure {
     fn from(error: NetImageError) -> Self {
-        Self::InvalidUrl(error.to_string())
+        match error {
+            // Oversized payloads are a transport-level failure in the loader
+            // (`finish` reports `NetFetchError::Transport`), so the view
+            // failure matches that classification.
+            NetImageError::PayloadTooLarge(_) => Self::Transport,
+            other => Self::InvalidUrl(other.to_string()),
+        }
     }
 }
 

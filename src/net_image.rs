@@ -47,6 +47,9 @@ pub fn validate_net_url(url: &str) -> Result<(), NetImageError> {
 pub enum NetImageError {
     UnsupportedUrl(String),
     InvalidUrl(String),
+    /// A cached payload is larger than the configured slot byte budget and
+    /// therefore cannot be retained or painted in a slot.
+    PayloadTooLarge(usize),
 }
 
 impl std::fmt::Display for NetImageError {
@@ -54,6 +57,10 @@ impl std::fmt::Display for NetImageError {
         match self {
             Self::UnsupportedUrl(url) => write!(formatter, "unsupported image URL: {url}"),
             Self::InvalidUrl(url) => write!(formatter, "invalid image URL: {url}"),
+            Self::PayloadTooLarge(bytes) => write!(
+                formatter,
+                "cached image payload of {bytes} bytes exceeds the slot byte budget"
+            ),
         }
     }
 }
@@ -548,12 +555,18 @@ impl<F: NetFetcher> NetImageLoader<F> {
 
         if let Some(bytes) = self.cache.memory_get(&url) {
             let bytes = bytes.to_vec();
-            self.admit_ready_slot(id, &url, bytes);
+            let len = bytes.len();
+            if !self.admit_ready_slot(id, &url, bytes) {
+                return Err(NetImageError::PayloadTooLarge(len));
+            }
             return Ok(LoadOutcome::Ready(id));
         }
         if let Some(bytes) = self.cache.disk_get(&url) {
             self.cache.memory_insert(&url, bytes.clone());
-            self.admit_ready_slot(id, &url, bytes);
+            let len = bytes.len();
+            if !self.admit_ready_slot(id, &url, bytes) {
+                return Err(NetImageError::PayloadTooLarge(len));
+            }
             return Ok(LoadOutcome::Ready(id));
         }
 
