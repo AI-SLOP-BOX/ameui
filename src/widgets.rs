@@ -70,10 +70,12 @@ pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) ->
         .iter()
         .rev()
         .find(|bounds| {
-            x >= bounds.x
-                && x < bounds.x + bounds.width
-                && y >= bounds.y
-                && y < bounds.y + bounds.height
+            let (local_x, local_y) =
+                hit_test::paint_local_point(bounds.paint_transform, f64::from(x), f64::from(y));
+            local_x >= f64::from(bounds.x)
+                && local_x < f64::from(bounds.x + bounds.width)
+                && local_y >= f64::from(bounds.y)
+                && local_y < f64::from(bounds.y + bounds.height)
         })
         .map(|bounds| bounds.name.clone())
 }
