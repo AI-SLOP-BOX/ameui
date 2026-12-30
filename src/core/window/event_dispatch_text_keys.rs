@@ -42,8 +42,7 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if text.is_empty() {
-                    let _ = self.widgets.select_search_clear_preedit();
-                    let _ = self.widgets.palette_clear_preedit();
+                    self.widgets.clear_search_preedits();
                     self.widgets.cancel_preedit();
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
