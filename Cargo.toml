@@ -145,7 +145,14 @@ tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"],
 # XKB extension, which this implementation does not use.
 x11rb = { version = "0.13.2", default-features = false }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.4"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# getrandom 0.4.x refuses to compile on wasm32-unknown-unknown without a
+# backend; wasm_js selects the wasm-bindgen backend. The cfg flag is required
+# in lockstep (see .cargo/config.toml) — the feature alone is not enough.
+getrandom = { version = "0.4", features = ["wasm_js"] }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
 web-time = "1"
 # REQ-385 browser host runner: wasm bindings + DOM canvas access.
@@ -158,10 +165,6 @@ web-sys = { version = "0.3", features = [
     "ResizeObserver", "ResizeObserverEntry",
     "console",
 ] }
-# getrandom 0.4.x refuses to compile on wasm32-unknown-unknown without a
-# backend; wasm_js selects the wasm-bindgen backend. The cfg flag is required
-# in lockstep (see .cargo/config.toml) — the feature alone is not enough.
-getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [dev-dependencies]
 # Local-only schema validation; resolve-http/resolve-file are 
