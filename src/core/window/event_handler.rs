@@ -272,6 +272,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.multi_window.cross_window_dnd_mut().cancel();
         self.multi_window.clear_all();
         self.slider_undo_coalescer.cancel_all();
+        self.color_undo_coalescer.cancel_all();
         self.widgets.clear_standby_resources();
         self.last_view_tree = None;
         self.surface = None;

@@ -215,9 +215,10 @@ pub(crate) fn handle_secondary_release<A: App>(
                 app,
                 id,
                 event::ActionKind::ColorChange,
-                Some(event::ActionValue::Text(color)),
+                Some(event::ActionValue::Text(color.clone())),
             );
         }
+        state.actions.invoke_color_release(id, color);
     }
     super::super::multi_window_host::MultiWindowHost::end_secondary_pointer_capture(state);
     let (was_drag, drop_action, _) = state.widgets.end_pointer_drag(lx, ly);
