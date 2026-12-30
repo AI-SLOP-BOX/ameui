@@ -25,6 +25,7 @@ pub struct ActionRegistry {
     pub(crate) timeline_loop_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
     pub(crate) timeline_selection_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
     pub(crate) color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    pub(crate) color_releases: HashMap<ViewId, Box<dyn FnMut(String)>>,
     pub(crate) date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     pub(crate) stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     pub(crate) select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
@@ -57,6 +58,7 @@ impl ActionRegistry {
             && self.timeline_loop_changes.is_empty()
             && self.timeline_selection_changes.is_empty()
             && self.color_changes.is_empty()
+            && self.color_releases.is_empty()
             && self.date_changes.is_empty()
             && self.stepper_changes.is_empty()
             && self.select_changes.is_empty()
@@ -324,6 +326,16 @@ impl ActionRegistry {
 
     pub fn invoke_color_change(&mut self, id: ViewId, value: String) -> bool {
         if let Some(action) = self.color_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs the color picker's release/commit callback once per gesture end.
+    pub fn invoke_color_release(&mut self, id: ViewId, value: String) -> bool {
+        if let Some(action) = self.color_releases.get_mut(&id) {
             action(value);
             true
         } else {

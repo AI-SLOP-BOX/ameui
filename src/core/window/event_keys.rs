@@ -542,7 +542,8 @@ impl<A: App> AmeApplication<A> {
                         None
                     }
                 } {
-                    self.notify_color_change(id, color);
+                    self.notify_color_change(id, color.clone());
+                    self.notify_color_release(id, color);
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

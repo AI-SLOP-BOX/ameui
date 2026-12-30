@@ -57,6 +57,7 @@ impl App for ReflowRowApp {
                 decoration: None,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             }
             // Relative positioning: paint and hit test move, wrapping and the
             // sibling layout slots do not.

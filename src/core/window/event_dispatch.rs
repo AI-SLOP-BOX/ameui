@@ -463,8 +463,9 @@ impl<A: App> AmeApplication<A> {
                     if self.widgets.active_color_picker().is_some() {
                         let (changed, id, color) = self.widgets.end_color_picker_drag(*x, *y);
                         if changed {
-                            self.notify_color_change(id, color);
+                            self.notify_color_change(id, color.clone());
                         }
+                        self.notify_color_release(id, color);
                     }
                     self.end_outbound_pointer_capture();
                     let (was_drag, drop_action, dragged_payload) =

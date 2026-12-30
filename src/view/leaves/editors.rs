@@ -142,6 +142,9 @@ pub(super) fn try_build_editor_leaf(
             if let Some(action) = picker.on_change.take() {
                 actions.color_changes.insert(id, action);
             }
+            if let Some(action) = picker.on_release.take() {
+                actions.color_releases.insert(id, action);
+            }
             (
                 ViewKind::ColorPicker {
                     color,
