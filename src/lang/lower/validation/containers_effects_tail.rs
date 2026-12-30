@@ -33,6 +33,9 @@ pub(super) fn validate_containers_effects_tail(
         Widget::Liquid { child } => {
             validate_widget(child, ctx)?;
         }
+        Widget::Shadow { child, .. } => {
+            validate_widget(child, ctx)?;
+        }
         Widget::Shimmer { duration_ms, child } => {
             if *duration_ms == 0 || *duration_ms > 10_000 {
                 return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());

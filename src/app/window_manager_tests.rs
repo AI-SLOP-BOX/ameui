@@ -415,3 +415,69 @@ fn skip_taskbar_commands_target_primary_and_named_windows() {
         WindowCommand::SetSkipTaskbar { key, skip: false } if key == "tray_popup"
     ));
 }
+
+#[test]
+fn set_window_bounds_validates_and_emits_bounds_command() {
+    let commands = Arc::new(Mutex::new(Vec::new()));
+    let target = Arc::clone(&commands);
+    let manager = WindowManager::new(move |command| {
+        target.lock().unwrap().push(command);
+        true
+    });
+
+    assert!(!manager.set_window_bounds(" ", 10, 20, 800.0, 600.0));
+    assert!(!manager.set_window_bounds("inspector", 10, 20, 0.0, 600.0));
+    assert!(!manager.set_window_bounds("inspector", 10, 20, 800.0, f64::NAN));
+    assert!(manager.set_window_bounds("inspector", 120, 80, 800.0, 600.0));
+
+    let commands = commands.lock().unwrap();
+    assert_eq!(commands.len(), 1);
+    assert!(matches!(
+        &commands[0],
+        WindowCommand::SetBounds {
+            key,
+            x: 120,
+            y: 80,
+            width,
+            height,
+        } if key == "inspector" && *width == 800.0 && *height == 600.0
+    ));
+}
+
+#[test]
+fn set_window_bounds_clamps_to_selected_monitor_and_rejects_invalid_size() {
+    let monitors = [
+        (0, 0, 1920, 1080, 1.0),
+        (-1280, 0, 1280, 1024, 1.0),
+    ];
+    assert_eq!(
+        super::clamp_bounds_to_monitors(2000, 900, 800.0, 600.0, &monitors, 1.0, 1.0, 1.0),
+        Some((1120, 480, 800.0, 600.0))
+    );
+    assert_eq!(
+        super::clamp_bounds_to_monitors(-1200, 900, 800.0, 600.0, &monitors, 1.0, 1.0, 1.0),
+        Some((-1200, 424, 800.0, 600.0))
+    );
+    assert_eq!(
+        super::clamp_bounds_to_monitors(100, 100, 5000.0, 600.0, &monitors, 1.0, 1.0, 1.0),
+        Some((0, 100, 1920.0, 600.0))
+    );
+    assert_eq!(
+        super::clamp_bounds_to_monitors(100, 100, 1000.0, 600.0, &monitors, 2.0, 1.0, 1.0),
+        Some((0, 0, 960.0, 540.0))
+    );
+    assert_eq!(
+        super::clamp_bounds_to_monitors(0, 0, 0.0, 600.0, &monitors, 1.0, 1.0, 1.0),
+        None
+    );
+    assert_eq!(
+        super::clamp_bounds_to_monitors(0, 0, 800.0, f64::NAN, &monitors, 1.0, 1.0, 1.0),
+        None
+    );
+}
+
+#[test]
+fn window_geometry_returns_none_for_unknown_window() {
+    let manager = WindowManager::new(|_| true);
+    assert!(manager.window_geometry("missing-window-2450").is_none());
+}

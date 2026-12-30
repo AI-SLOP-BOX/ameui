@@ -278,6 +278,10 @@ pub(crate) fn lower_containers_effects(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::Shadow { spec, child } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            child.soft_shadow(spec.clone())
+        }
         _ => {
             return super::containers_layout::lower_containers_layout(
                 widget,
