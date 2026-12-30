@@ -51,6 +51,7 @@ impl WidgetRenderer {
         let ViewKind::DeckSwitcher {
             config,
             header,
+            dots,
             dismiss_action,
             change_action,
         } = &node.kind
@@ -190,6 +191,35 @@ impl WidgetRenderer {
                     (pose.x, pose.y, pose.scale),
                     affine,
                     theme,
+                );
+            }
+        }
+
+        if *dots && display_count > 1 {
+            let spacing = 14.0;
+            let dot_y = y + bounds.size.height - 12.0;
+            let center_x = x + bounds.size.width * 0.5;
+            let active_dot = deck.active.min(display_count - 1);
+            for (index, offset) in crate::deck_switcher::deck_dot_positions(display_count, spacing)
+                .into_iter()
+                .enumerate()
+            {
+                let active = index == active_dot;
+                let radius = if active { 4.0 } else { 3.0 };
+                let color = if active {
+                    theme.accent
+                } else {
+                    Color::from_rgba8(120, 126, 140, 150)
+                };
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    color,
+                    None,
+                    &vello::kurbo::Circle::new(
+                        (f64::from(center_x + offset), f64::from(dot_y)),
+                        f64::from(radius),
+                    ),
                 );
             }
         }
@@ -408,6 +438,7 @@ mod tests {
             [View::Text("Home".to_owned()), View::Text("Docs".to_owned())],
         )
         .deck_header(true)
+        .deck_dots(true)
         .deck_dismiss_action("close_tab")
         .deck_change_action("page_changed")
         .build()

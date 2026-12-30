@@ -3,7 +3,7 @@
 //! Exposes page count, page size queries, and rasterization of a page into
 //! RGBA8 pixel buffers at a target scale factor.
 
-use std::io::Write;
+use std::io::{Read, Write};
 
 use crate::atomic_file::{TempFileGuard, create_private_temp_dir, create_private_temp_file};
 
@@ -253,7 +253,11 @@ impl NativePdfRenderBackend {
         limits: PdfRenderLimits,
     ) -> Result<Self, PdfRenderError> {
         let path = path.into();
-        let header = std::fs::read(&path)
+        let file = std::fs::File::open(&path)
+            .map_err(|e| PdfRenderError::Backend(format!("cannot read PDF: {e}")))?;
+        let mut header = Vec::with_capacity(5);
+        file.take(5)
+            .read_to_end(&mut header)
             .map_err(|e| PdfRenderError::Backend(format!("cannot read PDF: {e}")))?;
         if !header.starts_with(b"%PDF-") {
             return Err(PdfRenderError::Backend(
@@ -590,6 +594,47 @@ mod tests {
             .unwrap(),
             (400, 200)
         );
+    }
+
+    #[test]
+    fn open_file_reads_only_five_byte_header() {
+        let dir =
+            std::env::temp_dir().join(format!("ameui-pdf-header-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let valid = dir.join("valid.pdf");
+        std::fs::write(&valid, minimal_pdf()).unwrap();
+        let backend =
+            NativePdfRenderBackend::open_file_with_limits(&valid, PdfRenderLimits::default())
+                .unwrap();
+        assert_eq!(backend.path, valid);
+        assert!(!backend.owned_temp);
+
+        for (name, bytes) in [
+            ("corrupt.pdf", b"%PDX-1.4".as_slice()),
+            ("short.pdf", b"PDF".as_slice()),
+            ("empty.pdf", b"".as_slice()),
+        ] {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            assert!(
+                NativePdfRenderBackend::open_file_with_limits(&path, PdfRenderLimits::default())
+                    .is_err()
+            );
+        }
+
+        let sparse = dir.join("sparse.pdf");
+        let mut file = std::fs::File::create(&sparse).unwrap();
+        file.write_all(b"%PDF-1.7\n").unwrap();
+        file.set_len(16 * 1024 * 1024).unwrap();
+        drop(file);
+        assert!(
+            NativePdfRenderBackend::open_file_with_limits(&sparse, PdfRenderLimits::default())
+                .is_ok()
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]

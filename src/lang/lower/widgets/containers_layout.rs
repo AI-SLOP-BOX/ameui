@@ -397,12 +397,14 @@ pub(crate) fn lower_containers_layout(
         Widget::DeckSwitcher {
             config,
             header,
+            dots,
             dismiss_action,
             change_action,
             children,
         } => View::DeckSwitcher {
             config: *config,
             header: *header,
+            dots: *dots,
             dismiss_action: dismiss_action
                 .as_ref()
                 .map(|action| resolve_action_id(states, action).into_owned()),

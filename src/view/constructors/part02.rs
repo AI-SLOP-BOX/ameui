@@ -82,6 +82,7 @@ impl View {
         Self::DeckSwitcher {
             config,
             header: false,
+            dots: false,
             dismiss_action: None,
             change_action: None,
             children: children.into_iter().collect(),
@@ -92,6 +93,14 @@ impl View {
     pub fn deck_header(mut self, enabled: bool) -> Self {
         if let Self::DeckSwitcher { header, .. } = &mut self {
             *header = enabled;
+        }
+        self
+    }
+
+    /// Enables the page indicator dots below the card deck.
+    pub fn deck_dots(mut self, enabled: bool) -> Self {
+        if let Self::DeckSwitcher { dots, .. } = &mut self {
+            *dots = enabled;
         }
         self
     }
