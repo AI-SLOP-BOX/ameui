@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -23,6 +25,12 @@ import (
 const (
 	ProtocolVersion = 10
 	TreeVersion     = 80
+
+	maxRecordBytes  = 8 * 1024 * 1024
+	maxJSONDepth    = 128
+	maxJSONKeys     = 65536
+	maxJSONKeyRunes = 1024
+	maxSafeInteger  = 9_007_199_254_740_991
 )
 
 // Protocol v10 accepts an optional host brand colour on set_theme.
@@ -31,12 +39,15 @@ var accentPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 // Host owns one native Ame process. Send the initial ViewTree before reading
 // events; the runtime responds with a versioned ready record.
 type Host struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *bufio.Scanner
-	mu     sync.Mutex
-	ready  bool
-	closed bool
+	cmd        *exec.Cmd
+	stdin      io.WriteCloser
+	stdout     *bufio.Reader
+	stdoutFile *os.File
+	mu         sync.Mutex
+	ready      bool
+	closed     bool
+	closeOnce  sync.Once
+	closeErr   error
 }
 
 // Start launches command and sends its initial versioned ViewTree JSON.
@@ -46,11 +57,15 @@ func Start(command []string, initialTree json.RawMessage) (*Host, error) {
 		return nil, err
 	}
 	if err := host.SendTree(initialTree); err != nil {
-		_ = host.Close()
+		if closeErr := host.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 		return nil, err
 	}
 	if err := host.waitReady(); err != nil {
-		_ = host.Close()
+		if closeErr := host.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 		return nil, err
 	}
 	return host, nil
@@ -65,7 +80,9 @@ func StartProgram(command []string) (*Host, error) {
 		return nil, err
 	}
 	if err := host.waitReady(); err != nil {
-		_ = host.Close()
+		if closeErr := host.Close(); closeErr != nil {
+			return nil, errors.Join(err, closeErr)
+		}
 		return nil, err
 	}
 	return host, nil
@@ -77,20 +94,46 @@ func launch(command []string) (*Host, error) {
 	}
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Stderr = os.Stderr // stdout remains protocol-only
-	stdin, err := cmd.StdinPipe()
+	stdinRead, stdinWrite, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("open Ame host stdin: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	stdoutRead, stdoutWrite, err := os.Pipe()
 	if err != nil {
+		_ = stdinRead.Close()
+		_ = stdinWrite.Close()
 		return nil, fmt.Errorf("open Ame host stdout: %w", err)
 	}
+	cmd.Stdin = stdinRead
+	cmd.Stdout = stdoutWrite
 	if err := cmd.Start(); err != nil {
+		_ = stdinRead.Close()
+		_ = stdinWrite.Close()
+		_ = stdoutRead.Close()
+		_ = stdoutWrite.Close()
 		return nil, fmt.Errorf("start Ame host: %w", err)
 	}
-	host := &Host{cmd: cmd, stdin: stdin, stdout: bufio.NewScanner(stdout)}
-	host.stdout.Buffer(make([]byte, 64*1024), 8*1024*1024)
-	return host, nil
+	if err := stdinRead.Close(); err != nil {
+		_ = stdinWrite.Close()
+		_ = stdoutRead.Close()
+		_ = stdoutWrite.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, fmt.Errorf("close Ame host stdin child pipe: %w", err)
+	}
+	if err := stdoutWrite.Close(); err != nil {
+		_ = stdinWrite.Close()
+		_ = stdoutRead.Close()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, fmt.Errorf("close Ame host stdout child pipe: %w", err)
+	}
+	return &Host{
+		cmd:        cmd,
+		stdin:      stdinWrite,
+		stdout:     bufio.NewReaderSize(stdoutRead, 64*1024),
+		stdoutFile: stdoutRead,
+	}, nil
 }
 
 func (h *Host) waitReady() error {
@@ -105,29 +148,177 @@ func (h *Host) waitReady() error {
 }
 
 // Next reads one protocol event and validates the first ready handshake.
+// Numeric JSON values are returned as json.Number so callers do not lose
+// integer precision above 2^53.
 func (h *Host) Next() (map[string]any, error) {
-	if !h.stdout.Scan() {
-		if err := h.stdout.Err(); err != nil {
-			return nil, fmt.Errorf("read Ame host event: %w", err)
-		}
-		return nil, io.EOF
+	line, err := h.readLine()
+	if err != nil {
+		return nil, err
 	}
-	var event map[string]any
-	if err := json.Unmarshal(h.stdout.Bytes(), &event); err != nil {
+	event, err := decodeEvent(line)
+	if err != nil {
 		return nil, fmt.Errorf("invalid JSON from Ame host: %w", err)
-	}
-	if event == nil {
-		return nil, errors.New("Ame host event must be a JSON object")
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.ready {
-		if event["type"] != "ready" || number(event["protocol_version"]) != ProtocolVersion || number(event["tree_version"]) != TreeVersion {
+		protocol, protocolOK := exactInteger(event["protocol_version"])
+		tree, treeOK := exactInteger(event["tree_version"])
+		if event["type"] != "ready" || !protocolOK || protocol != ProtocolVersion || !treeOK || tree != TreeVersion {
 			return nil, fmt.Errorf("incompatible Ame host handshake: %v", event)
 		}
 		h.ready = true
 	}
 	return event, nil
+}
+
+func (h *Host) readLine() ([]byte, error) {
+	var line []byte
+	for {
+		fragment, err := h.stdout.ReadSlice('\n')
+		if len(line)+len(fragment) > maxRecordBytes+2 {
+			return nil, fmt.Errorf("Ame host event exceeded %d bytes", maxRecordBytes)
+		}
+		line = append(line, fragment...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) && len(line) > 0 {
+				return finishRecord(line)
+			}
+			if errors.Is(err, io.EOF) {
+				return nil, io.EOF
+			}
+			return nil, fmt.Errorf("read Ame host event: %w", err)
+		}
+		return finishRecord(line)
+	}
+}
+
+func finishRecord(line []byte) ([]byte, error) {
+	record := trimRecordEnding(line)
+	if len(record) > maxRecordBytes {
+		return nil, fmt.Errorf("Ame host event exceeded %d bytes", maxRecordBytes)
+	}
+	return record, nil
+}
+
+func trimRecordEnding(line []byte) []byte {
+	if len(line) > 0 && line[len(line)-1] == '\n' {
+		line = line[:len(line)-1]
+	}
+	if len(line) > 0 && line[len(line)-1] == '\r' {
+		line = line[:len(line)-1]
+	}
+	return line
+}
+
+func decodeEvent(line []byte) (map[string]any, error) {
+	decoder := json.NewDecoder(bytes.NewReader(line))
+	decoder.UseNumber()
+	keys := 0
+	value, err := decodeJSONValue(decoder, 0, &keys)
+	if err != nil {
+		return nil, err
+	}
+	if token, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("unexpected trailing JSON token %v", token)
+	}
+	event, ok := value.(map[string]any)
+	if !ok || event == nil {
+		return nil, errors.New("Ame host event must be a JSON object")
+	}
+	return event, nil
+}
+
+func decodeJSONValue(decoder *json.Decoder, depth int, keys *int) (any, error) {
+	if depth > maxJSONDepth {
+		return nil, fmt.Errorf("Ame host JSON is nested deeper than %d levels", maxJSONDepth)
+	}
+	token, err := decoder.Token()
+	if err != nil {
+		return nil, err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok {
+		return token, nil
+	}
+	switch delim {
+	case '{':
+		object := make(map[string]any)
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return nil, err
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return nil, errors.New("Ame host JSON object keys must be strings")
+			}
+			if err := countKey(key, keys); err != nil {
+				return nil, err
+			}
+			value, err := decodeJSONValue(decoder, depth+1, keys)
+			if err != nil {
+				return nil, err
+			}
+			object[key] = value
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		if end != json.Delim('}') {
+			return nil, errors.New("unterminated Ame host JSON object")
+		}
+		return object, nil
+	case '[':
+		array := make([]any, 0)
+		for decoder.More() {
+			value, err := decodeJSONValue(decoder, depth+1, keys)
+			if err != nil {
+				return nil, err
+			}
+			array = append(array, value)
+		}
+		end, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		if end != json.Delim(']') {
+			return nil, errors.New("unterminated Ame host JSON array")
+		}
+		return array, nil
+	default:
+		return nil, fmt.Errorf("unexpected JSON delimiter %q", delim)
+	}
+}
+
+func countKey(key string, keys *int) error {
+	*keys++
+	if *keys > maxJSONKeys {
+		return fmt.Errorf("Ame host JSON exceeds %d keys", maxJSONKeys)
+	}
+	if utf8.RuneCountInString(key) > maxJSONKeyRunes {
+		return fmt.Errorf("Ame host JSON object key exceeds %d characters", maxJSONKeyRunes)
+	}
+	return nil
+}
+
+func exactInteger(value any) (int64, bool) {
+	number, ok := value.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	rational, ok := new(big.Rat).SetString(string(number))
+	if !ok || !rational.IsInt() || !rational.Num().IsInt64() {
+		return 0, false
+	}
+	return rational.Num().Int64(), true
 }
 
 // SendTree sends a complete shared ViewTree replacement.
@@ -257,52 +448,64 @@ func (h *Host) write(line []byte) error {
 	if err := json.Compact(&compact, line); err != nil {
 		return fmt.Errorf("invalid Ame protocol JSON: %w", err)
 	}
+	record := compact.Bytes()
+	if len(record) > maxRecordBytes {
+		return fmt.Errorf("Ame protocol record exceeded %d bytes", maxRecordBytes)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
 		return errors.New("Ame host is closed")
 	}
-	if _, err := h.stdin.Write(append(compact.Bytes(), '\n')); err != nil {
+	if _, err := h.stdin.Write(append(record, '\n')); err != nil {
 		return fmt.Errorf("write Ame host update: %w", err)
 	}
 	return nil
 }
 
-// Close closes stdin and waits for the runtime to exit.
+// Close closes stdin, waits for the runtime to exit, and releases its pipes.
 func (h *Host) Close() error {
+	h.closeOnce.Do(func() { h.closeErr = h.close() })
+	return h.closeErr
+}
+
+func (h *Host) close() error {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
 		return nil
 	}
 	h.closed = true
-	_ = h.stdin.Close()
+	stdinErr := h.stdin.Close()
 	h.mu.Unlock()
 	waited := make(chan error, 1)
 	go func() { waited <- h.cmd.Wait() }()
-	var err error
 	timer := time.NewTimer(2 * time.Second)
 	defer timer.Stop()
+	var waitErr, killErr error
 	select {
-	case err = <-waited:
+	case waitErr = <-waited:
 	case <-timer.C:
-		_ = h.cmd.Process.Kill()
-		err = <-waited
-	}
-	if err != nil {
-		return fmt.Errorf("Ame host exited with an error: %w", err)
-	}
-	return nil
-}
-
-func number(value any) int {
-	if n, ok := value.(float64); ok {
-		if math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n || n < math.MinInt || n > math.MaxInt {
-			return -1
+		if err := h.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			killErr = err
 		}
-		return int(n)
+		waitErr = <-waited
 	}
-	return -1
+	stdoutErr := h.stdoutFile.Close()
+	var errs []error
+	if stdinErr != nil {
+		errs = append(errs, fmt.Errorf("close Ame host stdin: %w", stdinErr))
+	}
+	if killErr != nil {
+		errs = append(errs, fmt.Errorf("kill Ame host: %w", killErr))
+	}
+	if waitErr != nil {
+		errs = append(errs, fmt.Errorf("Ame host exited with an error: %w", waitErr))
+	}
+	if stdoutErr != nil {
+		errs = append(errs, fmt.Errorf("close Ame host stdout: %w", stdoutErr))
+	}
+	return errors.Join(errs...)
 }
 
 func validateTree(raw json.RawMessage) error {
@@ -332,40 +535,34 @@ func validBindingName(name string) bool {
 }
 
 func validateValue(value any) error {
+	keys := 0
+	return validateValueAt(value, 0, &keys)
+}
+
+func validateValueAt(value any, depth int, keys *int) error {
+	if depth > maxJSONDepth {
+		return fmt.Errorf("Ame host binding value is nested deeper than %d levels", maxJSONDepth)
+	}
 	switch value := value.(type) {
 	case nil:
 		return nil
 	case bool, string:
 		return nil
 	case json.Number:
-		if integer, err := value.Int64(); err == nil {
-			if integer > 9_007_199_254_740_991 || integer < -9_007_199_254_740_991 {
-				return errors.New("Ame host binding integers must be cross-language safe")
-			}
-			return nil
-		}
-		raw := string(value)
-		if !strings.ContainsAny(raw, ".eE") {
-			return errors.New("Ame host binding integers must be cross-language safe")
-		}
-		floating, err := strconv.ParseFloat(raw, 64)
-		if err != nil || math.IsNaN(floating) || math.IsInf(floating, 0) {
-			return errors.New("Ame host binding floats must be finite")
-		}
-		if math.Trunc(floating) == floating && (floating > 9_007_199_254_740_991 || floating < -9_007_199_254_740_991) {
-			return errors.New("Ame host binding integers must be cross-language safe")
-		}
-		return nil
+		return validateNumber(value)
 	case []any:
 		for _, item := range value {
-			if err := validateValue(item); err != nil {
+			if err := validateValueAt(item, depth+1, keys); err != nil {
 				return err
 			}
 		}
 		return nil
 	case map[string]any:
-		for _, item := range value {
-			if err := validateValue(item); err != nil {
+		for key, item := range value {
+			if err := countKey(key, keys); err != nil {
+				return err
+			}
+			if err := validateValueAt(item, depth+1, keys); err != nil {
 				return err
 			}
 		}
@@ -373,4 +570,26 @@ func validateValue(value any) error {
 	default:
 		return fmt.Errorf("unsupported Ame host binding value %T", value)
 	}
+}
+
+func validateNumber(value json.Number) error {
+	raw := string(value)
+	rational, ok := new(big.Rat).SetString(raw)
+	if !ok {
+		return fmt.Errorf("invalid Ame host binding number %q", raw)
+	}
+	if rational.IsInt() {
+		if rational.Num().CmpAbs(big.NewInt(maxSafeInteger)) > 0 {
+			return errors.New("Ame host binding integers must be cross-language safe")
+		}
+		return nil
+	}
+	if !strings.ContainsAny(raw, ".eE") {
+		return errors.New("Ame host binding integers must be cross-language safe")
+	}
+	floating, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(floating) || math.IsInf(floating, 0) {
+		return errors.New("Ame host binding floats must be finite")
+	}
+	return nil
 }
