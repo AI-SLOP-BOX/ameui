@@ -113,6 +113,173 @@ pub fn js_resize_canvas(
     vec![w, h]
 }
 
+/// Retained WebGPU state for the browser canvas: the surface, device, Vello
+/// renderer, and the intermediate `Rgba8Unorm` target Vello computes into
+/// before blitting to the swapchain. Keeping it on the host lets `resize`
+/// reconfigure the surface and lets `paint_scene` present real frames.
+struct WebGpuState {
+    surface: vello::wgpu::Surface<'static>,
+    device: vello::wgpu::Device,
+    queue: vello::wgpu::Queue,
+    config: vello::wgpu::SurfaceConfiguration,
+    renderer: vello::Renderer,
+    target_texture: vello::wgpu::Texture,
+    target_view: vello::wgpu::TextureView,
+    blitter: vello::wgpu::util::TextureBlitter,
+}
+
+fn create_render_target(
+    device: &vello::wgpu::Device,
+    width: u32,
+    height: u32,
+) -> (vello::wgpu::Texture, vello::wgpu::TextureView) {
+    let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
+        label: Some("ame-ui web render target"),
+        size: vello::wgpu::Extent3d {
+            width: width.max(1),
+            height: height.max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: vello::wgpu::TextureDimension::D2,
+        format: vello::wgpu::TextureFormat::Rgba8Unorm,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+impl WebGpuState {
+    fn new(
+        surface: vello::wgpu::Surface<'static>,
+        device: vello::wgpu::Device,
+        queue: vello::wgpu::Queue,
+        config: vello::wgpu::SurfaceConfiguration,
+        renderer: vello::Renderer,
+        blitter: vello::wgpu::util::TextureBlitter,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        let (target_texture, target_view) = create_render_target(&device, width, height);
+        Self {
+            surface,
+            device,
+            queue,
+            config,
+            renderer,
+            target_texture,
+            target_view,
+            blitter,
+        }
+    }
+
+    fn resize(&mut self, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.config.width == width && self.config.height == height {
+            return;
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        let (texture, view) = create_render_target(&self.device, width, height);
+        self.target_texture = texture;
+        self.target_view = view;
+    }
+
+    fn present_scene(
+        &mut self,
+        scene: &vello::Scene,
+        background: vello::peniko::Color,
+    ) -> Result<bool, JsValue> {
+        use vello::wgpu;
+        let width = self.config.width;
+        let height = self.config.height;
+        if width == 0 || height == 0 {
+            return Ok(false);
+        }
+
+        // Vello requires a non-empty resource patch table; mirror the native
+        // engine's keepalive so solid-only scenes still rasterize.
+        static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> =
+            std::sync::OnceLock::new();
+        let mut keepalive_scene;
+        let active_scene = if scene.encoding().resources.patches.is_empty() {
+            let image = KEEPALIVE.get_or_init(|| vello::peniko::ImageData {
+                data: vello::peniko::Blob::new(std::sync::Arc::new([0u8; 4])),
+                format: vello::peniko::ImageFormat::Rgba8,
+                alpha_type: vello::peniko::ImageAlphaType::Alpha,
+                width: 1,
+                height: 1,
+            });
+            keepalive_scene = vello::Scene::new();
+            keepalive_scene.append(scene, None);
+            keepalive_scene.draw_image(image, vello::kurbo::Affine::translate((-16.0, -16.0)));
+            &keepalive_scene
+        } else {
+            scene
+        };
+
+        self.renderer
+            .render_to_texture(
+                &self.device,
+                &self.queue,
+                active_scene,
+                &self.target_view,
+                &vello::RenderParams {
+                    base_color: background,
+                    width,
+                    height,
+                    antialiasing_method: vello::AaConfig::Area,
+                },
+            )
+            .map_err(|e| JsValue::from_str(&format!("vello render_to_texture failed: {e}")))?;
+
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.config);
+                match self.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(frame)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+                    other => {
+                        return Err(JsValue::from_str(&format!(
+                            "surface unavailable after reconfigure: {other:?}"
+                        )));
+                    }
+                }
+            }
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => {
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                return Err(JsValue::from_str("surface lost during present"));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(JsValue::from_str("surface validation error during present"));
+            }
+        };
+
+        let frame_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("ame-ui web present blit"),
+            });
+        self.blitter
+            .copy(&self.device, &mut encoder, &self.target_view, &frame_view);
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
+        Ok(true)
+    }
+}
+
 /// Browser host that owns a compiled runtime, a retained widget renderer, and
 /// DOM event dispatch state.
 ///
@@ -127,6 +294,7 @@ pub struct WebHost {
     states: crate::state::ViewStateStore,
     dpr: f64,
     logical_size: Option<(u32, u32)>,
+    gpu: Option<WebGpuState>,
 }
 
 #[wasm_bindgen]
@@ -143,6 +311,7 @@ impl WebHost {
             states: crate::state::StateContext::default().view_state_store(),
             dpr,
             logical_size: None,
+            gpu: None,
         })
     }
 
@@ -164,6 +333,9 @@ impl WebHost {
         self.dpr = normalize_dpr(dpr);
         self.logical_size = Some((logical_width.max(1), logical_height.max(1)));
         let (w, h) = resize_canvas(canvas, logical_width, logical_height, self.dpr);
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.resize(w, h);
+        }
         vec![w, h]
     }
 
@@ -269,15 +441,12 @@ impl WebHost {
     /// Lower the compiled runtime's view tree and run the full
     /// [`crate::widgets::WidgetRenderer::draw`] into a Vello [`vello::Scene`].
     ///
-    /// No GPU surface is presented here: the scene is recorded at the canvas'
-    /// logical pixel size so a browser host (or an E2E smoke test) can prove
-    /// the real widget paint path runs on wasm. The renderer is owned by the
-    /// host, so layout/paint caches are reused on subsequent calls.
-    ///
-    /// Returns a summary of the painted tree and scene, e.g.
-    /// `nodes=3 bounds=0,0,480x240 draws=12`.
-    pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
-        install_panic_hook();
+    /// Returns the recorded scene, the runtime background color, and a summary
+    /// of the painted tree, e.g. `nodes=3 bounds=0,0,480x240 draws=12`.
+    fn record_scene(
+        &mut self,
+        canvas: &web_sys::HtmlCanvasElement,
+    ) -> Result<(vello::Scene, vello::peniko::Color, String), JsValue> {
         let (width, height) = self
             .logical_size
             .unwrap_or_else(|| logical_canvas_size(canvas, self.dpr));
@@ -306,15 +475,29 @@ impl WebHost {
             )
             .map_err(|error| JsValue::from_str(&format!("widget paint failed: {error}")))?;
 
-        Ok(format!(
+        let summary = format!(
             "nodes={node_count} bounds=0,0,{width}x{height} draws={}",
             scene.encoding().draw_tags.len()
-        ))
+        );
+        Ok((scene, theme.background, summary))
     }
 
-    /// Acquire a WebGPU adapter + device against `canvas` and record one frame
-    /// of the loaded app. Returns a capability summary (adapter + surface), or
-    /// an error if WebGPU is unavailable. This is the WebGPU present path of
+    /// Record the loaded view tree into a Vello scene and, when WebGPU has been
+    /// initialized, present it to the canvas. Returns the paint summary, e.g.
+    /// `nodes=3 bounds=0,0,480x240 draws=12`.
+    pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
+        install_panic_hook();
+        let (scene, background, summary) = self.record_scene(canvas)?;
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.present_scene(&scene, background)?;
+        }
+        Ok(summary)
+    }
+
+    /// Acquire a WebGPU adapter, device, surface, and Vello renderer against
+    /// `canvas`, render the loaded app's widget scene, and present one frame.
+    /// Returns a capability summary (adapter + surface + paint stats), or an
+    /// error if WebGPU is unavailable. This is the WebGPU present path of
     /// REQ-385: on a browser with WebGPU (incl. headless Chromium/SwiftShader)
     /// this exercises the real GPU device + full paint pipeline end-to-end.
     pub async fn init_webgpu(
@@ -367,44 +550,35 @@ impl WebHost {
             color_space: wgpu::SurfaceColorSpace::default(),
         };
         surface.configure(&device, &config);
-        let _ = &queue;
+        let renderer = vello::Renderer::new(
+            &device,
+            vello::RendererOptions {
+                use_cpu: false,
+                antialiasing_support: [vello::AaConfig::Area].into_iter().collect(),
+                num_init_threads: None,
+                pipeline_cache: None,
+            },
+        )
+        .map_err(|e| JsValue::from_str(&format!("vello renderer init failed: {e}")))?;
+        let blitter = wgpu::util::TextureBlitter::new(&device, format);
+        self.gpu = Some(WebGpuState::new(
+            surface, device, queue, config, renderer, blitter, surf_w, surf_h,
+        ));
 
-        // Run the full widget paint path on wasm against the loaded view tree.
-        // The compile/tree lowering inside `paint_scene` builds a real view tree
-        // in the browser; this is the residual slice that drives the same
-        // retained `WidgetRenderer` the native window uses into a Vello scene.
-        let paint = self.paint_scene(&canvas)?;
-
-        // A baseline Vello scene recorded against the acquired WebGPU device.
-        // This keeps the raw GPU-facing primitive path exercised independently
-        // of widget paint (background + accent bar), just like the native
-        // host's render-failure frame.
-        use vello::kurbo::{Affine, Rect};
-        use vello::peniko::{Color, Fill};
-        let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
-        let mut scene = vello::Scene::new();
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgb8(20, 21, 23),
-            None,
-            &Rect::new(0.0, 0.0, width, height),
-        );
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgb8(220, 72, 42),
-            None,
-            &Rect::new(0.0, 0.0, width, 4.0_f64.min(height)),
-        );
-        let _ = device;
-        let _ = scene;
+        // Run the full widget paint path on wasm against the loaded view tree,
+        // then rasterize it with Vello and present the swapchain frame.
+        let (scene, background, paint) = self.record_scene(&canvas)?;
+        let presented = match self.gpu.as_mut() {
+            Some(gpu) => gpu.present_scene(&scene, background)?,
+            None => false,
+        };
         Ok(format!(
-            "adapter={} backend={:?} surface={}x{} {paint}",
+            "adapter={} backend={:?} surface={}x{} presented={} {paint}",
             if info.name.is_empty() { "unknown" } else { info.name.as_str() },
             info.backend,
-            canvas.width(),
-            canvas.height()
+            surf_w,
+            surf_h,
+            u8::from(presented)
         ))
     }
 }
