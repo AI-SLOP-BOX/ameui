@@ -58,6 +58,16 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             AccessibilityRole::ColumnHeader => Role::ColumnHeader,
             AccessibilityRole::Tree => Role::Tree,
             AccessibilityRole::TreeItem => Role::TreeItem,
+            AccessibilityRole::Dialog => Role::Dialog,
+            AccessibilityRole::AlertDialog => Role::AlertDialog,
+            AccessibilityRole::Alert => Role::Alert,
+            AccessibilityRole::TabList => Role::TabList,
+            AccessibilityRole::Tab => Role::Tab,
+            AccessibilityRole::TabPanel => Role::TabPanel,
+            AccessibilityRole::Menu => Role::Menu,
+            AccessibilityRole::MenuItem => Role::MenuItem,
+            AccessibilityRole::Tooltip => Role::Tooltip,
+            AccessibilityRole::Link => Role::Link,
         },
     )
 }
@@ -168,6 +178,12 @@ pub(super) fn append_accessibility_nodes(
         .as_ref()
         .and_then(|properties| properties.role);
     let mut node = Node::new(resolve_accessibility_role(view, declared_role));
+    if matches!(
+        declared_role,
+        Some(AccessibilityRole::Dialog | AccessibilityRole::AlertDialog)
+    ) {
+        node.set_modal();
+    }
     if let Some(overlay_scope) = ctx.overlay_scope
         && !crate::dsl_runtime_parity::scope_contains(&view.identity, overlay_scope)
         && !crate::dsl_runtime_parity::scope_contains(overlay_scope, &view.identity)
@@ -331,6 +347,8 @@ pub(super) fn append_accessibility_nodes(
         None => {
             if matches!(declared_role, Some(AccessibilityRole::Status)) {
                 node.set_live(accesskit::Live::Polite);
+            } else if matches!(declared_role, Some(AccessibilityRole::Alert)) {
+                node.set_live(accesskit::Live::Assertive);
             }
         }
     }
