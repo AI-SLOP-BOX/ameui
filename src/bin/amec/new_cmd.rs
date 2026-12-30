@@ -20,6 +20,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let mut output = PathBuf::from(name);
     let mut android = false;
     let mut ios = false;
+    let mut web = false;
     let mut capabilities: Vec<String> = Vec::new();
     let mut package_override: Option<String> = None;
     let mut display_name_override: Option<String> = None;
@@ -28,8 +29,9 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let mut index = 1;
     while index < arguments.len() {
         match arguments[index].as_str() {
-            "--android" if !android && !ios => android = true,
-            "--ios" if !ios && !android => ios = true,
+            "--android" if !android && !ios && !web => android = true,
+            "--ios" if !ios && !android && !web => ios = true,
+            "--web" if !web && !android && !ios => web = true,
             "--output" if index + 1 < arguments.len() => {
                 output = arguments[index + 1].clone().into();
                 index += 1;
@@ -61,8 +63,8 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         }
         index += 1;
     }
-    if !android && !ios {
-        return Err("choose a target with `--android` or `--ios`".to_owned());
+    if !android && !ios && !web {
+        return Err("choose a target with `--android`, `--ios`, or `--web`".to_owned());
     }
     let permissions = android_permissions_for_capabilities(&capabilities)?;
 
@@ -110,6 +112,15 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let ame_ui_path =
         serde_json::to_string(&strip_windows_verbatim_prefix(&ame_ui_path).replace('\\', "/"))
             .map_err(|error| error.to_string())?;
+
+    if web {
+        return scaffold_web_project(
+            name,
+            &output,
+            &temp,
+            &display_name_override.unwrap_or_else(|| name.to_owned()),
+        );
+    }
 
     let files = [
         (
@@ -487,6 +498,50 @@ fn scaffold_ios_project(
     }
     result?;
     println!("Created iOS project at {}", output.display());
+    Ok(())
+}
+
+fn scaffold_web_project(
+    name: &str,
+    output: &std::path::Path,
+    temp: &std::path::Path,
+    display_name: &str,
+) -> Result<(), String> {
+    let main_ame = format!(
+        "app {name} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
+    );
+    let index_html =
+        include_str!("../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);
+    let readme =
+        include_str!("../../../examples/web_starter/README.md").replace("AmeWebStarter", name);
+    let files = [
+        (
+            "ame.toml",
+            include_str!("../../../examples/web_starter/ame.toml").to_owned(),
+        ),
+        ("README.md", readme),
+        ("web/index.html", index_html),
+        ("web/main.ame", main_ame),
+    ];
+    fs::create_dir(temp).map_err(|error| format!("{}: {error}", temp.display()))?;
+    let result = (|| {
+        for (relative, contents) in files {
+            let destination = temp.join(relative);
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("{}: {error}", parent.display()))?;
+            }
+            fs::write(&destination, contents)
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        fs::rename(temp, output).map_err(|error| format!("{}: {error}", output.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(temp);
+    }
+    result?;
+    println!("Created Web project at {}", output.display());
+    println!("Build web/pkg from an AmeUI checkout, then serve web/; see README.md.");
     Ok(())
 }
 

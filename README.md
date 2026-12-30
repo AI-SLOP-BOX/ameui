@@ -527,6 +527,11 @@ library for arm64 and x86_64 through `cargo-ndk`; it still requires a local
 Android SDK/NDK and does not configure Play signing. See
 [the Android host guide](docs/android.md).
 
+Generate a browser starter with `amec new MyApp --web`. It wires pointer,
+wheel, keyboard, IME composition, clipboard, and drag/drop events into the
+wasm `WebHost` and repaints on `requestAnimationFrame`. See
+[the Web/WASM host guide](docs/web-wasm.md).
+
 The crate is dual-licensed under MIT or Apache-2.0; authored `.ame` application
 files retain their authors' licensing. See [the licensing notes](docs/licensing.md),
 [the asset inventory](docs/assets.md), [dependency and build records](docs/supply-chain.md),
