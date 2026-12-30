@@ -130,3 +130,136 @@ test("sendAsset accepts protocol v10 image/gif and rejects unsupported MIME (#15
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+const readyScript =
+  `console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}}));\n` +
+  `process.stdin.resume();\n`;
+
+test("a rejected write does not poison the write chain", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "ame-js-chain-"));
+  const helper = join(directory, "helper.mjs");
+  await writeFile(
+    helper,
+    `import readline from 'node:readline';\n` +
+      `const input = readline.createInterface({input: process.stdin});\n` +
+      `console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}}));\n` +
+      `input.on('line', line => { const r = JSON.parse(line);\n` +
+      ` if (r.type === 'set_binding') console.log(JSON.stringify({type:'binding_updated',name:r.name,value:r.value})); });\n`,
+  );
+  const host = await AmeHost.startProgram([process.execPath, helper]);
+  try {
+    const originalWrite = host.child.stdin.write.bind(host.child.stdin);
+    let failOnce = true;
+    host.child.stdin.write = (chunk, encoding, callback) => {
+      if (failOnce) {
+        failOnce = false;
+        process.nextTick(() => callback(new Error("transient write failure")));
+        return true;
+      }
+      return originalWrite(chunk, encoding, callback);
+    };
+    await assert.rejects(host.sendBinding("query", "first"), /transient write failure/);
+    await host.sendBinding("query", "second");
+    const updated = await host.next();
+    assert.equal(updated.type, "binding_updated");
+    assert.equal(updated.value, "second");
+  } finally {
+    await host.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("binding values reject cycles, excess depth, and bad numbers without sync throws", async () => {
+  const host = await AmeHost.startProgram([process.execPath, "-e", readyScript]);
+  try {
+    const cyclic = {};
+    cyclic.self = cyclic;
+    let pending;
+    assert.doesNotThrow(() => {
+      pending = host.sendBinding("query", cyclic);
+    });
+    await assert.rejects(pending, /cycles/);
+
+    let deep = 0;
+    for (let index = 0; index < 129; index += 1) deep = [deep];
+    await assert.rejects(host.sendBinding("query", deep), /nested too deeply/);
+
+    let supported = 0;
+    for (let index = 0; index < 128; index += 1) supported = [supported];
+    await host.sendBinding("query", supported);
+
+    assert.doesNotThrow(() => {
+      pending = host.sendBinding("query", () => {});
+    });
+    await assert.rejects(pending, /unsupported Ame binding value/);
+    await assert.rejects(host.sendBinding("query", Number.MAX_SAFE_INTEGER + 1), /cross-language safe/);
+    await assert.rejects(host.sendBinding("query", Number.NaN), /cross-language safe/);
+    await assert.rejects(host.sendBinding("query", Number.POSITIVE_INFINITY), /cross-language safe/);
+    await assert.rejects(host.sendBinding("x".repeat(129), 1), /at most 128 characters/);
+  } finally {
+    await host.close();
+  }
+});
+
+test("ViewTree validation requires a plain object with the exact numeric version", async () => {
+  const host = await AmeHost.startProgram([process.execPath, "-e", readyScript]);
+  try {
+    class CustomTree {
+      constructor() {
+        this.version = TREE_VERSION;
+      }
+    }
+    for (const tree of [
+      null,
+      [],
+      new Date(),
+      new CustomTree(),
+      Object.assign(Object.create(null), { version: TREE_VERSION }),
+    ]) {
+      await assert.rejects(host.sendTree(tree), /plain JSON object/);
+    }
+    await assert.rejects(host.sendTree({ version: String(TREE_VERSION) }), /must use version/);
+    await assert.rejects(host.sendTree({ version: TREE_VERSION + 0.5 }), /must use version/);
+    await assert.rejects(host.sendTree({ version: TREE_VERSION + 1 }), /must use version/);
+    await host.sendTree({ version: TREE_VERSION, root: null });
+  } finally {
+    await host.close();
+  }
+});
+
+test("oversized inbound and outbound protocol lines are rejected", async () => {
+  const host = await AmeHost.startProgram([process.execPath, "-e", readyScript]);
+  try {
+    await assert.rejects(
+      host.sendBinding("query", "x".repeat(8 * 1024 * 1024)),
+      /exceeded 8 MiB/,
+    );
+  } finally {
+    await host.close();
+  }
+
+  const hugeLineScript =
+    `console.log(JSON.stringify({type:'ready',protocol_version:${PROTOCOL_VERSION},tree_version:${TREE_VERSION}}));\n` +
+    `console.log("x".repeat(8 * 1024 * 1024 + 1));\n`;
+  const incoming = await AmeHost.startProgram([process.execPath, "-e", hugeLineScript]);
+  try {
+    await assert.rejects(incoming.next(), /exceeded 8 MiB/);
+  } finally {
+    await incoming.close().catch(() => {});
+  }
+});
+
+test("stdout errors reject pending reads and close destroys stdio", async () => {
+  const host = await AmeHost.startProgram([process.execPath, "-e", readyScript]);
+  host.child.stdout.destroy(new Error("stdout exploded"));
+  await assert.rejects(host.next(), /stdout exploded/);
+  await assert.rejects(host.close(), /stdout exploded/);
+  assert.equal(host.child.stdin.destroyed, true);
+  assert.equal(host.child.stdout.destroyed, true);
+
+  const normal = await AmeHost.startProgram([process.execPath, "-e", readyScript]);
+  await normal.close();
+  assert.notEqual(normal.child.exitCode, null);
+  assert.equal(normal.child.stdin.destroyed, true);
+  assert.equal(normal.child.stdout.destroyed, true);
+});
