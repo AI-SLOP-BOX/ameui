@@ -108,9 +108,45 @@ pub fn map_stick_to_nav(x: f32, y: f32, config: StickNavConfig) -> Option<Gamepa
 }
 
 /// Adapter contract for forwarding gamepad navigation events from a host backend.
-pub trait GamepadNavBackend {
+pub trait GamepadNavBackend: Send + Sync {
     /// Polls the next queued navigation command, if any.
-    fn poll_command(&mut self) -> Option<GamepadNavCommand>;
+    fn poll_command(&self) -> Option<GamepadNavCommand>;
+}
+
+type HostGamepadNavBackend = std::sync::Arc<dyn GamepadNavBackend>;
+
+static HOST_GAMEPAD_NAV_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostGamepadNavBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_gamepad_nav_slot() -> &'static std::sync::Mutex<Option<HostGamepadNavBackend>> {
+    HOST_GAMEPAD_NAV_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host gamepad navigation backend (for example an
+/// evdev, XInput, Android `InputDevice`, or GameController shim). Registering
+/// `None` clears the host backend, causing [`NativeGamepadNavBackend`] to
+/// return `None`.
+pub fn register_host_gamepad_nav_backend(backend: Option<std::sync::Arc<dyn GamepadNavBackend>>) {
+    if let Ok(mut slot) = host_gamepad_nav_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native gamepad navigation backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards command polling.
+/// - No adapter registered: returns `None`, matching [`NoopGamepadNavBackend`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeGamepadNavBackend;
+
+impl GamepadNavBackend for NativeGamepadNavBackend {
+    fn poll_command(&self) -> Option<GamepadNavCommand> {
+        let Ok(slot) = host_gamepad_nav_slot().lock() else {
+            return None;
+        };
+        slot.as_ref().and_then(|backend| backend.poll_command())
+    }
 }
 
 /// Default no-op backend when no gamepad adapter is active.
@@ -118,7 +154,7 @@ pub trait GamepadNavBackend {
 pub struct NoopGamepadNavBackend;
 
 impl GamepadNavBackend for NoopGamepadNavBackend {
-    fn poll_command(&mut self) -> Option<GamepadNavCommand> {
+    fn poll_command(&self) -> Option<GamepadNavCommand> {
         None
     }
 }
@@ -126,13 +162,27 @@ impl GamepadNavBackend for NoopGamepadNavBackend {
 /// Deterministic command queue fed by host adapters (evdev, XInput, Android
 /// `InputDevice`, GameController). Button/axis events are mapped into navigation
 /// commands and drained in order by [`GamepadNavBackend::poll_command`].
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct GamepadNavQueue {
-    commands: std::collections::VecDeque<GamepadNavCommand>,
+    commands: std::sync::Mutex<std::collections::VecDeque<GamepadNavCommand>>,
     stick: StickNavConfig,
     last_axis_direction: Option<GamepadNavCommand>,
     last_axis_repeat_ms: Option<u64>,
     repeat_interval_ms: u64,
+}
+
+impl Clone for GamepadNavQueue {
+    fn clone(&self) -> Self {
+        Self {
+            commands: std::sync::Mutex::new(
+                self.commands.lock().map(|c| c.clone()).unwrap_or_default(),
+            ),
+            stick: self.stick,
+            last_axis_direction: self.last_axis_direction,
+            last_axis_repeat_ms: self.last_axis_repeat_ms,
+            repeat_interval_ms: self.repeat_interval_ms,
+        }
+    }
 }
 
 impl GamepadNavQueue {
@@ -140,7 +190,7 @@ impl GamepadNavQueue {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            commands: std::collections::VecDeque::new(),
+            commands: std::sync::Mutex::new(std::collections::VecDeque::new()),
             stick: StickNavConfig::default(),
             last_axis_direction: None,
             last_axis_repeat_ms: None,
@@ -165,7 +215,9 @@ impl GamepadNavQueue {
     /// Handles a button press event and queues its navigation command.
     pub fn handle_button_press(&mut self, button: GamepadButton) -> GamepadNavCommand {
         let command = map_button_to_nav(button);
-        self.commands.push_back(command);
+        if let Ok(mut commands) = self.commands.lock() {
+            commands.push_back(command);
+        }
         command
     }
 
@@ -182,7 +234,9 @@ impl GamepadNavQueue {
         }
         self.last_axis_direction = Some(direction);
         self.last_axis_repeat_ms = Some(now_ms);
-        self.commands.push_back(direction);
+        if let Ok(mut commands) = self.commands.lock() {
+            commands.push_back(direction);
+        }
         Some(direction)
     }
 
@@ -195,19 +249,19 @@ impl GamepadNavQueue {
     /// Returns the number of pending commands.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.commands.len()
+        self.commands.lock().map_or(0, |commands| commands.len())
     }
 
     /// Returns `true` when no commands are queued.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.commands.is_empty()
+        self.len() == 0
     }
 }
 
 impl GamepadNavBackend for GamepadNavQueue {
-    fn poll_command(&mut self) -> Option<GamepadNavCommand> {
-        self.commands.pop_front()
+    fn poll_command(&self) -> Option<GamepadNavCommand> {
+        self.commands.lock().ok()?.pop_front()
     }
 }
 
@@ -245,7 +299,7 @@ mod tests {
             Some(GamepadNavCommand::FocusDown)
         );
 
-        let mut noop = NoopGamepadNavBackend;
+        let noop = NoopGamepadNavBackend;
         assert_eq!(noop.poll_command(), None);
     }
 

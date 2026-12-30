@@ -51,12 +51,60 @@ impl PasskeyError {
 }
 
 /// Host backend contract for passkey registration and assertion.
-pub trait WebAuthnBackend {
+pub trait WebAuthnBackend: Send + Sync {
     /// Registers a new passkey credential for the given challenge.
     fn register(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError>;
 
     /// Requests an assertion from an existing passkey credential.
     fn authenticate(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError>;
+}
+
+type HostWebAuthnBackend = std::sync::Arc<dyn WebAuthnBackend>;
+
+static HOST_WEBAUTHN_BACKEND: std::sync::OnceLock<std::sync::Mutex<Option<HostWebAuthnBackend>>> =
+    std::sync::OnceLock::new();
+
+fn host_webauthn_slot() -> &'static std::sync::Mutex<Option<HostWebAuthnBackend>> {
+    HOST_WEBAUTHN_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host WebAuthn backend (for example a macOS/iOS
+/// `ASAuthorizationController`, Android Credential Manager, or Windows WebAuthn
+/// shim). Registering `None` clears the host backend, causing
+/// [`NativeWebAuthnBackend`] to return [`PasskeyError::Unsupported`].
+pub fn register_host_webauthn_backend(backend: Option<std::sync::Arc<dyn WebAuthnBackend>>) {
+    if let Ok(mut slot) = host_webauthn_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native WebAuthn backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards passkey registration and assertion.
+/// - No adapter registered: returns explicit [`PasskeyError::Unsupported`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeWebAuthnBackend;
+
+impl WebAuthnBackend for NativeWebAuthnBackend {
+    fn register(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+        let Ok(slot) = host_webauthn_slot().lock() else {
+            return Err(PasskeyError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.register(request),
+            None => Err(PasskeyError::Unsupported),
+        }
+    }
+
+    fn authenticate(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+        let Ok(slot) = host_webauthn_slot().lock() else {
+            return Err(PasskeyError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.authenticate(request),
+            None => Err(PasskeyError::Unsupported),
+        }
+    }
 }
 
 /// Default no-op backend returning `Unsupported`.
