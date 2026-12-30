@@ -577,3 +577,78 @@ fn time_animations_prevent_stale_scene_cache_and_notification_center_replays() {
         "effect inside ScrollView must record active clip"
     );
 }
+
+#[test]
+fn pending_sync_offsets_apply_when_virtual_lists_mount() {
+    use crate::view::{StableKey, View};
+
+    let rows = (0..100).map(|index| {
+        (
+            StableKey::from(index as u64),
+            View::Text(format!("Row {index}")),
+        )
+    });
+    let columns = (0..100).map(|index| {
+        (
+            StableKey::from(1000 + index as u64),
+            View::Text(format!("Column {index}")),
+        )
+    });
+    let tree = View::VStack(vec![
+        View::virtual_list_windowed(200, 40, 0, 100, 0, "rows", rows),
+        View::horizontal_virtual_list_windowed(300, 48, 60, 0, 100, 0, "columns", columns),
+    ])
+    .build()
+    .unwrap()
+    .tree;
+    let rows_identity = tree.root.children[0].identity.clone();
+    let columns_identity = tree.root.children[1].identity.clone();
+
+    let ctx = StateContext::default();
+    let mut states = ctx.view_state_store();
+    states
+        .state_for(&rows_identity, ScrollMotion::default())
+        .unwrap();
+    states
+        .state_for(&columns_identity, ScrollMotion::default())
+        .unwrap();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .pending_sync_offsets
+        .insert(rows_identity.clone(), (1200.0, 3800.0, false));
+    renderer
+        .pending_sync_offsets
+        .insert(columns_identity.clone(), (4000.0, 5700.0, false));
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 400,
+                height: 400,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+
+    assert_eq!(
+        states
+            .state_for(&rows_identity, ScrollMotion::default())
+            .unwrap()
+            .get()
+            .offset,
+        1200.0
+    );
+    assert_eq!(
+        states
+            .state_for(&columns_identity, ScrollMotion::default())
+            .unwrap()
+            .get()
+            .offset,
+        4000.0
+    );
+    assert!(renderer.pending_sync_offsets.is_empty());
+}

@@ -152,7 +152,21 @@ pub(crate) fn clipboard_command(
     modifiers: KeyModifiers,
     platform: crate::platform::DesktopPlatform,
 ) -> Option<ClipboardCommand> {
-    if !platform.is_primary_modifier(modifiers) || modifiers.alt {
+    let primary_only = if platform.is_primary_modifier(KeyModifiers {
+        super_key: true,
+        ..KeyModifiers::default()
+    }) {
+        KeyModifiers {
+            super_key: true,
+            ..KeyModifiers::default()
+        }
+    } else {
+        KeyModifiers {
+            control: true,
+            ..KeyModifiers::default()
+        }
+    };
+    if modifiers != primary_only {
         return None;
     }
     match key {

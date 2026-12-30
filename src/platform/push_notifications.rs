@@ -150,6 +150,7 @@ impl PushNotificationManager {
             PushPermission::Denied => return Err(PushError::PermissionDenied),
             PushPermission::NotDetermined => {
                 if self.request_permission() == PushPermission::Denied {
+                    self.token = None;
                     return Err(PushError::PermissionDenied);
                 }
             }
@@ -163,6 +164,7 @@ impl PushNotificationManager {
                 if matches!(error, PushError::PermissionDenied) {
                     self.permission = PushPermission::Denied;
                 }
+                self.token = None;
                 Err(error)
             }
         }
@@ -247,6 +249,34 @@ mod tests {
 
         let mut unsupported = PushNotificationManager::with_backend(Arc::new(NoopPushBackend));
         assert_eq!(unsupported.register(), Err(PushError::Unsupported));
+    }
+
+    #[test]
+    fn failed_registration_clears_previously_registered_token() {
+        struct FlakyPush {
+            calls: std::sync::atomic::AtomicUsize,
+        }
+        impl PushNotificationBackend for FlakyPush {
+            fn register_token(&self) -> Result<String, PushError> {
+                let call = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if call == 0 {
+                    Ok("fresh-token".into())
+                } else {
+                    Err(PushError::PermissionDenied)
+                }
+            }
+            fn permission(&self) -> PushPermission {
+                PushPermission::Granted
+            }
+        }
+        let mut manager = PushNotificationManager::with_backend(Arc::new(FlakyPush {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+        }));
+        assert_eq!(manager.register().as_deref(), Ok("fresh-token"));
+        assert_eq!(manager.token(), Some("fresh-token"));
+        assert_eq!(manager.register(), Err(PushError::PermissionDenied));
+        assert_eq!(manager.token(), None);
+        assert_eq!(manager.permission(), PushPermission::Denied);
     }
 
     #[test]

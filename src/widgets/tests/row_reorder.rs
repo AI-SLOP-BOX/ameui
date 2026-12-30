@@ -107,3 +107,58 @@ fn indicator_spans_only_the_active_selection_group() {
         .expect("indicator while dragging");
     assert_eq!((left, right), (10.0, 110.0));
 }
+
+#[test]
+fn row_reorder_requires_the_pointer_to_start_inside_a_row() {
+    let mut renderer = WidgetRenderer::new();
+    let row = |slot: u32, group: &str, key: &str, x: f32| SelectionBounds {
+        id: ViewId(slot as u64),
+        identity: crate::view::NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(slot)],
+        },
+        group: group.to_owned(),
+        key: key.to_owned(),
+        x,
+        y: 0.0,
+        width: 100.0,
+        height: 20.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    };
+    renderer
+        .selection_bounds
+        .push(row(1, "left", "a", 10.0));
+    renderer
+        .selection_bounds
+        .push(row(2, "right", "b", 300.0));
+
+    // Clicking the gap between the two row groups must not start a drag.
+    assert!(!renderer.begin_row_reorder(200.0, 5.0));
+    assert!(renderer.row_reorder_indicator().is_none());
+    // Starting on the right group must bind the drag to that group.
+    assert!(renderer.begin_row_reorder(320.0, 5.0));
+    let (left, _, right) = renderer
+        .row_reorder_indicator()
+        .expect("indicator while dragging");
+    assert_eq!((left, right), (300.0, 400.0));
+}
+
+#[test]
+fn row_reorder_rejects_non_finite_x() {
+    let mut renderer = WidgetRenderer::new();
+    renderer.selection_bounds.push(SelectionBounds {
+        id: ViewId(1),
+        identity: crate::view::NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(1)],
+        },
+        group: "left".to_owned(),
+        key: "a".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        width: 100.0,
+        height: 20.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    assert!(!renderer.begin_row_reorder(f32::NAN, 5.0));
+}
