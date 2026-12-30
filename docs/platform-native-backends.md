@@ -55,6 +55,27 @@ Activities enabled, have the Swift shim register the bridge, start an activity
 from the runtime, update it, wait past the TTL to observe expiry, then end it
 and confirm the Dynamic Island / Lock Screen entry disappears.
 
+## Mobile host-wired contracts (`biometric.rs`, `barcode_scanner.rs`, `home_widget.rs`, `camera.rs`, `video_player.rs`)
+
+These Tier 3 capability contracts follow the same process-wide host
+registration pattern as `live_activity.rs` and `haptics.rs`. Hosts (Swift or
+Kotlin shims) register an adapter once at app startup; each contract's
+`Native*` backend forwards to it and returns an explicit `Unsupported`
+(or `Unavailable` for biometrics) when no adapter is registered. All five
+traits require `Send + Sync` so the registered adapter can be shared behind
+`Arc` from the `OnceLock` slot.
+
+| Module | Contract | Registration hook | Native backend | Unregistered fallback |
+| --- | --- | --- | --- | --- |
+| `biometric.rs` | `BiometricBackend` | `register_host_biometric_backend` | `NativeBiometricBackend` | `BiometricCapability::Unavailable` / `BiometricOutcome::Unavailable` |
+| `barcode_scanner.rs` | `BarcodeScannerBackend` | `register_host_barcode_scanner_backend` | `NativeBarcodeScannerBackend` | `BarcodeScannerError::Unsupported` / `None` |
+| `home_widget.rs` | `HomeWidgetBridge` | `register_host_home_widget_bridge` | `NativeHomeWidgetBridge` | `HomeWidgetError::Unsupported` |
+| `camera.rs` | `CameraBackend` | `register_host_camera_backend` | `NativeCameraBackend` | `CameraError::Unsupported` / `CameraState::Stopped` |
+| `video_player.rs` | `VideoPlayerBackend` | `register_host_video_player_backend` | `NativeVideoPlayerBackend` | `VideoError::Unsupported` |
+
+Each registration hook accepts `Option<Arc<dyn ...>>`; registering `None`
+clears the host adapter and restores the explicit `Unsupported` fallback.
+
 ## State restoration (`state_restoration.rs`)
 
 - Desktop apps configure `FileStateRestorationBackend` through
@@ -199,12 +220,14 @@ replacements; follow-up PRs should reference #2418:
 
 ## Native backend roadmap for Noop-only modules (#2448)
 
-Status verified on `main` @ `69384654`: 71 files in `src/platform/` define a
-`Noop*` type; 43 pair it with a native or host backend. The 28 modules below
+Status verified on `main` @ `3cd0384c`: 71 files in `src/platform/` define a
+`Noop*` type; 48 pair it with a native or host backend. The 23 modules below
 still ship only the trait contract, validators, and `Noop*` fallback
 (`media_controls.rs` and `auto_update.rs` gained host-wired backends,
-`HostMediaControlsBackend` and `HostAutoUpdateBackend`, and are no longer
-Noop-only). Tier 1 and Tier 2 native backends should reuse
+`HostMediaControlsBackend` and `HostAutoUpdateBackend`; `biometric.rs`,
+`barcode_scanner.rs`, `home_widget.rs`, `camera.rs`, and `video_player.rs`
+gained `register_host_*` hooks with `Native*` forwarding backends, and are no
+longer Noop-only). Tier 1 and Tier 2 native backends should reuse
 `src/platform/cli_runner.rs` (#2418) wherever they shell out to a system
 helper, and must keep the `Noop*`/explicit-`Unsupported` fallback when the host
 lacks the capability. Track each module's PR against #2448 (one small, focused
@@ -244,15 +267,10 @@ an adapter; no built-in OS backend is planned in this roadmap.
 | --- | --- |
 | `src/platform/android_talkback.rs` | Android TalkBack accessibility bridge |
 | `src/platform/background_task.rs` | Bounded mobile background-task lease |
-| `src/platform/barcode_scanner.rs` | QR / barcode scanner plugin |
-| `src/platform/biometric.rs` | Biometric authentication |
-| `src/platform/camera.rs` | Live camera preview / capture |
 | `src/platform/display_capture.rs` | Permission-aware display capture |
 | `src/platform/gamepad_nav.rs` | Gamepad focus navigation |
-| `src/platform/home_widget.rs` | Mobile home-screen widget bridge |
 | `src/platform/ios_scene_lifecycle.rs` | iOS `UIScene` lifecycle bridge |
 | `src/platform/permissions.rs` | Unified runtime permissions |
 | `src/platform/picture_in_picture.rs` | Picture-in-Picture lifecycle |
 | `src/platform/splash_screen.rs` | Mobile splash-screen hold/hide |
-| `src/platform/video_player.rs` | Native video playback surface |
 | `src/platform/webauthn.rs` | Platform WebAuthn / passkey hook |
