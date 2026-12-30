@@ -23,3 +23,6 @@ verified manually on release candidates:
 
 Opt-in runtime smoke checks can be enabled with `AMEUI_ACCESSIBILITY_SMOKE=1`
 when the corresponding screen reader is running.
+
+For the full real-device pass/fail matrix (VoiceOver, NVDA, Orca, iOS, and
+Android manual checks), see `docs/manual-qa-checklist.md`.
