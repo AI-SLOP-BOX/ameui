@@ -68,7 +68,11 @@ impl Clipboard {
         }
         #[cfg(target_os = "ios")]
         {
+            use objc2_foundation::MainThreadMarker;
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard text reads must run on the main thread".to_owned());
+            };
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let Some(text) = (unsafe { pasteboard.string() }) else {
                 return Ok(None);
@@ -105,8 +109,11 @@ impl Clipboard {
         }
         #[cfg(target_os = "ios")]
         {
-            use objc2_foundation::NSString;
+            use objc2_foundation::{MainThreadMarker, NSString};
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard text writes must run on the main thread".to_owned());
+            };
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let text = NSString::from_str(&text.into());
             unsafe { pasteboard.setString(Some(&text)) };
@@ -149,13 +156,17 @@ impl Clipboard {
         }
         #[cfg(target_os = "ios")]
         {
-            use objc2_foundation::NSString;
+            use objc2_foundation::{MainThreadMarker, NSString};
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard HTML reads must run on the main thread".to_owned());
+            };
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let html_type = NSString::from_str("public.html");
             let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&html_type) }) else {
                 return Ok(None);
             };
+            validate_clipboard_byte_len("HTML", data.length() as usize, MAX_CLIPBOARD_HTML_BYTES)?;
             let html = String::from_utf8(data.bytes().to_vec())
                 .map_err(|error| format!("clipboard HTML decode failed: {error}"))?;
             Ok(Some(html))
@@ -199,8 +210,11 @@ impl Clipboard {
         {
             use objc2::rc::Retained;
             use objc2::runtime::AnyObject;
-            use objc2_foundation::{NSArray, NSData, NSDictionary, NSString};
+            use objc2_foundation::{MainThreadMarker, NSArray, NSData, NSDictionary, NSString};
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard HTML writes must run on the main thread".to_owned());
+            };
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             // Both representations must live in one pasteboard item: calling
             // setData:... and then setString: separately replaces the first.
@@ -282,22 +296,23 @@ impl Clipboard {
         {
             // The pasteboard carries encoded images; read PNG data and
             // decode to RGBA with the shared image codec.
-            use objc2_foundation::NSString;
+            use objc2_foundation::{MainThreadMarker, NSString};
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard image reads must run on the main thread".to_owned());
+            };
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let png_type = NSString::from_str("public.png");
             let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&png_type) }) else {
                 return Ok(None);
             };
+            validate_clipboard_byte_len(
+                "image",
+                data.length() as usize,
+                MAX_CLIPBOARD_IMAGE_BYTES,
+            )?;
             let bytes = data.bytes().to_vec();
-            let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-                .map_err(|error| format!("clipboard image decode failed: {error}"))?
-                .to_rgba8();
-            Ok(Some(ClipboardImage {
-                width: decoded.width() as usize,
-                height: decoded.height() as usize,
-                rgba: decoded.into_raw().to_vec(),
-            }))
+            Ok(Some(decode_clipboard_png(&bytes)?))
         }
         #[cfg(not(any(
             all(
@@ -332,8 +347,11 @@ impl Clipboard {
         {
             // The pasteboard accepts encoded data; encode RGBA to PNG and
             // hand it over under the public.png UTI.
-            use objc2_foundation::{NSData, NSString};
+            use objc2_foundation::{MainThreadMarker, NSData, NSString};
             use objc2_ui_kit::UIPasteboard;
+            let Some(_mtm) = MainThreadMarker::new() else {
+                return Err("iOS clipboard image writes must run on the main thread".to_owned());
+            };
             let frame =
                 image::RgbaImage::from_raw(image.width as u32, image.height as u32, image.rgba)
                     .ok_or("clipboard image dimensions do not match the pixel data")?;
@@ -362,6 +380,50 @@ impl Clipboard {
             Err("system clipboard is unavailable on this platform".to_owned())
         }
     }
+}
+
+#[cfg(any(target_os = "ios", test))]
+const MAX_CLIPBOARD_HTML_BYTES: usize = crate::platform::MAX_RICH_CLIPBOARD_BYTES;
+#[cfg(any(target_os = "ios", test))]
+const MAX_CLIPBOARD_IMAGE_BYTES: usize = crate::image::MAX_SOURCE_BYTES;
+
+#[cfg(any(target_os = "ios", test))]
+fn validate_clipboard_byte_len(kind: &str, len: usize, max: usize) -> Result<(), String> {
+    if len > max {
+        return Err(format!(
+            "clipboard {kind} is {len} bytes, exceeding the {max} byte limit"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "ios", test))]
+fn decode_clipboard_png(bytes: &[u8]) -> Result<ClipboardImage, String> {
+    use crate::image::{MAX_DIMENSION, MAX_PIXELS};
+    let (width, height) =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png)
+            .into_dimensions()
+            .map_err(|error| format!("clipboard image decode failed: {error}"))?;
+    crate::image::validate_dimensions(width, height)
+        .map_err(|error| format!("clipboard image rejected: {error}"))?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_DIMENSION);
+    limits.max_image_height = Some(MAX_DIMENSION);
+    limits.max_alloc = Some(MAX_PIXELS.saturating_mul(8));
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    reader.limits(limits);
+    let decoded = reader
+        .decode()
+        .map_err(|error| format!("clipboard image decode failed: {error}"))?
+        .to_rgba8();
+    crate::image::validate_dimensions(decoded.width(), decoded.height())
+        .map_err(|error| format!("clipboard image rejected: {error}"))?;
+    Ok(ClipboardImage {
+        width: decoded.width() as usize,
+        height: decoded.height() as usize,
+        rgba: decoded.into_raw(),
+    })
 }
 
 /// Checks that `image` carries exactly `width * height * 4` RGBA bytes.
@@ -651,5 +713,84 @@ mod tests {
         assert!(validate_clipboard_image(&ClipboardImage::new(2, 2, vec![0; 15])).is_err());
         assert!(validate_clipboard_image(&ClipboardImage::new(0, 0, Vec::new())).is_err());
         assert!(validate_clipboard_image(&ClipboardImage::new(usize::MAX, 2, vec![0; 8])).is_err());
+    }
+
+    #[test]
+    fn clipboard_byte_caps_reject_oversized_payloads() {
+        assert!(
+            validate_clipboard_byte_len("HTML", MAX_CLIPBOARD_HTML_BYTES, MAX_CLIPBOARD_HTML_BYTES)
+                .is_ok()
+        );
+        assert!(
+            validate_clipboard_byte_len(
+                "HTML",
+                MAX_CLIPBOARD_HTML_BYTES + 1,
+                MAX_CLIPBOARD_HTML_BYTES
+            )
+            .is_err()
+        );
+        assert!(
+            validate_clipboard_byte_len(
+                "image",
+                MAX_CLIPBOARD_IMAGE_BYTES,
+                MAX_CLIPBOARD_IMAGE_BYTES
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_clipboard_byte_len(
+                "image",
+                MAX_CLIPBOARD_IMAGE_BYTES + 1,
+                MAX_CLIPBOARD_IMAGE_BYTES
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn clipboard_png_decode_bounds_dimensions_and_returns_rgba() {
+        let mut png = Vec::new();
+        let frame = image::RgbaImage::from_raw(2, 2, vec![255; 16]).expect("2x2 frame");
+        image::DynamicImage::from(frame)
+            .write_with_encoder(image::codecs::png::PngEncoder::new(std::io::Cursor::new(
+                &mut png,
+            )))
+            .expect("encode png");
+        let decoded = decode_clipboard_png(&png).expect("decode clipboard png");
+        assert_eq!((decoded.width, decoded.height), (2, 2));
+        assert_eq!(decoded.rgba, vec![255; 16]);
+
+        let oversized = png_header(crate::image::MAX_DIMENSION + 1, 1);
+        assert!(decode_clipboard_png(&oversized).is_err());
+        let empty = png_header(0, 1);
+        assert!(decode_clipboard_png(&empty).is_err());
+    }
+
+    fn png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        let mut chunk = Vec::new();
+        chunk.extend_from_slice(b"IHDR");
+        chunk.extend_from_slice(&width.to_be_bytes());
+        chunk.extend_from_slice(&height.to_be_bytes());
+        chunk.extend_from_slice(&[8, 6, 0, 0, 0]);
+        bytes.extend_from_slice(&13u32.to_be_bytes());
+        bytes.extend_from_slice(&chunk);
+        bytes.extend_from_slice(&crc32(&chunk).to_be_bytes());
+        bytes
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
     }
 }

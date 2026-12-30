@@ -275,15 +275,29 @@ pub(crate) fn apply_native_csd(
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn LoadLibraryA(lp_lib_file_name: *const c_char) -> *mut c_void;
+        fn LoadLibraryExW(
+            lp_lib_file_name: *const u16,
+            h_file: *mut c_void,
+            dw_flags: u32,
+        ) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const c_char) -> *const c_void;
         fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
     }
 
-    // SAFETY: `dwmapi.dll` is a standard Windows system DLL; we look up
+    const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+    let dwmapi_name: Vec<u16> = "dwmapi.dll"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+
+    // SAFETY: `dwmapi.dll` is loaded only from System32; we look up
     // documented DWM functions dynamically and guard null pointers.
     unsafe {
-        let dwm = LoadLibraryA(c"dwmapi.dll".as_ptr());
+        let dwm = LoadLibraryExW(
+            dwmapi_name.as_ptr(),
+            std::ptr::null_mut(),
+            LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
         if !dwm.is_null() {
             let set_attr_ptr = GetProcAddress(dwm, c"DwmSetWindowAttribute".as_ptr());
             if !set_attr_ptr.is_null() {
