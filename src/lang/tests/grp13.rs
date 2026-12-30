@@ -61,6 +61,39 @@ app TwoAxisProbe {
 }
 
 #[test]
+fn rejects_slider_and_vec2_bounds_that_overflow_f32() {
+    let huge = "300000000000000000000000000000000000000.0";
+    let slider = format!(
+        r#"
+app OverflowSlider {{
+  window {{ title: "Overflow" size: 400, 300 min_size: 300, 200 }}
+  bind value: Float = 0.0;
+  action changed;
+  view {{
+    Slider(value, min: -{huge}, max: {huge}, action: changed)
+  }}
+}}
+"#
+    );
+    assert!(compile("overflow_slider.ame", &slider).is_err());
+
+    let vec2 = format!(
+        r#"
+app OverflowVec2 {{
+  window {{ title: "Overflow" size: 400, 300 min_size: 300, 200 }}
+  bind x: Float = 0.0;
+  bind y: Float = 0.0;
+  action moved;
+  view {{
+    Vec2Pad(x, y, min: -{huge}, max: {huge}, action: moved)
+  }}
+}}
+"#
+    );
+    assert!(compile("overflow_vec2.ame", &vec2).is_err());
+}
+
+#[test]
 fn timeline_keyframe_move_fires_ame_action() {
     let source = r#"
 app TimelineKfDemo {
