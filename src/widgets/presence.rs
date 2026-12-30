@@ -201,15 +201,17 @@ impl WidgetRenderer {
     /// opacity/state is left untouched; the fade is a separate paint-time
     /// layer keyed by the same path.
     pub(crate) fn reconcile_reentry_records(&mut self, current: &ViewTree) {
-        if self.presence_records.is_empty() {
-            return;
-        }
-        let now = self.animation_now();
         let current_paths = {
             let mut set = HashSet::new();
             Self::collect_tree_paths(&current.root, &mut set);
             set
         };
+        self.reentry_records
+            .retain(|identity, _| current_paths.contains(identity));
+        if self.presence_records.is_empty() {
+            return;
+        }
+        let now = self.animation_now();
         let mut promoted: Vec<PresenceRecord> = Vec::new();
         let mut retained: Vec<PresenceRecord> = Vec::with_capacity(self.presence_records.len());
         for record in std::mem::take(&mut self.presence_records) {
@@ -250,6 +252,8 @@ impl WidgetRenderer {
         let now = self.animation_now();
         self.presence_records
             .retain(|record| now.saturating_duration_since(record.started) < record.duration);
+        self.reentry_records
+            .retain(|_, record| now.saturating_duration_since(record.started) < record.duration);
     }
 
     pub(crate) fn presence_records_active(&self) -> bool {
@@ -446,5 +450,47 @@ impl WidgetRenderer {
     /// Whether any re-entry fade is in progress (hosts keep frames scheduled).
     pub(crate) fn reentry_records_active(&self) -> bool {
         !self.reentry_records.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reentry_record(now: Instant) -> ReentryRecord {
+        ReentryRecord {
+            start_alpha: 0.4,
+            started: now,
+            duration: std::time::Duration::from_millis(220),
+            easing: crate::view::Easing::EaseOutCubic,
+        }
+    }
+
+    #[test]
+    fn stale_reentry_records_are_pruned_when_node_vanishes_or_fade_expires() {
+        let mut renderer = WidgetRenderer::new();
+        let now = Instant::now();
+        renderer.set_animation_time_override(Some(now));
+        let identity = crate::view::NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(7)],
+        };
+        renderer
+            .reentry_records
+            .insert(identity.clone(), reentry_record(now));
+        let current = crate::view::View::Text("other".to_owned())
+            .build()
+            .expect("tree builds")
+            .tree;
+        renderer.reconcile_reentry_records(&current);
+        assert!(renderer.reentry_records.is_empty());
+
+        renderer
+            .reentry_records
+            .insert(identity, reentry_record(now));
+        renderer.set_animation_time_override(Some(
+            now + std::time::Duration::from_millis(221),
+        ));
+        renderer.prune_presence_records();
+        assert!(renderer.reentry_records.is_empty());
     }
 }

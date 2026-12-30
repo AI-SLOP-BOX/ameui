@@ -21,6 +21,7 @@ pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
 }
 
 pub(super) fn vertical_line_target(value: &str, cursor: usize, down: bool) -> usize {
+    let cursor = clamp_boundary(value, cursor);
     let (line, line_start) = line_at_byte(value, cursor);
     let current_column = value[line_start..cursor].grapheme_indices(true).count();
     let target_line = if down {

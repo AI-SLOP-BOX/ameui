@@ -161,6 +161,7 @@ impl WidgetRenderer {
         let mut walk_ctx = a11y_nodes::A11yWalkCtx {
             view_state,
             scale: self.scale_factor,
+            zoom_lod_scale: self.zoom_lod_scale,
             open_select: self.open_select.as_ref(),
             overlay_scope: self.overlay_dismiss_bounds.last().map(|b| &b.identity),
             bounds: &bounds,
