@@ -86,6 +86,10 @@ pub(crate) enum Widget {
     ChartLine { duration_ms: u32, child: Box<Widget> },
     ProgressMorph { duration_ms: u32, child: Box<Widget> },
     Shimmer { duration_ms: u32, child: Box<Widget> },
+    Shadow {
+        spec: crate::view::SoftShadowSpec,
+        child: Box<Widget>,
+    },
     ZoomLod {
         min_scale: f64,
         max_scale: f64,

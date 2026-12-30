@@ -463,6 +463,8 @@ impl MultiWindowHost {
         }
         if let Some(existing) = self.secondary.get(&key) {
             if let Some((x, y)) = physical_pos {
+                let (x, y) =
+                    crate::app::window_manager::clamp_position_for_window(&existing.window, x, y);
                 existing
                     .window
                     .set_outer_position(PhysicalPosition::new(x, y));
@@ -486,6 +488,29 @@ impl MultiWindowHost {
             },
         );
         if let Some((x, y)) = physical_pos {
+            let monitors: Vec<(crate::platform::MonitorWorkArea, f64)> = event_loop
+                .available_monitors()
+                .map(|monitor| {
+                    let position = monitor.position();
+                    let size = monitor.size();
+                    (
+                        crate::platform::MonitorWorkArea {
+                            x: position.x,
+                            y: position.y,
+                            width: size.width,
+                            height: size.height,
+                        },
+                        valid_scale_factor(monitor.scale_factor()),
+                    )
+                })
+                .collect();
+            let (x, y) = crate::platform::clamp_logical_position(
+                x,
+                y,
+                config.width,
+                config.height,
+                &monitors,
+            );
             attrs = attrs.with_position(PhysicalPosition::new(x, y));
         }
         let Ok(window) = event_loop.create_window(attrs) else {
@@ -703,6 +728,7 @@ impl MultiWindowHost {
 fn command_target_key(command: &WindowCommand) -> Option<&str> {
     match command {
         WindowCommand::MoveToPhysical { key, .. }
+        | WindowCommand::SetBounds { key, .. }
         | WindowCommand::Center { key }
         | WindowCommand::SetFullscreen { key, .. }
         | WindowCommand::SetMaximized { key, .. }
