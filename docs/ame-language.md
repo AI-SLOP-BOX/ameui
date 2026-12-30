@@ -170,6 +170,10 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".shadow" ["(" ["elevation" | "blur:" number "," "y:" number "," "alpha:" number] ")"] // soft two-layer elevation shadow
                 | ".liquid" "(" ")" // animated gooey surface
                 | ".pendulum" ["(" ["frequency_hz:" integer] ["," "amplitude_rad:" number] ["," "damping_seconds:" number] ")"] // hanging swing
+                | ".press_scale" ["(" number ")"] // spring-scale on press (default 0.96)
+                | ".ripple" ["(" ["duration_ms:" integer] ")"] // expanding tap ripple ring
+                | ".drag_inertia" ["(" ["stiffness:" number] ["," "damping:" number] ["," "max_offset:" number] ")"] // rubber-band drag + spring-back
+                | ".spring_back" ["(" ["stiffness:" number] ["," "damping:" number] ["," "max_offset:" number] ")"] // alias for .drag_inertia
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
                 | ".reveal" ["(" ["duration_ms:" integer] ")"] // left-to-right wipe
                 | ".haze" "(" ")" // heat-haze displacement
@@ -1743,6 +1747,16 @@ ramp as the `.ame` theme block without replacing the whole palette.
   same-hue blurred blobs drifting and fusing against the panel, the
   organic-hero look. Paint-only, no layout impact. See
   [`examples/liquid.ame`](../examples/liquid.ame).
+- `.press_scale(0.94)` gives a control a spring-driven tap squash: it sinks to
+  the given scale while pressed and springs back with a subtle overshoot on
+  release. `.press_scale()` defaults to `0.96`.
+- `.ripple()` paints an expanding ripple ring from the tap point and fades it
+  out (480 ms default); `.ripple(duration_ms: 600)` sets the ring lifetime.
+- `.drag_inertia()` lets a subtree stretch elastically under a drag and spring
+  back with inertia when released. Tune with
+  `.drag_inertia(stiffness: 180, damping: 14, max_offset: 96)`;
+  `.spring_back()` is an alias. See
+  [`examples/tactile_motion.ame`](../examples/tactile_motion.ame).
 - `.pendulum()` swings the subtree around its top edge like a hanging
   ornament: damped sinusoidal rotation that settles at rest. Defaults
   (1.1 Hz, 0.28 rad, 2.4 s damping). Tune with

@@ -190,6 +190,9 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::Offset { .. }
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }
+        | ViewKind::PressScale { .. }
+        | ViewKind::Ripple { .. }
+        | ViewKind::DragInertia { .. }
         | ViewKind::HoverAction { .. }
         | ViewKind::AccessibleHitArea { .. }
         | ViewKind::Static
@@ -232,6 +235,9 @@ pub(super) fn horizontal_child_vertical_fill_weight(node: &ViewNode) -> f32 {
         | ViewKind::Offset { .. }
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }
+        | ViewKind::PressScale { .. }
+        | ViewKind::Ripple { .. }
+        | ViewKind::DragInertia { .. }
         | ViewKind::HoverAction { .. }
         | ViewKind::AccessibleHitArea { .. }
         | ViewKind::Static

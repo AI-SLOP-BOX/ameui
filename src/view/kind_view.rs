@@ -138,6 +138,26 @@ pub enum ViewKind {
         /// Damping time-constant in seconds.
         damping_seconds: f32,
     },
+    /// Tactile tap spring-scale: the subtree sinks to `min_scale` while
+    /// pressed and springs back with a subtle overshoot on release.
+    PressScale {
+        /// Scale at full press (usually below 1.0, e.g. `0.94`).
+        min_scale: f32,
+    },
+    /// Expanding ripple ring painted from the tap point.
+    Ripple {
+        /// Ring lifetime in milliseconds.
+        duration_ms: u32,
+    },
+    /// Elastic rubber-band drag with spring-back inertia on release.
+    DragInertia {
+        /// Spring stiffness.
+        stiffness: f32,
+        /// Spring damping; below critical for a gentle release overshoot.
+        damping: f32,
+        /// Rubber-band travel limit in logical pixels.
+        max_offset: f32,
+    },
     /// A highlight band that sweeps along the rounded border of the wrapper continuously — the "light runs around the edge" treatment.
     BorderTracer {
         /// Sweep speed in cycles per second.

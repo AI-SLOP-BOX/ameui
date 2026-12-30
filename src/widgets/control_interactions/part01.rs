@@ -135,6 +135,7 @@ impl WidgetRenderer {
     /// Begins a pointer press and returns its button target, if any.
     pub fn begin_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
         self.cancel_button_press();
+        self.tactile_pointer_down = true;
         let index = self
             .button_hit_index
             .candidates(&self.button_bounds, x, y)
@@ -218,6 +219,7 @@ impl WidgetRenderer {
 
     /// Ends the current pointer press; only returns a button if released inside it.
     pub fn end_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
+        self.tactile_pointer_down = false;
         let path = self.machines.press.pointer_target().cloned()?;
         let index = self.button_hit_index.index_of(&self.button_bounds, &path)?;
         let bounds = self.button_bounds.get(index)?;
@@ -259,6 +261,7 @@ impl WidgetRenderer {
     }
 
     pub fn cancel_button_press(&mut self) -> bool {
+        self.tactile_pointer_down = false;
         let Some(path) = self.machines.press.pointer_target().cloned() else {
             return false;
         };

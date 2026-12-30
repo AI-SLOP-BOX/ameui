@@ -180,6 +180,9 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Magnify { child, .. }
         | Widget::Liquid { child, .. }
         | Widget::Pendulum { child, .. }
+        | Widget::PressScale { child, .. }
+        | Widget::Ripple { child, .. }
+        | Widget::DragInertia { child, .. }
         | Widget::BorderTracer { child, .. }
         | Widget::Haze { child, .. }
         | Widget::Glow { child, .. }

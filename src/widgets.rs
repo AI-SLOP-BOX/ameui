@@ -467,6 +467,25 @@ pub struct WidgetRenderer {
         crate::view::NodePath,
         (control_motion::ButtonStateMotion, crate::wasm_time::Instant),
     >,
+    /// Whether the primary pointer is currently down, used by tactile
+    /// `.press_scale` / `.ripple` / `.drag_inertia` wrappers.
+    tactile_pointer_down: bool,
+    /// Spring state per `.press_scale` wrapper.
+    tactile_press:
+        HashMap<crate::view::NodePath, (crate::tactile::TapSpring, crate::wasm_time::Instant)>,
+    /// Active ripple per `.ripple` wrapper: `(started, x, y, was_down)`.
+    tactile_ripples:
+        HashMap<crate::view::NodePath, (crate::wasm_time::Instant, f32, f32, bool)>,
+    /// Drag springs per `.drag_inertia` wrapper: `(x, y, last_tick, origin)`.
+    tactile_drags: HashMap<
+        crate::view::NodePath,
+        (
+            crate::tactile::DragInertia,
+            crate::tactile::DragInertia,
+            crate::wasm_time::Instant,
+            Option<(f64, f64)>,
+        ),
+    >,
     switch_thumb_motions: HashMap<
         crate::view::NodePath,
         (control_motion::SwitchThumbMotion, crate::wasm_time::Instant),

@@ -62,6 +62,20 @@ pub(crate) enum Widget {
         damping_seconds: f64,
         child: Box<Widget>,
     },
+    PressScale {
+        min_scale: f64,
+        child: Box<Widget>,
+    },
+    Ripple {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    DragInertia {
+        stiffness: f64,
+        damping: f64,
+        max_offset: f64,
+        child: Box<Widget>,
+    },
     BorderTracer { speed: f64, child: Box<Widget> },
     Reveal { duration_ms: u32, child: Box<Widget> },
     Haze { amplitude_rad: f64, frequency_hz: f64, child: Box<Widget> },

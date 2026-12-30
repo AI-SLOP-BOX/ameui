@@ -4471,6 +4471,104 @@
             }
           },
           "description": "A dedicated ledger pane for backup history or saved searches. Painted as a header band with kind-specific caption and title; rows are ordinary composed children laid out below the 34px header."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "press_scale"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "min_scale"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "min_scale": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 2.0,
+                  "description": "Scale at full press."
+                }
+              }
+            }
+          },
+          "description": "Tactile tap spring-scale: sinks to min_scale while pressed and springs back on release."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "ripple"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "Ripple lifetime in milliseconds."
+                }
+              }
+            }
+          },
+          "description": "Expanding ripple ring from the tap point."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "drag_inertia"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "stiffness",
+                "damping",
+                "max_offset"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "stiffness": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 10000.0
+                },
+                "damping": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1000.0
+                },
+                "max_offset": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 4096.0
+                }
+              }
+            }
+          },
+          "description": "Elastic rubber-band drag with spring-back inertia."
         }
       ],
       "description": "Enumerator of every Ame ViewTree node kind. v69 covers the complete runtime set, including the 2026-11-14 motion wrappers (Shimmer, Liquid, Haze, Glow, Float, Tilt, Orbit, Radiate, Typewriter), the 2026-11-13 effect wrappers (Pendulum, BorderTracer, Reveal), and the 2026-11-14 motion-blur/page-curl/chain/collision/flocking and animated roll/morph family (RollingNumber, ChartLine, ProgressMorph)."

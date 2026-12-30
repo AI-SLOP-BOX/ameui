@@ -218,6 +218,27 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::Shimmer { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
             return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());
         }
+        ViewKind::PressScale { min_scale }
+            if !min_scale.is_finite() || !(0.1..=2.0).contains(min_scale) =>
+        {
+            return Err("press scale must be finite and in [0.1, 2.0]".to_owned());
+        }
+        ViewKind::Ripple { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("ripple duration must be in (0, 10000] milliseconds".to_owned());
+        }
+        ViewKind::DragInertia {
+            stiffness,
+            damping,
+            max_offset,
+        } if !stiffness.is_finite()
+            || !(1.0..=10_000.0).contains(stiffness)
+            || !damping.is_finite()
+            || !(0.0..=1_000.0).contains(damping)
+            || !max_offset.is_finite()
+            || !(1.0..=4096.0).contains(max_offset) =>
+        {
+            return Err("drag inertia parameters are outside their supported ranges".to_owned());
+        }
         ViewKind::BorderTracer { speed } if !speed.is_finite() || !(0.0..=16.0).contains(speed) => {
             return Err("border tracer speed must be finite and in [0, 16]".to_owned());
         }

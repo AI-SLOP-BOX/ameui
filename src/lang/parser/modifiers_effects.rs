@@ -435,6 +435,111 @@ impl Parser {
             };
             return Ok(std::ops::ControlFlow::Break(widget));
         }
+        if modifier == "press_scale" {
+            self.expect_symbol('(')?;
+            let min_scale = if self.at_symbol(')') {
+                crate::tactile::DEFAULT_PRESS_SCALE as f64
+            } else {
+                let value = match self.parse_expression()? {
+                    Expr::Literal(crate::lang::Value::Int(value)) => value as f64,
+                    Expr::Literal(crate::lang::Value::Float(value)) => value,
+                    Expr::Negate(inner) => match *inner {
+                        Expr::Literal(crate::lang::Value::Int(value)) => -(value as f64),
+                        Expr::Literal(crate::lang::Value::Float(value)) => -value,
+                        _ => {
+                            return Err(self.error_here(
+                                "press_scale minimum must be a numeric literal",
+                            ));
+                        }
+                    },
+                    _ => {
+                        return Err(self
+                            .error_here("press_scale minimum must be a numeric literal"));
+                    }
+                };
+                self.expect_symbol(')')?;
+                value
+            };
+            if !min_scale.is_finite() || !(0.1..=2.0).contains(&min_scale) {
+                return Err(self.error_here("press_scale must be finite and in [0.1, 2.0]"));
+            }
+            widget = Widget::PressScale {
+                min_scale,
+                child: Box::new(widget),
+            };
+            return Ok(std::ops::ControlFlow::Break(widget));
+        }
+        if modifier == "ripple" {
+            self.expect_symbol('(')?;
+            let duration_ms = if self.at_symbol(')') {
+                crate::tactile::DEFAULT_RIPPLE_DURATION_MS
+            } else {
+                self.expect_keyword("duration_ms")?;
+                self.expect_symbol(':')?;
+                self.take_u32("ripple duration in milliseconds")?
+            };
+            self.expect_symbol(')')?;
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(
+                    self.error_here("ripple duration must be in (0, 10000] milliseconds")
+                );
+            }
+            widget = Widget::Ripple {
+                duration_ms,
+                child: Box::new(widget),
+            };
+            return Ok(std::ops::ControlFlow::Break(widget));
+        }
+        if matches!(modifier, "drag_inertia" | "spring_back") {
+            let mut stiffness = crate::tactile::DEFAULT_DRAG_STIFFNESS as f64;
+            let mut damping = crate::tactile::DEFAULT_DRAG_DAMPING as f64;
+            let mut max_offset = crate::tactile::DEFAULT_DRAG_MAX_OFFSET as f64;
+            self.expect_symbol('(')?;
+            while !self.at_symbol(')') {
+                let field = self.take_ident("drag_inertia option")?;
+                self.expect_symbol(':')?;
+                let value = match self.parse_expression()? {
+                    Expr::Literal(crate::lang::Value::Int(value)) => value as f64,
+                    Expr::Literal(crate::lang::Value::Float(value)) => value,
+                    _ => {
+                        return Err(self
+                            .error_here("drag_inertia options must be numeric literals"));
+                    }
+                };
+                match field.as_str() {
+                    "stiffness" => stiffness = value,
+                    "damping" => damping = value,
+                    "max_offset" => max_offset = value,
+                    other => {
+                        return Err(
+                            self.error_here(format!("unknown drag_inertia option `{other}`"))
+                        );
+                    }
+                }
+                if self.at_symbol(',') {
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            self.expect_symbol(')')?;
+            if !stiffness.is_finite() || !(1.0..=10_000.0).contains(&stiffness) {
+                return Err(self.error_here("drag_inertia stiffness must be in [1, 10000]"));
+            }
+            if !damping.is_finite() || !(0.0..=1_000.0).contains(&damping) {
+                return Err(self.error_here("drag_inertia damping must be in [0, 1000]"));
+            }
+            if !max_offset.is_finite() || !(1.0..=4096.0).contains(&max_offset) {
+                return Err(self.error_here("drag_inertia max_offset must be in [1, 4096]"));
+            }
+            widget = Widget::DragInertia {
+                stiffness,
+                damping,
+                max_offset,
+                child: Box::new(widget),
+            };
+            return Ok(std::ops::ControlFlow::Break(widget));
+        }
         if modifier == "dock" {
             // Dock-style magnification: the subtree grows as the pointer
             // approaches its center, like the macOS Dock. Signature:

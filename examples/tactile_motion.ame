@@ -1,0 +1,29 @@
+app TactileMotionDemo {
+  window { title: "AmeUI — tactile motion modifiers" size: 640, 420 min_size: 420, 280 }
+  theme dark;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 16) {
+        Title("Tactile motion")
+        Caption("Tap the button, then drag the tile.")
+
+        Button("Press me", action: noop)
+          .press_scale(0.94)
+          .ripple()
+
+        Card {
+          HStack(spacing: 10) {
+            Text("drag me")
+            Spacer
+            Text("rubber-band inertia")
+          }
+        }
+        .frame(width: 280, height: 54)
+        .drag_inertia()
+      }
+    }
+  }
+
+  action noop;
+}

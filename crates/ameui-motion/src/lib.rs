@@ -7,3 +7,4 @@ pub mod motion;
 pub mod physics_2d;
 pub mod spring_retarget;
 pub mod spring_solver;
+pub mod tactile;
