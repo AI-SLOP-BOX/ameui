@@ -127,7 +127,8 @@ pub fn validate_portal_uri(uri: &str) -> Result<&str, String> {
     if uri.len() > MAX_PORTAL_URI_BYTES {
         return Err(format!("portal uri exceeds {MAX_PORTAL_URI_BYTES} bytes"));
     }
-    validate_allowed_url(uri, ALLOWED_URL_SCHEMES, "portal uri")
+    validate_allowed_url(uri, ALLOWED_URL_SCHEMES, "portal uri")?;
+    Ok(uri.trim())
 }
 
 fn sanitize_portal_error(message: &str, uri: &str) -> String {
