@@ -22,6 +22,7 @@ impl App for BaselineProbe {
                     decoration: None,
                     text_overflow: None,
                     max_lines: None,
+                    color: None,
                 },
                 View::TextSized {
                     text: "fps".to_owned(),
@@ -31,6 +32,7 @@ impl App for BaselineProbe {
                     decoration: None,
                     text_overflow: None,
                     max_lines: None,
+                    color: None,
                 },
             ],
         }

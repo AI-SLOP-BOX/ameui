@@ -236,6 +236,7 @@ pub struct ColorPickerView {
     pub(crate) color: String,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+    pub(crate) on_release: Option<Box<dyn FnMut(String)>>,
 }
 
 impl ColorPickerView {
@@ -244,6 +245,7 @@ impl ColorPickerView {
             color: color.into(),
             action_id: None,
             on_change: None,
+            on_release: None,
         }
     }
 
@@ -256,6 +258,12 @@ impl ColorPickerView {
     /// Receives each picked `#RRGGBB` value while the pointer drags.
     pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
         self.on_change = Some(Box::new(action));
+        self
+    }
+
+    /// Receives the committed `#RRGGBB` value once per gesture end.
+    pub fn on_release(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_release = Some(Box::new(action));
         self
     }
 }

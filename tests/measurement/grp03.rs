@@ -672,3 +672,63 @@ fn timeline_navigation_callbacks_fire_on_scroll_and_pan() {
         "on_zoom callback must fire"
     );
 }
+
+#[test]
+fn color_picker_release_callback_commits_once_per_gesture() {
+    use ame_ui::view::ColorPickerView;
+    use std::{cell::RefCell, rc::Rc};
+
+    let changes = Rc::new(RefCell::new(0usize));
+    let releases = Rc::new(RefCell::new(Vec::<String>::new()));
+    let change_counter = changes.clone();
+    let release_sink = releases.clone();
+    let mut harness = UiTestHarness::from_view_factory(
+        move || {
+            let changes = change_counter.clone();
+            let releases = release_sink.clone();
+            View::ColorPicker(
+                ColorPickerView::new("#3355FF")
+                    .on_change(move |_| *changes.borrow_mut() += 1)
+                    .on_release(move |color| releases.borrow_mut().push(color)),
+            )
+        },
+        Viewport {
+            width: 300,
+            height: 300,
+        },
+        1.0,
+    )
+    .unwrap();
+
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::ColorPicker { .. })
+    })
+    .expect("color picker should exist");
+    let bounds = harness.layout_metrics(picker).unwrap().bounds;
+    let field_y = f64::from(bounds[1] + 10.0);
+    let bright_x = f64::from(bounds[0] + bounds[2] * 0.9);
+    let dim_x = f64::from(bounds[0] + bounds[2] * 0.1);
+
+    assert!(harness.drag_color_picker_to(picker, bright_x, field_y).unwrap());
+    assert_eq!(
+        releases.borrow().len(),
+        1,
+        "one drag must produce exactly one release commit"
+    );
+    assert!(
+        *changes.borrow() > 1,
+        "a drag must still stream per-move changes"
+    );
+    assert!(harness.drag_color_picker_to(picker, dim_x, field_y).unwrap());
+    assert_eq!(
+        releases.borrow().len(),
+        2,
+        "each gesture commits exactly once"
+    );
+    for color in releases.borrow().iter() {
+        assert!(
+            ame_ui::view::is_valid_hex_color(color),
+            "release callback must carry #RRGGBB, got {color}"
+        );
+    }
+}
