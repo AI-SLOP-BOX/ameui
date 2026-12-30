@@ -4,6 +4,7 @@
 //! one-line run instruction. Real installers / code signing / platform
 //! packaging are deliberately out of scope for this slice.
 
+use ame_ui::atomic_file::atomic_write;
 use ame_ui::lang::{ExternalTranslationSources, compile_file};
 use std::collections::BTreeSet;
 use std::fs;
@@ -27,13 +28,8 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     // 1. Verbatim copy of the entry source as `app.ame` and recursive copies
     // of all imported `.ame` modules preserving their relative paths.
     let app_dest = out.join("app.ame");
-    let app_tmp = app_dest.with_extension(format!("tmp-{}", std::process::id()));
-    fs::write(&app_tmp, &source)
-        .and_then(|()| fs::rename(&app_tmp, &app_dest))
-        .map_err(|error| {
-            let _ = fs::remove_file(&app_tmp);
-            format!("{}: {error}", app_dest.display())
-        })?;
+    atomic_write(&app_dest, source.as_bytes())
+        .map_err(|error| format!("{}: {error}", app_dest.display()))?;
     let entry_canonical =
         fs::canonicalize(source_path).map_err(|error| format!("{source_path}: {error}"))?;
     let entry_dir = entry_canonical.parent().unwrap_or_else(|| Path::new("."));
@@ -115,13 +111,8 @@ fn copy_imports_recursive(
         }
         let mod_src = fs::read_to_string(&canonical)
             .map_err(|error| format!("{}: {error}", canonical.display()))?;
-        let mod_tmp = dest.with_extension(format!("tmp-{}", std::process::id()));
-        fs::write(&mod_tmp, &mod_src)
-            .and_then(|()| fs::rename(&mod_tmp, &dest))
-            .map_err(|error| {
-                let _ = fs::remove_file(&mod_tmp);
-                format!("{}: {error}", dest.display())
-            })?;
+        atomic_write(&dest, mod_src.as_bytes())
+            .map_err(|error| format!("{}: {error}", dest.display()))?;
         copied.insert(rel_str);
         copy_imports_recursive(entry_dir, &canonical, &mod_src, out_dir, visited, copied)?;
     }
@@ -223,5 +214,47 @@ mod tests {
             raw_import_paths(src),
             vec!["theme.ame", "sub/components.ame", "has_//_in_name.ame"]
         );
+    }
+
+    #[test]
+    fn bundle_writes_files_without_temp_artifacts() {
+        let dir = std::env::temp_dir().join(format!("amec_bundle_atomic_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let src = dir.join("src");
+        fs::create_dir_all(src.join("parts")).unwrap();
+        fs::write(
+            src.join("parts/sub.ame"),
+            "component Sub() { Text(\"ok\") }\n",
+        )
+        .unwrap();
+        fs::write(
+            src.join("main.ame"),
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  import \"parts/sub.ame\";\n  view { Sub() }\n}\n",
+        )
+        .unwrap();
+        let out = dir.join("out");
+
+        run(
+            src.join("main.ame").to_str().unwrap(),
+            out.to_str().unwrap(),
+        )
+        .unwrap();
+
+        assert!(out.join("app.ame").is_file());
+        assert!(out.join("parts/sub.ame").is_file());
+        assert!(out.join("manifest.json").is_file());
+        assert!(!has_temp_artifact(&out));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn has_temp_artifact(dir: &Path) -> bool {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.contains("tmp-") || (entry.path().is_dir() && has_temp_artifact(&entry.path()))
+        })
     }
 }
