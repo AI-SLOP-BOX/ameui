@@ -305,7 +305,7 @@ impl<A: App> AmeApplication<A> {
         else {
             return false;
         };
-        if !self.widgets.has_text_focus() {
+        if !self.widgets.accepts_text_input() {
             return false;
         }
         if matches!(command, ClipboardCommand::Copy | ClipboardCommand::Cut)
@@ -348,7 +348,13 @@ impl<A: App> AmeApplication<A> {
                             message,
                         });
                     }
-                    if let Some((id, value)) = self.widgets.insert_text(kept) {
+                    if self.widgets.searchable_select_open() {
+                        let _ = self.widgets.select_search_append(kept);
+                    } else if self.widgets.palette_focused() {
+                        if self.widgets.palette_append_text(&mut self.view_state, kept) {
+                            self.deliver_palette_query();
+                        }
+                    } else if let Some((id, value)) = self.widgets.insert_text(kept) {
                         self.notify_text_change(id, value);
                     }
                     self.ime_composing = false;

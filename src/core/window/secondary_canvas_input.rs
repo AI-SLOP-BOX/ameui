@@ -206,7 +206,7 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
     else {
         return false;
     };
-    if !state.widgets.has_text_focus() {
+    if !state.widgets.accepts_text_input() {
         return false;
     }
     if matches!(command, C::Copy | C::Cut) && state.widgets.focused_field_is_password() {
@@ -261,11 +261,23 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
                         message,
                     });
                 }
-                if let Some((id, value)) = state.widgets.insert_text(kept) {
+                if state.widgets.searchable_select_open() {
+                    let _ = state.widgets.select_search_append(kept);
+                } else if state.widgets.palette_focused() {
+                    if let Some(view_state) = state.view_state.as_mut()
+                        && state.widgets.palette_append_text(view_state, kept)
+                        && let Some((id, query)) = state.widgets.focused_palette_query(view_state)
+                    {
+                        state.actions.invoke_palette_query(id, query);
+                    }
+                } else if let Some((id, value)) = state.widgets.insert_text(kept) {
                     super::multi_window_host::events::notify_secondary_text_change(
                         state, app, id, value,
                     );
                 }
+                state.ime_composing = false;
+                state.widgets.clear_search_preedits();
+                state.widgets.cancel_preedit();
             }
             Ok(None) => {}
             Err(message) => app.on_event(&AmeEvent::ClipboardFailed {
