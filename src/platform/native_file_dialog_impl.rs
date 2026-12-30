@@ -208,10 +208,8 @@ impl NativeFileDialog {
                 script.push_str(&format!(" of type {{{types}}}"));
             }
             script.push_str(" as «class furl»");
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(format!("POSIX path of ({script})"))
-                .output()
+            let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .run()
                 .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
@@ -242,12 +240,7 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
-                .ok()?;
+            let output = super::cli_runner::powershell_command(&script).run().ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -261,7 +254,7 @@ impl NativeFileDialog {
         #[cfg(target_os = "linux")]
         {
             // Linux zenity fallback
-            let mut cmd = std::process::Command::new("zenity");
+            let mut cmd = super::cli_runner::CliCommand::new("zenity");
             cmd.arg("--file-selection");
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
@@ -272,10 +265,10 @@ impl NativeFileDialog {
             for arg in super::format_zenity_file_filters(&self.filters) {
                 cmd.arg(arg);
             }
-            let output = match cmd.output() {
+            let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
-                    let mut kcmd = std::process::Command::new("kdialog");
+                    let mut kcmd = super::cli_runner::CliCommand::new("kdialog");
                     kcmd.arg("--getopenfilename");
                     kcmd.arg(
                         self.directory
@@ -289,7 +282,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
-                    kcmd.output().ok()?
+                    kcmd.run().ok()?
                 }
             };
             if output.status.success() {
@@ -334,10 +327,8 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" as «class furl»");
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(format!("POSIX path of ({script})"))
-                .output()
+            let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .run()
                 .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
@@ -367,12 +358,7 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }");
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
-                .ok()?;
+            let output = super::cli_runner::powershell_command(&script).run().ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -385,7 +371,7 @@ impl NativeFileDialog {
         }
         #[cfg(target_os = "linux")]
         {
-            let mut cmd = std::process::Command::new("zenity");
+            let mut cmd = super::cli_runner::CliCommand::new("zenity");
             cmd.arg("--file-selection").arg("--directory");
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
@@ -393,10 +379,10 @@ impl NativeFileDialog {
             if let Some(dir) = &self.directory {
                 cmd.arg(format!("--filename={}/", dir.display()));
             }
-            let output = match cmd.output() {
+            let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
-                    let mut kcmd = std::process::Command::new("kdialog");
+                    let mut kcmd = super::cli_runner::CliCommand::new("kdialog");
                     kcmd.arg("--getexistingdirectory");
                     kcmd.arg(
                         self.directory
@@ -407,7 +393,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
-                    kcmd.output().ok()?
+                    kcmd.run().ok()?
                 }
             };
             if output.status.success() {
@@ -458,10 +444,8 @@ impl NativeFileDialog {
                 ));
             }
             script.push_str(" as «class furl»");
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(format!("POSIX path of ({script})"))
-                .output()
+            let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .run()
                 .ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
@@ -494,12 +478,7 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
-                .ok()?;
+            let output = super::cli_runner::powershell_command(&script).run().ok()?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
                     .trim_end_matches(['\r', '\n'])
@@ -512,7 +491,7 @@ impl NativeFileDialog {
         }
         #[cfg(target_os = "linux")]
         {
-            let mut cmd = std::process::Command::new("zenity");
+            let mut cmd = super::cli_runner::CliCommand::new("zenity");
             cmd.arg("--file-selection")
                 .arg("--save")
                 .arg("--confirm-overwrite");
@@ -534,10 +513,10 @@ impl NativeFileDialog {
             for arg in super::format_zenity_file_filters(&self.filters) {
                 cmd.arg(arg);
             }
-            let output = match cmd.output() {
+            let output = match cmd.run() {
                 Ok(out) => out,
                 Err(_) => {
-                    let mut kcmd = std::process::Command::new("kdialog");
+                    let mut kcmd = super::cli_runner::CliCommand::new("kdialog");
                     kcmd.arg("--getsavefilename");
                     let start = match (&self.directory, &self.file_name) {
                         (Some(d), Some(n)) => d.join(n).display().to_string(),
@@ -549,7 +528,7 @@ impl NativeFileDialog {
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
-                    kcmd.output().ok()?
+                    kcmd.run().ok()?
                 }
             };
             if output.status.success() {

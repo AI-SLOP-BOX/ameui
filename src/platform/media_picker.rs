@@ -208,9 +208,8 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         #[cfg(target_os = "macos")]
         {
             let script = macos_media_picker_script(request)?;
-            let output = std::process::Command::new("osascript")
-                .args(["-e", &script])
-                .output()
+            let output = super::cli_runner::osascript_command(&script)
+                .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
                 let raw = String::from_utf8_lossy(&output.stdout);
@@ -231,11 +230,8 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         #[cfg(target_os = "windows")]
         {
             let script = windows_media_picker_script(request)?;
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-STA", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
                 let raw = String::from_utf8_lossy(&output.stdout);
@@ -257,9 +253,9 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         #[cfg(target_os = "linux")]
         {
             let args = linux_media_picker_args(request)?;
-            let mut command = std::process::Command::new("zenity");
+            let mut command = super::cli_runner::CliCommand::new("zenity");
             command.args(&args);
-            let mut output = match command.output() {
+            let mut output = match command.run() {
                 Ok(out) => out,
                 Err(_) => {
                     let mut kargs = vec![
@@ -271,9 +267,9 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
                         kargs.push("--multiple".to_string());
                         kargs.push("--separate-output".to_string());
                     }
-                    std::process::Command::new("kdialog")
+                    super::cli_runner::CliCommand::new("kdialog")
                         .args(kargs)
-                        .output()
+                        .run()
                         .map_err(|e| format!("no zenity or kdialog available: {e}"))?
                 }
             };

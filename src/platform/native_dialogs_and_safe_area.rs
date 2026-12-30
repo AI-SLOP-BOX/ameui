@@ -101,11 +101,7 @@ impl NativeMessageDialog {
                 icon_str,
                 buttons_str,
             );
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(&script)
-                .output()
-                .ok();
+            let output = super::cli_runner::osascript_command(&script).run().ok();
             if let Some(output) = output
                 && output.status.success()
             {
@@ -136,12 +132,7 @@ impl NativeMessageDialog {
                 buttons,
                 icon
             );
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
-                .ok();
+            let output = super::cli_runner::powershell_command(&script).run().ok();
             if let Some(output) = output
                 && output.status.success()
             {
@@ -152,7 +143,7 @@ impl NativeMessageDialog {
         }
         #[cfg(target_os = "linux")]
         {
-            let mut cmd = std::process::Command::new("zenity");
+            let mut cmd = super::cli_runner::CliCommand::new("zenity");
             match self.buttons {
                 MessageDialogButtons::Ok => {
                     cmd.arg(match self.level {
@@ -177,10 +168,10 @@ impl NativeMessageDialog {
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
-            let output = match cmd.output() {
+            let output = match cmd.run() {
                 Ok(out) => Some(out),
                 Err(_) => {
-                    let mut kcmd = std::process::Command::new("kdialog");
+                    let mut kcmd = super::cli_runner::CliCommand::new("kdialog");
                     if let Some(title) = &self.title {
                         kcmd.arg("--title").arg(title);
                     }
@@ -197,7 +188,7 @@ impl NativeMessageDialog {
                         }
                     }
                     kcmd.arg(&self.message);
-                    kcmd.output().ok()
+                    kcmd.run().ok()
                 }
             };
             if let Some(output) = output {
@@ -759,9 +750,9 @@ pub fn detect_os_high_contrast_uncached() -> bool {
             }
         }
         // 3) Xsettings via xprop if available — best-effort, only when present.
-        if let Ok(output) = std::process::Command::new("xprop")
+        if let Ok(output) = super::cli_runner::CliCommand::new("xprop")
             .args(["-root", "_XSETTINGS_SETTINGS"])
-            .output()
+            .run()
         {
             let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
             if stdout.contains("highcontrast") {
@@ -775,16 +766,14 @@ pub fn detect_os_high_contrast_uncached() -> bool {
         // HKCU\Control Panel\Accessibility\HighContrast\Flags — bit 0x1 set
         // means high-contrast active. Shell out to `reg query` rather than
         // adding a registry dependency. Gated behind `cfg(windows)`.
-        use std::os::windows::process::CommandExt;
-        if let Ok(output) = std::process::Command::new("reg")
+        if let Ok(output) = super::cli_runner::CliCommand::new("reg")
             .args([
                 "query",
                 r"HKCU\Control Panel\Accessibility\HighContrast",
                 "/v",
                 "Flags",
             ])
-            .creation_flags(0x0800_0000)
-            .output()
+            .run()
         {
             let stdout = String::from_utf8_lossy(&output.stdout);
             if let Some(line) = stdout.lines().find(|l| l.contains("Flags")) {
