@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use ame_ui::lang::AmeRuntime;
@@ -39,6 +40,43 @@ fn parse_theme_value(value: &str) -> Result<ThemeOverride, String> {
             "--theme must be `light`, `dark`, or `both` (got `{other}`)"
         )),
     }
+}
+
+
+thread_local! {
+    static THEME_JSON_CAPTURE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn emit_measurement_json(rendered: String) {
+    let captured = THEME_JSON_CAPTURE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if let Some(outputs) = slot.as_mut() {
+            outputs.push(rendered.clone());
+            true
+        } else {
+            false
+        }
+    });
+    if !captured {
+        println!("{rendered}");
+    }
+}
+
+fn wants_json_output(arguments: &[String]) -> bool {
+    arguments.iter().enumerate().any(|(index, arg)| {
+        arg == "--output=json"
+            || (arg == "--output" && arguments.get(index + 1).is_some_and(|v| v == "json"))
+    })
+}
+
+fn combine_theme_json_outputs(outputs: &[String]) -> Result<serde_json::Value, String> {
+    let light: serde_json::Value =
+        serde_json::from_str(outputs.first().map(String::as_str).unwrap_or("null"))
+            .map_err(|error| format!("invalid light theme JSON: {error}"))?;
+    let dark: serde_json::Value =
+        serde_json::from_str(outputs.get(1).map(String::as_str).unwrap_or("null"))
+            .map_err(|error| format!("invalid dark theme JSON: {error}"))?;
+    Ok(serde_json::json!({ "themes": { "light": light, "dark": dark } }))
 }
 
 pub(crate) fn suffix_path_for_theme(raw: &str, theme: &str) -> String {
@@ -119,6 +157,10 @@ where
         Some(ThemeOverride::Both) => {
             let light_args = expand_args_for_theme(&remaining, "light", true);
             let dark_args = expand_args_for_theme(&remaining, "dark", true);
+            let capture_json = wants_json_output(&remaining);
+            if capture_json {
+                THEME_JSON_CAPTURE.with(|slot| *slot.borrow_mut() = Some(Vec::new()));
+            }
             let dark_runtime = ame_ui::lang::compile(&path, &source).map_err(|e| e.to_string())?;
             let mut errors = Vec::new();
             if let Err(err) = runner(
@@ -133,7 +175,19 @@ where
             if let Err(err) = runner(path, source, dark_runtime, compile_ms, dark_args) {
                 errors.push(format!("dark: {err}"));
             }
+            let captured = if capture_json {
+                THEME_JSON_CAPTURE.with(|slot| slot.borrow_mut().take())
+            } else {
+                None
+            };
             if errors.is_empty() {
+                if let Some(outputs) = captured {
+                    let combined = combine_theme_json_outputs(&outputs)?;
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&combined).map_err(|e| e.to_string())?
+                    );
+                }
                 Ok(())
             } else {
                 Err(format!("theme audit failed ({})", errors.join("; ")))
@@ -149,6 +203,20 @@ mod tests {
 
     fn s(items: &[&str]) -> Vec<String> {
         items.iter().map(|i| (*i).to_owned()).collect()
+    }
+
+    #[test]
+    fn combines_theme_both_json_as_single_document() {
+        let combined = combine_theme_json_outputs(&[
+            r#"{"status":"ok","theme":"light"}"#.to_owned(),
+            r#"{"status":"ok","theme":"dark"}"#.to_owned(),
+        ])
+        .unwrap();
+        assert_eq!(combined["themes"]["light"]["theme"], "light");
+        assert_eq!(combined["themes"]["dark"]["theme"], "dark");
+        assert!(wants_json_output(&s(&["--output", "json"])));
+        assert!(wants_json_output(&s(&["--output=json"])));
+        assert!(!wants_json_output(&s(&["--output", "summary"])));
     }
 
     #[test]
