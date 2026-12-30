@@ -188,6 +188,11 @@ fn host_bridge_slot(
     HOST_LIVE_ACTIVITY_BRIDGE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_live_activity_bridge() -> Option<std::sync::Arc<dyn LiveActivityBridge + Send + Sync>> {
+    let slot = host_bridge_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide native ActivityKit bridge.
 ///
 /// Registering `None` disables Live Activities (for example when the user has
@@ -208,24 +213,16 @@ pub struct NativeLiveActivityBridge;
 impl LiveActivityBridge for NativeLiveActivityBridge {
     fn start(&self, payload: &LiveActivityPayload) -> Result<LiveActivityId, LiveActivityError> {
         payload.validate()?;
-        let slot = host_bridge_slot().lock().map_err(|_| {
-            LiveActivityError::Backend("live activity bridge lock poisoned".to_string())
-        })?;
-        match slot.as_ref() {
-            Some(bridge) => bridge.start(payload),
-            None => Err(LiveActivityError::Unsupported),
-        }
+        host_live_activity_bridge().map_or(Err(LiveActivityError::Unsupported), |bridge| {
+            bridge.start(payload)
+        })
     }
 
     fn update(&self, id: &LiveActivityId, state_json: &str) -> Result<(), LiveActivityError> {
         validate_state_json(state_json)?;
-        let slot = host_bridge_slot().lock().map_err(|_| {
-            LiveActivityError::Backend("live activity bridge lock poisoned".to_string())
-        })?;
-        match slot.as_ref() {
-            Some(bridge) => bridge.update(id, state_json),
-            None => Err(LiveActivityError::Unsupported),
-        }
+        host_live_activity_bridge().map_or(Err(LiveActivityError::Unsupported), |bridge| {
+            bridge.update(id, state_json)
+        })
     }
 
     fn end(
@@ -236,13 +233,9 @@ impl LiveActivityBridge for NativeLiveActivityBridge {
         if let Some(state) = final_state_json {
             validate_state_json(state)?;
         }
-        let slot = host_bridge_slot().lock().map_err(|_| {
-            LiveActivityError::Backend("live activity bridge lock poisoned".to_string())
-        })?;
-        match slot.as_ref() {
-            Some(bridge) => bridge.end(id, final_state_json),
-            None => Err(LiveActivityError::Unsupported),
-        }
+        host_live_activity_bridge().map_or(Err(LiveActivityError::Unsupported), |bridge| {
+            bridge.end(id, final_state_json)
+        })
     }
 }
 
@@ -510,5 +503,55 @@ mod tests {
         ));
         register_live_activity_bridge(None);
         assert!(native.start(&payload).unwrap_err().is_unsupported());
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ClearingLiveActivityBridge;
+
+    impl LiveActivityBridge for ClearingLiveActivityBridge {
+        fn start(
+            &self,
+            _payload: &LiveActivityPayload,
+        ) -> Result<LiveActivityId, LiveActivityError> {
+            register_live_activity_bridge(None);
+            Ok(LiveActivityId("act-reentrant".to_owned()))
+        }
+
+        fn update(&self, _id: &LiveActivityId, _state_json: &str) -> Result<(), LiveActivityError> {
+            Ok(())
+        }
+
+        fn end(
+            &self,
+            _id: &LiveActivityId,
+            _final_state_json: Option<&str>,
+        ) -> Result<(), LiveActivityError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn host_bridge_can_unregister_during_start_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        register_live_activity_bridge(Some(std::sync::Arc::new(
+            ClearingLiveActivityBridge,
+        )));
+        let native = NativeLiveActivityBridge;
+        let payload = LiveActivityPayload {
+            activity_type: "Timer".to_owned(),
+            state_json: "{\"remaining\":60}".to_owned(),
+        };
+        assert_eq!(
+            native.start(&payload),
+            Ok(LiveActivityId("act-reentrant".to_owned()))
+        );
+        assert!(native.start(&payload).unwrap_err().is_unsupported());
+        register_live_activity_bridge(None);
     }
 }

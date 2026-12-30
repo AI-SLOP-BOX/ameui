@@ -104,6 +104,11 @@ fn host_barcode_scanner_slot() -> &'static std::sync::Mutex<Option<HostBarcodeSc
     HOST_BARCODE_SCANNER_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_barcode_scanner_backend() -> Option<HostBarcodeScannerBackend> {
+    let slot = host_barcode_scanner_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host barcode scanner backend (for example an
 /// Android ML Kit / CameraX or iOS `AVCaptureMetadataOutput` shim).
 /// Registering `None` clears the host backend, causing
@@ -127,30 +132,19 @@ pub struct NativeBarcodeScannerBackend;
 
 impl BarcodeScannerBackend for NativeBarcodeScannerBackend {
     fn start_scan(&self, formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
-        let Ok(slot) = host_barcode_scanner_slot().lock() else {
-            return Err(BarcodeScannerError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.start_scan(formats),
-            None => Err(BarcodeScannerError::Unsupported),
-        }
+        host_barcode_scanner_backend().map_or(Err(BarcodeScannerError::Unsupported), |backend| {
+            backend.start_scan(formats)
+        })
     }
 
     fn stop_scan(&self) -> Result<(), BarcodeScannerError> {
-        let Ok(slot) = host_barcode_scanner_slot().lock() else {
-            return Err(BarcodeScannerError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.stop_scan(),
-            None => Err(BarcodeScannerError::Unsupported),
-        }
+        host_barcode_scanner_backend().map_or(Err(BarcodeScannerError::Unsupported), |backend| {
+            backend.stop_scan()
+        })
     }
 
     fn poll_result(&self) -> Option<BarcodeResult> {
-        let Ok(slot) = host_barcode_scanner_slot().lock() else {
-            return None;
-        };
-        slot.as_ref().and_then(|backend| backend.poll_result())
+        host_barcode_scanner_backend().and_then(|backend| backend.poll_result())
     }
 }
 
@@ -204,5 +198,42 @@ mod tests {
         };
         assert!(empty.is_empty());
         assert!(!filled.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ClearingScanner;
+
+    impl BarcodeScannerBackend for ClearingScanner {
+        fn start_scan(&self, _formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
+            register_host_barcode_scanner_backend(None);
+            Ok(())
+        }
+
+        fn stop_scan(&self) -> Result<(), BarcodeScannerError> {
+            Ok(())
+        }
+
+        fn poll_result(&self) -> Option<BarcodeResult> {
+            None
+        }
+    }
+
+    #[test]
+    fn host_adapter_can_re_register_during_scan_start_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        register_host_barcode_scanner_backend(Some(std::sync::Arc::new(ClearingScanner)));
+        let native = NativeBarcodeScannerBackend;
+        assert_eq!(native.start_scan(&[BarcodeFormat::QrCode]), Ok(()));
+        assert_eq!(
+            native.stop_scan(),
+            Err(BarcodeScannerError::Unsupported)
+        );
+        register_host_barcode_scanner_backend(None);
     }
 }

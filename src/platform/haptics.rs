@@ -63,7 +63,7 @@ pub fn trigger_haptic(style: HapticStyle) {
     trigger_haptic_with(style, &NativeHapticBackend);
 }
 
-type HostHapticHandler = Box<dyn Fn(HapticStyle) + Send + Sync>;
+type HostHapticHandler = std::sync::Arc<dyn Fn(HapticStyle) + Send + Sync>;
 
 static HOST_HAPTIC_HANDLER: std::sync::OnceLock<std::sync::Mutex<Option<HostHapticHandler>>> =
     std::sync::OnceLock::new();
@@ -72,11 +72,16 @@ fn host_haptic_slot() -> &'static std::sync::Mutex<Option<HostHapticHandler>> {
     HOST_HAPTIC_HANDLER.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_haptic_handler() -> Option<HostHapticHandler> {
+    let slot = host_haptic_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers a host callback used by [`NativeHapticBackend`] on platforms
 /// without a direct Rust native API (for example Android's `Vibrator`).
 pub fn register_host_haptic_handler(handler: impl Fn(HapticStyle) + Send + Sync + 'static) {
     if let Ok(mut slot) = host_haptic_slot().lock() {
-        *slot = Some(Box::new(handler));
+        *slot = Some(std::sync::Arc::new(handler));
     }
 }
 
@@ -104,9 +109,7 @@ impl HapticBackend for NativeHapticBackend {
                 return;
             }
         }
-        if let Ok(slot) = host_haptic_slot().lock()
-            && let Some(handler) = slot.as_ref()
-        {
+        if let Some(handler) = host_haptic_handler() {
             handler(style);
         }
     }
@@ -237,6 +240,31 @@ mod tests {
         }
         #[cfg(not(target_os = "macos"))]
         let _ = seen;
+        if let Ok(mut slot) = host_haptic_slot().lock() {
+            *slot = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn host_handler_can_re_register_during_trigger_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        static SEEN: AtomicBool = AtomicBool::new(false);
+        SEEN.store(false, Ordering::SeqCst);
+        register_host_haptic_handler(|_style| {
+            SEEN.store(true, Ordering::SeqCst);
+            register_host_haptic_handler(|_| {});
+        });
+        trigger_haptic_with(HapticStyle::Medium, &NativeHapticBackend);
+        #[cfg(not(target_os = "macos"))]
+        assert!(SEEN.load(Ordering::SeqCst));
         if let Ok(mut slot) = host_haptic_slot().lock() {
             *slot = None;
         }

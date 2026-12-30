@@ -467,6 +467,8 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             }
             let old_obj = SelectObject(mem_dc, bmp);
             let blt_ok = BitBlt(mem_dc, 0, 0, width, height, screen_dc, 0, 0, SRCCOPY);
+            // GetDIBits requires the source bitmap not be selected into any DC.
+            SelectObject(mem_dc, old_obj);
             let mut rgba_bytes = vec![0u8; (width as usize) * (height as usize) * 4];
             let mut bmi = BitmapInfo {
                 bmi_header: BitmapInfoHeader {
@@ -493,7 +495,6 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             } else {
                 0
             };
-            SelectObject(mem_dc, old_obj);
             DeleteObject(bmp);
             DeleteDC(mem_dc);
             ReleaseDC(null_mut(), screen_dc);

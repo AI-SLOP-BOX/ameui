@@ -382,12 +382,13 @@ impl GeolocationSession {
     ) -> Result<GeoPosition, GeolocationError> {
         self.ensure_permission(backend)?;
         self.begin_one_shot(now_ms);
+        let started = std::time::Instant::now();
         let result = backend.current_position(accuracy);
-        if self.is_timed_out(now_ms) {
-            self.finish_one_shot();
+        let timed_out = started.elapsed() > std::time::Duration::from_millis(self.policy.timeout_ms);
+        self.finish_one_shot();
+        if timed_out {
             return Err(GeolocationError::Timeout);
         }
-        self.finish_one_shot();
         let position = result?;
         self.record_fix(LocationFix {
             position,
@@ -718,5 +719,72 @@ mod tests {
         clear_geolocation_host_backend();
         let err = request_native_position(LocationAccuracy::High);
         assert!(err.is_err());
+    }
+}
+
+#[cfg(test)]
+mod timeout_regression_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct SlowBackend {
+        delay: std::time::Duration,
+        calls: Mutex<usize>,
+    }
+
+    impl GeolocationBackend for SlowBackend {
+        fn current_position(
+            &self,
+            _accuracy: LocationAccuracy,
+        ) -> Result<GeoPosition, GeolocationError> {
+            *self.calls.lock().unwrap() += 1;
+            std::thread::sleep(self.delay);
+            Ok(GeoPosition {
+                latitude_deg: 35.0,
+                longitude_deg: 139.0,
+                accuracy_m: Some(5.0),
+            })
+        }
+
+        fn start_watching(&self, _accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+            Ok(())
+        }
+
+        fn stop_watching(&self) -> Result<(), GeolocationError> {
+            Ok(())
+        }
+
+        fn permission_status(&self) -> PermissionStatus {
+            PermissionStatus::Granted
+        }
+    }
+
+    #[test]
+    fn request_position_enforces_timeout_when_backend_exceeds_budget() {
+        let backend = SlowBackend {
+            delay: std::time::Duration::from_millis(15),
+            calls: Mutex::new(0),
+        };
+        let mut session =
+            GeolocationSession::new(LocationSamplePolicy::new(1, 60_000));
+        assert_eq!(
+            session.request_position(LocationAccuracy::High, 100, &backend),
+            Err(GeolocationError::Timeout)
+        );
+        assert_eq!(*backend.calls.lock().unwrap(), 1);
+        assert_eq!(session.cached_position(), None);
+        assert!(!session.is_timed_out(100));
+
+        let fast = SlowBackend {
+            delay: std::time::Duration::ZERO,
+            calls: Mutex::new(0),
+        };
+        let mut session =
+            GeolocationSession::new(LocationSamplePolicy::new(1_000, 60_000));
+        let position = session
+            .request_position(LocationAccuracy::Balanced, 200, &fast)
+            .unwrap();
+        assert_eq!(position.latitude_deg, 35.0);
+        assert_eq!(session.fresh_position(201), Some(position));
     }
 }

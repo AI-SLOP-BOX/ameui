@@ -346,11 +346,14 @@ impl SensorSubscriptionManager {
         backend: &dyn DeviceSensorBackend,
     ) -> Option<SensorReading> {
         let entry = self.active.iter_mut().find(|entry| entry.kind == kind)?;
-        if entry.paused || !entry.throttle.should_emit(now_ms) {
+        if entry.paused {
             return None;
         }
         let reading = backend.latest(kind)?;
-        reading.is_finite().then_some(reading)
+        if !reading.is_finite() || !entry.throttle.should_emit(now_ms) {
+            return None;
+        }
+        Some(reading)
     }
 
     /// Returns the kinds currently subscribed.
@@ -590,5 +593,61 @@ mod tests {
         clear_device_sensor_host_backend();
         let err = native.subscribe(SensorKind::Accelerometer).unwrap_err();
         assert!(err.is_unsupported() || matches!(err, SensorError::Backend(_)));
+    }
+}
+
+#[cfg(test)]
+mod throttle_regression_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct SequenceBackend {
+        reading: Mutex<Option<SensorReading>>,
+    }
+
+    impl DeviceSensorBackend for SequenceBackend {
+        fn subscribe(&self, _kind: SensorKind) -> Result<(), SensorError> {
+            Ok(())
+        }
+
+        fn pause(&self, _kind: SensorKind) -> Result<(), SensorError> {
+            Ok(())
+        }
+
+        fn resume(&self, _kind: SensorKind) -> Result<(), SensorError> {
+            Ok(())
+        }
+
+        fn latest(&self, _kind: SensorKind) -> Option<SensorReading> {
+            *self.reading.lock().unwrap()
+        }
+    }
+
+    #[test]
+    fn missing_reading_does_not_consume_throttle_window() {
+        let backend = SequenceBackend {
+            reading: Mutex::new(None),
+        };
+        let mut manager = SensorSubscriptionManager::new();
+        manager
+            .subscribe(SensorKind::Accelerometer, 100, &backend)
+            .unwrap();
+        assert_eq!(manager.sample(SensorKind::Accelerometer, 1_000, &backend), None);
+
+        *backend.reading.lock().unwrap() = Some(SensorReading::Vec3 {
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+        });
+        assert!(
+            manager.sample(SensorKind::Accelerometer, 1_050, &backend).is_some(),
+            "a reading arriving inside the interval must still be delivered"
+        );
+        assert_eq!(
+            manager.sample(SensorKind::Accelerometer, 1_120, &backend),
+            None,
+            "throttle window starts at the delivered sample"
+        );
+        assert!(manager.sample(SensorKind::Accelerometer, 1_150, &backend).is_some());
     }
 }
