@@ -27,6 +27,11 @@ impl Parser {
             modifier,
             "font_size"
                 | "weight"
+                | "bold"
+                | "semibold"
+                | "medium"
+                | "regular"
+                | "normal"
                 | "contrast"
                 | "secondary"
                 | "accent"
@@ -76,14 +81,23 @@ impl Parser {
                     }
                 };
             }
-            "weight" => {
-                let weight = match self.take_ident("font weight")?.as_str() {
+            "weight" | "bold" | "semibold" | "medium" | "regular" | "normal" => {
+                let weight = if modifier == "weight" {
+                    match self.take_ident("font weight")?.as_str() {
                         "regular" => TextWeight::Regular,
                         "medium" => TextWeight::Medium,
                         "semibold" => TextWeight::Semibold,
                         "bold" => TextWeight::Bold,
                         other => return Err(self.error_at(line, column, format!("unknown text weight `{other}`; expected regular, medium, semibold, or bold"))),
-                    };
+                    }
+                } else {
+                    match modifier {
+                        "bold" => TextWeight::Bold,
+                        "semibold" => TextWeight::Semibold,
+                        "medium" => TextWeight::Medium,
+                        _ => TextWeight::Regular,
+                    }
+                };
                 self.expect_symbol(')')?;
                 if !matches!(
                     widget,

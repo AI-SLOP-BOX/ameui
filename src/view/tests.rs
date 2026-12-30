@@ -17,3 +17,5 @@ fn validate_schema(tree: &ViewTree) {
 mod grp01;
 #[path = "tests/grp02.rs"]
 mod grp02;
+#[path = "tests/audit_regressions.rs"]
+mod audit_regressions;
