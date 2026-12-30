@@ -61,6 +61,15 @@ fn fallback_spec() -> CsdSpec {
     }
 }
 
+/// Converts a configured corner radius into a CoreAnimation-safe value.
+fn sanitize_corner_radius(corner_radius: f32) -> f64 {
+    if corner_radius.is_finite() {
+        f64::from(corner_radius.max(0.0))
+    } else {
+        0.0
+    }
+}
+
 /// Validate the declared CSD fields, logging once and falling back to the safe
 /// defaults. Called at window creation time.
 pub(crate) fn validated_spec_or_default(config: &WindowConfig) -> CsdSpec {
@@ -175,7 +184,12 @@ pub(crate) fn apply_native_csd(
         runtime::{AnyClass, AnyObject},
     };
     use objc2_app_kit::NSView;
+    use objc2_foundation::MainThreadMarker;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    if MainThreadMarker::new().is_none() {
+        return Err("CSD must be applied on the main thread".to_owned());
+    }
 
     let handle = window
         .window_handle()
@@ -234,7 +248,7 @@ pub(crate) fn apply_native_csd(
     // wgpu's CAMetalLayer is a sublayer of it, and a non-opaque backing layer
     // stops that sublayer's drawable from compositing — chrome perfect, content
     // blank. Window transparency is safe; layer opacity is not.
-    let radius = f64::from(spec.corner_radius.max(0.0));
+    let radius = sanitize_corner_radius(spec.corner_radius);
     // SAFETY: `layer` is a non-null, live CALayer; cornerRadius and
     // masksToBounds are standard CALayer properties taking CGFloat/Bool.
     unsafe {
@@ -388,6 +402,32 @@ mod tests {
         assert_eq!(spec.shadow.map(|shadow| shadow.blur), Some(16.0));
         // The hot-path variant agrees with the startup validator.
         assert_eq!(spec_from_config(&config), spec);
+    }
+
+    #[test]
+    fn sanitize_corner_radius_guards_non_finite_values() {
+        assert_eq!(sanitize_corner_radius(14.0), 14.0);
+        assert_eq!(sanitize_corner_radius(-4.0), 0.0);
+        assert_eq!(sanitize_corner_radius(f32::INFINITY), 0.0);
+        assert_eq!(sanitize_corner_radius(f32::NEG_INFINITY), 0.0);
+        assert_eq!(sanitize_corner_radius(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn native_csd_guards_main_thread_and_sanitizes_radius() {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/core/window/csd_native.rs"
+        ));
+        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        assert!(
+            production.contains("MainThreadMarker::new().is_none()"),
+            "macOS CSD AppKit calls must require the main thread"
+        );
+        assert!(
+            production.contains("sanitize_corner_radius(spec.corner_radius)"),
+            "macOS CSD must not pass non-finite corner radii to CoreAnimation"
+        );
     }
 
     #[test]

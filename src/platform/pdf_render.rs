@@ -412,17 +412,28 @@ impl PdfRenderBackend for NativePdfRenderBackend {
                 String::from_utf8_lossy(&output.stderr).trim()
             )));
         }
-        let decoded = image::open(&png_path)
-            .map_err(|e| PdfRenderError::Backend(format!("cannot decode rendered page: {e}")))?
-            .to_rgba8();
-        let (actual_w, actual_h) = decoded.dimensions();
-        self.limits.check_raster_size(actual_w, actual_h)?;
-        Ok(PdfRasterPage {
-            width_px: actual_w,
-            height_px: actual_h,
-            rgba: decoded.into_raw(),
-        })
+        decode_raster_png(&png_path, &self.limits)
     }
+}
+
+/// Decodes a rendered page PNG only after checking its declared dimensions
+/// against the configured limits, so an oversized raster is never fully allocated.
+fn decode_raster_png(
+    png_path: &std::path::Path,
+    limits: &PdfRenderLimits,
+) -> Result<PdfRasterPage, PdfRenderError> {
+    let (actual_w, actual_h) = image::image_dimensions(png_path).map_err(|e| {
+        PdfRenderError::Backend(format!("cannot read rendered page dimensions: {e}"))
+    })?;
+    limits.check_raster_size(actual_w, actual_h)?;
+    let decoded = image::open(png_path)
+        .map_err(|e| PdfRenderError::Backend(format!("cannot decode rendered page: {e}")))?
+        .to_rgba8();
+    Ok(PdfRasterPage {
+        width_px: actual_w,
+        height_px: actual_h,
+        rgba: decoded.into_raw(),
+    })
 }
 
 /// Host backend contract for inspecting and rasterizing PDF documents.
@@ -601,6 +612,60 @@ mod tests {
         );
         drop(backend);
         assert!(!path.exists());
+    }
+
+    fn png_crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    0xEDB8_8320 ^ (crc >> 1)
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+
+    fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut chunk = Vec::new();
+        chunk.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        chunk.extend_from_slice(kind);
+        chunk.extend_from_slice(data);
+        let mut crc_input = kind.to_vec();
+        crc_input.extend_from_slice(data);
+        chunk.extend_from_slice(&png_crc32(&crc_input).to_be_bytes());
+        chunk
+    }
+
+    fn oversized_png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut png = b"PNG
+
+".to_vec();
+        let mut ihdr = Vec::new();
+        ihdr.extend_from_slice(&width.to_be_bytes());
+        ihdr.extend_from_slice(&height.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+        png.extend_from_slice(&png_chunk(b"IDAT", &[]));
+        png.extend_from_slice(&png_chunk(b"IEND", &[]));
+        png
+    }
+
+    #[test]
+    fn rejects_oversized_raster_dimensions_before_decoding_pixels() {
+        let dir = create_private_temp_dir(&std::env::temp_dir(), "ameui-pdf-dims-test-").unwrap();
+        let png = dir.join("oversized.png");
+        std::fs::write(&png, oversized_png_header(20_000, 20_000)).unwrap();
+        let limits = PdfRenderLimits::default();
+        let err = decode_raster_png(&png, &limits).unwrap_err();
+        let PdfRenderError::Backend(message) = err else {
+            panic!("expected backend limit error");
+        };
+        assert!(message.contains("exceed limits"), "unexpected error: {message}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
