@@ -641,9 +641,7 @@ mod tests {
     }
 
     fn oversized_png_header(width: u32, height: u32) -> Vec<u8> {
-        let mut png = b"PNG
-
-".to_vec();
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         let mut ihdr = Vec::new();
         ihdr.extend_from_slice(&width.to_be_bytes());
         ihdr.extend_from_slice(&height.to_be_bytes());
@@ -664,7 +662,10 @@ mod tests {
         let PdfRenderError::Backend(message) = err else {
             panic!("expected backend limit error");
         };
-        assert!(message.contains("exceed limits"), "unexpected error: {message}");
+        assert!(
+            message.contains("exceed limits"),
+            "unexpected error: {message}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
