@@ -721,6 +721,7 @@ pub(crate) fn evaluate_frame(
 
     if let Some(frames) = opts.bench_frames {
         let mut samples_ms = Vec::with_capacity(frames);
+        let mut layout_samples_ms = Vec::with_capacity(frames);
         let mut record_samples_ms = Vec::with_capacity(frames);
         let mut gpu_samples_ms = Vec::with_capacity(frames);
         // Warm up GPU pipeline/surface once so frame latencies reflect steady-state redraws.
@@ -733,12 +734,14 @@ pub(crate) fn evaluate_frame(
                     break;
                 };
                 samples_ms.push(sample.total_ms);
+                layout_samples_ms.push(sample.layout_ms);
                 record_samples_ms.push(sample.record_ms);
                 gpu_samples_ms.push(sample.gpu_ms);
             }
         }
         let (entry, passed) = frame_benchmark_assertion(
             &mut samples_ms,
+            &mut layout_samples_ms,
             &mut record_samples_ms,
             &mut gpu_samples_ms,
             opts,
@@ -777,12 +780,14 @@ pub(crate) fn evaluate_frame(
 
 fn frame_benchmark_assertion(
     samples_ms: &mut [f64],
+    layout_samples_ms: &mut [f64],
     record_samples_ms: &mut [f64],
     gpu_samples_ms: &mut [f64],
     opts: &QualityAuditOptions,
     bench_ok: bool,
 ) -> (serde_json::Value, bool) {
     samples_ms.sort_by(f64::total_cmp);
+    layout_samples_ms.sort_by(f64::total_cmp);
     record_samples_ms.sort_by(f64::total_cmp);
     gpu_samples_ms.sort_by(f64::total_cmp);
     let p50_ms = percentile_ms(samples_ms, 0.50);
@@ -810,6 +815,12 @@ fn frame_benchmark_assertion(
         "p95_ms": p95_ms,
         "max_ms": max_ms,
         "mean_ms": mean_ms,
+        "layout_p50_ms": percentile_ms(layout_samples_ms, 0.50),
+        "layout_p95_ms": percentile_ms(layout_samples_ms, 0.95),
+        "paint_p50_ms": percentile_ms(record_samples_ms, 0.50),
+        "paint_p95_ms": percentile_ms(record_samples_ms, 0.95),
+        "raster_p50_ms": percentile_ms(gpu_samples_ms, 0.50),
+        "raster_p95_ms": percentile_ms(gpu_samples_ms, 0.95),
         "max_p95_ms": opts.max_p95_ms,
         "max_gpu_p95_ms": opts.max_gpu_p95_ms,
         "passed": passed,

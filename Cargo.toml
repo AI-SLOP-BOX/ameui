@@ -188,6 +188,7 @@ name = "filer"
 path = "examples/filer.rs"
 
 [profile.dev]
+opt-level = 1
 debug = "line-tables-only"
 
 [profile.dev.package."*"]
