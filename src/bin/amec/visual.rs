@@ -9,7 +9,10 @@
 //! decoded PNG bytes or from caller-supplied flags. Nothing in this module does
 //! GPU capture, clock-based timing or image synthesis.
 
-use std::{fs, path::Path, path::PathBuf};
+use std::{path::Path, path::PathBuf};
+
+const MAX_IMAGE_DIMENSION: u32 = 8192;
+const MAX_IMAGE_PIXELS: u64 = 16 * 1024 * 1024;
 
 use ame_ui::visual_regression::{
     ImageSize, SnapshotCase, Tolerance, VisualDiff, case_digest, compare_snapshots_cpu,
@@ -198,10 +201,25 @@ pub(super) fn decide(diff: &VisualDiff, policy: &Tolerance) -> Verdict {
     }
 }
 
+fn open_image_limited(path: &Path) -> Result<image::DynamicImage, String> {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_IMAGE_PIXELS.saturating_mul(8));
+    let mut reader = image::ImageReader::open(path)
+        .map_err(|error| format!("{}: {error}", path.display()))?
+        .with_guessed_format()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    reader.limits(limits);
+    reader
+        .decode()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
 /// Decode a PNG (or any format enabled in the `image` crate) into tightly
 /// packed RGBA8 bytes. Missing/unreadable files yield an honest `Err`.
 pub(super) fn decode_rgba(path: &Path) -> Result<(u32, Vec<u8>), String> {
-    let image = image::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let image = open_image_limited(path)?;
     Ok((image.width(), image.to_rgba8().into_raw()))
 }
 
@@ -289,7 +307,7 @@ fn emit(report: &serde_json::Value, args: &VisualArgs, diff: &VisualDiff) -> Res
     }
     if let Some(path) = &args.output {
         let json = serde_json::to_string_pretty(report).map_err(|error| error.to_string())?;
-        fs::write(path, format!("{json}\n"))
+        ame_ui::atomic_file::atomic_write(path, format!("{json}\n").as_bytes())
             .map_err(|error| format!("{}: {error}", path.display()))?;
         eprintln!("wrote visual report to {}", path.display());
     }
@@ -358,8 +376,17 @@ pub(super) fn write_diff_overlay(
             overlay.put_pixel(x, y, px);
         }
     }
-    overlay
-        .save(path)
+    use image::ImageEncoder as _;
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(
+            overlay.as_raw(),
+            overlay.width(),
+            overlay.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    ame_ui::atomic_file::atomic_write(path, &bytes)
         .map_err(|error| format!("{}: {error}", path.display()))?;
     Ok(highlighted)
 }
@@ -442,12 +469,8 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
 }
 
 fn run_masked(args: VisualArgs) -> Result<(), String> {
-    let expected = image::open(&args.baseline)
-        .map_err(|error| format!("{}: {error}", args.baseline.display()))?
-        .to_rgba8();
-    let actual = image::open(&args.actual)
-        .map_err(|error| format!("{}: {error}", args.actual.display()))?
-        .to_rgba8();
+    let expected = open_image_limited(&args.baseline)?.to_rgba8();
+    let actual = open_image_limited(&args.actual)?.to_rgba8();
     let (baseline_width, baseline_height) = expected.dimensions();
     let width = args.width.unwrap_or(baseline_width);
     if width != baseline_width {
@@ -559,14 +582,8 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
     }
     if let Some(path) = &args.output {
         let json = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
-        fs::write(
-            path,
-            format!(
-                "{json}
-"
-            ),
-        )
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+        ame_ui::atomic_file::atomic_write(path, format!("{json}\n").as_bytes())
+            .map_err(|error| format!("{}: {error}", path.display()))?;
         eprintln!("wrote visual report to {}", path.display());
     }
     if let Some(html_path) = &args.report_html {

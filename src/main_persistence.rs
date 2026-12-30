@@ -125,8 +125,24 @@ fn quarantine_corrupt_todos(path: &Path) {
     }
 }
 
+const MAX_TODOS_BYTES: usize = 4 * 1024 * 1024;
+
+fn read_todos_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_TODOS_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_TODOS_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "saved Ame Todo data exceeds the 4 MiB limit",
+        ));
+    }
+    Ok(bytes)
+}
+
 pub(super) fn load_todos(path: &Path) -> Vec<Todo> {
-    match fs::read(path) {
+    match read_todos_bounded(path) {
         Ok(bytes) => match serde_json::from_slice(&bytes) {
             Ok(todos) => todos,
             Err(error) => {
@@ -186,7 +202,7 @@ fn write_atomically(path: &Path, directory: &Path, data: &[u8]) -> std::io::Resu
             file.write_all(data)?;
             file.sync_all()?;
             replace_file(&temporary, path)?;
-            sync_directory(directory);
+            sync_directory(directory)?;
             Ok(())
         })();
         if result.is_err() {
@@ -240,11 +256,38 @@ fn replace_file(temporary: &Path, destination: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(unix)]
-fn sync_directory(directory: &Path) {
-    if let Ok(directory) = File::open(directory) {
-        let _ = directory.sync_all();
-    }
+fn sync_directory(directory: &Path) -> std::io::Result<()> {
+    File::open(directory)?.sync_all()
 }
 
 #[cfg(not(unix))]
-fn sync_directory(_directory: &Path) {}
+fn sync_directory(_directory: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_todos_rejects_oversized_file_and_quarantines_it() {
+        let dir =
+            std::env::temp_dir().join(format!("ameui_todos_limit_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("todos.json");
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(MAX_TODOS_BYTES as u64 + 1)
+            .unwrap();
+        assert!(load_todos(&path).is_empty());
+        assert!(!path.exists());
+        assert!(
+            fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().contains("corrupt-"))
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
