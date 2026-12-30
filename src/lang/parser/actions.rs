@@ -27,6 +27,7 @@ impl Parser {
 
         let prev = self.allow_modifier_expressions;
         self.allow_modifier_expressions = true;
+        let previous_visible_types = self.visible_types.clone();
 
         while !self.at_symbol('}') {
             // Peek next token to determine if metadata option or assignment
@@ -208,6 +209,7 @@ impl Parser {
         }
         self.expect_symbol('}')?;
         self.allow_modifier_expressions = prev;
+        self.visible_types = previous_visible_types;
         if let Some(spec) = file_read {
             if !statements.is_empty() {
                 return Err(self.error_here("file_read actions may contain metadata only"));
@@ -345,6 +347,7 @@ impl Parser {
     ) -> Result<Vec<ActionStatement>, Diagnostic> {
         let previous = self.allow_modifier_expressions;
         self.allow_modifier_expressions = true;
+        let previous_visible_types = self.visible_types.clone();
         let mut statements = Vec::new();
         let result = (|| {
             while !self.at_symbol('}') {
@@ -354,6 +357,7 @@ impl Parser {
             Ok(statements)
         })();
         self.allow_modifier_expressions = previous;
+        self.visible_types = previous_visible_types;
         result
     }
 
@@ -388,6 +392,9 @@ impl Parser {
         }
         self.expect_symbol('=')?;
         let value = self.parse_expression()?;
+        if let Ok(ty) = check_expression(&value, &self.visible_types) {
+            self.visible_types.insert(name.clone(), ty);
+        }
         self.optional_symbol(';');
         Ok(ActionStatement::LocalBinding { name, value })
     }
@@ -395,7 +402,9 @@ impl Parser {
     pub(super) fn parse_if_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {
         self.expect_keyword("if")?;
         let condition = self.parse_expression()?;
+        let branch_types = self.visible_types.clone();
         let then_branch = self.parse_action_statement_block()?;
+        self.visible_types = branch_types.clone();
         let else_branch = if matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "else")
         {
             self.advance();
@@ -407,6 +416,7 @@ impl Parser {
         } else {
             Vec::new()
         };
+        self.visible_types = branch_types;
         Ok(ActionStatement::If {
             condition,
             then_branch,

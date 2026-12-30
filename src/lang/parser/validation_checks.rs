@@ -392,28 +392,28 @@ impl Parser {
         validate_template(window_title, state_types)
             .map_err(|error| self.validation_error(error.to_string()))?;
 
-        for template in translations
-            .values()
-            .flat_map(|entries| entries.values())
-            .flat_map(super::TranslationEntry::templates)
-        {
-            validate_template(template, state_types)
-                .map_err(|error| self.validation_error(error.to_string()))?;
+        let mut locales: Vec<_> = translations.iter().collect();
+        locales.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+        let mut templates: Vec<&str> = Vec::new();
+        for (_, entries) in &locales {
+            let mut keys: Vec<_> = entries.iter().collect();
+            keys.sort_by(|(a, _), (b, _)| a.as_str().cmp(b.as_str()));
+            for (_, entry) in keys {
+                for template in entry.templates() {
+                    validate_template(template, state_types)
+                        .map_err(|error| self.validation_error(error.to_string()))?;
+                    templates.push(template);
+                }
+            }
+        }
+        templates.push(window_title);
+        templates.extend(widget_templates(view));
+        let mut component_names: Vec<_> = components.keys().collect();
+        component_names.sort();
+        for component_name in component_names {
+            templates.extend(widget_templates(&components[component_name].body));
         }
         let fallback_locale = translation_fallback_locale;
-        let templates = translations
-            .values()
-            .flat_map(|entries| {
-                entries
-                    .values()
-                    .flat_map(super::TranslationEntry::templates)
-            })
-            .chain(std::iter::once(window_title))
-            .chain(
-                std::iter::once(view)
-                    .chain(components.values().map(|component| &component.body))
-                    .flat_map(widget_templates),
-            );
         for template in templates {
             for key in localization_references(template) {
                 if translation_locale_binding.is_none() && translation_literal_locale.is_none() {
@@ -475,21 +475,41 @@ impl Parser {
         records: &HashMap<String, HashMap<String, AmeType>>,
         enum_variants: &HashMap<u32, HashSet<String>>,
     ) -> Result<(), Diagnostic> {
-        for (collection, record_name) in collection_types {
+        let location_error = |name: &str, message: String| {
+            if let Some((line, column)) = self.declaration_location(name) {
+                self.error_at(line, column, message)
+            } else {
+                self.validation_error(message)
+            }
+        };
+        let mut collections: Vec<_> = collection_types.iter().collect();
+        collections.sort_by(|(a, _), (b, _)| {
+            self.declaration_location(a.as_str())
+                .unwrap_or((usize::MAX, usize::MAX))
+                .cmp(
+                    &self
+                        .declaration_location(b.as_str())
+                        .unwrap_or((usize::MAX, usize::MAX)),
+                )
+                .then_with(|| a.as_str().cmp(b.as_str()))
+        });
+        for (collection, record_name) in collections {
             let Some(fields) = records.get(record_name) else {
                 if record_name == "Record" {
                     if let Some(Value::List(items)) = states.get(collection)
                         && !items.iter().all(|item| matches!(item, Value::Record(_)))
                     {
-                        return Err(self.error_here(format!(
-                            "initial value for `{collection}` must be a List of Records"
-                        )));
+                        return Err(location_error(
+                            collection,
+                            format!("initial value for `{collection}` must be a List of Records"),
+                        ));
                     }
                     continue;
                 }
-                return Err(self.error_here(format!(
-                    "unknown record type `{record_name}` for `{collection}`"
-                )));
+                return Err(location_error(
+                    collection,
+                    format!("unknown record type `{record_name}` for `{collection}`"),
+                ));
             };
             if let Some(value) = states.get(collection)
                 && let Err(error) = crate::lang::list_binding::validate_list_record_binding(
@@ -512,17 +532,29 @@ impl Parser {
                     ),
                     crate::lang::list_binding::ListBindingValidationError::Key(msg) => msg,
                 };
-                return Err(self.error_here(message));
+                return Err(location_error(collection, message));
             }
         }
-        for (name, ty) in state_types {
+        let mut state_entries: Vec<_> = state_types.iter().collect();
+        state_entries.sort_by(|(a, _), (b, _)| {
+            self.declaration_location(a.as_str())
+                .unwrap_or((usize::MAX, usize::MAX))
+                .cmp(
+                    &self
+                        .declaration_location(b.as_str())
+                        .unwrap_or((usize::MAX, usize::MAX)),
+                )
+                .then_with(|| a.as_str().cmp(b.as_str()))
+        });
+        for (name, ty) in state_entries {
             if let AmeType::Record(record_id) = ty
                 && let Some(value) = states.get(name)
                 && !value_matches_type(ty, None, value, records, enum_variants)
             {
-                return Err(self.error_here(format!(
-                    "initial value for `{name}` does not match record type #{record_id}"
-                )));
+                return Err(location_error(
+                    name,
+                    format!("initial value for `{name}` does not match record type #{record_id}"),
+                ));
             }
         }
         Ok(())
