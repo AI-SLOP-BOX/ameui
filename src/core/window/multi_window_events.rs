@@ -448,16 +448,14 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Secondary),
                             ) {
-                                let opened = if let Some((cid, cb)) = state
+                                let opened = if let Some(cid) = state
                                     .widgets
                                     .canvas_at(lx, ly)
-                                    .map(|(id, b)| (id.to_owned(), b))
+                                    .map(|(id, _)| id.to_owned())
                                 {
-                                    let items = app.on_canvas_context_menu(
-                                        &cid,
-                                        lx - f64::from(cb.x),
-                                        ly - f64::from(cb.y),
-                                    );
+                                    let (local_x, local_y) =
+                                        state.widgets.canvas_local_point(&cid, lx, ly);
+                                    let items = app.on_canvas_context_menu(&cid, local_x, local_y);
                                     !items.is_empty()
                                         && state.widgets.open_dynamic_context_menu_at(
                                             crate::view::ViewId(0),

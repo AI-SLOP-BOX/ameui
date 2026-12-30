@@ -44,14 +44,9 @@ impl<A: App> AmeApplication<A> {
             return;
         }
         if let Some(prev_id) = self.hovered_canvas.take() {
-            let (local_x, local_y) = match (
-                self.logical_pointer_position(),
-                self.widgets.canvas_bounds(&prev_id),
-            ) {
-                (Some((lx, ly)), Some(bounds)) => {
-                    (lx - f64::from(bounds.x), ly - f64::from(bounds.y))
-                }
-                _ => (0.0, 0.0),
+            let (local_x, local_y) = match self.logical_pointer_position() {
+                Some((lx, ly)) => self.widgets.canvas_local_point(&prev_id, lx, ly),
+                None => (0.0, 0.0),
             };
             self.emit_canvas_hover_phase(
                 &prev_id,
@@ -63,15 +58,16 @@ impl<A: App> AmeApplication<A> {
             );
         }
         if let Some(target) = next {
-            let (new_id, bounds, x, y, kind, pointer_id) = target;
+            let (new_id, _bounds, x, y, kind, pointer_id) = target;
+            let (local_x, local_y) = self.widgets.canvas_local_point(new_id, x, y);
             self.hovered_canvas = Some(new_id.to_owned());
             self.emit_canvas_hover_phase(
                 new_id,
                 crate::app::CanvasPointerPhase::Enter,
                 kind,
                 pointer_id,
-                x - f64::from(bounds.x),
-                y - f64::from(bounds.y),
+                local_x,
+                local_y,
             );
         }
     }
