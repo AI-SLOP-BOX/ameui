@@ -99,8 +99,8 @@ native runtime, with honest end-to-end tests:
   (no injected state) and covered by `tools/filer_e2e.py`,
   `tools/filer_visual_e2e.py` (real pixels), and `tools/filer_actions_e2e.py`.
 
-It uses the shared Linear-derived dark/light token ladder (single `#5e6ad2`
-accent), optical negative tracking, and the 153-glyph built-in icon set. Run it
+It uses the shared Linear-derived dark/light token ladder (modern azure
+accent `#02A5E7` dark / `#0277B5` light), optical negative tracking, and the 153-glyph built-in icon set. Run it
 on a desktop to inspect the native interface; on the Linux CI host it is
 verified with `DISPLAY=:99`, `xdotool`, and ImageMagick frame diffs.
 

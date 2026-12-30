@@ -7,7 +7,7 @@ the production engine, then measures the actual PNG pixels. It guards the two
 things the user explicitly demanded about AmeUI's standard look:
 
   * no orange anywhere ("オレンジとかアホやしな") — the built-in icons and the
-    default accent must use the single shared Linear lavender-blue #5e6ad2;
+    default accent use the modern shared azure accent (#0277B5 light);
   * a real, perceptible accent and readable ink — the standard theme is not a
     washed-out grey placeholder.
 
@@ -134,10 +134,11 @@ def main() -> int:
     )
     results.check("no orange in standard look", orange == 0, f"orange px={orange}")
 
-    # Shared Linear accent #5e6ad2 (94,106,210) with a tolerant antialias band.
+    # Modern azure accent #0277b5 (2,119,181) with a tolerant antialias band.
     accent = sum(
         count for count, r, g, b in data
-        if 70 <= r <= 130 and 85 <= g <= 140 and 170 <= b <= 240 and b > r + 60
+        if r <= 160 and 85 <= g <= 205 and 130 <= b <= 245
+        and b > g + 15 and g > r + 30
     )
     results.check("shared accent perceptible", accent >= 400, f"accent px={accent}")
 

@@ -207,9 +207,9 @@ fn colored_and_tinted_variants_embed_color_and_stay_utf8() {
         assert_valid_svg(&tinted, PROBE_SIZE);
     }
     // Palette accents inside a glyph are replaced, not left behind. The built-in
-    // palette accent is the shared Linear brand hue (#5e6ad2), never orange.
+    // palette accent is the shared azure brand hue (#0277b5), never orange.
     let eye = svg_with_color("eye", PROBE_SIZE, color).expect("eye renders");
-    assert!(!eye.contains("#5e6ad2"), "accent colour must be replaced");
+    assert!(!eye.contains("#0277b5"), "accent colour must be replaced");
     // Fully opaque tints do not add an opacity attribute.
     let opaque = svg_tinted("home", PROBE_SIZE, [1, 2, 3, 255]).expect("home renders");
     assert!(!opaque.contains("opacity="), "opaque tint needs no opacity");
@@ -294,8 +294,8 @@ fn markup_has_no_emoji_gradient_or_external_refs() {
 // -- pin 8: the standard set never carries the rejected orange brand hue -------
 
 /// The user rejected orange for AmeUI's standard look ("オレンジとかアホやしな").
-/// Palette accents inside glyphs must use the single shared Linear lavender-blue
-/// (#5e6ad2), never a stray orange. This guards both the shipped `svg()` output
+/// Palette accents inside glyphs must use the single shared azure-blue
+/// (#0277b5), never a stray orange. This guards both the shipped `svg()` output
 /// and the colour-replacement variants from reintroducing it.
 #[test]
 fn standard_icons_never_contain_orange() {

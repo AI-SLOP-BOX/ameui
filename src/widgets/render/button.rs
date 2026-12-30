@@ -320,7 +320,7 @@ impl WidgetRenderer {
                         Some(primary_hairline)
                     } else {
                         match tone {
-                            ButtonTone::Secondary => Some(theme.surface_border),
+                            ButtonTone::Secondary => Some(theme.input_border),
                             ButtonTone::Destructive => {
                                 let d = theme.destructive_text.to_rgba8();
                                 Some(Color::from_rgba8(d.r, d.g, d.b, 72))
