@@ -26,8 +26,12 @@ fn read_property<'a>(prop: &'a Value, field: &'static str) -> Result<Prop<'a>, L
                 .get("t")
                 .and_then(Value::as_f64)
                 .ok_or(LottieError::MissingField(field))?;
+            let frame = frame as f32;
+            if !frame.is_finite() {
+                return Err(LottieError::NonFiniteValue(field));
+            }
             let start = keyframe.get("s").ok_or(LottieError::MissingField(field))?;
-            frames.push((frame as f32, start));
+            frames.push((frame, start));
         }
         Ok(Prop::Animated(frames))
     } else {

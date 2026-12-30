@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 const MAX_EXPR_DEPTH: usize = 64;
+const MAX_CALL_ARGS: usize = 3;
 
 /// Evaluates an arithmetic expression with `+`, `-`, `*`, `/`, `%`, parentheses,
 /// named variables, and `min`/`max`/`clamp`/`lerp` calls.
@@ -148,6 +149,9 @@ impl<'a> Parser<'a> {
             let mut args = Vec::new();
             if self.peek() != Some(b')') {
                 loop {
+                    if args.len() >= MAX_CALL_ARGS {
+                        return Err(format!("too many arguments in call to {name}"));
+                    }
                     args.push(self.parse_expr()?);
                     if self.peek() == Some(b',') {
                         self.pos += 1;
@@ -205,6 +209,15 @@ mod tests {
 
         let deep_unary = format!("{}1", "-".repeat(200));
         assert!(eval_expression(&deep_unary, &vars).is_err());
+    }
+
+    #[test]
+    fn expression_eval_rejects_excessive_call_arguments() {
+        let vars = HashMap::new();
+        assert!(eval_expression("clamp(5, 0, 10)", &vars).is_ok());
+        assert!(eval_expression("clamp(5, 0, 10, 1)", &vars).is_err());
+        let many = format!("min({})", vec!["1"; 64].join(", "));
+        assert!(eval_expression(&many, &vars).is_err());
     }
 
     #[test]
