@@ -16,7 +16,7 @@ use ame_ui::visual_regression::{
 };
 
 pub(super) fn usage() -> String {
-    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --diff-image PATH write a red-highlighted diff overlay PNG to PATH\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
+    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --diff-image PATH write a red-highlighted diff overlay PNG to PATH\n  --mask SPEC       exclude rect:X,Y,W,H or a UI selector from the comparison\n  --ame FILE.ame    source app used to resolve selector masks\n  --report-html PATH write an offline HTML report to PATH\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
         .to_owned()
 }
 
@@ -294,24 +294,32 @@ fn emit(report: &serde_json::Value, args: &VisualArgs, diff: &VisualDiff) -> Res
         eprintln!("wrote visual report to {}", path.display());
     }
     if let Some(html_path) = &args.report_html {
-        let cmd = format!(
-            "amec visual {} {}",
-            args.baseline.display(),
-            args.actual.display()
-        );
-        let images = vec![
-            ("Baseline".to_owned(), args.baseline.clone()),
-            ("Actual".to_owned(), args.actual.clone()),
-        ];
-        crate::html_report::write_offline_html_report(
-            html_path,
-            &cmd,
-            report,
-            report["passed"].as_bool().unwrap_or(false),
-            &images,
-        )?;
+        write_html_report(html_path, args, report)?;
     }
     Ok(())
+}
+
+fn write_html_report(
+    html_path: &Path,
+    args: &VisualArgs,
+    report: &serde_json::Value,
+) -> Result<(), String> {
+    let cmd = format!(
+        "amec visual {} {}",
+        args.baseline.display(),
+        args.actual.display()
+    );
+    let images = vec![
+        ("Baseline".to_owned(), args.baseline.clone()),
+        ("Actual".to_owned(), args.actual.clone()),
+    ];
+    crate::html_report::write_offline_html_report(
+        html_path,
+        &cmd,
+        report,
+        report["passed"].as_bool().unwrap_or(false),
+        &images,
+    )
 }
 
 pub(super) fn write_diff_overlay(
@@ -559,6 +567,10 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
             ),
         )
         .map_err(|error| format!("{}: {error}", path.display()))?;
+        eprintln!("wrote visual report to {}", path.display());
+    }
+    if let Some(html_path) = &args.report_html {
+        write_html_report(html_path, &args, &report)?;
     }
     if let Some(diff_path) = &args.diff_image {
         let policy = Tolerance::new(args.per_channel, args.max_changed_pixels, args.ignore_alpha);

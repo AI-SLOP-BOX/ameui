@@ -135,17 +135,30 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
 }
 
 pub(crate) fn collect_ame_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let mut visited_dirs = std::collections::HashSet::new();
+    collect_ame_files_inner(path, out, &mut visited_dirs)
+}
+
+fn collect_ame_files_inner(
+    path: &Path,
+    out: &mut Vec<PathBuf>,
+    visited_dirs: &mut std::collections::HashSet<PathBuf>,
+) -> Result<(), String> {
     if path.is_file() {
         out.push(path.to_path_buf());
         return Ok(());
     }
     if path.is_dir() {
+        let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if !visited_dirs.insert(canonical) {
+            return Ok(());
+        }
         let entries = fs::read_dir(path).map_err(|e| format!("{}: {e}", path.display()))?;
         for entry in entries {
             let entry = entry.map_err(|e| format!("{}: {e}", path.display()))?;
             let child = entry.path();
             if child.is_dir() {
-                collect_ame_files(&child, out)?;
+                collect_ame_files_inner(&child, out, visited_dirs)?;
             } else if child.extension().and_then(|s| s.to_str()) == Some("ame") {
                 out.push(child);
             }
@@ -439,6 +452,25 @@ mod tests {
             temp_artifacts.is_empty(),
             "leftover temps: {temp_artifacts:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn collect_ame_files_skips_symlink_directory_cycles() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_doctor_symlink_cycle_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.ame"), "const X: Int = 1;\n").unwrap();
+        std::os::unix::fs::symlink(&dir, dir.join("loop")).unwrap();
+
+        let mut files = Vec::new();
+        super::collect_ame_files(&dir, &mut files).unwrap();
+
+        assert_eq!(files, vec![dir.join("a.ame")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

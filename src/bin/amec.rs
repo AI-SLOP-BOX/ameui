@@ -245,8 +245,7 @@ fn run() -> Result<(), String> {
                 }
                 return measure::run_host_app_probe(std::path::PathBuf::from(app_bin), rest);
             }
-            let ame_idx = all.iter().position(|item| item.ends_with(".ame"));
-            let (path, arguments) = if let Some(idx) = ame_idx {
+            let (path, arguments) = if let Some(idx) = select_measure_source_index(&all) {
                 let file = all.remove(idx);
                 (file, all)
             } else {
@@ -387,19 +386,14 @@ fn run() -> Result<(), String> {
     }
 }
 
-fn collect_ame_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
-    let entries = fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-    let mut children: Vec<_> = entries.collect::<Result<Vec<_>, _>>().map_err(|error| error.to_string())?;
-    children.sort_by_key(|entry| entry.path());
-    for entry in children {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_ame_files(&path, out)?;
-        } else if path.extension().and_then(|ext| ext.to_str()) == Some("ame") {
-            out.push(path);
-        }
-    }
-    Ok(())
+fn select_measure_source_index(all: &[String]) -> Option<usize> {
+    all.iter()
+        .enumerate()
+        .find_map(|(idx, item)| {
+            (item.ends_with(".ame") && (idx == 0 || !all[idx - 1].starts_with('-')))
+                .then_some(idx)
+        })
+        .or_else(|| all.iter().position(|item| item.ends_with(".ame")))
 }
 
 fn format_paths(arguments: Vec<String>) -> Result<(), String> {
@@ -421,7 +415,7 @@ fn format_paths(arguments: Vec<String>) -> Result<(), String> {
     for raw in paths {
         let path = std::path::Path::new(&raw);
         if path.is_dir() {
-            collect_ame_files(path, &mut files)?;
+            doctor::collect_ame_files(path, &mut files)?;
         } else {
             files.push(path.to_path_buf());
         }
@@ -473,7 +467,7 @@ fn expand_eq_flags(raw: impl IntoIterator<Item = String>) -> Vec<String> {
 
 #[cfg(test)]
 mod eq_flag_tests {
-    use super::expand_eq_flags;
+    use super::{expand_eq_flags, select_measure_source_index};
 
     #[test]
     fn expands_long_flag_equals_value_and_preserves_rest() {
@@ -508,5 +502,26 @@ mod eq_flag_tests {
                 "--raw=kept",
             ]
         );
+    }
+
+    #[test]
+    fn measure_source_ignores_ame_flag_values_before_the_source() {
+        let args: Vec<String> = ["--translations", "en.ame", "app.ame"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(select_measure_source_index(&args), Some(2));
+
+        let args: Vec<String> = ["app.ame", "--translations", "en.ame"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(select_measure_source_index(&args), Some(0));
+
+        let args: Vec<String> = ["--width", "400", "app.ame"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(select_measure_source_index(&args), Some(2));
     }
 }
