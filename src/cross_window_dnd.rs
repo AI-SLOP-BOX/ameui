@@ -44,9 +44,7 @@ mod ipc;
 pub use broker::{
     BrokerError, DndBroker, DropResult, PointerUpdate, RegisteredWindow, WindowGeometry,
 };
-pub use ipc::{
-    DndIpcClient, DndIpcEndpoint, DndIpcReply, DndIpcRequest, DndIpcServer, IpcError,
-};
+pub use ipc::{DndIpcClient, DndIpcEndpoint, DndIpcReply, DndIpcRequest, DndIpcServer, IpcError};
 
 use serde::{Deserialize, Serialize};
 
