@@ -177,6 +177,63 @@ fn real_key_events_wrong_second_stroke_cancels_shortcut_sequence() {
 }
 
 #[test]
+fn escape_cancels_active_canvas_pointer_capture() {
+    struct CaptureApp {
+        phases: Vec<crate::app::CanvasPointerPhase>,
+    }
+    impl App for CaptureApp {
+        fn on_event(&mut self, _event: &AmeEvent) {}
+
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            self.phases.push(event.phase);
+            false
+        }
+    }
+
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        CaptureApp { phases: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.canvas_pointer_capture = Some(CanvasPointerCapture {
+        canvas_id: "scene".to_owned(),
+        pointer_id: None,
+        kind: crate::app::CanvasPointerKind::Mouse,
+        last_x: 12.0,
+        last_y: 34.0,
+        raw_delta_x: 0.0,
+        raw_delta_y: 0.0,
+    });
+    app.dispatch_text_and_overlay_key_event(
+        None,
+        &AmeEvent::Key {
+            key: "Named(Escape)".to_owned(),
+            pressed: true,
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        },
+    );
+    assert!(app.canvas_pointer_capture.is_none());
+    assert_eq!(app.app.phases, [crate::app::CanvasPointerPhase::Cancelled]);
+}
+
+#[test]
+fn named_and_uppercase_event_keys_complete_selected_shortcut_sequences() {
+    let mut app = shortcut_seq_app();
+    app.register_shortcut_sequence("Ctrl+Enter", "Ctrl+S", "ame.shortcut.submit")
+        .expect("registration succeeds");
+
+    assert!(app.feed_key_sequences(&key_press("Named(Enter)", ctrl_modifiers())));
+    assert!(app.feed_key_sequences(&key_press("S", ctrl_modifiers())));
+    assert_eq!(app.app.actions, ["ame.shortcut.submit"]);
+}
+
+#[test]
 fn focus_loss_cancels_the_whole_interaction_state() {
     let mut app = shortcut_seq_app();
     app.text_selection.selecting_text = true;

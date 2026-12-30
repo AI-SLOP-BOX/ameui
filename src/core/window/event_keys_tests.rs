@@ -98,6 +98,49 @@ fn focus_loss_clears_dispatched_pending() {
 }
 
 #[test]
+fn ime_next_advances_across_fields_in_the_same_row() {
+    use crate::view::{TextFieldView, View};
+
+    let state_context = StateContext::default();
+    let tree = View::HStack(vec![
+        View::TextField(TextFieldView::new("", "first")),
+        View::TextField(TextFieldView::new("", "second")),
+    ])
+    .build()
+    .expect("fields build")
+    .tree;
+    let mut app = AmeApplication::new(
+        SeqApp {
+            actions: Vec::new(),
+            other_events: 0,
+        },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    app.last_view_tree = Some(std::sync::Arc::new(tree.clone()));
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("fields draw");
+    assert!(app.widgets.move_focus(false));
+    let first = app.widgets.focused_text_field_identity().cloned();
+    assert!(app.handle_ime_action(crate::platform::ImeAction::Next));
+    let second = app.widgets.focused_text_field_identity().cloned();
+    assert!(second.is_some());
+    assert_ne!(first, second);
+}
+
+#[test]
 fn ime_action_ignored_during_composition_and_without_text_focus() {
     let mut app = seq_app();
     app.ime_composing = true;

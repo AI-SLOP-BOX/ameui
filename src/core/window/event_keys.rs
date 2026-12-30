@@ -178,10 +178,12 @@ impl<A: App> AmeApplication<A> {
         }
         if action.advances_focus() {
             let scopes = self.declared_focus_scopes();
-            let moved = self.widgets.move_focus_direction_with_scopes(0, 1, &scopes);
+            let moved = self.widgets.move_focus_with_scopes(false, &scopes);
             if moved {
                 self.widgets.reset_caret_blink();
-                if let Some(window) = &self.window {
+                self.notify_text_focus_transitions();
+                if let Some(window) = self.window.clone() {
+                    self.sync_ime_cursor_area(&window);
                     window.request_redraw();
                 }
             }
@@ -565,10 +567,23 @@ impl<A: App> AmeApplication<A> {
                         );
                     if moved {
                         self.widgets.reset_caret_blink();
+                        self.notify_text_focus_transitions();
+                        if self.widgets.has_text_focus() {
+                            self.caret_blink_due = Some(
+                                Instant::now()
+                                    + Duration::from_millis(
+                                        crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                                    ),
+                            );
+                        }
+                        self.text_selection.selecting_text = false;
                     }
                     if (moved || scrolled)
-                        && let Some(window) = &self.window
+                        && let Some(window) = self.window.clone()
                     {
+                        if moved {
+                            self.sync_ime_cursor_area(&window);
+                        }
                         window.request_redraw();
                     }
                 }

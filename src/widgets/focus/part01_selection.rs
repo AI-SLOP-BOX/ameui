@@ -16,6 +16,7 @@ impl WidgetRenderer {
         self.focused_timeline = None;
         self.focused_split_pane = None;
         self.focused_drag_source = None;
+        self.focused_pagination = None;
         self.ensure_focus_visible(&identity);
         self.invalidate_paint_cache();
         self.selection_action_for_data(id, group, key, modifiers, platform)

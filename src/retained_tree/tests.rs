@@ -480,3 +480,28 @@ fn sweep_unsubscribes_unmounted_nodes_from_binding_arena() {
         Some(vec![(keep_id, h_keep, LeafPropTarget::TextContent)])
     );
 }
+
+#[test]
+fn structural_subscription_flag_survives_unsubscribing_a_leaf_node() {
+    let mut arena = BindingArena::<i64>::new();
+    let handle = arena.resolve_or_insert(StatePath::from_dotted("shared"), 1);
+    let structural = RetainedNodeId {
+        index: 0,
+        generation: 1,
+    };
+    let leaf_only = RetainedNodeId {
+        index: 1,
+        generation: 1,
+    };
+    assert!(arena.subscribe(handle, structural));
+    assert!(arena.subscribe_leaf_prop(handle, structural, LeafPropTarget::TextContent));
+    assert!(arena.subscribe_leaf_prop(handle, leaf_only, LeafPropTarget::ProgressBarValue));
+    assert_eq!(arena.unsubscribe_node(leaf_only), 1);
+
+    assert_eq!(arena.set(handle, 2), Ok(true));
+    assert!(
+        !arena.can_fast_path_dirty(),
+        "a node with a structural subscription must force a structural relower"
+    );
+    assert_eq!(arena.drain_dirty_subscribers(), vec![structural]);
+}

@@ -108,6 +108,7 @@ impl ViewTree {
                     && accessibility.row_count.is_none()
                     && accessibility.column_count.is_none()
                     && accessibility.live.is_none()
+                    && accessibility.reading_order.is_none()
                     && accessibility.custom_actions.is_empty()
                 {
                     return Err(

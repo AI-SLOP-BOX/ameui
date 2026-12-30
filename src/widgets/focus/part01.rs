@@ -1,6 +1,33 @@
 use super::*;
 
 impl WidgetRenderer {
+    /// Clears preedit state and cancels IME composition on the previously
+    /// focused text field unless it is also the next focus target.
+    pub(crate) fn blur_focused_text_field_for(
+        &mut self,
+        keep_identity: Option<&crate::view::NodePath>,
+    ) {
+        if self.focused_text_field.as_ref() == keep_identity {
+            return;
+        }
+        let previous = self
+            .focused_text_field
+            .as_ref()
+            .and_then(|path| {
+                self.text_field_bounds
+                    .iter()
+                    .find(|field| &field.identity == path)
+            })
+            .cloned();
+        if let Some(previous) = previous {
+            previous.editor.update(|editor| {
+                editor.preedit.clear();
+                editor.preedit_cursor = None;
+            });
+            self.machines.ime.cancel();
+        }
+    }
+
     /// REQ-396: the focus-trap scope for a modal (modal overlay, command
     /// palette, select menu, context menu) that currently owns the screen.
     /// When a modal is open, Tab/Shift+Tab cycles only through the focusable
@@ -71,7 +98,15 @@ impl WidgetRenderer {
             .map(|field| field.identity.clone());
         match identity {
             Some(id) => {
+                self.blur_focused_text_field_for(Some(&id));
                 self.focused_text_field = Some(id);
+                self.focused_button = None;
+                self.focused_slider = None;
+                self.focused_timeline = None;
+                self.focused_split_pane = None;
+                self.focused_drag_source = None;
+                self.focused_pagination = None;
+                self.caret_visible = true;
                 self.invalidate_paint_cache();
                 true
             }
@@ -458,6 +493,12 @@ impl WidgetRenderer {
                     .find(|bounds| &bounds.identity == identity)
                     .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
             })
+            .or_else(|| {
+                self.timeline_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
     }
 
     /// Moves focus spatially; virtualized Table cells participate as individual targets.
@@ -522,6 +563,7 @@ impl WidgetRenderer {
         let Some((_, target)) = best else {
             return false;
         };
+        self.blur_focused_text_field_for(target.is_text_field.then_some(&target.identity));
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
@@ -535,6 +577,24 @@ impl WidgetRenderer {
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
+        if target.is_text_field {
+            self.caret_visible = true;
+            if let Some(field) = self
+                .text_field_bounds
+                .iter()
+                .find(|field| field.identity == target.identity)
+            {
+                let end = field.value.len();
+                field.editor.update(|editor| {
+                    editor.cursor = end;
+                    editor.anchor = end;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    editor.last_insert = None;
+                    editor.last_insert_cursor = None;
+                });
+            }
+        }
         self.ensure_focus_visible(&target.identity);
         self.invalidate_paint_cache();
         true
@@ -599,6 +659,17 @@ impl WidgetRenderer {
         {
             self.clear_focus();
             self.set_focused_text_field(Some(field.identity));
+            self.caret_visible = true;
+            let end = field.value.len();
+            field.editor.update(|editor| {
+                editor.cursor = end;
+                editor.anchor = end;
+                editor.preedit.clear();
+                editor.preedit_cursor = None;
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+            });
+            self.invalidate_paint_cache();
             return true;
         }
         if let Some(btn) = self
@@ -609,6 +680,7 @@ impl WidgetRenderer {
         {
             self.clear_focus();
             self.focused_button = Some(btn.identity);
+            self.invalidate_paint_cache();
             return true;
         }
         false
