@@ -3,7 +3,12 @@
 //! Covers Windows Jump List Recent (`SHAddToRecentDocs`), macOS Open Recent
 //! (`NSDocumentController`), and Linux `recently-used.xbel`.
 
-use std::path::Path;
+use std::io::{Read as _, Write as _};
+use std::path::{Component, Path};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const MAX_RECENT_STORE_BYTES: u64 = 2 * 1024 * 1024;
+static TEMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Errors reported by a recent-documents store backend.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,24 +108,32 @@ fn percent_encode_path(path: &Path) -> String {
     out
 }
 
-fn percent_decode_uri(uri: &str) -> String {
+fn percent_decode_uri(uri: &str) -> Option<String> {
     let bytes = uri.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hi = (bytes[i + 1] as char).to_digit(16);
-            let lo = (bytes[i + 2] as char).to_digit(16);
-            if let (Some(hi), Some(lo)) = (hi, lo) {
-                out.push(((hi << 4) | lo) as u8);
-                i += 3;
-                continue;
+        if bytes[i] == b'%' {
+            let hi = bytes.get(i + 1).and_then(|b| (*b as char).to_digit(16));
+            let lo = bytes.get(i + 2).and_then(|b| (*b as char).to_digit(16));
+            let (Some(hi), Some(lo)) = (hi, lo) else {
+                return None;
+            };
+            let byte = ((hi << 4) | lo) as u8;
+            if byte == 0 || byte.is_ascii_control() {
+                return None;
             }
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        if bytes[i] == 0 || bytes[i].is_ascii_control() {
+            return None;
         }
         out.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).ok()
 }
 
 /// Path to a `file://` URI suitable for `recently-used.xbel`.
@@ -130,15 +143,35 @@ pub fn recent_path_to_uri(path: &Path) -> String {
 }
 
 /// Parses a `file://` URI back into a filesystem path.
+///
+/// Accepts an empty or `localhost` authority, rejects embedded NUL/control
+/// bytes and parent-directory traversal, and requires valid UTF-8.
 #[must_use]
 pub fn recent_uri_to_path(uri: &str) -> Option<std::path::PathBuf> {
     let rest = uri.strip_prefix("file://")?;
-    let decoded = percent_decode_uri(rest);
-    if decoded.is_empty() {
-        None
+    let path_part = if rest.starts_with('/') {
+        rest.to_owned()
     } else {
-        Some(std::path::PathBuf::from(decoded))
+        let (host, path) = rest.split_once('/')?;
+        if !host.eq_ignore_ascii_case("localhost") {
+            return None;
+        }
+        // Reattach the leading slash consumed by `split_once`.
+        format!("/{path}")
+    };
+    let decoded = percent_decode_uri(&path_part)?;
+    validate_decoded_uri_path(&decoded)
+}
+
+fn validate_decoded_uri_path(decoded: &str) -> Option<std::path::PathBuf> {
+    if decoded.is_empty() || decoded.split(['/', '\\']).any(|segment| segment == "..") {
+        return None;
     }
+    let path = std::path::PathBuf::from(decoded);
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return None;
+    }
+    Some(path)
 }
 
 /// File-backed XBEL recent-documents store (`recently-used.xbel`).
@@ -160,9 +193,27 @@ impl XbelRecentStore {
     }
 
     fn read_hrefs(&self) -> Result<Vec<String>, RecentDocsError> {
-        let Ok(xml) = std::fs::read_to_string(&self.path) else {
-            return Ok(Vec::new());
+        let file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => {
+                return Err(RecentDocsError::Backend(format!(
+                    "cannot read recent-docs store: {error}"
+                )));
+            }
         };
+        let mut bytes = Vec::new();
+        file.take(MAX_RECENT_STORE_BYTES.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| RecentDocsError::Backend(format!("cannot read recent-docs store: {e}")))?;
+        if bytes.len() as u64 > MAX_RECENT_STORE_BYTES {
+            return Err(RecentDocsError::Backend(
+                "recent-docs store exceeds size limit".to_string(),
+            ));
+        }
+        let xml = String::from_utf8(bytes).map_err(|_| {
+            RecentDocsError::Backend("recent-docs store is not valid UTF-8".to_string())
+        })?;
         let mut hrefs = Vec::new();
         let mut rest = xml.as_str();
         while let Some(start) = rest.find("href=\"") {
@@ -178,7 +229,7 @@ impl XbelRecentStore {
     }
 
     fn write_hrefs(&self, hrefs: &[String]) -> Result<(), RecentDocsError> {
-        if let Some(parent) = self.path.parent() {
+        if let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent).map_err(|e| {
                 RecentDocsError::Backend(format!("cannot create recent-docs dir: {e}"))
             })?;
@@ -196,8 +247,32 @@ impl XbelRecentStore {
             xml.push_str(&format!("  <bookmark href=\"{escaped}\" />\n"));
         }
         xml.push_str("</xbel>\n");
-        std::fs::write(&self.path, xml)
-            .map_err(|e| RecentDocsError::Backend(format!("cannot write recent-docs store: {e}")))
+        self.write_atomic(xml.as_bytes())
+    }
+
+    fn write_atomic(&self, bytes: &[u8]) -> Result<(), RecentDocsError> {
+        let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
+        let file_name = self
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("recently-used.xbel");
+        let unique = TEMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let temp_path = parent.join(format!(".{file_name}.tmp-{}-{unique}", std::process::id()));
+        let write_result = (|| -> Result<(), std::io::Error> {
+            let mut file = std::fs::File::create(&temp_path)?;
+            file.write_all(bytes)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temp_path, &self.path)
+        })();
+        if let Err(error) = write_result {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(RecentDocsError::Backend(format!(
+                "cannot write recent-docs store: {error}"
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -225,12 +300,19 @@ impl RecentDocsBackend for XbelRecentStore {
     }
 }
 
+/// Encodes a path as UTF-8 base64 so PowerShell never parses path bytes as
+/// quotes (including Unicode quote variants) or control characters.
+fn powershell_base64_path(path: &Path) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(path.to_string_lossy().as_bytes())
+}
+
 /// Builds the Windows PowerShell script that creates a Recent shortcut.
 #[must_use]
 pub fn windows_recent_docs_add_script(path: &Path) -> String {
-    let escaped = path.to_string_lossy().replace('\'', "''");
+    let encoded = powershell_base64_path(path);
     format!(
-        "$p = '{escaped}'; \
+        "$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}')); \
          $dir = Join-Path $env:APPDATA 'Microsoft\\Windows\\Recent'; \
          $name = [IO.Path]::GetFileNameWithoutExtension($p) + '.lnk'; \
          $shell = New-Object -ComObject WScript.Shell; \
@@ -508,6 +590,7 @@ pub fn clear_recent_documents(backend: &dyn RecentDocsBackend) -> Result<(), Rec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::Engine as _;
     use std::cell::RefCell;
     use std::path::PathBuf;
 
@@ -566,9 +649,121 @@ mod tests {
         assert!(!recent_docs_supported_for_os("ios"));
 
         let add = windows_recent_docs_add_script(Path::new("C:\\a'b.txt"));
-        assert!(add.contains("C:\\a''b.txt"));
+        assert!(add.contains("[Convert]::FromBase64String("));
+        assert!(!add.contains("a'b.txt"));
+        let encoded = add
+            .split("FromBase64String('")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .expect("base64 literal");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .expect("decode base64");
+        assert_eq!(String::from_utf8(decoded).unwrap(), "C:\\a'b.txt");
         assert!(windows_recent_docs_list_script().contains("Recent"));
         assert!(windows_recent_docs_clear_script().contains("Remove-Item"));
+    }
+
+    #[test]
+    fn validates_file_uri_hosts_nuls_traversal_and_encoding() {
+        assert_eq!(
+            recent_uri_to_path("file://localhost/tmp/My%20Report.pdf"),
+            Some(PathBuf::from("/tmp/My Report.pdf"))
+        );
+        assert_eq!(
+            recent_uri_to_path("file:///tmp/My%20Report.pdf"),
+            Some(PathBuf::from("/tmp/My Report.pdf"))
+        );
+        assert_eq!(recent_uri_to_path("file://evil.example/tmp/a.txt"), None);
+        assert_eq!(recent_uri_to_path("file://evil.example"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/%00bad"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/%0Abad"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/../etc/passwd"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/%2e%2e/etc/passwd"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/..%2Fetc/passwd"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/..\\etc"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/%FF"), None);
+        assert_eq!(recent_uri_to_path("file:///tmp/%2"), None);
+        assert_eq!(recent_uri_to_path("https://example.com/tmp/a"), None);
+    }
+
+    #[test]
+    fn powershell_script_neutralizes_unicode_quotes_and_controls() {
+        let hostile = "C:\\tmp\\a\u{2019}b\u{2018}c\nd\u{000d}e\u{0000}f\u{201b}g";
+        let script = windows_recent_docs_add_script(Path::new(hostile));
+        assert!(!script.contains('\u{2019}'));
+        assert!(!script.contains('\u{2018}'));
+        assert!(!script.contains('\n'));
+        assert!(!script.contains('\r'));
+        assert!(!script.contains('\u{0000}'));
+        let encoded = script
+            .split("FromBase64String('")
+            .nth(1)
+            .and_then(|rest| rest.split('\'').next())
+            .expect("base64 literal");
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded)
+            .expect("decode base64");
+        assert_eq!(String::from_utf8(decoded).unwrap(), hostile);
+    }
+
+    #[test]
+    fn xbel_store_fails_safe_on_unreadable_oversized_and_invalid_stores() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-recent-failsafe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let dir_store = XbelRecentStore::new(dir.join("as-directory"));
+        std::fs::create_dir(dir_store.path()).unwrap();
+        assert!(dir_store.list_recent_documents().is_err());
+        assert!(dir_store.add_recent_document(Path::new("/tmp/a.txt")).is_err());
+
+        let invalid = XbelRecentStore::new(dir.join("invalid.xbel"));
+        std::fs::write(invalid.path(), [0xff, 0xfe, 0xfd]).unwrap();
+        assert!(invalid.list_recent_documents().is_err());
+        assert!(invalid.add_recent_document(Path::new("/tmp/a.txt")).is_err());
+        assert_eq!(std::fs::read(invalid.path()).unwrap(), vec![0xff, 0xfe, 0xfd]);
+
+        let huge = XbelRecentStore::new(dir.join("huge.xbel"));
+        let mut payload = b"<xbel><bookmark href=\"".to_vec();
+        payload.extend(std::iter::repeat_n(b'a', (MAX_RECENT_STORE_BYTES as usize) + 16));
+        payload.extend_from_slice(b"\" /></xbel>");
+        std::fs::write(huge.path(), &payload).unwrap();
+        assert!(huge.list_recent_documents().is_err());
+        assert!(huge.add_recent_document(Path::new("/tmp/a.txt")).is_err());
+        assert_eq!(std::fs::read(huge.path()).unwrap(), payload);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn xbel_store_writes_atomically_without_leftover_temp_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-recent-atomic-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let store = XbelRecentStore::new(dir.join("recently-used.xbel"));
+        store.add_recent_document(Path::new("/tmp/a.txt")).unwrap();
+        store.add_recent_document(Path::new("/tmp/b.txt")).unwrap();
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("recently-used.xbel")]);
+        let xml = std::fs::read_to_string(store.path()).unwrap();
+        assert!(xml.starts_with("<?xml"));
+        assert!(xml.ends_with("</xbel>\n"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
