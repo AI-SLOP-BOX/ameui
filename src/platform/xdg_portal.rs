@@ -1,5 +1,18 @@
 //! Linux XDG Desktop Portal integration contract for sandboxed apps (`org.freedesktop.portal.*`) (#892).
 
+use super::external_url::{ALLOWED_URL_SCHEMES, validate_allowed_url};
+
+/// Default timeout budget for a portal request, in milliseconds.
+pub const DEFAULT_PORTAL_TIMEOUT_MS: u64 = 30_000;
+
+/// Largest accepted portal request timeout, in milliseconds.
+pub const MAX_PORTAL_TIMEOUT_MS: u64 = 120_000;
+
+/// Maximum accepted portal URI length, in bytes.
+pub const MAX_PORTAL_URI_BYTES: usize = 2048;
+
+const MAX_ERROR_CHARS: usize = 256;
+
 /// Well-known XDG Desktop Portal D-Bus interfaces used in Flatpak/Snap sandboxes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortalInterface {
@@ -46,7 +59,18 @@ pub trait XdgPortalBackend {
     fn supports(&self, iface: PortalInterface) -> bool;
 
     /// Opens an external URI through `org.freedesktop.portal.OpenURI`.
+    ///
+    /// Implementations should bound the D-Bus round trip by [`Self::timeout_ms`]
+    /// and return a short, sanitized error without the raw URI or user path.
     fn open_uri(&self, uri: &str) -> Result<(), String>;
+
+    /// Returns the request timeout budget in milliseconds.
+    ///
+    /// Defaults to [`DEFAULT_PORTAL_TIMEOUT_MS`]; overrides are validated through
+    /// [`validate_portal_timeout`] before a request is dispatched.
+    fn timeout_ms(&self) -> u64 {
+        DEFAULT_PORTAL_TIMEOUT_MS
+    }
 }
 
 /// Default no-op backend reporting portal interfaces unavailable.
@@ -58,16 +82,24 @@ impl XdgPortalBackend for NoopXdgPortalBackend {
         false
     }
 
-    fn open_uri(&self, uri: &str) -> Result<(), String> {
-        Err(format!(
-            "XDG Desktop Portal OpenURI is not connected: {uri}"
-        ))
+    fn open_uri(&self, _uri: &str) -> Result<(), String> {
+        Err("XDG Desktop Portal OpenURI is not connected on this platform".to_string())
     }
+}
+
+fn is_valid_sandbox_marker(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        !v.trim().is_empty()
+            && v.len() <= 256
+            && !v
+                .chars()
+                .any(|c| c == '\0' || c.is_control() || c.is_whitespace())
+    })
 }
 
 /// Returns `true` when sandbox marker environment variables indicate Flatpak or Snap.
 pub fn is_sandboxed_env(flatpak_id: Option<&str>, snap: Option<&str>) -> bool {
-    flatpak_id.is_some_and(|v| !v.trim().is_empty()) || snap.is_some_and(|v| !v.trim().is_empty())
+    is_valid_sandbox_marker(flatpak_id) || is_valid_sandbox_marker(snap)
 }
 
 /// Returns `true` when running inside a Flatpak or Snap sandbox based on current env vars.
@@ -77,28 +109,53 @@ pub fn is_sandboxed_linux() -> bool {
     is_sandboxed_env(flatpak.as_deref(), snap.as_deref())
 }
 
-/// Trims and validates that a URI passed to XDG Desktop Portal is non-empty.
+/// Validates a portal request timeout budget in milliseconds.
+pub fn validate_portal_timeout(timeout_ms: u64) -> Result<u64, String> {
+    if timeout_ms == 0 || timeout_ms > MAX_PORTAL_TIMEOUT_MS {
+        return Err(format!(
+            "portal timeout must be between 1 and {MAX_PORTAL_TIMEOUT_MS} ms"
+        ));
+    }
+    Ok(timeout_ms)
+}
+
+/// Trims and validates a URI passed to XDG Desktop Portal.
+///
+/// Control characters are rejected on the raw input before trimming, and the
+/// trimmed value is then validated through the shared external-URL allowlist.
 pub fn validate_portal_uri(uri: &str) -> Result<&str, String> {
-    let trimmed = uri.trim();
-    if trimmed.is_empty() {
-        return Err("uri must not be empty".to_string());
+    if uri.len() > MAX_PORTAL_URI_BYTES {
+        return Err(format!("portal uri exceeds {MAX_PORTAL_URI_BYTES} bytes"));
     }
-    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return Err("uri must not contain control characters or whitespace".to_string());
-    }
-    let Some((scheme, _)) = trimmed.split_once(':') else {
-        return Err("uri must include a scheme".to_string());
+    validate_allowed_url(uri, ALLOWED_URL_SCHEMES, "portal uri")
+}
+
+fn sanitize_portal_error(message: &str, uri: &str) -> String {
+    let scrubbed = if uri.is_empty() {
+        message.to_string()
+    } else {
+        message.replace(uri, "<redacted>")
     };
-    let lower = scheme.to_ascii_lowercase();
-    if !matches!(lower.as_str(), "http" | "https" | "mailto") {
-        return Err(format!("unsupported portal uri scheme `{scheme}`"));
+    let mut out = String::new();
+    for ch in scrubbed.chars() {
+        if out.chars().count() >= MAX_ERROR_CHARS {
+            break;
+        }
+        out.push(if ch.is_control() { ' ' } else { ch });
     }
-    Ok(trimmed)
+    out.trim().to_string()
 }
 
 /// Opens `uri` via the supplied XDG Desktop Portal backend.
 pub fn portal_open_uri_with(uri: &str, backend: &dyn XdgPortalBackend) -> Result<(), String> {
-    backend.open_uri(validate_portal_uri(uri)?)
+    let uri = validate_portal_uri(uri)?;
+    validate_portal_timeout(backend.timeout_ms())?;
+    if !backend.supports(PortalInterface::OpenUri) {
+        return Err("XDG Desktop Portal OpenURI is not supported".to_string());
+    }
+    backend
+        .open_uri(uri)
+        .map_err(|err| sanitize_portal_error(&err, uri))
 }
 
 /// Opens `uri` via the default XDG Desktop Portal backend.
@@ -127,12 +184,33 @@ mod tests {
         }
     }
 
+    struct FailingPortal {
+        supports: bool,
+        timeout_ms: u64,
+    }
+
+    impl XdgPortalBackend for FailingPortal {
+        fn supports(&self, _iface: PortalInterface) -> bool {
+            self.supports
+        }
+
+        fn open_uri(&self, uri: &str) -> Result<(), String> {
+            Err(format!("dbus error for {uri}\nretry later"))
+        }
+
+        fn timeout_ms(&self) -> u64 {
+            self.timeout_ms
+        }
+    }
+
     #[test]
     fn detects_sandbox_and_routes_open_uri() {
         assert!(is_sandboxed_env(Some("org.example.App"), None));
         assert!(is_sandboxed_env(None, Some("/snap/app/1")));
         assert!(!is_sandboxed_env(Some(" "), None));
         assert!(!is_sandboxed_env(None, None));
+        assert!(!is_sandboxed_env(Some("org.example.App\n"), None));
+        assert!(!is_sandboxed_env(None, Some("/snap/app 1")));
         assert_eq!(
             PortalInterface::OpenUri.dbus_name(),
             "org.freedesktop.portal.OpenURI"
@@ -163,5 +241,55 @@ mod tests {
             "https://ameui.dev"
         );
         assert!(validate_portal_uri("   ").is_err());
+    }
+
+    #[test]
+    fn validates_raw_input_before_trimming_and_enforces_uri_policy() {
+        assert!(validate_portal_uri("https://example.com\n").is_err());
+        assert!(validate_portal_uri("\thttps://example.com").is_err());
+        assert!(validate_portal_uri("https://example.com/a b").is_err());
+        assert!(validate_portal_uri("javascript:alert(1)").is_err());
+        assert!(validate_portal_uri("https:").is_err());
+        assert!(validate_portal_uri("no-scheme").is_err());
+        assert!(
+            validate_portal_uri(&format!(
+                "https://example.com/{}",
+                "a".repeat(MAX_PORTAL_URI_BYTES)
+            ))
+            .is_err()
+        );
+        assert_eq!(
+            validate_portal_uri("HTTPS://example.com/path?q=1").unwrap(),
+            "HTTPS://example.com/path?q=1"
+        );
+    }
+
+    #[test]
+    fn checks_support_timeout_and_sanitizes_backend_errors() {
+        assert!(validate_portal_timeout(0).is_err());
+        assert!(validate_portal_timeout(MAX_PORTAL_TIMEOUT_MS).is_ok());
+        assert!(validate_portal_timeout(MAX_PORTAL_TIMEOUT_MS + 1).is_err());
+
+        let unsupported = FailingPortal {
+            supports: false,
+            timeout_ms: DEFAULT_PORTAL_TIMEOUT_MS,
+        };
+        assert!(portal_open_uri_with("https://example.com", &unsupported).is_err());
+
+        let timed_out = FailingPortal {
+            supports: true,
+            timeout_ms: 0,
+        };
+        assert!(portal_open_uri_with("https://example.com", &timed_out).is_err());
+
+        let failing = FailingPortal {
+            supports: true,
+            timeout_ms: DEFAULT_PORTAL_TIMEOUT_MS,
+        };
+        let err = portal_open_uri_with("https://example.com/?token=secret", &failing).unwrap_err();
+        assert!(!err.contains("secret"));
+        assert!(!err.contains("https://"));
+        assert!(!err.contains('\n'));
+        assert!(err.contains("dbus error"));
     }
 }
