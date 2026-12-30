@@ -119,6 +119,22 @@ pub struct AmeLockfile {
     pub packages: BTreeMap<String, LockedPackage>,
 }
 
+/// Backtracking and recursion budgets for dependency resolution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolverLimits {
+    pub max_steps: usize,
+    pub max_depth: usize,
+}
+
+impl Default for ResolverLimits {
+    fn default() -> Self {
+        Self {
+            max_steps: 100_000,
+            max_depth: 256,
+        }
+    }
+}
+
 /// Deterministic `.ame` package registry & dependency resolver.
 #[derive(Debug, Default)]
 pub struct PackageRegistry {
@@ -132,12 +148,25 @@ impl PackageRegistry {
 
     pub fn publish(&mut self, spec: AmePackageSpec) {
         let entry = self.catalog.entry(spec.name.clone()).or_default();
-        entry.push(spec);
+        if let Some(existing) = entry.iter_mut().find(|p| p.version == spec.version) {
+            *existing = spec;
+        } else {
+            entry.push(spec);
+        }
         entry.sort_by_key(|a| std::cmp::Reverse(a.version));
     }
 
     /// Resolves `root_deps` into a deterministic [`AmeLockfile`], detecting cycles and version conflicts.
     pub fn resolve(&self, root_deps: &BTreeMap<String, String>) -> Result<AmeLockfile, String> {
+        self.resolve_with_limits(root_deps, ResolverLimits::default())
+    }
+
+    /// Resolves `root_deps` with explicit backtracking step and recursion depth budgets.
+    pub fn resolve_with_limits(
+        &self,
+        root_deps: &BTreeMap<String, String>,
+        limits: ResolverLimits,
+    ) -> Result<AmeLockfile, String> {
         let mut initial_pending = Vec::with_capacity(root_deps.len());
         let mut initial_constraints: BTreeMap<String, Vec<VersionReq>> = BTreeMap::new();
         for (name, req_str) in root_deps {
@@ -173,35 +202,67 @@ impl PackageRegistry {
             None
         }
 
+        enum SolveError {
+            Recoverable(String),
+            Fatal(String),
+        }
+
+        impl SolveError {
+            fn message(self) -> String {
+                match self {
+                    Self::Recoverable(msg) | Self::Fatal(msg) => msg,
+                }
+            }
+        }
+
         fn solve(
             reg: &PackageRegistry,
             pending: Vec<(String, VersionReq)>,
             selected: &BTreeMap<String, AmePackageSpec>,
             constraints: &BTreeMap<String, Vec<VersionReq>>,
-        ) -> Result<BTreeMap<String, AmePackageSpec>, String> {
+            limits: ResolverLimits,
+            depth: usize,
+            steps: &mut usize,
+        ) -> Result<BTreeMap<String, AmePackageSpec>, SolveError> {
+            *steps += 1;
+            if *steps > limits.max_steps {
+                return Err(SolveError::Fatal(format!(
+                    "resolver step limit exceeded ({})",
+                    limits.max_steps
+                )));
+            }
+            if depth > limits.max_depth {
+                return Err(SolveError::Fatal(format!(
+                    "resolver depth limit exceeded ({})",
+                    limits.max_depth
+                )));
+            }
+
             let Some((name, req)) = pending.first().cloned() else {
-                let mut visiting = HashSet::new();
-                let mut visited = HashSet::new();
-                for pkg in selected.keys() {
-                    if let Some(cyc) = has_cycle(selected, pkg, &mut visiting, &mut visited) {
-                        return Err(format!("dependency cycle detected involving '{cyc}'"));
-                    }
-                }
                 return Ok(selected.clone());
             };
             let rest = &pending[1..];
 
             if let Some(existing) = selected.get(&name) {
                 if !req.matches(existing.version) {
-                    return Err(format!("no version of '{name}' satisfies all constraints"));
+                    return Err(SolveError::Recoverable(format!(
+                        "no version of '{name}' satisfies all constraints"
+                    )));
                 }
-                return solve(reg, rest.to_vec(), selected, constraints);
+                return solve(
+                    reg,
+                    rest.to_vec(),
+                    selected,
+                    constraints,
+                    limits,
+                    depth,
+                    steps,
+                );
             }
 
-            let candidates = reg
-                .catalog
-                .get(&name)
-                .ok_or_else(|| format!("package '{name}' not found in registry"))?;
+            let candidates = reg.catalog.get(&name).ok_or_else(|| {
+                SolveError::Recoverable(format!("package '{name}' not found in registry"))
+            })?;
             let reqs = constraints.get(&name);
             let mut last_err = format!("no version of '{name}' satisfies all constraints");
 
@@ -214,6 +275,13 @@ impl PackageRegistry {
                 }
                 let mut next_selected = selected.clone();
                 next_selected.insert(name.clone(), spec.clone());
+
+                let mut visiting = HashSet::new();
+                let mut visited = HashSet::new();
+                if let Some(cyc) = has_cycle(&next_selected, &name, &mut visiting, &mut visited) {
+                    last_err = format!("dependency cycle detected involving '{cyc}'");
+                    continue;
+                }
 
                 let mut next_constraints = constraints.clone();
                 let mut next_pending = rest.to_vec();
@@ -237,20 +305,34 @@ impl PackageRegistry {
                 if !parse_ok {
                     continue;
                 }
-                match solve(reg, next_pending, &next_selected, &next_constraints) {
+                match solve(
+                    reg,
+                    next_pending,
+                    &next_selected,
+                    &next_constraints,
+                    limits,
+                    depth + 1,
+                    steps,
+                ) {
                     Ok(sol) => return Ok(sol),
-                    Err(err) => last_err = err,
+                    Err(SolveError::Fatal(err)) => return Err(SolveError::Fatal(err)),
+                    Err(SolveError::Recoverable(err)) => last_err = err,
                 }
             }
-            Err(last_err)
+            Err(SolveError::Recoverable(last_err))
         }
 
+        let mut steps = 0;
         let selected = solve(
             self,
             initial_pending,
             &BTreeMap::new(),
             &initial_constraints,
-        )?;
+            limits,
+            0,
+            &mut steps,
+        )
+        .map_err(SolveError::message)?;
 
         let packages = selected
             .into_iter()
@@ -316,5 +398,100 @@ mod tests {
         });
         let cycle_root = BTreeMap::from([("cycle-a".into(), "^1.0.0".into())]);
         assert!(reg.resolve(&cycle_root).unwrap_err().contains("cycle"));
+    }
+
+    #[test]
+    fn publish_deduplicates_same_name_and_version() {
+        let mut reg = PackageRegistry::new();
+        for sha in ["first", "second"] {
+            reg.publish(AmePackageSpec {
+                name: "ame-icons".into(),
+                version: SemVer::new(1, 0, 0),
+                dependencies: BTreeMap::new(),
+                sha256: sha.into(),
+            });
+        }
+        assert_eq!(reg.catalog["ame-icons"].len(), 1);
+        assert_eq!(reg.catalog["ame-icons"][0].sha256, "second");
+    }
+
+    #[test]
+    fn resolver_enforces_step_and_depth_limits() {
+        let mut reg = PackageRegistry::new();
+        reg.publish(AmePackageSpec {
+            name: "a".into(),
+            version: SemVer::new(1, 0, 0),
+            dependencies: BTreeMap::from([("b".into(), "^1.0.0".into())]),
+            sha256: "a".into(),
+        });
+        reg.publish(AmePackageSpec {
+            name: "b".into(),
+            version: SemVer::new(1, 0, 0),
+            dependencies: BTreeMap::from([("c".into(), "^1.0.0".into())]),
+            sha256: "b".into(),
+        });
+        reg.publish(AmePackageSpec {
+            name: "c".into(),
+            version: SemVer::new(1, 0, 0),
+            dependencies: BTreeMap::new(),
+            sha256: "c".into(),
+        });
+        let root = BTreeMap::from([("a".into(), "^1.0.0".into())]);
+
+        let step_err = reg
+            .resolve_with_limits(
+                &root,
+                ResolverLimits {
+                    max_steps: 1,
+                    max_depth: 10,
+                },
+            )
+            .unwrap_err();
+        assert!(step_err.contains("step limit"), "{step_err}");
+
+        let depth_err = reg
+            .resolve_with_limits(
+                &root,
+                ResolverLimits {
+                    max_steps: 100,
+                    max_depth: 1,
+                },
+            )
+            .unwrap_err();
+        assert!(depth_err.contains("depth limit"), "{depth_err}");
+    }
+
+    #[test]
+    fn resolver_backtracks_out_of_cyclic_candidate_during_expansion() {
+        let mut reg = PackageRegistry::new();
+        reg.publish(AmePackageSpec {
+            name: "root".into(),
+            version: SemVer::new(1, 0, 0),
+            dependencies: BTreeMap::from([("dep".into(), "^1.0.0".into())]),
+            sha256: "r".into(),
+        });
+        reg.publish(AmePackageSpec {
+            name: "dep".into(),
+            version: SemVer::new(2, 0, 0),
+            dependencies: BTreeMap::from([("root".into(), "^1.0.0".into())]),
+            sha256: "d2".into(),
+        });
+        reg.publish(AmePackageSpec {
+            name: "dep".into(),
+            version: SemVer::new(1, 0, 0),
+            dependencies: BTreeMap::new(),
+            sha256: "d1".into(),
+        });
+        let root = BTreeMap::from([("root".into(), ">=1.0.0".into())]);
+        let lock = reg
+            .resolve_with_limits(
+                &root,
+                ResolverLimits {
+                    max_steps: 100,
+                    max_depth: 10,
+                },
+            )
+            .unwrap();
+        assert_eq!(lock.packages["dep"].version, SemVer::new(1, 0, 0));
     }
 }
