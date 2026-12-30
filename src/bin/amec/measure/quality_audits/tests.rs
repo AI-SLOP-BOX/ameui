@@ -488,4 +488,21 @@ app BenchInteractionProbe {
             .any(|assertion| assertion["kind"] == "interaction_benchmark"
                 && assertion["passed"] == false)
     );
+
+    let empty = QualityAuditOptions {
+        bench_interaction: true,
+        max_p95_ms: Some(3.0),
+        ..Default::default()
+    };
+    let (_, passed_empty, failed_empty) =
+        evaluate_frame(&mut harness, &report, None, &empty, viewport, 1.0, None).unwrap();
+    assert!(
+        !passed_empty,
+        "--bench-interaction without measured samples must not silently pass"
+    );
+    assert!(
+        failed_empty
+            .iter()
+            .any(|kind| kind == "interaction_benchmark")
+    );
 }
