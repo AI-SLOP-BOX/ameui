@@ -1,10 +1,9 @@
 package ui.ame;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -12,9 +11,10 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Thin JSON Lines process adapter. Ame owns layout, input, and rendering. */
@@ -22,21 +22,24 @@ public final class AmeHost implements AutoCloseable {
     public static final int PROTOCOL_VERSION = 10;
     public static final int TREE_VERSION = 80;
 
-    private static final Pattern VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
-    private static final Pattern TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
-    private static final Pattern PROTOCOL = Pattern.compile("\\\"protocol_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
-    private static final Pattern TREE = Pattern.compile("\\\"tree_version\\\"\\s*:\\s*(\\d+)(?=\\s*[,}])");
-    private static final Pattern THEME = Pattern.compile("\\\"theme\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+    private static final int MAX_RECORD_BYTES = 8 * 1024 * 1024;
     private static final Pattern ACCENT = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final Process process;
-    private final BufferedWriter input;
-    private final BufferedReader output;
+    private final OutputStream stdin;
+    private final InputStream stdout;
+    private final Object readLock = new Object();
+    private final Object writeLock = new Object();
+    private final byte[] readBuffer = new byte[8192];
+    private int readOffset;
+    private int readLimit;
+    private boolean readEnd;
+    private volatile boolean closed;
 
     private AmeHost(Process process) {
         this.process = process;
-        this.input = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
-        this.output = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8));
+        this.stdin = process.getOutputStream();
+        this.stdout = process.getInputStream();
     }
 
     public static AmeHost start(List<String> command, String initialTree) throws IOException {
@@ -48,7 +51,7 @@ public final class AmeHost implements AutoCloseable {
             host.waitReady();
             return host;
         } catch (IOException | RuntimeException error) {
-            host.close();
+            host.closeQuietly();
             throw error;
         }
     }
@@ -59,7 +62,7 @@ public final class AmeHost implements AutoCloseable {
             host.waitReady();
             return host;
         } catch (IOException | RuntimeException error) {
-            host.close();
+            host.closeQuietly();
             throw error;
         }
     }
@@ -72,24 +75,75 @@ public final class AmeHost implements AutoCloseable {
 
     private void waitReady() throws IOException {
         String ready = next();
-        if (!"ready".equals(stringField(TYPE, ready))
-                || intField(PROTOCOL, ready) != PROTOCOL_VERSION
-                || intField(TREE, ready) != TREE_VERSION) {
+        BindingValueParser fields;
+        try {
+            fields = new BindingValueParser(ready);
+            fields.parse();
+        } catch (IllegalArgumentException error) {
+            throw new IOException("invalid JSON from Ame host", error);
+        }
+        if (!"ready".equals(fields.stringField("type"))
+                || fields.intField("protocol_version") != PROTOCOL_VERSION
+                || fields.intField("tree_version") != TREE_VERSION) {
             throw new IOException("incompatible Ame host handshake: " + ready);
         }
     }
 
     public String next() throws IOException {
-        String line = output.readLine();
-        if (line == null) throw new IOException("Ame host closed stdout");
-        try {
-            if (!new BindingValueParser(line).parse()) {
-                throw new IOException("Ame host event must be a JSON object");
+        synchronized (readLock) {
+            String line = readLineBounded();
+            if (line == null) throw new IOException("Ame host closed stdout");
+            try {
+                if (!new BindingValueParser(line).parse()) {
+                    throw new IOException("Ame host event must be a JSON object");
+                }
+            } catch (IllegalArgumentException error) {
+                throw new IOException("invalid JSON from Ame host", error);
             }
-        } catch (IllegalArgumentException error) {
-            throw new IOException("invalid JSON from Ame host", error);
+            return line;
         }
-        return line;
+    }
+
+    private String readLineBounded() throws IOException {
+        ByteArrayOutputStream line = new ByteArrayOutputStream();
+        boolean sawByte = false;
+        while (true) {
+            int b = readByte();
+            if (b < 0) {
+                if (!sawByte) return null;
+                break;
+            }
+            sawByte = true;
+            if (b == '\n') break;
+            if (line.size() >= MAX_RECORD_BYTES) throw new IOException("Ame host event exceeded 8 MiB");
+            line.write(b);
+        }
+        byte[] bytes = line.toByteArray();
+        int length = bytes.length;
+        if (length > 0 && bytes[length - 1] == '\r') length--;
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes, 0, length))
+                    .toString();
+        } catch (CharacterCodingException error) {
+            throw new IOException("Ame host produced invalid UTF-8", error);
+        }
+    }
+
+    private int readByte() throws IOException {
+        if (readOffset >= readLimit) {
+            if (readEnd) return -1;
+            readLimit = stdout.read(readBuffer);
+            readOffset = 0;
+            if (readLimit <= 0) {
+                readEnd = true;
+                readLimit = 0;
+                return -1;
+            }
+        }
+        return readBuffer[readOffset++] & 0xFF;
     }
 
     public void sendTree(String tree) throws IOException {
@@ -207,51 +261,120 @@ public final class AmeHost implements AutoCloseable {
         return escaped.append('"').toString();
     }
 
-    public static String eventType(String event) { return stringField(TYPE, event); }
-    public static String eventTheme(String event) { return stringField(THEME, event); }
+    public static String eventType(String event) {
+        try {
+            return parseJson(event).stringField("type");
+        } catch (IllegalArgumentException error) {
+            return "";
+        }
+    }
+
+    public static String eventTheme(String event) {
+        try {
+            return parseJson(event).stringField("theme");
+        } catch (IllegalArgumentException error) {
+            return "";
+        }
+    }
 
     @Override
     public synchronized void close() throws IOException {
-        input.close();
+        if (closed) return;
+        closed = true;
+        IOException failure = null;
+        try {
+            stdin.close();
+        } catch (IOException error) {
+            failure = error;
+        }
+        int exit;
         try {
             if (!process.waitFor(Duration.ofSeconds(2).toMillis(), TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 process.waitFor();
             }
-            if (process.exitValue() != 0) {
-                throw new IOException("Ame host exited with status " + process.exitValue());
-            }
+            exit = process.exitValue();
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             process.destroyForcibly();
+            closePipesQuietly();
             throw new IOException("interrupted while closing Ame host", error);
+        }
+        try {
+            stdout.close();
+        } catch (IOException error) {
+            if (failure == null) failure = error;
+        }
+        if (failure != null) throw failure;
+        if (exit != 0) throw new IOException("Ame host exited with status " + exit);
+    }
+
+    private void closeQuietly() {
+        closed = true;
+        try {
+            stdin.close();
+        } catch (IOException ignored) {
+            // best effort
+        }
+        process.destroyForcibly();
+        try {
+            process.waitFor();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        }
+        try {
+            stdout.close();
+        } catch (IOException ignored) {
+            // best effort
+        }
+    }
+
+    private void closePipesQuietly() {
+        try {
+            stdin.close();
+        } catch (IOException ignored) {
+            // best effort
+        }
+        try {
+            stdout.close();
+        } catch (IOException ignored) {
+            // best effort
         }
     }
 
     // Protocol records from UI and asset worker threads must never interleave.
-    private synchronized void write(String json) throws IOException {
-        input.write(json);
-        input.newLine();
-        input.flush();
+    private void write(String json) throws IOException {
+        synchronized (writeLock) {
+            if (closed) throw new IOException("Ame host is closed");
+            byte[] payload = json.getBytes(StandardCharsets.UTF_8);
+            if (payload.length > MAX_RECORD_BYTES) throw new IOException("Ame host message exceeded 8 MiB");
+            stdin.write(payload);
+            stdin.write('\n');
+            stdin.flush();
+        }
     }
 
     private static void requireTreeVersion(String json) {
-        if (intField(VERSION, json) != TREE_VERSION) {
+        BindingValueParser parser;
+        try {
+            parser = new BindingValueParser(json);
+            if (!parser.parse()) throw new IllegalArgumentException("ViewTree must be a JSON object");
+        } catch (IllegalArgumentException error) {
+            throw new IllegalArgumentException("invalid ViewTree JSON: " + error.getMessage(), error);
+        }
+        if (parser.intField("version") != TREE_VERSION) {
             throw new IllegalArgumentException("ViewTree must use version " + TREE_VERSION);
         }
     }
 
-    private static int intField(Pattern pattern, String json) {
-        Matcher matcher = pattern.matcher(json);
-        return matcher.find() ? Integer.parseInt(matcher.group(1)) : -1;
-    }
-
-    private static String stringField(Pattern pattern, String json) {
-        Matcher matcher = pattern.matcher(json);
-        return matcher.find() ? matcher.group(1) : "";
+    private static BindingValueParser parseJson(String json) {
+        BindingValueParser parser = new BindingValueParser(json);
+        parser.parse();
+        return parser;
     }
 
     private static String compactJson(String json) {
+        if (json == null) throw new IllegalArgumentException("JSON must not be null");
         StringBuilder compact = new StringBuilder(json.length());
         boolean quoted = false;
         boolean escaped = false;
@@ -265,11 +388,13 @@ public final class AmeHost implements AutoCloseable {
             } else if (c == '"') {
                 quoted = true;
                 compact.append(c);
-            } else if (!Character.isWhitespace(c)) {
+            } else if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
                 compact.append(c);
             }
         }
-        return compact.toString();
+        String result = compact.toString();
+        new BindingValueParser(result).parse();
+        return result;
     }
 
     private static void validateBindingValue(String json) {
@@ -277,10 +402,12 @@ public final class AmeHost implements AutoCloseable {
         parser.parse();
     }
 
-    /** Validates JSON syntax and the cross-language numeric value contract. */
+    /** Validates JSON syntax and extracts top-level protocol fields safely. */
     private static final class BindingValueParser {
         private static final BigDecimal MAX_SAFE_INTEGER = new BigDecimal("9007199254740991");
         private final String source;
+        private final Map<String, String> topLevelStrings = new HashMap<>();
+        private final Map<String, BigDecimal> topLevelNumbers = new HashMap<>();
         private int offset;
 
         private BindingValueParser(String source) {
@@ -297,18 +424,52 @@ public final class AmeHost implements AutoCloseable {
             return object;
         }
 
-        private void parseValue(int depth) {
+        private String stringField(String key) {
+            String value = topLevelStrings.get(key);
+            return value == null ? "" : value;
+        }
+
+        private int intField(String key) {
+            BigDecimal value = topLevelNumbers.get(key);
+            if (value == null) return -1;
+            try {
+                return value.intValueExact();
+            } catch (ArithmeticException error) {
+                return -1;
+            }
+        }
+
+        private Object parseValue(int depth) {
             skipWhitespace();
             if (depth > 128) invalid("binding value is nested too deeply");
             if (offset >= source.length()) invalid("expected a JSON value");
             switch (source.charAt(offset)) {
-                case 'n' -> literal("null");
-                case 't' -> literal("true");
-                case 'f' -> literal("false");
-                case '"' -> parseString();
-                case '[' -> parseArray(depth + 1);
-                case '{' -> parseObject(depth + 1);
-                default -> parseNumber();
+                case 'n' -> {
+                    literal("null");
+                    return null;
+                }
+                case 't' -> {
+                    literal("true");
+                    return Boolean.TRUE;
+                }
+                case 'f' -> {
+                    literal("false");
+                    return Boolean.FALSE;
+                }
+                case '"' -> {
+                    return parseString();
+                }
+                case '[' -> {
+                    parseArray(depth + 1);
+                    return null;
+                }
+                case '{' -> {
+                    parseObject(depth + 1);
+                    return null;
+                }
+                default -> {
+                    return parseNumber();
+                }
             }
         }
 
@@ -332,50 +493,80 @@ public final class AmeHost implements AutoCloseable {
                 if (offset >= source.length() || source.charAt(offset) != '"') {
                     invalid("object keys must be strings");
                 }
-                parseString();
+                String key = parseString();
                 require(':');
-                parseValue(depth);
+                Object value = parseValue(depth);
+                if (depth == 1) {
+                    if (value instanceof String string) {
+                        topLevelStrings.put(key, string);
+                        topLevelNumbers.remove(key);
+                    } else if (value instanceof BigDecimal number) {
+                        topLevelNumbers.put(key, number);
+                        topLevelStrings.remove(key);
+                    } else {
+                        topLevelStrings.remove(key);
+                        topLevelNumbers.remove(key);
+                    }
+                }
                 skipWhitespace();
             } while (take(','));
             require('}');
         }
 
-        private void parseString() {
+        private String parseString() {
             require('"');
+            StringBuilder decoded = new StringBuilder();
             while (offset < source.length()) {
                 char value = source.charAt(offset++);
-                if (value == '"') return;
+                if (value == '"') return decoded.toString();
                 if (value < 0x20) invalid("unescaped control character in string");
                 if (Character.isHighSurrogate(value)) {
                     if (offset >= source.length() || !Character.isLowSurrogate(source.charAt(offset))) {
                         invalid("unpaired surrogate in string");
                     }
-                    offset++;
+                    decoded.append(value).append(source.charAt(offset++));
                     continue;
                 }
                 if (Character.isLowSurrogate(value)) invalid("unpaired surrogate in string");
-                if (value != '\\') continue;
+                if (value != '\\') {
+                    decoded.append(value);
+                    continue;
+                }
                 if (offset >= source.length()) invalid("incomplete string escape");
                 char escape = source.charAt(offset++);
-                if (escape == 'u') {
-                    char decoded = parseUnicodeEscape();
-                    if (Character.isHighSurrogate(decoded)) {
-                        if (offset + 1 >= source.length() || source.charAt(offset) != '\\'
-                                || source.charAt(offset + 1) != 'u') {
+                switch (escape) {
+                    case '"' -> decoded.append('"');
+                    case '\\' -> decoded.append('\\');
+                    case '/' -> decoded.append('/');
+                    case 'b' -> decoded.append('\b');
+                    case 'f' -> decoded.append('\f');
+                    case 'n' -> decoded.append('\n');
+                    case 'r' -> decoded.append('\r');
+                    case 't' -> decoded.append('\t');
+                    case 'u' -> {
+                        char first = parseUnicodeEscape();
+                        if (Character.isHighSurrogate(first)) {
+                            if (offset + 1 >= source.length() || source.charAt(offset) != '\\'
+                                    || source.charAt(offset + 1) != 'u') {
+                                invalid("unpaired surrogate escape");
+                            }
+                            offset += 2;
+                            char second = parseUnicodeEscape();
+                            if (!Character.isLowSurrogate(second)) {
+                                invalid("invalid surrogate pair escape");
+                            }
+                            decoded.append(first).append(second);
+                        } else if (Character.isLowSurrogate(first)) {
                             invalid("unpaired surrogate escape");
+                        } else {
+                            decoded.append(first);
                         }
-                        offset += 2;
-                        if (!Character.isLowSurrogate(parseUnicodeEscape())) {
-                            invalid("invalid surrogate pair escape");
-                        }
-                    } else if (Character.isLowSurrogate(decoded)) {
-                        invalid("unpaired surrogate escape");
                     }
-                } else if ("\"\\/bfnrt".indexOf(escape) < 0) {
-                    invalid("invalid string escape");
+                    default -> invalid("invalid string escape");
                 }
             }
             invalid("unterminated string");
+            return "";
         }
 
         private char parseUnicodeEscape() {
@@ -392,7 +583,7 @@ public final class AmeHost implements AutoCloseable {
             return (char) decoded;
         }
 
-        private void parseNumber() {
+        private BigDecimal parseNumber() {
             int start = offset;
             take('-');
             if (take('0')) {
@@ -410,6 +601,7 @@ public final class AmeHost implements AutoCloseable {
                 requireDigit();
                 while (offset < source.length() && isDigit(source.charAt(offset))) offset++;
             }
+            if (offset - start > 1024) invalid("number is too long");
             BigDecimal number;
             try {
                 number = new BigDecimal(source.substring(start, offset));
@@ -423,6 +615,7 @@ public final class AmeHost implements AutoCloseable {
             if (!Double.isFinite(number.doubleValue())) {
                 invalid("binding floats must be finite");
             }
+            return number;
         }
 
         private void literal(String expected) {
