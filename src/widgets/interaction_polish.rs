@@ -47,6 +47,20 @@ pub(crate) enum InteractiveThemeMode {
     Light,
 }
 
+/// Resolves the interaction tint polarity from the active theme's canvas
+/// luminance so renderers follow the theme instead of assuming dark.
+pub(crate) fn interactive_theme_mode_for(theme: &crate::theme::Theme) -> InteractiveThemeMode {
+    let background = theme.background.to_rgba8();
+    let luma = 0.299 * f32::from(background.r)
+        + 0.587 * f32::from(background.g)
+        + 0.114 * f32::from(background.b);
+    if luma >= 128.0 {
+        InteractiveThemeMode::Light
+    } else {
+        InteractiveThemeMode::Dark
+    }
+}
+
 /// Unified visual and timing tokens for a single interactive state.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct InteractiveStateTokens {
@@ -261,6 +275,37 @@ mod tests {
             assert_eq!(disabled.opacity, 0.45);
             assert_eq!(disabled.focus_ring_width_px, 0.0);
             assert_eq!(disabled.scale, 1.0);
+        }
+    }
+
+    #[test]
+    fn interactive_theme_mode_follows_active_theme() {
+        let light = crate::theme::Theme::light();
+        let dark = crate::theme::Theme::dark();
+        assert_eq!(
+            interactive_theme_mode_for(&light),
+            InteractiveThemeMode::Light
+        );
+        assert_eq!(interactive_theme_mode_for(&dark), InteractiveThemeMode::Dark);
+        assert_eq!(
+            interactive_theme_mode_for(&crate::theme::Theme::default()),
+            InteractiveThemeMode::Light
+        );
+    }
+
+    #[test]
+    fn light_theme_controls_receive_light_hover_and_press_tokens() {
+        let light_mode = interactive_theme_mode_for(&crate::theme::Theme::light());
+        for surface in [
+            InteractiveSurfaceKind::Button,
+            InteractiveSurfaceKind::Toggle,
+        ] {
+            let hovered =
+                interactive_state_tokens(surface, InteractiveStateKind::Hovered, light_mode);
+            let pressed =
+                interactive_state_tokens(surface, InteractiveStateKind::Pressed, light_mode);
+            assert!((hovered.surface_tint_alpha - 0.05).abs() < 1e-6);
+            assert!((pressed.surface_tint_alpha - 0.10).abs() < 1e-6);
         }
     }
 

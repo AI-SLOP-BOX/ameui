@@ -83,15 +83,17 @@ impl WidgetRenderer {
                     corner_radius,
                 );
                 let locked = *disabled || *loading;
+                let theme_mode =
+                    crate::widgets::interaction_polish::interactive_theme_mode_for(theme);
                 let pressed_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
                     crate::widgets::interaction_polish::InteractiveSurfaceKind::Button,
                     crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
-                    crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+                    theme_mode,
                 );
                 let focused_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
                     crate::widgets::interaction_polish::InteractiveSurfaceKind::Button,
                     crate::widgets::interaction_polish::InteractiveStateKind::Focused,
-                    crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+                    theme_mode,
                 );
                 let now = self.animation_now();
                 let entry = self

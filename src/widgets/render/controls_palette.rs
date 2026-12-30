@@ -26,7 +26,7 @@ impl WidgetRenderer {
                     f64::from(y),
                     f64::from(x + width),
                     f64::from(y + bounds.size.height),
-                    7.0,
+                    theme.control_radius,
                 );
                 let focused = !disabled && self.focused_button.as_ref() == Some(&node.identity);
                 scene.fill(
