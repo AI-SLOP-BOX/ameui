@@ -673,13 +673,18 @@ pub(crate) fn evaluate_frame(
         assertions.push(entry);
     }
 
-    if opts.bench_interaction && !opts.bench_interaction_samples.is_empty() {
+    if opts.bench_interaction && (!opts.bench_interaction_samples.is_empty() || !opts.sweep_scroll)
+    {
         let mut samples_ms = opts.bench_interaction_samples.clone();
         samples_ms.sort_by(f64::total_cmp);
         let p50_ms = percentile_ms(&samples_ms, 0.50);
         let p95_ms = percentile_ms(&samples_ms, 0.95);
         let max_ms = samples_ms.last().copied().unwrap_or(0.0);
-        let mean_ms = samples_ms.iter().sum::<f64>() / samples_ms.len() as f64;
+        let mean_ms = if samples_ms.is_empty() {
+            0.0
+        } else {
+            samples_ms.iter().sum::<f64>() / samples_ms.len() as f64
+        };
         let budget_ok = opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
         let passed = !samples_ms.is_empty() && budget_ok;
         all_passed &= passed;
