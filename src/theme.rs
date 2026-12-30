@@ -1,11 +1,11 @@
 //! Semantic color palettes shared by the built-in renderer.
 //!
-//! Both built-in palettes are derived from the **Linear design system**, not
-//! from any of our own projects. [`Theme::dark`] uses Linear's near-black token
+//! Both built-in palettes derive their neutral ladders from the **Linear design
+//! system**, not from any of our own projects, while the default accent is a
+//! modern azure-blue (`#02A5E7` dark, `#0277B5` light) that moves beyond the
+//! flat indigo primary buttons. [`Theme::dark`] uses Linear's near-black token
 //! ladder; [`Theme::light`] uses Linear's *inverse* tokens — a near-white
-//! canvas, surfaces one step down in brightness, light hairlines — and the
-//! **same** lavender-blue accent `#5e6ad2`, since Linear keeps one brand hue
-//! across modes. Attribution:
+//! canvas, surfaces one step down in brightness, light hairlines. Attribution:
 //!
 //! - Linear's redesign write-ups, "How we redesigned the Linear UI (part II)"
 //!   (2024-03-28, <https://linear.app/blog/how-we-redesigned-the-linear-ui>)
@@ -17,13 +17,11 @@
 //! - The measured token ladder transcribed into `DESIGN.md` (V1–V4):
 //!   Canvas/Void `#08090a`, Carbon `#0f1011`, Surface 2–4 `#141516` /
 //!   `#18191a` / `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`,
-//!   Tertiary `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, and the restrained
-//!   lavender-blue accent `#5e6ad2`.
+//!   Tertiary `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`.
 //! - Linear's published light / inverse tokens (`DESIGN.md` and the product
 //!   light theme): inverse-canvas `#ffffff`, inverse-surface-1 `#f5f6f6`,
 //!   surface 2 `#f6f7f7` / `#e6e8eb`, light hairline `#e2e4e9`, focus/input
-//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`,
-//!   and the one shared accent `#5e6ad2` (white text on it is 4.70:1 AA).
+//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`.
 //!
 //! The dark ladder avoids pure `#000`; the light inverse-canvas is intentionally
 //! near-white `#ffffff`. Neither mode uses a brand orange or a loud macOS blue.
@@ -148,8 +146,8 @@ impl Theme {
     /// Calm, light palette for productivity apps and the Ame starter app.
     ///
     /// Linear's inverse tokens: a near-white canvas with surfaces one step
-    /// down in brightness, light hairlines, and the **same** lavender-blue
-    /// accent as [`Theme::dark`] (Linear keeps one brand hue across modes).
+    /// down in brightness, light hairlines, and a modern azure-blue accent
+    /// matching [`Theme::dark`]'s hue family.
     /// Typography is the same shared ladder as the dark preset: colour, radii
     /// and padding may change with mode, but the type rhythm must not.
     pub const fn light() -> Self {
@@ -172,24 +170,24 @@ impl Theme {
             text: Color::from_rgb8(20, 24, 31),             // #14181f obsidian ink
             secondary_text: Color::from_rgb8(95, 102, 114), // #5f6672 muted secondary
             placeholder_text: Color::from_rgb8(111, 118, 129), // #6f7681 (4.58:1 AA on white)
-            accent: Color::from_rgb8(79, 91, 196),          // #4f5bc4 AA accent fill (5.79:1)
-            accent_hover: Color::from_rgb8(68, 79, 179),    // #444fb3 (6.96:1)
-            accent_pressed: Color::from_rgb8(56, 67, 156),  // #38439c (8.57:1)
-            accent_text: Color::from_rgb8(255, 255, 255),   // #ffffff crisp ink on accent
-            secondary_button: Color::from_rgb8(233, 236, 239), // #e9ecef distinct from surface #f5f6f6
-            secondary_button_hover: Color::from_rgb8(221, 225, 230), // #dde1e6
-            secondary_button_pressed: Color::from_rgb8(207, 213, 220), // #cfd5dc
+            accent: Color::from_rgb8(2, 119, 181), // #0277b5 azure-blue accent fill (4.87:1 AA)
+            accent_hover: Color::from_rgb8(1, 103, 158), // #01679e (6.11:1)
+            accent_pressed: Color::from_rgb8(1, 87, 135), // #015787 (7.74:1)
+            accent_text: Color::from_rgb8(255, 255, 255), // #ffffff crisp ink on accent
+            secondary_button: Color::from_rgb8(244, 244, 245), // #f4f4f5 calmer neutral, crisp border
+            secondary_button_hover: Color::from_rgb8(233, 236, 239), // #e9ecef
+            secondary_button_pressed: Color::from_rgb8(221, 225, 230), // #dde1e6
             secondary_button_text: Color::from_rgb8(29, 32, 38), // #1d2026
             destructive_button: Color::from_rgb8(253, 236, 238), // #fdecee faint red wash
             destructive_button_hover: Color::from_rgb8(251, 220, 224), // #fbdce0
             destructive_button_pressed: Color::from_rgb8(247, 201, 207), // #f7c9cf
-            destructive_text: Color::from_rgb8(180, 35, 44), // #b4232c (>= 4.5:1 AA across states)
+            destructive_text: Color::from_rgb8(176, 31, 40), // #b01f28 (>= 4.5:1 AA across states)
             disabled_button: Color::from_rgb8(238, 240, 242), // #eef0f2
             disabled_text: Color::from_rgb8(138, 143, 152),  // #8a8f98 muted
             input_background: Color::from_rgb8(255, 255, 255), // #ffffff on canvas
-            input_border: Color::from_rgba8(0, 0, 0, 31), // black @ ~12% translucent input edge (#600)
-            selection: Color::from_rgba8(79, 91, 196, 51),
-            focus_ring: Color::from_rgb8(79, 91, 196), // #4f5bc4 matches primary accent
+            input_border: Color::from_rgba8(0, 0, 0, 48),    // black @ ~19% translucent input edge
+            selection: Color::from_rgba8(2, 119, 181, 51),
+            focus_ring: Color::from_rgb8(2, 119, 181), // #0277b5 matches primary accent
             ime_underline: Color::from_rgb8(82, 88, 102), // #525866 neutral slate
         }
     }
@@ -200,9 +198,9 @@ impl Theme {
     /// "less chrome in the neutrals" rule) and hierarchy comes from brightness:
     /// Canvas Void `#08090a` → Carbon `#0f1011` → hairline `#23252a` → Ink
     /// `#f7f8f8`. Hairline-thin borders and a four-step surface ladder carry
-    /// depth; the single accent is Linear's lavender-blue `#5e6ad2`, quieter
-    /// than the rejected macOS `#0a84ff` and never a brand orange. Shells are
-    /// softly rounded (12px) while controls stay at 6px.
+    /// depth; the default accent is a crisp azure-blue `#02A5E7` with dark ink,
+    /// quieter than the rejected macOS `#0a84ff` and never a brand orange.
+    /// Shells are softly rounded (14px) while controls stay at 8px.
     pub const fn dark() -> Self {
         Self {
             density: UiDensity::Standard,
@@ -221,26 +219,26 @@ impl Theme {
             surface_border: Color::from_rgba8(255, 255, 255, 33), // white @ ~13% translucent hairline (#600)
             text: Color::from_rgb8(230, 232, 236),                // #e6e8ec crisp ink
             secondary_text: Color::from_rgb8(155, 161, 169),      // #9ba1a9 muted secondary
-            placeholder_text: Color::from_rgb8(109, 111, 117),    // #6d6f75 dim placeholder
-            accent: Color::from_rgb8(94, 106, 210), // #5e6ad2 lavender-blue accent (4.70:1 AA)
-            accent_hover: Color::from_rgb8(81, 93, 196), // #515dc4 (5.66:1 AA)
-            accent_pressed: Color::from_rgb8(67, 79, 176), // #434fb0 (7.04:1 AA)
-            accent_text: Color::from_rgb8(255, 255, 255), // #ffffff crisp ink on accent
-            secondary_button: Color::from_rgb8(34, 36, 40), // #222428 distinct from surface #0f1011
-            secondary_button_hover: Color::from_rgb8(44, 47, 54), // #2c2f36
-            secondary_button_pressed: Color::from_rgb8(56, 59, 68), // #383b44
+            placeholder_text: Color::from_rgb8(130, 133, 143), // #82858f (4.74:1 AA on input field)
+            accent: Color::from_rgb8(2, 165, 231), // #02a5e7 azure-blue accent (6.74:1 AA with dark ink)
+            accent_hover: Color::from_rgb8(47, 184, 238), // #2fb8ee (8.24:1 AA)
+            accent_pressed: Color::from_rgb8(1, 142, 197), // #018ec5 (5.09:1 AA)
+            accent_text: Color::from_rgb8(6, 19, 28), // #06131c crisp dark ink on bright accent
+            secondary_button: Color::from_rgb8(50, 54, 64), // #323640 distinct from surface #1a1e25
+            secondary_button_hover: Color::from_rgb8(59, 64, 75), // #3b404b
+            secondary_button_pressed: Color::from_rgb8(69, 74, 87), // #454a57
             secondary_button_text: Color::from_rgb8(230, 234, 240), // #e6eaf0
             // Restrained dark red fill with AA-compliant coral-red ink across all states.
             destructive_button: Color::from_rgb8(59, 35, 38), // #3b2326
             destructive_button_hover: Color::from_rgb8(77, 45, 49), // #4d2d31
             destructive_button_pressed: Color::from_rgb8(94, 55, 59), // #5e373b
-            destructive_text: Color::from_rgb8(255, 138, 142), // #ff8a8e (>= 4.6:1 AA across states)
+            destructive_text: Color::from_rgb8(255, 148, 152), // #ff9498 (>= 4.5:1 AA across states)
             disabled_button: Color::from_rgb8(20, 21, 22),     // #141516 Surface 2
             disabled_text: Color::from_rgb8(98, 102, 109),     // #62666d tertiary
             input_background: Color::from_rgb8(22, 26, 32),    // #161a20 inset field
-            input_border: Color::from_rgba8(255, 255, 255, 41), // white @ ~16% translucent input edge (#600)
-            selection: Color::from_rgba8(94, 106, 210, 72),
-            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2 matches primary accent
+            input_border: Color::from_rgba8(255, 255, 255, 64), // white @ ~25% translucent input edge
+            selection: Color::from_rgba8(2, 165, 231, 72),
+            focus_ring: Color::from_rgb8(2, 165, 231), // #02a5e7 matches primary accent
             ime_underline: Color::from_rgb8(180, 186, 198), // #b4bac6 neutral slate
         }
     }
@@ -632,13 +630,13 @@ impl Default for Theme {
 mod default_palette_tests {
     use super::*;
 
-    /// REQ-528 + Linear-derived palettes: dark is a tinted near-black neutral
+    /// REQ-528 + Linear-derived neutral ladders: dark is a tinted near-black
     /// ladder and light is its inverse-token near-white counterpart, both with
-    /// the one restrained lavender-blue accent. Brand oranges remain available
+    /// the modern azure-blue primary accent. Brand oranges remain available
     /// via `orange_soft()` and `.with_accent(...)`, so this only pins the
     /// shipped defaults.
     #[test]
-    fn default_themes_use_tinted_surfaces_and_linear_accent() {
+    fn default_themes_use_tinted_surfaces_and_modern_accent() {
         for theme in [Theme::dark(), Theme::light()] {
             assert!(theme.accent != theme.background);
             assert!(theme.surface != theme.accent);
@@ -651,20 +649,133 @@ mod default_palette_tests {
         assert_eq!(dark.surface_border, Color::from_rgba8(255, 255, 255, 33));
         assert_eq!(dark.text, Color::from_rgb8(230, 232, 236));
         assert_eq!(dark.secondary_text, Color::from_rgb8(155, 161, 169));
-        assert_eq!(dark.accent, Color::from_rgb8(94, 106, 210));
-        assert_eq!(Theme::light().accent, Color::from_rgb8(79, 91, 196));
+        assert_eq!(dark.accent, Color::from_rgb8(2, 165, 231));
+        assert_eq!(dark.accent_text, Color::from_rgb8(6, 19, 28));
+        assert_eq!(Theme::light().accent, Color::from_rgb8(2, 119, 181));
         assert_eq!(Theme::light().background, Color::from_rgb8(248, 249, 250));
         assert_eq!(Theme::light().surface, Color::from_rgb8(255, 255, 255));
         assert_eq!(
             Theme::light().surface_border,
             Color::from_rgba8(0, 0, 0, 23)
         );
-        assert_eq!(Theme::light().input_border, Color::from_rgba8(0, 0, 0, 31));
-        assert_eq!(dark.input_border, Color::from_rgba8(255, 255, 255, 41));
+        assert_eq!(Theme::light().input_border, Color::from_rgba8(0, 0, 0, 48));
+        assert_eq!(dark.input_border, Color::from_rgba8(255, 255, 255, 64));
         assert_eq!(dark.panel_radius, 14.0);
         assert_eq!(dark.control_radius, 8.0);
         assert_eq!(dark.input_radius, 8.0);
         assert_eq!(Theme::orange_soft().accent, Color::from_rgb8(245, 130, 68));
+    }
+
+    fn rgb_f32(color: Color) -> [f32; 3] {
+        let [r, g, b, _] = color.to_rgba8().to_u8_array();
+        [
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+        ]
+    }
+
+    fn contrast(a: Color, b: Color) -> f64 {
+        crate::oklch::contrast_ratio(rgb_f32(a), rgb_f32(b))
+    }
+
+    fn composite(overlay: Color, backdrop: Color) -> Color {
+        let fg = overlay.to_rgba8();
+        let bg = backdrop.to_rgba8();
+        let alpha = f64::from(fg.a) / 255.0;
+        let mix = |f: u8, b: u8| -> u8 {
+            (f64::from(f) * alpha + f64::from(b) * (1.0 - alpha))
+                .round()
+                .clamp(0.0, 255.0) as u8
+        };
+        Color::from_rgb8(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
+    }
+
+    #[test]
+    fn default_primary_button_text_meets_aa_in_every_state() {
+        for theme in [Theme::dark(), Theme::light()] {
+            for (state, background) in [
+                ("rest", theme.accent),
+                ("hover", theme.accent_hover),
+                ("pressed", theme.accent_pressed),
+            ] {
+                let ratio = contrast(theme.accent_text, background);
+                assert!(
+                    ratio >= 4.5,
+                    "accent_text on {state} accent must meet AA: {ratio:.2}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dark_secondary_button_separates_from_surface() {
+        let theme = Theme::dark();
+        let rest = contrast(theme.secondary_button, theme.surface);
+        let hover = contrast(theme.secondary_button_hover, theme.surface);
+        let pressed = contrast(theme.secondary_button_pressed, theme.surface);
+        assert!(rest >= 1.3, "dark secondary button vs surface: {rest:.2}");
+        assert!(
+            hover > rest,
+            "hover must lift further: {hover:.2} > {rest:.2}"
+        );
+        assert!(
+            pressed > hover,
+            "pressed must remain visible: {pressed:.2} > {hover:.2}"
+        );
+        for state in [
+            theme.secondary_button,
+            theme.secondary_button_hover,
+            theme.secondary_button_pressed,
+        ] {
+            assert!(
+                contrast(theme.secondary_button_text, state) >= 4.5,
+                "secondary button text must meet AA on every state"
+            );
+        }
+    }
+
+    #[test]
+    fn dark_placeholder_text_meets_aa_on_input_field() {
+        let theme = Theme::dark();
+        let ratio = contrast(theme.placeholder_text, theme.input_background);
+        assert!(ratio >= 4.5, "dark placeholder on input field: {ratio:.2}");
+    }
+
+    #[test]
+    fn destructive_button_text_meets_aa_in_every_state() {
+        for theme in [Theme::dark(), Theme::light()] {
+            for (state, background) in [
+                ("rest", theme.destructive_button),
+                ("hover", theme.destructive_button_hover),
+                ("pressed", theme.destructive_button_pressed),
+            ] {
+                let ratio = contrast(theme.destructive_text, background);
+                assert!(
+                    ratio >= 4.5,
+                    "destructive_text on {state} surface must meet AA: {ratio:.2}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn input_field_borders_are_clearly_visible() {
+        let dark = Theme::dark();
+        let dark_edge = composite(dark.input_border, dark.surface);
+        let dark_ratio = contrast(dark_edge, dark.surface);
+        assert!(
+            dark_ratio >= 2.0,
+            "dark input border against surface: {dark_ratio:.2}"
+        );
+
+        let light = Theme::light();
+        let light_edge = composite(light.input_border, light.surface);
+        let light_ratio = contrast(light_edge, light.surface);
+        assert!(
+            light_ratio >= 1.5,
+            "light input border against surface: {light_ratio:.2}"
+        );
     }
 }
 
