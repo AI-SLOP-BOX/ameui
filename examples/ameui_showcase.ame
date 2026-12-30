@@ -1,5 +1,5 @@
 // Daily-use AmeUI showcase: compact inspector scrubs, two-way table selection,
-// single shared #5e6ad2 accent, dark Linear token ladder.
+// modern shared #02a5e7 azure accent, dark Linear token ladder.
 app AmeuiShowcase {
   window { title: "AmeUI — Daily Use" size: 1280, 800 min_size: 900, 600 }
   theme dark;

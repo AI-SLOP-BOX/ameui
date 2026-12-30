@@ -152,7 +152,7 @@ They are a *reference*, not literals to scatter through components (V2):
 | Primary text | Ink | `#f7f8f8` |
 | Secondary text | — | `#d0d6e0` |
 | Muted text | — | `#8a8f98` |
-| Accent (restrained) | Lavender-blue | `#5e6ad2` |
+| Accent (modern) | Azure-blue | `#02A5E7` (dark) / `#0277B5` (light) |
 | Primary action | Action | `#e5e5e6` (on `#111111`) |
 | Positive / Negative | — | `#83dcdc` / `#f34e52` |
 
