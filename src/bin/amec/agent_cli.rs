@@ -79,7 +79,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             value_arg_indices.insert(idx + 1);
         }
     }
-    let mut paths: Vec<&String> = Vec::new();
+    let mut paths: Vec<String> = Vec::new();
     for (idx, item) in rest.iter().enumerate() {
         if value_arg_indices.contains(&idx) {
             continue;
@@ -88,7 +88,15 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             "--format" | "--scenario" | "--translations" | "--locales" | "--dry-run"
             | "--strict-locales" | "--strict" | "--lib" => {}
             other if other.ends_with(".ame") => {
-                paths.push(item);
+                paths.push(item.clone());
+            }
+            other if std::path::Path::new(other).is_dir() => {
+                let mut files = Vec::new();
+                crate::doctor::collect_ame_files(std::path::Path::new(other), &mut files)?;
+                files.sort();
+                for file in files {
+                    paths.push(file.to_string_lossy().into_owned());
+                }
             }
             other => {
                 let message = format!("unexpected check argument `{other}`");
@@ -179,10 +187,10 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     };
 
     const MAX_AGENT_CLI_BYTES: u64 = 16 * 1024 * 1024;
-    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_AGENT_CLI_BYTES {
+    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > MAX_AGENT_CLI_BYTES {
         return Err(format!("{path}: file exceeds 16 MiB limit"));
     }
-    let source = match std::fs::read_to_string(path) {
+    let source = match std::fs::read_to_string(&path) {
         Ok(source) => source,
         Err(error) => {
             let message = format!("{path}: {error}");
@@ -204,11 +212,31 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
     let mut runtime = match if lib_mode {
-        compile_library_file(path, &sources)
+        compile_library_file(&path, &sources)
     } else {
-        compile_file_with_translations(path, &sources)
+        compile_file_with_translations(&path, &sources)
     } {
         Ok(runtime) => runtime,
+        Err(diagnostic)
+            if diagnostic.message == "expected `app`"
+                && crate::doctor::is_valid_module_fragment(&source) =>
+        {
+            if format == "json" {
+                print_json(&json!({
+                    "status": "ok",
+                    "format": "json",
+                    "app_name": path,
+                    "window_title": "module",
+                    "edition": "module",
+                    "diagnostics": [],
+                    "locale_warnings": [],
+                    "icon_contrast_warnings": [],
+                }));
+            } else {
+                println!("{path}: ok (module)");
+            }
+            return Ok(());
+        }
         Err(diagnostic) => {
             if format == "json" {
                 print_json(&json!({
