@@ -12,7 +12,7 @@ pub(super) fn usage() -> String {
   amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR] [--minimal] [--platform native|wasm32] [--manifest FILE.json]  (static view tree transpile; --minimal resolves an opt-level=z + LTO + strip + unused-asset-exclusion profile, with wasm-opt -Oz on wasm32, recorded in the manifest)
   amec build FILE.ame --target bytecode -o OUT.amec [--minimal] [--manifest FILE.json]  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)
-  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]\n  amec run FILE.ame\n  amec --help"
+  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec pack FILE.ame [-o OUT.amec]\n  amec verify-dump DUMP.json  (validate a Rust-host layout dump and report quality gates)\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 
@@ -42,7 +42,6 @@ Viewport and output:
   --approve-baseline PATH    bless the current capture as the baseline
   --diff PATH                write a diff image against the baseline
   --scroll-x X --scroll-y Y  scroll into view before capture
-  --output PATH              write the JSON report to a file
   --output json|summary|compact|quiet  select output format or suppress stdout
   --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
 
@@ -187,5 +186,22 @@ mod drag_cli_tests {
         assert!(usage.contains("--drag-steps N"));
         assert!(usage.contains("--assert-no-overlap FIRST::SECOND"));
         assert!(usage.contains("--content-max-width PX|none"));
+    }
+
+    #[test]
+    fn help_text_matches_supported_subcommand_flags() {
+        let measure = super::measure_usage();
+        assert!(
+            !measure.contains("--output PATH"),
+            "measure --output only accepts json|summary|compact|quiet"
+        );
+        let visual = crate::visual::usage();
+        assert!(visual.contains("--mask SPEC"));
+        assert!(visual.contains("--ame FILE.ame"));
+        assert!(visual.contains("--report-html PATH"));
+        assert!(crate::record::usage().contains("--transparent"));
+        let global = super::usage();
+        assert!(global.contains("amec verify-dump DUMP.json"));
+        assert!(global.contains("amec pack FILE.ame"));
     }
 }

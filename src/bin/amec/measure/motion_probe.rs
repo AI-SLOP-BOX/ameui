@@ -466,6 +466,7 @@ mod tests {
     fn active_opacity_transition_at_end_is_not_settled() {
         let active_flag = evaluate_probe_outcome(ProbeOutcomeInput {
             any_animation_seen: true,
+            any_visual_or_geom_change: true,
             first_frame_changed: true,
             last_active: true,
             ..base_input()

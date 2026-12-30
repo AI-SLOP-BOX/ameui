@@ -10,17 +10,11 @@ REMOTE_WORK="~/work/ameui"
 
 MODE="${1:-check}" # "check" または "test"
 
-echo "==> Syncing workspace (src/ & tests/) to Linux..."
+echo "==> Syncing workspace to Linux..."
 rsync -az --delete \
   --exclude='.git' \
   --exclude='target' \
-  "$PROJECT_DIR/src/" "$HOST:$REMOTE_WORK/src/"
-rsync -az --delete \
-  --exclude='.git' \
-  --exclude='target' \
-  "$PROJECT_DIR/tests/" "$HOST:$REMOTE_WORK/tests/"
-rsync -az \
-  "$PROJECT_DIR/Cargo.toml" "$HOST:$REMOTE_WORK/Cargo.toml"
+  "$PROJECT_DIR/" "$HOST:$REMOTE_WORK/"
 
 if [ "$MODE" = "test" ]; then
   echo "==> Running 'cargo test --lib' on Linux..."
