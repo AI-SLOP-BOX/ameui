@@ -83,7 +83,7 @@ impl BarcodeScannerError {
 }
 
 /// Host backend contract for camera-based QR / barcode scanning.
-pub trait BarcodeScannerBackend {
+pub trait BarcodeScannerBackend: Send + Sync {
     /// Starts scanning for the requested `formats` (all supported when empty).
     fn start_scan(&self, formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError>;
 
@@ -92,6 +92,66 @@ pub trait BarcodeScannerBackend {
 
     /// Polls the next decoded barcode result, if any.
     fn poll_result(&self) -> Option<BarcodeResult>;
+}
+
+type HostBarcodeScannerBackend = std::sync::Arc<dyn BarcodeScannerBackend>;
+
+static HOST_BARCODE_SCANNER_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostBarcodeScannerBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_barcode_scanner_slot() -> &'static std::sync::Mutex<Option<HostBarcodeScannerBackend>> {
+    HOST_BARCODE_SCANNER_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host barcode scanner backend (for example an
+/// Android ML Kit / CameraX or iOS `AVCaptureMetadataOutput` shim).
+/// Registering `None` clears the host backend, causing
+/// [`NativeBarcodeScannerBackend`] to return
+/// [`BarcodeScannerError::Unsupported`].
+pub fn register_host_barcode_scanner_backend(
+    backend: Option<std::sync::Arc<dyn BarcodeScannerBackend>>,
+) {
+    if let Ok(mut slot) = host_barcode_scanner_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native barcode scanner backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards scan lifecycle and result polling.
+/// - No adapter registered: returns explicit
+///   [`BarcodeScannerError::Unsupported`] and no results.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeBarcodeScannerBackend;
+
+impl BarcodeScannerBackend for NativeBarcodeScannerBackend {
+    fn start_scan(&self, formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
+        let Ok(slot) = host_barcode_scanner_slot().lock() else {
+            return Err(BarcodeScannerError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.start_scan(formats),
+            None => Err(BarcodeScannerError::Unsupported),
+        }
+    }
+
+    fn stop_scan(&self) -> Result<(), BarcodeScannerError> {
+        let Ok(slot) = host_barcode_scanner_slot().lock() else {
+            return Err(BarcodeScannerError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.stop_scan(),
+            None => Err(BarcodeScannerError::Unsupported),
+        }
+    }
+
+    fn poll_result(&self) -> Option<BarcodeResult> {
+        let Ok(slot) = host_barcode_scanner_slot().lock() else {
+            return None;
+        };
+        slot.as_ref().and_then(|backend| backend.poll_result())
+    }
 }
 
 /// Default no-op scanner backend returning `Unsupported`.

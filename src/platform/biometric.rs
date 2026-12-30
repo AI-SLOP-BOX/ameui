@@ -37,9 +37,57 @@ impl BiometricOutcome {
     }
 }
 
-pub trait BiometricBackend {
+pub trait BiometricBackend: Send + Sync {
     fn capability(&self) -> BiometricCapability;
     fn authenticate(&self, reason: &str) -> BiometricOutcome;
+}
+
+type HostBiometricBackend = std::sync::Arc<dyn BiometricBackend>;
+
+static HOST_BIOMETRIC_BACKEND: std::sync::OnceLock<std::sync::Mutex<Option<HostBiometricBackend>>> =
+    std::sync::OnceLock::new();
+
+fn host_biometric_slot() -> &'static std::sync::Mutex<Option<HostBiometricBackend>> {
+    HOST_BIOMETRIC_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host biometric backend (for example an Android
+/// `BiometricPrompt` or iOS `LAContext` shim). Registering `None` clears the
+/// host backend, causing [`NativeBiometricBackend`] to report
+/// [`BiometricCapability::Unavailable`] / [`BiometricOutcome::Unavailable`].
+pub fn register_host_biometric_backend(backend: Option<std::sync::Arc<dyn BiometricBackend>>) {
+    if let Ok(mut slot) = host_biometric_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native biometric backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards capability and authentication calls.
+/// - No adapter registered: reports unavailable without prompting.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeBiometricBackend;
+
+impl BiometricBackend for NativeBiometricBackend {
+    fn capability(&self) -> BiometricCapability {
+        let Ok(slot) = host_biometric_slot().lock() else {
+            return BiometricCapability::Unavailable;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.capability(),
+            None => BiometricCapability::Unavailable,
+        }
+    }
+
+    fn authenticate(&self, reason: &str) -> BiometricOutcome {
+        let Ok(slot) = host_biometric_slot().lock() else {
+            return BiometricOutcome::Unavailable;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.authenticate(reason),
+            None => BiometricOutcome::Unavailable,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]

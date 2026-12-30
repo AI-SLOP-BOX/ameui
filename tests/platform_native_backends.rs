@@ -402,3 +402,220 @@ app DarkBars {
         assert!(set_preferred_orientation(ScreenOrientation::Landscape).is_err());
     }
 }
+
+#[test]
+fn mobile_host_hooks_forward_and_fall_back_to_unsupported() {
+    // Initial state: no host adapter registered, all hooks report Unsupported.
+    let biometric = NativeBiometricBackend;
+    assert_eq!(
+        biometric.capability(),
+        BiometricCapability::Unavailable
+    );
+    assert_eq!(
+        authenticate_biometric_with("Unlock", &biometric),
+        BiometricOutcome::Unavailable
+    );
+
+    let scanner = NativeBarcodeScannerBackend;
+    assert!(
+        scanner
+            .start_scan(&[BarcodeFormat::QrCode])
+            .unwrap_err()
+            .is_unsupported()
+    );
+    assert!(scanner.stop_scan().unwrap_err().is_unsupported());
+    assert_eq!(scanner.poll_result(), None);
+
+    let widget = NativeHomeWidgetBridge;
+    assert!(widget.set_value("k", "v").unwrap_err().is_unsupported());
+    assert!(widget.get_value("k").unwrap_err().is_unsupported());
+    assert!(widget.remove_value("k").unwrap_err().is_unsupported());
+    assert!(widget.reload(None).unwrap_err().is_unsupported());
+
+    let camera = NativeCameraBackend;
+    assert_eq!(
+        camera.start_preview(CameraFacing::Front),
+        Err(CameraError::Unsupported)
+    );
+    assert_eq!(camera.capture_photo(), Err(CameraError::Unsupported));
+    assert_eq!(camera.stop(), CameraState::Stopped);
+
+    let player = NativeVideoPlayerBackend;
+    assert_eq!(player.load("file:///demo.mp4"), Err(VideoError::Unsupported));
+    assert_eq!(player.set_playing(true), Err(VideoError::Unsupported));
+    assert_eq!(player.seek_ms(500), Err(VideoError::Unsupported));
+
+    // Register host adapters and verify forwarding.
+    struct FakeBiometric;
+    impl BiometricBackend for FakeBiometric {
+        fn capability(&self) -> BiometricCapability {
+            BiometricCapability::Available
+        }
+        fn authenticate(&self, reason: &str) -> BiometricOutcome {
+            if reason == "Unlock" {
+                BiometricOutcome::Success
+            } else {
+                BiometricOutcome::Failed
+            }
+        }
+    }
+    register_host_biometric_backend(Some(Arc::new(FakeBiometric)));
+    assert!(biometric.capability().is_available());
+    assert_eq!(
+        authenticate_biometric_with("Unlock", &biometric),
+        BiometricOutcome::Success
+    );
+
+    #[derive(Default)]
+    struct FakeScanner {
+        formats: Mutex<Vec<BarcodeFormat>>,
+        result: Mutex<Option<BarcodeResult>>,
+    }
+    impl BarcodeScannerBackend for FakeScanner {
+        fn start_scan(&self, formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
+            *self.formats.lock().unwrap() = formats.to_vec();
+            Ok(())
+        }
+        fn stop_scan(&self) -> Result<(), BarcodeScannerError> {
+            Ok(())
+        }
+        fn poll_result(&self) -> Option<BarcodeResult> {
+            self.result.lock().unwrap().clone()
+        }
+    }
+    let fake_scanner = Arc::new(FakeScanner::default());
+    *fake_scanner.result.lock().unwrap() = Some(BarcodeResult {
+        format: BarcodeFormat::QrCode,
+        value: "ameui://ok".to_owned(),
+    });
+    register_host_barcode_scanner_backend(Some(fake_scanner.clone()));
+    scanner
+        .start_scan(&[BarcodeFormat::Ean13, BarcodeFormat::QrCode])
+        .unwrap();
+    assert_eq!(
+        *fake_scanner.formats.lock().unwrap(),
+        vec![BarcodeFormat::Ean13, BarcodeFormat::QrCode]
+    );
+    assert_eq!(
+        scanner.poll_result(),
+        Some(BarcodeResult {
+            format: BarcodeFormat::QrCode,
+            value: "ameui://ok".to_owned(),
+        })
+    );
+    assert!(scanner.stop_scan().is_ok());
+
+    #[derive(Default)]
+    struct FakeWidget {
+        store: Mutex<std::collections::BTreeMap<String, String>>,
+        reloads: Mutex<Vec<Option<String>>>,
+    }
+    impl HomeWidgetBridge for FakeWidget {
+        fn set_value(&self, key: &str, value: &str) -> Result<(), HomeWidgetError> {
+            self.store
+                .lock()
+                .unwrap()
+                .insert(key.to_owned(), value.to_owned());
+            Ok(())
+        }
+        fn get_value(&self, key: &str) -> Result<Option<String>, HomeWidgetError> {
+            Ok(self.store.lock().unwrap().get(key).cloned())
+        }
+        fn remove_value(&self, key: &str) -> Result<(), HomeWidgetError> {
+            self.store.lock().unwrap().remove(key);
+            Ok(())
+        }
+        fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError> {
+            self.reloads
+                .lock()
+                .unwrap()
+                .push(widget_kind.map(str::to_owned));
+            Ok(())
+        }
+    }
+    let fake_widget = Arc::new(FakeWidget::default());
+    register_host_home_widget_bridge(Some(fake_widget.clone()));
+    set_and_reload(&widget, "headline", "Sunny", Some("WeatherWidget")).unwrap();
+    assert_eq!(widget.get_value("headline").unwrap(), Some("Sunny".to_owned()));
+    assert_eq!(
+        fake_widget.reloads.lock().unwrap().as_slice(),
+        &[Some("WeatherWidget".to_owned())]
+    );
+    widget.remove_value("headline").unwrap();
+    assert_eq!(widget.get_value("headline").unwrap(), None);
+
+    #[derive(Default)]
+    struct FakeCamera {
+        started: Mutex<Vec<CameraFacing>>,
+    }
+    impl CameraBackend for FakeCamera {
+        fn start_preview(&self, facing: CameraFacing) -> Result<CameraState, CameraError> {
+            self.started.lock().unwrap().push(facing);
+            Ok(CameraState::Previewing)
+        }
+        fn capture_photo(&self) -> Result<Vec<u8>, CameraError> {
+            Ok(vec![1, 2, 3])
+        }
+        fn stop(&self) -> CameraState {
+            CameraState::Stopped
+        }
+    }
+    let fake_camera = Arc::new(FakeCamera::default());
+    register_host_camera_backend(Some(fake_camera.clone()));
+    assert_eq!(
+        camera.start_preview(CameraFacing::Front),
+        Ok(CameraState::Previewing)
+    );
+    assert_eq!(*fake_camera.started.lock().unwrap(), vec![CameraFacing::Front]);
+    assert_eq!(camera.capture_photo(), Ok(vec![1, 2, 3]));
+    assert_eq!(camera.stop(), CameraState::Stopped);
+
+    struct FakePlayer;
+    impl VideoPlayerBackend for FakePlayer {
+        fn load(&self, uri: &str) -> Result<PlaybackState, VideoError> {
+            if uri.starts_with("file://") {
+                Ok(PlaybackState::Playing)
+            } else {
+                Err(VideoError::InvalidSource)
+            }
+        }
+        fn set_playing(&self, playing: bool) -> Result<PlaybackState, VideoError> {
+            Ok(if playing {
+                PlaybackState::Playing
+            } else {
+                PlaybackState::Paused
+            })
+        }
+        fn seek_ms(&self, position_ms: u64) -> Result<u64, VideoError> {
+            Ok(position_ms)
+        }
+    }
+    register_host_video_player_backend(Some(Arc::new(FakePlayer)));
+    assert_eq!(
+        player.load("file:///demo.mp4"),
+        Ok(PlaybackState::Playing)
+    );
+    assert_eq!(player.load("bad"), Err(VideoError::InvalidSource));
+    assert_eq!(player.set_playing(false), Ok(PlaybackState::Paused));
+    assert_eq!(player.seek_ms(750), Ok(750));
+
+    // Clearing the host adapter restores explicit Unsupported fallbacks.
+    register_host_biometric_backend(None);
+    register_host_barcode_scanner_backend(None);
+    register_host_home_widget_bridge(None);
+    register_host_camera_backend(None);
+    register_host_video_player_backend(None);
+    assert_eq!(
+        biometric.capability(),
+        BiometricCapability::Unavailable
+    );
+    assert!(
+        scanner
+            .start_scan(&[BarcodeFormat::QrCode])
+            .unwrap_err()
+            .is_unsupported()
+    );
+    assert!(widget.get_value("headline").unwrap_err().is_unsupported());
+    assert_eq!(camera.capture_photo(), Err(CameraError::Unsupported));
+    assert_eq!(player.load("file:///demo.mp4"), Err(VideoError::Unsupported));
+}
