@@ -182,6 +182,27 @@ fn intersect_rect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
     [x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)]
 }
 
+/// Returns the most frequent RGB color in the inclusive-exclusive box, breaking
+/// ties in row-major scan order so the result is deterministic.
+fn dominant_color(image: &image::RgbaImage, x0: u32, y0: u32, x1: u32, y1: u32) -> [u8; 3] {
+    let mut counts: std::collections::HashMap<[u8; 3], usize> = std::collections::HashMap::new();
+    let mut best = [0u8; 3];
+    let mut best_count = 0usize;
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let p = image.get_pixel(px, py).0;
+            let rgb = [p[0], p[1], p[2]];
+            let count = counts.entry(rgb).or_insert(0);
+            *count += 1;
+            if *count > best_count {
+                best = rgb;
+                best_count = *count;
+            }
+        }
+    }
+    best
+}
+
 /// Variant of [`audit_text_contrast`] that skips nodes known to be occluded by
 /// an opaque overlay or later z-order sibling (issue #595) and intersects
 /// sampled bounds with `report.paint_clips` visible bounds (issue #669).
@@ -267,10 +288,10 @@ pub fn audit_text_contrast_with_occluded(
             continue;
         }
 
-        // Estimate background from the top-left pixel of the sampled interior box,
-        // then find the pixel with maximum luminance contrast inside the box (the glyph ink).
-        let bg_px = image.get_pixel(x0, y0).0;
-        let bg = [bg_px[0], bg_px[1], bg_px[2]];
+        // Estimate background as the most frequent color in the sampled box, so a
+        // tight text bound whose top-left pixel is glyph ink still resolves the
+        // background vs. ink clusters, then find the maximum-contrast pixel (ink).
+        let bg = dominant_color(image, x0, y0, x1, y1);
         let mut best_ratio = 1.0_f64;
         for py in y0..y1 {
             for px in x0..x1 {
@@ -424,6 +445,66 @@ mod tests {
         let skipped = audit_text_contrast_with_occluded(&img, &report, 4.5, &occluded);
         assert_eq!(skipped.checked_texts, 0);
         assert_eq!(skipped.low_contrast_count, 0);
+    }
+
+    #[test]
+    fn tight_text_bounds_do_not_treat_glyph_ink_as_background() {
+        use crate::testing::{HeadlessMeasurementReport, HeadlessNodeMeasurement, LayoutMetrics};
+        use crate::view::ViewId;
+
+        let make_report = |bounds: [f32; 4]| HeadlessMeasurementReport {
+            viewport: [120, 40],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![HeadlessNodeMeasurement {
+                id: ViewId(21),
+                identity: Default::default(),
+                kind: "text".into(),
+                label: Some("Tight".into()),
+                input_text: None,
+                accessibility_name: None,
+                geometry: Some(LayoutMetrics {
+                    bounds,
+                    center: [bounds[0] + bounds[2] * 0.5, bounds[1] + bounds[3] * 0.5],
+                    parent_bounds: None,
+                    parent_center_delta: None,
+                    alignment_reference_bounds: None,
+                    alignment_center_delta: None,
+                }),
+                visual_bounds: Some(bounds),
+                animation: None,
+                animation_progress: None,
+                adaptive_grid: None,
+                text_baseline: None,
+                paint_centered: false,
+            }],
+        };
+
+        // High-contrast ink touching the top-left corner of a tight bounds box.
+        let mut img = image::RgbaImage::from_pixel(120, 40, image::Rgba([255, 255, 255, 255]));
+        for x in 10..40 {
+            for y in 10..22 {
+                img.put_pixel(x, y, image::Rgba([20, 20, 20, 255]));
+            }
+        }
+        let high = audit_text_contrast(&img, &make_report([10.0, 10.0, 60.0, 20.0]), 4.5);
+        assert_eq!(high.checked_texts, 1);
+        assert_eq!(high.low_contrast_count, 0);
+        assert!(high.min_contrast_ratio.unwrap() > 4.5);
+
+        // Low-contrast ink touching the same corner must still be flagged.
+        let mut low_img = image::RgbaImage::from_pixel(120, 40, image::Rgba([255, 255, 255, 255]));
+        for x in 10..40 {
+            for y in 10..22 {
+                low_img.put_pixel(x, y, image::Rgba([230, 230, 230, 255]));
+            }
+        }
+        let low = audit_text_contrast(&low_img, &make_report([10.0, 10.0, 60.0, 20.0]), 4.5);
+        assert_eq!(low.checked_texts, 1);
+        assert_eq!(low.low_contrast_count, 1);
     }
 
     #[test]
