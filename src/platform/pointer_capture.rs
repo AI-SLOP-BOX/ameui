@@ -66,6 +66,23 @@ pub struct CaptureWindowHandle {
     pub raw: usize,
 }
 
+/// Maximum samples buffered between [`PointerCaptureBackend::poll`] calls.
+/// When the queue is full the oldest sample is dropped so a stalled consumer
+/// cannot grow memory without bound.
+#[cfg(any(target_os = "macos", test))]
+const MAX_PENDING_POINTER_SAMPLES: usize = 256;
+
+#[cfg(any(target_os = "macos", test))]
+fn push_bounded_sample(
+    queue: &mut std::collections::VecDeque<PointerSample>,
+    sample: PointerSample,
+) {
+    while queue.len() >= MAX_PENDING_POINTER_SAMPLES {
+        queue.pop_front();
+    }
+    queue.push_back(sample);
+}
+
 /// Platform pointer-capture implementation.
 pub trait PointerCaptureBackend {
     fn start(&mut self, window: CaptureWindowHandle) -> Result<(), PointerCaptureError>;
@@ -201,10 +218,14 @@ impl<B: PointerCaptureBackend> Drop for PointerCaptureController<B> {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{CaptureWindowHandle, PointerCaptureBackend, PointerCaptureError, PointerCapturePhase, PointerSample};
+    use super::{
+        CaptureWindowHandle, PointerCaptureBackend, PointerCaptureError, PointerCapturePhase,
+        PointerSample, push_bounded_sample,
+    };
     use block2::StackBlock;
     use objc2::{rc::Retained, runtime::AnyObject};
     use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
+    use objc2_foundation::MainThreadMarker;
     use std::collections::VecDeque;
     use std::ptr::NonNull;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -229,8 +250,18 @@ mod macos {
 
     impl PointerCaptureBackend for NativePointerCaptureBackend {
         fn start(&mut self, _window: CaptureWindowHandle) -> Result<(), PointerCaptureError> {
-            if self.token.is_some() {
+            if MainThreadMarker::new().is_none() {
+                return Err(PointerCaptureError::Failed(
+                    "pointer capture must be started on the main thread".to_owned(),
+                ));
+            }
+            if self.is_active() {
                 return Ok(());
+            }
+            if let Some(token) = self.token.take() {
+                // SAFETY: this token came from AppKit and is removed on the
+                // main thread before installing a fresh monitor.
+                unsafe { NSEvent::removeMonitor(&token) };
             }
             let queue = Arc::clone(&self.queue);
             let active = Arc::clone(&self.active);
@@ -259,14 +290,16 @@ mod macos {
                 }
                 // SAFETY: locationInWindow is a screen point for global events.
                 let location = unsafe { event.locationInWindow() };
-                queue
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .push_back(PointerSample {
+                push_bounded_sample(
+                    &mut queue
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                    PointerSample {
                         x: location.x,
                         y: location.y,
                         phase,
-                    });
+                    },
+                );
             })
             .copy();
             let mask = NSEventMask::LeftMouseDragged
@@ -300,9 +333,12 @@ mod macos {
 
         fn release(&mut self) {
             self.active.store(false, Ordering::SeqCst);
-            if let Some(token) = self.token.take() {
-                // SAFETY: this token is the exact object AppKit returned.
-                unsafe { NSEvent::removeMonitor(&token) };
+            if MainThreadMarker::new().is_some() {
+                if let Some(token) = self.token.take() {
+                    // SAFETY: this token is the exact object AppKit returned
+                    // and we are on the main thread.
+                    unsafe { NSEvent::removeMonitor(&token) };
+                }
             }
             self.queue
                 .lock()
@@ -311,7 +347,20 @@ mod macos {
         }
 
         fn is_active(&self) -> bool {
-            self.token.is_some()
+            self.active.load(Ordering::SeqCst)
+        }
+    }
+
+    impl Drop for NativePointerCaptureBackend {
+        fn drop(&mut self) {
+            self.active.store(false, Ordering::SeqCst);
+            if MainThreadMarker::new().is_some() {
+                if let Some(token) = self.token.take() {
+                    // SAFETY: this token is the exact object AppKit returned
+                    // and we are on the main thread.
+                    unsafe { NSEvent::removeMonitor(&token) };
+                }
+            }
         }
     }
 }
@@ -547,5 +596,24 @@ mod tests {
         assert!(controller.cancel());
         assert!(!controller.is_active());
         assert!(!controller.cancel());
+    }
+
+    #[test]
+    fn pending_sample_queue_is_bounded_and_drops_oldest() {
+        let mut queue = VecDeque::new();
+        let total = MAX_PENDING_POINTER_SAMPLES + 5;
+        for index in 0..total {
+            push_bounded_sample(
+                &mut queue,
+                PointerSample {
+                    x: index as f64,
+                    y: 0.0,
+                    phase: PointerCapturePhase::Moved,
+                },
+            );
+        }
+        assert_eq!(queue.len(), MAX_PENDING_POINTER_SAMPLES);
+        assert_eq!(queue.front().unwrap().x, 5.0);
+        assert_eq!(queue.back().unwrap().x, (total - 1) as f64);
     }
 }

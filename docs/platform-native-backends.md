@@ -95,12 +95,29 @@ and confirm the Dynamic Island / Lock Screen entry disappears.
 - macOS: `NSWindow.alphaValue`, `NSWindow.ignoresMouseEvents`, and
   `NSApplication.requestUserAttention` / `cancelUserAttentionRequest`.
 - Windows: `SetLayeredWindowAttributes`, `WS_EX_TRANSPARENT | WS_EX_LAYERED`,
-  and `FlashWindowEx`.
+  and `FlashWindowEx`. Cursor hit-test updates clear `LastError` before
+  `GetWindowLongPtrW` / `SetWindowLongPtrW` and check it afterwards, so a
+  legitimate zero previous style is not treated as failure and a failed
+  disable-click-through call is reported just like a failed enable.
 - Linux: returns `Unsupported` for these effects (compositor/input-shape
   integration belongs to the host windowing adapter).
 - Native backends accept `NativeWindowTarget::Main` or a raw platform handle;
   null handles and non-finite/out-of-range opacity are rejected. Each tracker
   has `clear_on_close` to restore OS state when a window closes.
+
+## OS-level pointer capture (`pointer_capture.rs`)
+
+- macOS installs a global `NSEvent` monitor. `start` rejects off-main-thread
+  calls with `PointerCaptureError::Failed` instead of touching AppKit, and
+  `release` only calls `removeMonitor` on the main thread; an off-thread
+  release deactivates and clears queued samples, leaving the token for the next
+  main-thread `start` or backend drop to reclaim.
+- macOS buffers at most `MAX_PENDING_POINTER_SAMPLES` (256) samples between
+  `poll` calls, dropping the oldest so a stalled consumer cannot grow memory
+  without bound.
+- Windows uses `SetCapture` / `ReleaseCapture` with `GetCursorPos` and
+  `GetAsyncKeyState` polling.
+- Linux/X11/Wayland, mobile, and wasm return `PointerCaptureError::Unsupported`.
 
 ## Haptics and gamepad navigation (`haptics.rs`, `gamepad_nav.rs`)
 
