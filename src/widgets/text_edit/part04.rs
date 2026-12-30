@@ -264,8 +264,11 @@ impl WidgetRenderer {
             }
             i
         };
-        let cursor_range = cursor_range
-            .map(|(start, end)| (floor_boundary(&text, start), floor_boundary(&text, end)));
+        let cursor_range = cursor_range.map(|(start, end)| {
+            let start = floor_boundary(&text, start);
+            let end = floor_boundary(&text, end);
+            (start.min(end), start.max(end))
+        });
         // Drive the discrete IME timeline (REQ-384 ph3).
         let machine_changed = self.machines.ime.update_preedit(
             text.clone(),
