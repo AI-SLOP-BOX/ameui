@@ -2,6 +2,11 @@
 
 use super::{State, StateContext};
 use serde::{Serialize, de::DeserializeOwned};
+
+/// Upper bound for one persisted state JSON file. State files hold small UI
+/// values, so a larger payload is treated as corrupt/hostile input instead of
+/// being loaded monolithically into memory.
+const MAX_PERSISTED_STATE_BYTES: usize = 4 * 1024 * 1024;
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -84,9 +89,9 @@ impl PersistentStateContext {
             Ok(state) => Ok(state),
             Err(error) => {
                 let path = self.path_for(key)?;
-                // Only isolate files we could read: transient I/O errors must
+                // Only isolate files we could open: transient I/O errors must
                 // propagate rather than discard healthy persisted state.
-                if fs::read(&path).is_err() {
+                if fs::File::open(&path).is_err() {
                     return Err(error);
                 }
                 let _ = quarantine_corrupt_file(&path);
@@ -111,7 +116,7 @@ impl PersistentStateContext {
         F: FnMut(u32, serde_json::Value) -> Result<T, PersistentStateError>,
     {
         let path = self.path_for(key)?;
-        let value = match fs::read(&path) {
+        let value = match crate::atomic_file::read_file_bounded(&path, MAX_PERSISTED_STATE_BYTES) {
             Ok(bytes) => {
                 let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| {
                     PersistentStateError(format!(
@@ -336,7 +341,9 @@ fn write_json_atomically_versioned<T: Serialize>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Ordering, PersistentStateContext, StateContext, TEMP_FILE_ID, fs};
+    use super::{
+        MAX_PERSISTED_STATE_BYTES, Ordering, PersistentStateContext, StateContext, TEMP_FILE_ID, fs,
+    };
     use std::path::PathBuf;
 
     fn temp_directory() -> PathBuf {
@@ -386,6 +393,43 @@ mod tests {
         assert_eq!(
             fs::read_to_string(directory.join("preferences.json")).unwrap(),
             r#"{"version":4294967297,"data":true}"#
+        );
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn persisted_state_rejects_oversized_files_before_parsing() {
+        let directory = temp_directory();
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("preferences.json");
+        fs::File::create(&path)
+            .unwrap()
+            .set_len(MAX_PERSISTED_STATE_BYTES as u64 + 1)
+            .unwrap();
+        let context =
+            PersistentStateContext::at_directory(StateContext::default(), directory.clone());
+        let error = context
+            .persisted_state("preferences", false)
+            .err()
+            .expect("oversized persisted state must be rejected");
+        assert!(
+            error.to_string().contains("exceeds bounded read limit"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::metadata(&path).unwrap().len(),
+            MAX_PERSISTED_STATE_BYTES as u64 + 1
+        );
+
+        let recovered = context
+            .persisted_state_recovering("preferences", true)
+            .unwrap();
+        assert!(recovered.get());
+        assert!(
+            fs::read_dir(&directory)
+                .unwrap()
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().contains("corrupt-"))
         );
         let _ = fs::remove_dir_all(directory);
     }

@@ -321,18 +321,21 @@ impl EntitlementLedger {
             .map_err(|error| BillingError::Backend(format!("cannot parse ledger: {error}")))
     }
 
-    /// Writes the ledger JSON to `path`.
+    /// Writes the ledger JSON to `path` via an atomic temp-file replacement.
     pub fn save_to_path(&self, path: &Path) -> Result<(), BillingError> {
         let json = self.to_json()?;
-        std::fs::write(path, json)
+        crate::atomic_file::atomic_write(path, json.as_bytes())
             .map_err(|error| BillingError::Backend(format!("cannot write ledger: {error}")))
     }
 
-    /// Reads a ledger JSON file from `path`.
+    /// Reads a ledger JSON file from `path`, rejecting oversized input.
     pub fn load_from_path(path: &Path) -> Result<Self, BillingError> {
-        let json = std::fs::read_to_string(path)
+        const MAX_LEDGER_BYTES: usize = 1024 * 1024;
+        let bytes = crate::atomic_file::read_file_bounded(path, MAX_LEDGER_BYTES)
             .map_err(|error| BillingError::Backend(format!("cannot read ledger: {error}")))?;
-        Self::from_json(&json)
+        let json = std::str::from_utf8(&bytes)
+            .map_err(|error| BillingError::Backend(format!("cannot read ledger: {error}")))?;
+        Self::from_json(json)
     }
 }
 
@@ -472,6 +475,27 @@ mod tests {
         ledger.save_to_path(&path).unwrap();
         let loaded = EntitlementLedger::load_from_path(&path).unwrap();
         assert_eq!(loaded, ledger);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn ledger_load_rejects_oversized_files_without_truncating_saves() {
+        let path = std::env::temp_dir().join(format!(
+            "ameui-entitlement-oversized-{}-{}.json",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(1024 * 1024 + 1)
+            .unwrap();
+        let error = EntitlementLedger::load_from_path(&path)
+            .err()
+            .expect("oversized ledger must be rejected");
+        assert!(
+            format!("{error:?}").contains("exceeds bounded read limit"),
+            "{error:?}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 

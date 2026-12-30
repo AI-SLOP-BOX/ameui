@@ -75,6 +75,23 @@ mod tests {
     }
 
     #[test]
+    fn window_geometry_rejects_oversized_geometry_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "ame_ui_geometry_limit_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("geometry.json");
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(64 * 1024 + 1)
+            .unwrap();
+        assert!(WindowGeometry::load_from_path(&path).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn window_config_locale_builder_sets_host_preference() {
         let config = WindowConfig::default().locale("ja_JP.UTF-8");
         assert_eq!(config.locale.as_deref(), Some("ja_JP.UTF-8"));
@@ -418,8 +435,9 @@ impl WindowGeometry {
 
     /// Load persisted geometry from disk, returning `None` if absent or invalid.
     pub fn load_from_path(path: &std::path::Path) -> Option<Self> {
-        let raw = std::fs::read_to_string(path).ok()?;
-        let parsed: Self = serde_json::from_str(&raw).ok()?;
+        const MAX_GEOMETRY_BYTES: usize = 64 * 1024;
+        let raw = crate::atomic_file::read_file_bounded(path, MAX_GEOMETRY_BYTES).ok()?;
+        let parsed: Self = serde_json::from_slice(&raw).ok()?;
         if !parsed.width.is_finite()
             || !parsed.height.is_finite()
             || parsed.width <= 0.0

@@ -55,11 +55,14 @@ pub fn compare_snapshots(
 
 /// Save a rendered UI frame as a PNG, creating its parent directory if needed.
 /// This is shared by captured screenshots and approved visual-regression
-/// baselines so all AmeUI tooling uses the same PNG output path.
+/// baselines so all AmeUI tooling uses the same PNG output path. The encoded
+/// file is written atomically so a crash or write failure cannot truncate an
+/// existing baseline.
 pub fn save_snapshot_png(
     snapshot: &image::RgbaImage,
     path: impl AsRef<Path>,
 ) -> Result<(), String> {
+    use image::ImageEncoder as _;
     let path = path.as_ref();
     if let Some(parent) = path
         .parent()
@@ -68,8 +71,16 @@ pub fn save_snapshot_png(
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
-    snapshot
-        .save_with_format(path, image::ImageFormat::Png)
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(
+            snapshot.as_raw(),
+            snapshot.width(),
+            snapshot.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    crate::atomic_file::atomic_write(path, &bytes)
         .map_err(|error| format!("{}: {error}", path.display()))?;
     let meta = std::fs::metadata(path).map_err(|error| {
         format!(
@@ -195,4 +206,30 @@ pub(crate) fn read_snapshot_texture(
     buffer.unmap();
     image::RgbaImage::from_raw(width, height, pixels)
         .ok_or_else(|| UiTestError::Render("GPU readback returned an invalid image size".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_snapshot_png_replaces_existing_file_without_leaving_temps() {
+        let dir =
+            std::env::temp_dir().join(format!("ameui_snapshot_atomic_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join("frame.png");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"previous baseline").unwrap();
+        let snapshot = image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
+        save_snapshot_png(&snapshot, &path).expect("snapshot saves");
+        let decoded = image::open(&path).expect("saved PNG decodes");
+        assert_eq!((decoded.width(), decoded.height()), (2, 2));
+        let entries: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(entries.len(), 1, "leftover temp files: {entries:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

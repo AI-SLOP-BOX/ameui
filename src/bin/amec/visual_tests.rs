@@ -414,3 +414,50 @@ fn visual_reports_changed_ratio_and_writes_diff_overlay_png() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn png_ihdr_signature(width: u32, height: u32) -> Vec<u8> {
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    let mut ihdr = Vec::new();
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    let mut chunk = b"IHDR".to_vec();
+    chunk.extend_from_slice(&ihdr);
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    png.extend_from_slice(&(ihdr.len() as u32).to_be_bytes());
+    png.extend_from_slice(&chunk);
+    png.extend_from_slice(&crc32(&chunk).to_be_bytes());
+    png
+}
+
+#[test]
+fn visual_decode_rejects_oversized_png_dimensions() {
+    let dir = std::env::temp_dir().join(format!("amec_visual_limit_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("huge.png");
+    std::fs::write(&path, png_ihdr_signature(20_000, 20_000)).unwrap();
+    let error = visual::decode_rgba(&path)
+        .err()
+        .expect("oversized dimensions must be rejected before allocation");
+    assert!(
+        error.contains("limit")
+            || error.contains("dimension")
+            || error.contains("large"),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
