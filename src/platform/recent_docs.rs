@@ -393,14 +393,11 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
             let script = windows_recent_docs_add_script(&normalized);
-            let status = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .status()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
-            if status.success() {
+            if output.status.success() {
                 Ok(())
             } else {
                 Err(RecentDocsError::Backend(
@@ -436,17 +433,10 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
-            let status = std::process::Command::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-Command",
-                    windows_recent_docs_clear_script(),
-                ])
-                .creation_flags(0x0800_0000)
-                .status()
+            let output = super::cli_runner::powershell_command(windows_recent_docs_clear_script())
+                .run()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
-            if status.success() {
+            if output.status.success() {
                 Ok(())
             } else {
                 Err(RecentDocsError::Backend(
@@ -483,15 +473,8 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-Command",
-                    windows_recent_docs_list_script(),
-                ])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(windows_recent_docs_list_script())
+                .run()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
             if !output.status.success() {
                 return Err(RecentDocsError::Backend(
@@ -622,12 +605,17 @@ mod tests {
             "/src/platform/recent_docs.rs"
         ));
         let production = source.split("#[cfg(test)]").next().unwrap_or(source);
-        let calls = production.matches(r#"Command::new("powershell")"#).count();
+        let calls = production.matches("powershell_command(").count();
         assert!(calls >= 3);
         assert_eq!(
-            calls,
-            production.matches(".creation_flags(0x0800_0000)").count(),
-            "every Windows PowerShell call must set CREATE_NO_WINDOW"
+            production.matches(r#"Command::new("powershell")"#).count(),
+            0,
+            "Windows PowerShell calls must go through cli_runner::powershell_command"
+        );
+        assert_eq!(
+            production.matches(".creation_flags(").count(),
+            0,
+            "CREATE_NO_WINDOW is applied centrally by cli_runner"
         );
     }
 
