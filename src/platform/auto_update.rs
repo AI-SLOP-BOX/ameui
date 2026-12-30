@@ -3,6 +3,14 @@
 //! Defines manifest metadata, check outcomes, and signed-artifact verification
 //! hooks for desktop apps without pulling in a networking stack.
 
+use std::cmp::Ordering;
+
+const MAX_MANIFEST_JSON_BYTES: usize = 16 * 1024;
+const MAX_VERSION_LEN: usize = 64;
+const MAX_NOTES_LEN: usize = 8 * 1024;
+const MAX_URL_LEN: usize = 2048;
+const MAX_SIGNATURE_LEN: usize = 512;
+
 /// Metadata describing an available application release.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdateManifest {
@@ -71,55 +79,258 @@ pub fn evaluate_update_manifest(
     }
 }
 
-/// Compares dotted numeric versions (e.g. `1.2.3` vs `1.10.0`).
+struct ParsedVersion<'a> {
+    core: Vec<u64>,
+    prerelease: Vec<&'a str>,
+}
+
+fn is_valid_version_identifier(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn parse_version(version: &str) -> Option<ParsedVersion<'_>> {
+    let version = version.trim();
+    let version = version.strip_prefix(['v', 'V']).unwrap_or(version);
+    if version.is_empty()
+        || version.len() > MAX_VERSION_LEN
+        || version.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    let without_build = match version.split_once('+') {
+        Some((core, build)) => {
+            if !build.split('.').all(is_valid_version_identifier) {
+                return None;
+            }
+            core
+        }
+        None => version,
+    };
+    let (core, prerelease) = match without_build.split_once('-') {
+        Some((core, prerelease)) => (core, Some(prerelease)),
+        None => (without_build, None),
+    };
+    let core = core
+        .split('.')
+        .map(|part| {
+            if part.is_empty() || !part.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            part.parse::<u64>().ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    if core.is_empty() {
+        return None;
+    }
+    let prerelease = match prerelease {
+        Some(prerelease) => {
+            let identifiers = prerelease.split('.').collect::<Vec<_>>();
+            if !identifiers.iter().all(|id| is_valid_version_identifier(id)) {
+                return None;
+            }
+            identifiers
+        }
+        None => Vec::new(),
+    };
+    Some(ParsedVersion { core, prerelease })
+}
+
+fn compare_numeric_identifiers(a: &str, b: &str) -> Ordering {
+    let a = a.trim_start_matches('0');
+    let b = b.trim_start_matches('0');
+    a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+}
+
+fn compare_parsed_versions(a: &ParsedVersion<'_>, b: &ParsedVersion<'_>) -> Ordering {
+    let core_len = a.core.len().max(b.core.len());
+    for index in 0..core_len {
+        let left = a.core.get(index).copied().unwrap_or(0);
+        let right = b.core.get(index).copied().unwrap_or(0);
+        match left.cmp(&right) {
+            Ordering::Equal => {}
+            other => return other,
+        }
+    }
+    match (a.prerelease.is_empty(), b.prerelease.is_empty()) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => {
+            for (left, right) in a.prerelease.iter().zip(b.prerelease.iter()) {
+                let left_numeric = left.chars().all(|c| c.is_ascii_digit());
+                let right_numeric = right.chars().all(|c| c.is_ascii_digit());
+                let ordering = match (left_numeric, right_numeric) {
+                    (true, true) => compare_numeric_identifiers(left, right),
+                    (true, false) => Ordering::Less,
+                    (false, true) => Ordering::Greater,
+                    (false, false) => left.cmp(right),
+                };
+                if ordering != Ordering::Equal {
+                    return ordering;
+                }
+            }
+            a.prerelease.len().cmp(&b.prerelease.len())
+        }
+    }
+}
+
+/// Compares semantic versions (e.g. `1.2.3` vs `1.10.0`), honoring
+/// prerelease precedence and ignoring build metadata.
 #[must_use]
 pub fn is_newer_version(current: &str, candidate: &str) -> bool {
-    let parse = |v: &str| -> Option<Vec<u64>> {
-        let core = v.trim().trim_start_matches(['v', 'V']);
-        let parts: Vec<u64> = core
-            .split('.')
-            .map(|part| part.parse::<u64>().ok())
-            .collect::<Option<_>>()?;
-        (!parts.is_empty()).then_some(parts)
-    };
-    let (Some(mut cur), Some(mut cand)) = (parse(current), parse(candidate)) else {
+    let (Some(current), Some(candidate)) = (parse_version(current), parse_version(candidate))
+    else {
         return false;
     };
-    let len = cur.len().max(cand.len());
-    cur.resize(len, 0);
-    cand.resize(len, 0);
-    cand > cur
+    compare_parsed_versions(&candidate, &current) == Ordering::Greater
+}
+
+fn validate_url_port(port: &str) -> Result<(), String> {
+    if port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()) {
+        return Err("manifest url has an invalid port".to_string());
+    }
+    let value = port
+        .parse::<u16>()
+        .map_err(|_| "manifest url has an invalid port".to_string())?;
+    if value == 0 {
+        return Err("manifest url has an invalid port".to_string());
+    }
+    Ok(())
+}
+
+fn validate_update_url(url: &str) -> Result<(), String> {
+    if url.is_empty() || url.len() > MAX_URL_LEN {
+        return Err(format!("manifest url must be 1..={MAX_URL_LEN} bytes"));
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("manifest url must not contain whitespace or control characters".to_string());
+    }
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| "manifest url must use https://".to_string())?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() {
+        return Err("manifest url must include a host".to_string());
+    }
+    if authority.contains('@') || authority.contains('\\') || authority.contains('%') {
+        return Err("manifest url authority is not valid".to_string());
+    }
+    if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, suffix) = bracketed
+            .split_once(']')
+            .ok_or_else(|| "manifest url has an invalid IPv6 host".to_string())?;
+        if host.is_empty()
+            || !host
+                .chars()
+                .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
+        {
+            return Err("manifest url has an invalid IPv6 host".to_string());
+        }
+        if !suffix.is_empty() {
+            let port = suffix
+                .strip_prefix(':')
+                .ok_or_else(|| "manifest url has an invalid port".to_string())?;
+            validate_url_port(port)?;
+        }
+        return Ok(());
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    if host.is_empty()
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
+        || host.starts_with('-')
+        || host.ends_with('-')
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    {
+        return Err("manifest url has an invalid host".to_string());
+    }
+    if let Some(port) = port {
+        validate_url_port(port)?;
+    }
+    Ok(())
 }
 
 impl UpdateManifest {
     /// Parses a manifest from the JSON document served by an update endpoint.
     pub fn from_json(raw: &str) -> Result<Self, String> {
+        if raw.len() > MAX_MANIFEST_JSON_BYTES {
+            return Err(format!(
+                "manifest json exceeds {MAX_MANIFEST_JSON_BYTES} bytes"
+            ));
+        }
         let value: serde_json::Value =
             serde_json::from_str(raw).map_err(|error| format!("invalid manifest json: {error}"))?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| "manifest json must be an object".to_string())?;
         let field = |name: &str| -> Result<String, String> {
-            value
+            object
                 .get(name)
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned)
                 .ok_or_else(|| format!("manifest is missing string field `{name}`"))
         };
         let version = field("version")?;
-        let url = field("url")?;
-        if version.trim().is_empty() || url.trim().is_empty() {
-            return Err("manifest version and url must not be empty".to_string());
+        let version = version.trim();
+        if version.is_empty() || version.len() > MAX_VERSION_LEN {
+            return Err(format!(
+                "manifest version must be 1..={MAX_VERSION_LEN} bytes"
+            ));
         }
+        if parse_version(version).is_none() {
+            return Err("manifest version is not a valid semantic version".to_string());
+        }
+        let url = field("url")?;
+        validate_update_url(&url)?;
+        let notes = match object.get("notes") {
+            None | Some(serde_json::Value::Null) => String::new(),
+            Some(serde_json::Value::String(notes)) => {
+                if notes.len() > MAX_NOTES_LEN {
+                    return Err(format!("manifest notes exceed {MAX_NOTES_LEN} bytes"));
+                }
+                if notes
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                {
+                    return Err("manifest notes contain invalid control characters".to_string());
+                }
+                notes.clone()
+            }
+            Some(_) => return Err("manifest notes must be a string".to_string()),
+        };
+        let signature = match object.get("signature") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::String(signature)) => {
+                let signature = signature.trim();
+                if signature.is_empty() {
+                    return Err("manifest signature must not be empty".to_string());
+                }
+                if signature.len() > MAX_SIGNATURE_LEN {
+                    return Err(format!(
+                        "manifest signature exceeds {MAX_SIGNATURE_LEN} bytes"
+                    ));
+                }
+                if signature
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace())
+                {
+                    return Err("manifest signature contains invalid characters".to_string());
+                }
+                Some(signature.to_owned())
+            }
+            Some(_) => return Err("manifest signature must be a string".to_string()),
+        };
         Ok(Self {
-            version,
-            notes: value
-                .get("notes")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+            version: version.to_owned(),
+            notes,
             url,
-            signature: value
-                .get("signature")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned),
+            signature,
         })
     }
 }
@@ -177,7 +388,10 @@ impl UpdateStatus {
     /// Returns `true` while work is in flight.
     #[must_use]
     pub fn is_busy(&self) -> bool {
-        matches!(self, Self::Checking | Self::Downloading(_) | Self::Installing)
+        matches!(
+            self,
+            Self::Checking | Self::Downloading(_) | Self::Installing
+        )
     }
 }
 
@@ -191,8 +405,11 @@ pub trait UpdateInstaller {
     ) -> Result<Vec<u8>, String>;
 
     /// Installs a downloaded artifact, returning whether a restart is required.
-    fn install(&self, manifest: &UpdateManifest, artifact: &[u8])
-    -> Result<UpdateInstallOutcome, String>;
+    fn install(
+        &self,
+        manifest: &UpdateManifest,
+        artifact: &[u8],
+    ) -> Result<UpdateInstallOutcome, String>;
 }
 
 /// Host contract for fetching manifests and verifying signed update artifacts.
@@ -208,6 +425,7 @@ pub trait AutoUpdateBackend {
 #[derive(Clone, Debug, Default)]
 pub struct UpdateController {
     status: UpdateStatus,
+    verified_artifact: Option<Vec<u8>>,
 }
 
 impl Default for UpdateStatus {
@@ -222,6 +440,7 @@ impl UpdateController {
     pub const fn new() -> Self {
         Self {
             status: UpdateStatus::Idle,
+            verified_artifact: None,
         }
     }
 
@@ -237,6 +456,7 @@ impl UpdateController {
         backend: &dyn AutoUpdateBackend,
         current_version: &str,
     ) -> &UpdateStatus {
+        self.verified_artifact = None;
         self.status = UpdateStatus::Checking;
         match backend.check_for_updates(current_version) {
             UpdateCheckResult::UpToDate => self.status = UpdateStatus::UpToDate,
@@ -263,6 +483,7 @@ impl UpdateController {
         if !self.status_matches_available() {
             return Err("no update is available to annotate".to_string());
         }
+        self.verified_artifact = None;
         self.status = UpdateStatus::Available(manifest);
         Ok(())
     }
@@ -277,6 +498,7 @@ impl UpdateController {
         backend: &dyn AutoUpdateBackend,
         installer: &dyn UpdateInstaller,
     ) -> &UpdateStatus {
+        self.verified_artifact = None;
         let manifest = match &self.status {
             UpdateStatus::Available(manifest) => manifest.clone(),
             _ => {
@@ -304,25 +526,34 @@ impl UpdateController {
                 UpdateStatus::Failed("update artifact signature verification failed".to_string());
             return &self.status;
         }
+        self.verified_artifact = Some(artifact);
         self.status = UpdateStatus::ReadyToInstall(manifest);
         &self.status
     }
 
     /// Installs the staged update and reports whether a restart is required.
-    pub fn install(
-        &mut self,
-        installer: &dyn UpdateInstaller,
-        artifact: &[u8],
-    ) -> &UpdateStatus {
+    pub fn install(&mut self, installer: &dyn UpdateInstaller, artifact: &[u8]) -> &UpdateStatus {
         let manifest = match &self.status {
             UpdateStatus::ReadyToInstall(manifest) => manifest.clone(),
             _ => {
+                self.verified_artifact = None;
                 self.status = UpdateStatus::Failed(
                     "install requested before the update was verified".to_string(),
                 );
                 return &self.status;
             }
         };
+        let Some(verified_artifact) = self.verified_artifact.take() else {
+            self.status = UpdateStatus::Failed(
+                "install requested before the update was verified".to_string(),
+            );
+            return &self.status;
+        };
+        if verified_artifact.as_slice() != artifact {
+            self.status =
+                UpdateStatus::Failed("update artifact changed after verification".to_string());
+            return &self.status;
+        }
         self.status = UpdateStatus::Installing;
         self.status = match installer.install(&manifest, artifact) {
             Ok(UpdateInstallOutcome::RestartRequired) => UpdateStatus::RestartRequired,
@@ -334,6 +565,7 @@ impl UpdateController {
 
     /// Resets the controller back to `Idle`.
     pub fn reset(&mut self) {
+        self.verified_artifact = None;
         self.status = UpdateStatus::Idle;
     }
 }
@@ -513,13 +745,14 @@ mod tests {
         };
         let mut controller = UpdateController::new();
         assert_eq!(controller.status(), &UpdateStatus::Idle);
-        assert_eq!(controller.check(&backend, "2.0.0"), &UpdateStatus::Available(UpdateManifest {
-            signature: None,
-            ..manifest()
-        }));
-        controller
-            .set_available_manifest(manifest())
-            .unwrap();
+        assert_eq!(
+            controller.check(&backend, "2.0.0"),
+            &UpdateStatus::Available(UpdateManifest {
+                signature: None,
+                ..manifest()
+            })
+        );
+        controller.set_available_manifest(manifest()).unwrap();
         assert_eq!(
             controller.download(&backend, &installer),
             &UpdateStatus::ReadyToInstall(manifest())
@@ -531,10 +764,7 @@ mod tests {
         controller.reset();
         assert_eq!(controller.status(), &UpdateStatus::Idle);
 
-        assert_eq!(
-            controller.check(&backend, "2.1.0"),
-            &UpdateStatus::UpToDate
-        );
+        assert_eq!(controller.check(&backend, "2.1.0"), &UpdateStatus::UpToDate);
     }
 
     #[test]
@@ -550,9 +780,10 @@ mod tests {
         controller.set_available_manifest(manifest()).unwrap();
         let status = controller.download(&backend, &installer);
         assert!(status.is_failed());
-        assert_eq!(controller.install(&installer, b"tampered"), &UpdateStatus::Failed(
-            "install requested before the update was verified".to_string()
-        ));
+        assert_eq!(
+            controller.install(&installer, b"tampered"),
+            &UpdateStatus::Failed("install requested before the update was verified".to_string())
+        );
 
         let failing = FakeUpdater {
             artifact: Err("network down".to_string()),
@@ -570,14 +801,145 @@ mod tests {
         let mut controller = UpdateController::new();
         controller.check(&good, "1.0.0");
         controller.set_available_manifest(manifest()).unwrap();
-        controller.download(&good, &FakeUpdater {
-            artifact: Ok(b"ok".to_vec()),
-            install_result: Err("disk full".to_string()),
-            steps: vec![],
-        });
+        controller.download(
+            &good,
+            &FakeUpdater {
+                artifact: Ok(b"ok".to_vec()),
+                install_result: Err("disk full".to_string()),
+                steps: vec![],
+            },
+        );
         assert_eq!(
             controller.install(&failing, b"ok"),
             &UpdateStatus::Failed("disk full".to_string())
         );
+    }
+    #[test]
+    fn compares_semver_prerelease_and_build_metadata() {
+        assert!(is_newer_version("1.0.0-beta.2", "1.0.0-beta.11"));
+        assert!(is_newer_version("1.0.0-alpha", "1.0.0-alpha.1"));
+        assert!(is_newer_version("1.0.0-alpha.1", "1.0.0-beta"));
+        assert!(is_newer_version("1.0.0-rc.1", "1.0.0"));
+        assert!(!is_newer_version("1.0.0", "1.0.0-rc.1"));
+        assert!(!is_newer_version("1.0.0+build.1", "1.0.0+build.2"));
+        assert!(!is_newer_version("1.0.0+1", "1.0.0"));
+        assert!(is_newer_version("1.0.0+1", "1.0.1+0"));
+        assert!(is_newer_version("1.0.0-alpha.2", "1.0.0-alpha.10"));
+        assert!(!is_newer_version("v2.0.0", "2.0.0-rc.1"));
+        assert!(is_newer_version("2.0.0-rc.1", "2.0.0"));
+        assert!(is_newer_version("1.0.0-1", "1.0.0-alpha"));
+        assert!(!is_newer_version("1.0.0-alpha", "1.0.0-1"));
+        assert!(!is_newer_version("not-a-version", "1.0.0"));
+        assert!(!is_newer_version("1.0.0", "1.0.0+bad_?"));
+    }
+
+    #[test]
+    fn validates_manifest_urls_sizes_and_signature_types() {
+        assert!(
+            UpdateManifest::from_json(r#"{"version":"3.0.0","url":"https://example.com/a"}"#)
+                .is_ok()
+        );
+        assert!(
+            UpdateManifest::from_json(
+                r#"{"version":"3.0.0","url":"https://example.com:8443/a?b=c"}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            UpdateManifest::from_json(r#"{"version":"3.0.0","url":"https://[2001:db8::1]/a"}"#)
+                .is_ok()
+        );
+
+        for url in [
+            "http://example.com/a",
+            "https://",
+            "https:///path",
+            "https://user@example.com/a",
+            "https://example.com:0/a",
+            "https://example.com:99999/a",
+            "https://example.com/a b",
+            "https://example.com\\a",
+            "https://example.com:/a",
+            "https://.example.com/a",
+            "https://example..com/a",
+        ] {
+            let raw = format!(r#"{{"version":"3.0.0","url":"{url}"}}"#);
+            assert!(UpdateManifest::from_json(&raw).is_err(), "accepted {url:?}");
+        }
+
+        assert!(UpdateManifest::from_json("[]").is_err());
+        assert!(
+            UpdateManifest::from_json(
+                r#"{"version":"not-a-version","url":"https://example.com/a"}"#
+            )
+            .is_err()
+        );
+
+        for signature in [
+            r#"123"#,
+            r#"["sig"]"#,
+            r#"{"sig":"x"}"#,
+            r#""""#,
+            r#""a b""#,
+        ] {
+            let raw = format!(
+                r#"{{"version":"3.0.0","url":"https://example.com/a","signature":{signature}}}"#
+            );
+            assert!(
+                UpdateManifest::from_json(&raw).is_err(),
+                "accepted signature {signature}"
+            );
+        }
+        let null_signature = UpdateManifest::from_json(
+            r#"{"version":"3.0.0","url":"https://example.com/a","signature":null}"#,
+        )
+        .unwrap();
+        assert!(!null_signature.is_signed());
+
+        let long_notes = format!(
+            r#"{{"version":"3.0.0","url":"https://example.com/a","notes":"{}"}}"#,
+            "n".repeat(MAX_NOTES_LEN + 1)
+        );
+        assert!(UpdateManifest::from_json(&long_notes).is_err());
+
+        let oversized_json = format!(
+            r#"{{"version":"3.0.0","url":"https://example.com/a","notes":"{}"}}"#,
+            "n".repeat(MAX_MANIFEST_JSON_BYTES)
+        );
+        assert!(UpdateManifest::from_json(&oversized_json).is_err());
+
+        let long_url = format!(
+            r#"{{"version":"3.0.0","url":"https://example.com/{}"}}"#,
+            "a".repeat(MAX_URL_LEN)
+        );
+        assert!(UpdateManifest::from_json(&long_url).is_err());
+
+        let long_signature = format!(
+            r#"{{"version":"3.0.0","url":"https://example.com/a","signature":"{}"}}"#,
+            "a".repeat(MAX_SIGNATURE_LEN + 1)
+        );
+        assert!(UpdateManifest::from_json(&long_signature).is_err());
+    }
+
+    #[test]
+    fn refuses_to_install_bytes_that_differ_from_verified_download() {
+        let backend = HostAutoUpdateBackend::new(manifest(), |_, bytes| bytes == b"payload");
+        let installer = FakeUpdater {
+            artifact: Ok(b"payload".to_vec()),
+            install_result: Ok(UpdateInstallOutcome::Installed),
+            steps: vec![],
+        };
+        let mut controller = UpdateController::new();
+        controller.check(&backend, "1.0.0");
+        controller.set_available_manifest(manifest()).unwrap();
+        assert!(matches!(
+            controller.download(&backend, &installer),
+            UpdateStatus::ReadyToInstall(_)
+        ));
+        assert_eq!(
+            controller.install(&installer, b"tampered"),
+            &UpdateStatus::Failed("update artifact changed after verification".to_string())
+        );
+        assert!(controller.install(&installer, b"payload").is_failed());
     }
 }
