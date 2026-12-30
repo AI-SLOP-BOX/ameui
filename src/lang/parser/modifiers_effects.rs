@@ -365,6 +365,76 @@ impl Parser {
             };
             return Ok(std::ops::ControlFlow::Break(widget));
         }
+        if modifier == "shadow" {
+            // Soft two-layer elevation shadow for Surface/Card (or any
+            // subtree). `.shadow()` uses defaults; `.shadow(blur: 24, y: 6,
+            // alpha: 0.25)` sets the ambient blur radius, downward y-offset,
+            // and opacity tint; `.shadow(8)` is an elevation shorthand.
+            self.expect_symbol('(')?;
+            let (blur, y, alpha) = if self.at_symbol(')') {
+                (24.0_f32, 6.0_f32, 0.25_f32)
+            } else if matches!(&self.current().kind, TokenKind::Ident(_)) {
+                let mut blur = 24.0_f32;
+                let mut y = 6.0_f32;
+                let mut alpha = 0.25_f32;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("shadow option")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_f64("shadow value")? as f32;
+                    if !value.is_finite() {
+                        return Err(self.error_here("shadow values must be finite"));
+                    }
+                    match key.as_str() {
+                        "blur" => blur = value,
+                        "y" => y = value,
+                        "alpha" => alpha = value,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown shadow option `{other}`; expected blur, y, or alpha"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                (blur, y, alpha)
+            } else {
+                let elevation = self.take_f64("shadow elevation")? as f32;
+                if !elevation.is_finite() || !(0.0..=32.0).contains(&elevation) {
+                    return Err(self.error_here("shadow elevation must be between 0 and 32"));
+                }
+                (
+                    elevation * 3.0,
+                    elevation * 0.75,
+                    (0.08 + elevation * 0.015).min(0.4),
+                )
+            };
+            self.expect_symbol(')')?;
+            if !(0.0..=128.0).contains(&blur) {
+                return Err(self.error_here("shadow blur must be between 0 and 128"));
+            }
+            if !(-64.0..=64.0).contains(&y) {
+                return Err(self.error_here("shadow y must be between -64 and 64"));
+            }
+            if !(0.0..=1.0).contains(&alpha) {
+                return Err(self.error_here("shadow alpha must be between 0.0 and 1.0"));
+            }
+            let spec = crate::view::SoftShadowSpec::new(
+                [0.0, y],
+                (blur * 0.5).max(0.0),
+                (alpha * 0.8 * 255.0).round().clamp(0.0, 255.0) as u8,
+                blur,
+                (alpha * 0.5 * 255.0).round().clamp(0.0, 255.0) as u8,
+            );
+            widget = Widget::Shadow {
+                spec,
+                child: Box::new(widget),
+            };
+            return Ok(std::ops::ControlFlow::Break(widget));
+        }
         if modifier == "dock" {
             // Dock-style magnification: the subtree grows as the pointer
             // approaches its center, like the macOS Dock. Signature:

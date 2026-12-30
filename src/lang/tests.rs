@@ -135,6 +135,8 @@ mod import_sandbox;
 mod slider_style;
 #[path = "tests/tabs_fallback.rs"]
 mod tabs_fallback;
+#[path = "tests/surface_shadow.rs"]
+mod surface_shadow;
 #[path = "tests/theme_tokens.rs"]
 mod theme_tokens;
 #[path = "tests/timeline.rs"]
@@ -143,3 +145,5 @@ mod timeline;
 mod zstack_align;
 #[path = "tests/remaining_features.rs"]
 mod remaining_features;
+
+
