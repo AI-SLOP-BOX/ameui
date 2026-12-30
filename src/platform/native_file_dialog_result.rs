@@ -145,12 +145,12 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
+                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " $f.InitialDirectory = '{}';",
-                    dir.display().to_string().replace('\'', "''")
+                    super::escape_powershell_single_quoted(&dir.display().to_string())
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
@@ -290,12 +290,12 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog; $f.Multiselect = $true;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
+                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " $f.InitialDirectory = '{}';",
-                    dir.display().to_string().replace('\'', "''")
+                    super::escape_powershell_single_quoted(&dir.display().to_string())
                 ));
             }
             if let Some(filter) = super::format_windows_file_filter(&self.filters) {
@@ -477,10 +477,4 @@ mod tests {
             Err("zenity error".to_owned())
         );
     }
-}
-
-/// Escapes a string for safe interpolation inside a PowerShell single-quoted literal.
-#[allow(dead_code)]
-pub(super) fn escape_powershell_single_quoted(value: &str) -> String {
-    value.replace('\'', "''")
 }

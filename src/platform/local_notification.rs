@@ -357,16 +357,10 @@ fn applescript_notification_script(notification: &LocalNotification) -> String {
 
 #[cfg(any(target_os = "windows", test))]
 fn powershell_toast_script(notification: &LocalNotification) -> String {
-    fn quote(text: &str) -> String {
-        text.chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect::<String>()
-            .replace('\'', "''")
-    }
     format!(
         "$ErrorActionPreference = 'Stop'; [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; $t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); $x = $t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode('{}')) | Out-Null; $x.Item(1).AppendChild($t.CreateTextNode('{}')) | Out-Null; $toast = [Windows.UI.Notifications.ToastNotification]::new($t); [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('AmeUI').Show($toast); 'OK'",
-        quote(&notification.title),
-        quote(&notification.body)
+        super::escape_powershell_single_quoted(&notification.title),
+        super::escape_powershell_single_quoted(&notification.body)
     )
 }
 
@@ -382,6 +376,7 @@ fn notify_send_args(notification: &LocalNotification) -> Vec<String> {
             other => args.push(format!("--category={other}")),
         }
     }
+    args.push("--".to_string());
     args.push(notification.title.clone());
     args.push(notification.body.clone());
     args
@@ -693,9 +688,22 @@ mod tests {
         let script = powershell_toast_script(&LocalNotification::new("n1", "It's", "Body"));
         assert!(script.contains("CreateToastNotifier('AmeUI')"));
         assert!(script.contains("It''s"));
+        let hostile = powershell_toast_script(&LocalNotification::new(
+            "n2",
+            "It\u{2019}s\nline",
+            "Body\u{2018}",
+        ));
+        assert!(hostile.contains("It''s line"));
+        assert!(!hostile.contains('\u{2019}'));
+        assert!(!hostile.contains('\u{2018}'));
+        assert!(!hostile.contains('\n'));
         assert_eq!(
             notify_send_args(&LocalNotification::new("n1", "T", "B").with_channel("critical")),
-            vec!["--app-name", "AmeUI", "--urgency", "critical", "T", "B"]
+            vec!["--app-name", "AmeUI", "--urgency", "critical", "--", "T", "B"]
+        );
+        assert_eq!(
+            notify_send_args(&LocalNotification::new("n2", "--title", "-body")),
+            vec!["--app-name", "AmeUI", "--", "--title", "-body"]
         );
         assert!(notify_send_args(&notification).contains(&"--category=downloads".to_string()));
     }

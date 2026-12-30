@@ -230,12 +230,12 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
+                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " $f.InitialDirectory = '{}';",
-                    dir.display().to_string().replace('\'', "''")
+                    super::escape_powershell_single_quoted(&dir.display().to_string())
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {
@@ -357,13 +357,13 @@ impl NativeFileDialog {
             if let Some(title) = &self.title {
                 script.push_str(&format!(
                     " $f.Description = '{}';",
-                    title.replace('\'', "''")
+                    super::escape_powershell_single_quoted(title)
                 ));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " $f.SelectedPath = '{}';",
-                    dir.display().to_string().replace('\'', "''")
+                    super::escape_powershell_single_quoted(&dir.display().to_string())
                 ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }");
@@ -479,15 +479,15 @@ impl NativeFileDialog {
                 "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.SaveFileDialog;",
             );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
+                script.push_str(&format!(" $f.Title = '{}';", super::escape_powershell_single_quoted(title)));
             }
             if let Some(name) = &self.file_name {
-                script.push_str(&format!(" $f.FileName = '{}';", name.replace('\'', "''")));
+                script.push_str(&format!(" $f.FileName = '{}';", super::escape_powershell_single_quoted(name)));
             }
             if let Some(dir) = &self.directory {
                 script.push_str(&format!(
                     " $f.InitialDirectory = '{}';",
-                    dir.display().to_string().replace('\'', "''")
+                    super::escape_powershell_single_quoted(&dir.display().to_string())
                 ));
             }
             if let Some(filter_str) = super::format_windows_file_filter(&self.filters) {

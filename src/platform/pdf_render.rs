@@ -184,6 +184,51 @@ pub fn raster_dimensions(
     Ok((width_px, height_px))
 }
 
+/// Builds the `pdfinfo` argument list with `--` before the positional path.
+fn pdfinfo_args(path: &std::path::Path, extra: &[String]) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = extra
+        .iter()
+        .map(|arg| std::ffi::OsString::from(arg.as_str()))
+        .collect();
+    args.push(std::ffi::OsString::from("--"));
+    args.push(path.as_os_str().to_os_string());
+    args
+}
+
+/// Builds the `pdftoppm` argument list with `--` before the positional paths.
+fn pdftoppm_args(
+    path: &std::path::Path,
+    prefix: &std::path::Path,
+    page: usize,
+    width_px: u32,
+    height_px: u32,
+) -> Vec<std::ffi::OsString> {
+    let page = page.to_string();
+    let width_px = width_px.to_string();
+    let height_px = height_px.to_string();
+    let options: [&str; 11] = [
+        "-f",
+        &page,
+        "-l",
+        &page,
+        "-singlefile",
+        "-png",
+        "-scale-to-x",
+        &width_px,
+        "-scale-to-y",
+        &height_px,
+        "--",
+    ];
+    options
+        .into_iter()
+        .map(std::ffi::OsString::from)
+        .chain([
+            path.as_os_str().to_os_string(),
+            prefix.as_os_str().to_os_string(),
+        ])
+        .collect()
+}
+
 /// Native PDF rendering backend backed by Poppler (`pdfinfo` / `pdftoppm`).
 ///
 /// The tools ship with most desktop Linux distributions and with Homebrew on
@@ -272,8 +317,7 @@ impl NativePdfRenderBackend {
     fn run_pdfinfo(&self, extra: &[String]) -> Result<String, PdfRenderError> {
         Self::require_tool("pdfinfo")?;
         let output = std::process::Command::new("pdfinfo")
-            .args(extra)
-            .arg(&self.path)
+            .args(pdfinfo_args(&self.path, extra))
             .output()
             .map_err(|e| PdfRenderError::Backend(format!("pdfinfo failed to start: {e}")))?;
         if !output.status.success() {
@@ -358,20 +402,7 @@ impl PdfRenderBackend for NativePdfRenderBackend {
         let _temp_dir_guard = TempDirGuard(temp_dir.clone());
         let prefix = temp_dir.join("page");
         let output = std::process::Command::new("pdftoppm")
-            .args([
-                "-f",
-                &page.to_string(),
-                "-l",
-                &page.to_string(),
-                "-singlefile",
-                "-png",
-                "-scale-to-x",
-                &width_px.to_string(),
-                "-scale-to-y",
-                &height_px.to_string(),
-            ])
-            .arg(&self.path)
-            .arg(&prefix)
+            .args(pdftoppm_args(&self.path, &prefix, page, width_px, height_px))
             .output()
             .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
         let png_path = prefix.with_extension("png");
@@ -591,6 +622,26 @@ mod tests {
             let _guard = TempDirGuard(dir.clone());
         }
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn cli_args_place_option_terminator_before_positional_paths() {
+        let pdf = std::path::Path::new("-secret.pdf");
+        let args = pdfinfo_args(
+            pdf,
+            &["-f".to_string(), "1".to_string(), "-l".to_string(), "1".to_string()],
+        );
+        let terminator = args.iter().position(|arg| arg == "--").unwrap();
+        assert_eq!(terminator, 4);
+        assert_eq!(args[terminator + 1], std::ffi::OsStr::new("-secret.pdf"));
+
+        let args = pdftoppm_args(pdf, std::path::Path::new("-secret-prefix"), 1, 100, 200);
+        let terminator = args.iter().position(|arg| arg == "--").unwrap();
+        assert_eq!(args[terminator + 1], std::ffi::OsStr::new("-secret.pdf"));
+        assert_eq!(
+            args[terminator + 2],
+            std::ffi::OsStr::new("-secret-prefix")
+        );
     }
 
     #[test]

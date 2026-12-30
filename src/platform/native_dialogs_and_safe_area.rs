@@ -131,8 +131,8 @@ impl NativeMessageDialog {
             };
             let script = format!(
                 "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}', '{}', {}, {})",
-                self.message.replace('\'', "''"),
-                title.replace('\'', "''"),
+                super::escape_powershell_single_quoted(&self.message),
+                super::escape_powershell_single_quoted(title),
                 buttons,
                 icon
             );
