@@ -45,6 +45,11 @@ fn host_home_widget_slot() -> &'static std::sync::Mutex<Option<HostHomeWidgetBri
     HOST_HOME_WIDGET_BRIDGE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_home_widget_bridge() -> Option<HostHomeWidgetBridge> {
+    let slot = host_home_widget_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host home-screen widget bridge (for example an
 /// Android `AppWidgetManager` / `SharedPreferences` or iOS `WidgetKit` /
 /// App Group `UserDefaults` shim). Registering `None` clears the host bridge,
@@ -66,43 +71,27 @@ pub struct NativeHomeWidgetBridge;
 
 impl HomeWidgetBridge for NativeHomeWidgetBridge {
     fn set_value(&self, key: &str, value: &str) -> Result<(), HomeWidgetError> {
-        let Ok(slot) = host_home_widget_slot().lock() else {
-            return Err(HomeWidgetError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(bridge) => bridge.set_value(key, value),
-            None => Err(HomeWidgetError::Unsupported),
-        }
+        host_home_widget_bridge().map_or(Err(HomeWidgetError::Unsupported), |bridge| {
+            bridge.set_value(key, value)
+        })
     }
 
     fn get_value(&self, key: &str) -> Result<Option<String>, HomeWidgetError> {
-        let Ok(slot) = host_home_widget_slot().lock() else {
-            return Err(HomeWidgetError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(bridge) => bridge.get_value(key),
-            None => Err(HomeWidgetError::Unsupported),
-        }
+        host_home_widget_bridge().map_or(Err(HomeWidgetError::Unsupported), |bridge| {
+            bridge.get_value(key)
+        })
     }
 
     fn remove_value(&self, key: &str) -> Result<(), HomeWidgetError> {
-        let Ok(slot) = host_home_widget_slot().lock() else {
-            return Err(HomeWidgetError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(bridge) => bridge.remove_value(key),
-            None => Err(HomeWidgetError::Unsupported),
-        }
+        host_home_widget_bridge().map_or(Err(HomeWidgetError::Unsupported), |bridge| {
+            bridge.remove_value(key)
+        })
     }
 
     fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError> {
-        let Ok(slot) = host_home_widget_slot().lock() else {
-            return Err(HomeWidgetError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(bridge) => bridge.reload(widget_kind),
-            None => Err(HomeWidgetError::Unsupported),
-        }
+        host_home_widget_bridge().map_or(Err(HomeWidgetError::Unsupported), |bridge| {
+            bridge.reload(widget_kind)
+        })
     }
 }
 
@@ -192,5 +181,43 @@ mod tests {
         );
         mem.remove_value("headline").unwrap();
         assert_eq!(mem.get_value("headline").unwrap(), None);
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct ClearingWidgetBridge;
+
+    impl HomeWidgetBridge for ClearingWidgetBridge {
+        fn set_value(&self, _key: &str, _value: &str) -> Result<(), HomeWidgetError> {
+            register_host_home_widget_bridge(None);
+            Ok(())
+        }
+
+        fn get_value(&self, _key: &str) -> Result<Option<String>, HomeWidgetError> {
+            Ok(None)
+        }
+
+        fn remove_value(&self, _key: &str) -> Result<(), HomeWidgetError> {
+            Ok(())
+        }
+
+        fn reload(&self, _widget_kind: Option<&str>) -> Result<(), HomeWidgetError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn host_bridge_can_re_register_during_write_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        register_host_home_widget_bridge(Some(std::sync::Arc::new(ClearingWidgetBridge)));
+        let native = NativeHomeWidgetBridge;
+        assert_eq!(native.set_value("k", "v"), Ok(()));
+        assert!(native.get_value("k").unwrap_err().is_unsupported());
+        register_host_home_widget_bridge(None);
     }
 }

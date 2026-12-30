@@ -43,7 +43,8 @@ pub fn set_system_bars_with(
     backend.set_style(style)
 }
 
-type HostSystemBarsHandler = Box<dyn Fn(SystemBarStyle) -> Result<(), String> + Send + Sync>;
+type HostSystemBarsHandler =
+    std::sync::Arc<dyn Fn(SystemBarStyle) -> Result<(), String> + Send + Sync>;
 
 static HOST_SYSTEM_BARS: std::sync::OnceLock<std::sync::Mutex<Option<HostSystemBarsHandler>>> =
     std::sync::OnceLock::new();
@@ -52,13 +53,18 @@ fn host_system_bars_slot() -> &'static std::sync::Mutex<Option<HostSystemBarsHan
     HOST_SYSTEM_BARS.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_system_bars_handler() -> Option<HostSystemBarsHandler> {
+    let slot = host_system_bars_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers a host handler for system bar styling (for example Android
 /// `WindowInsetsControllerCompat` + `Window` flags via JNI).
 pub fn register_host_system_bars_handler(
     handler: impl Fn(SystemBarStyle) -> Result<(), String> + Send + Sync + 'static,
 ) {
     if let Ok(mut slot) = host_system_bars_slot().lock() {
-        *slot = Some(Box::new(handler));
+        *slot = Some(std::sync::Arc::new(handler));
     }
 }
 
@@ -80,9 +86,7 @@ impl SystemBarsBackend for NativeSystemBarsBackend {
         }
         #[cfg(not(target_os = "ios"))]
         {
-            if let Ok(slot) = host_system_bars_slot().lock()
-                && let Some(handler) = slot.as_ref()
-            {
+            if let Some(handler) = host_system_bars_handler() {
                 return handler(style);
             }
             #[cfg(target_os = "android")]
@@ -427,6 +431,29 @@ mod tests {
             });
             assert!(set_system_bars(SystemBarStyle::Hidden).is_ok());
             assert!(set_system_bars(SystemBarStyle::DarkContent).is_err());
+            if let Ok(mut slot) = host_system_bars_slot().lock() {
+                *slot = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn host_handler_can_re_register_during_set_style_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(not(target_os = "ios"))]
+        {
+            register_host_system_bars_handler(|_style| {
+                register_host_system_bars_handler(|_| Ok(()));
+                Ok(())
+            });
+            assert!(set_system_bars(SystemBarStyle::DarkContent).is_ok());
             if let Ok(mut slot) = host_system_bars_slot().lock() {
                 *slot = None;
             }
