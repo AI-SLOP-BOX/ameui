@@ -121,6 +121,7 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
                 node.set_disabled();
             }
             if *read_only {
+                node.set_read_only();
                 node.set_description("Read-only".to_owned());
             }
             if !*disabled {
@@ -135,6 +136,7 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
         } => {
             node.set_value(value.clone());
             if *read_only {
+                node.set_read_only();
                 node.set_description("Read-only".to_owned());
             }
             node.add_action(Action::Focus);

@@ -95,26 +95,19 @@ enum WordClass {
 }
 
 fn classify_grapheme(grapheme: &str) -> WordClass {
-    if grapheme.is_empty() {
+    // A grapheme cluster owns its base character plus any combining marks,
+    // variation selectors, or joiners. Classification must follow the base:
+    // checking every scalar would turn decomposed text such as "e\u{301}"
+    // or "か\u{3099}" into a separator and make word movement stall.
+    let Some(base) = grapheme.chars().next() else {
         return WordClass::Separator;
-    }
-    let mut all_cjk = true;
-    let mut all_letterish = true;
-    for character in grapheme.chars() {
-        if matches!(
-            character.script(),
-            Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul
-        ) {
-            all_letterish = false;
-        } else if character.is_alphanumeric() || character == '_' {
-            all_cjk = false;
-        } else {
-            return WordClass::Separator;
-        }
-    }
-    if all_cjk {
+    };
+    if matches!(
+        base.script(),
+        Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul
+    ) {
         WordClass::Cjk
-    } else if all_letterish {
+    } else if base.is_alphanumeric() || base == '_' {
         WordClass::Alphabetic
     } else {
         WordClass::Separator

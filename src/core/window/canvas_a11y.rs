@@ -78,6 +78,11 @@ impl<A: App> AmeApplication<A> {
             return false;
         };
         if matches!(mapped, CanvasAccessibilityAction::Focus) {
+            if self.widgets.clear_focus() {
+                self.notify_text_focus_transitions();
+            }
+            self.ime_composing = false;
+            self.last_ime_commit_at = None;
             self.widgets.focused_canvas_item = Some((canvas_id.clone(), item_index));
             self.canvas_pointer_focus = Some(canvas_id.clone());
         }
