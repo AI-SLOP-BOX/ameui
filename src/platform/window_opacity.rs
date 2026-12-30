@@ -184,6 +184,8 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
     #[link(name = "user32")]
     unsafe extern "system" {
         fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32, value: isize) -> isize;
         fn SetLayeredWindowAttributes(
             hwnd: *mut std::ffi::c_void,
             color_key: u32,
@@ -191,9 +193,21 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
             flags: u32,
         ) -> i32;
     }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetLastError(error: u32);
+        fn GetLastError() -> u32;
+    }
     use std::ffi::c_void;
     let hwnd = match target {
-        NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
+        NativeWindowTarget::Raw(handle) => {
+            if handle == 0 {
+                return Err(WindowOpacityError::Backend(
+                    "invalid null window handle".to_string(),
+                ));
+            }
+            handle as usize as *mut c_void
+        }
         NativeWindowTarget::Main => {
             // SAFETY: GetForegroundWindow has no preconditions.
             let hwnd = unsafe { GetForegroundWindow() };
@@ -203,9 +217,39 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
             hwnd
         }
     };
+    const GWL_EXSTYLE: i32 = -20;
+    const WS_EX_LAYERED: isize = 0x0008_0000;
+    // SAFETY: `hwnd` is a live window handle; GWL_EXSTYLE is a documented index.
+    let ex_style = unsafe {
+        SetLastError(0);
+        GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    };
+    if ex_style == 0 {
+        // SAFETY: GetLastError reads the thread-local error set above.
+        let err = unsafe { GetLastError() };
+        if err != 0 {
+            return Err(WindowOpacityError::Backend(format!(
+                "GetWindowLongPtrW failed ({err})"
+            )));
+        }
+    }
+    if (ex_style & WS_EX_LAYERED) == 0 {
+        // SAFETY: `hwnd` is a live window handle; SetWindowLongPtrW updates its style.
+        let previous = unsafe {
+            SetLastError(0);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED)
+        };
+        // SAFETY: GetLastError listens for failures from the call above.
+        let err = unsafe { GetLastError() };
+        if previous == 0 && err != 0 {
+            return Err(WindowOpacityError::Backend(format!(
+                "SetWindowLongPtrW failed ({err})"
+            )));
+        }
+    }
     const LWA_ALPHA: u32 = 0x0000_0002;
     let byte = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-    // SAFETY: `hwnd` is a live window handle; LWA_ALPHA is a documented flag.
+    // SAFETY: `hwnd` is a live window handle with WS_EX_LAYERED; LWA_ALPHA is a documented flag.
     let ok = unsafe { SetLayeredWindowAttributes(hwnd, 0, byte, LWA_ALPHA) };
     if ok == 0 {
         return Err(WindowOpacityError::Backend(
@@ -341,6 +385,26 @@ mod tests {
         assert_eq!(tracker.last_opacity(), None);
         assert_eq!(tracker.apply(&rec, 1.0), Ok(true));
         assert_eq!(rec.calls.get(), 3);
+    }
+
+    #[test]
+    fn native_backend_rejects_null_raw_handle() {
+        let backend = NativeWindowOpacityBackend::with_handle(0);
+        match backend.set_window_opacity(0.5) {
+            Err(WindowOpacityError::Backend(message)) => {
+                assert!(message.contains("null window handle"));
+            }
+            other => panic!("expected backend error, got {other:?}"),
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_native_set_opacity_rejects_null_raw_handle() {
+        assert!(matches!(
+            native_set_opacity(NativeWindowTarget::Raw(0), 0.5),
+            Err(WindowOpacityError::Backend(_))
+        ));
     }
 
     #[test]
