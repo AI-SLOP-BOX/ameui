@@ -170,8 +170,3 @@ cargo test --release --test perf_baselines -- --ignored --nocapture
 See [docs/troubleshooting.md](troubleshooting.md) for active issues:
 - `#570`: `--assert-text` / `--assert-text-contains` currently match only the
   truncated (~48-char) `node.label` and `accessibility_name`.
-- `#573`: `CommandPalette` does not yet expose child text/a11y nodes or
-  interactive targets to `amec measure`.
-- `#483`: `amec` build on `main` depends on PR `#565`.
-- `scripts/acceptance.sh` and `scripts/check_examples.sh` reference
-  `req547_cli` on `main` until PR `#577` merges.
