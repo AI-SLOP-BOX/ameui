@@ -267,6 +267,26 @@ jobs:
         if: runner.os == 'Linux'
         run: sh scripts/host_language_smoke.sh
 
+      - name: Install Kotlin host adapter compiler
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o kotlin-compiler-2.5.0.zip \
+            https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip
+          curl -fsSL -o kotlin-compiler-2.5.0.zip.sha256 \
+            https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip.sha256
+          echo "$(cat kotlin-compiler-2.5.0.zip.sha256)  kotlin-compiler-2.5.0.zip" | sha256sum -c -
+          unzip -q kotlin-compiler-2.5.0.zip
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Kotlin host adapter
+        if: runner.os == 'Linux'
+        run: sh scripts/host_kotlin_smoke.sh
+
+      - name: Verify Swift host adapter
+        if: runner.os == 'macOS'
+        run: sh scripts/host_swift_smoke.sh
+
       - name: Verify C++ embedding ABI
         if: runner.os != 'Windows'
         run: sh tests/embedding/run_cpp_smoke.sh

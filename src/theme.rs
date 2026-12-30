@@ -174,9 +174,9 @@ impl Theme {
             accent_hover: Color::from_rgb8(1, 103, 158), // #01679e (6.11:1)
             accent_pressed: Color::from_rgb8(1, 87, 135), // #015787 (7.74:1)
             accent_text: Color::from_rgb8(255, 255, 255), // #ffffff crisp ink on accent
-            secondary_button: Color::from_rgb8(244, 244, 245), // #f4f4f5 calmer neutral, crisp border
-            secondary_button_hover: Color::from_rgb8(233, 236, 239), // #e9ecef
-            secondary_button_pressed: Color::from_rgb8(221, 225, 230), // #dde1e6
+            secondary_button: Color::from_rgb8(216, 220, 226), // #d8dce2 separates from white surface (1.38:1)
+            secondary_button_hover: Color::from_rgb8(203, 208, 216), // #cbd0d8 (1.55:1)
+            secondary_button_pressed: Color::from_rgb8(190, 197, 207), // #bec5cf (1.74:1)
             secondary_button_text: Color::from_rgb8(29, 32, 38), // #1d2026
             destructive_button: Color::from_rgb8(253, 236, 238), // #fdecee faint red wash
             destructive_button_hover: Color::from_rgb8(251, 220, 224), // #fbdce0
@@ -690,6 +690,14 @@ mod default_palette_tests {
         crate::oklch::contrast_ratio(rgb_f32(a), rgb_f32(b))
     }
 
+    fn builtin_themes() -> [(&'static str, Theme); 3] {
+        [
+            ("dark", Theme::dark()),
+            ("light", Theme::light()),
+            ("orange_soft", Theme::orange_soft()),
+        ]
+    }
+
     fn composite(overlay: Color, backdrop: Color) -> Color {
         let fg = overlay.to_rgba8();
         let bg = backdrop.to_rgba8();
@@ -704,7 +712,7 @@ mod default_palette_tests {
 
     #[test]
     fn default_primary_button_text_meets_aa_in_every_state() {
-        for theme in [Theme::dark(), Theme::light()] {
+        for (name, theme) in builtin_themes() {
             for (state, background) in [
                 ("rest", theme.accent),
                 ("hover", theme.accent_hover),
@@ -713,49 +721,57 @@ mod default_palette_tests {
                 let ratio = contrast(theme.accent_text, background);
                 assert!(
                     ratio >= 4.5,
-                    "accent_text on {state} accent must meet AA: {ratio:.2}"
+                    "{name} accent_text on {state} accent must meet AA: {ratio:.2}"
                 );
             }
         }
     }
 
     #[test]
-    fn dark_secondary_button_separates_from_surface() {
-        let theme = Theme::dark();
-        let rest = contrast(theme.secondary_button, theme.surface);
-        let hover = contrast(theme.secondary_button_hover, theme.surface);
-        let pressed = contrast(theme.secondary_button_pressed, theme.surface);
-        assert!(rest >= 1.3, "dark secondary button vs surface: {rest:.2}");
-        assert!(
-            hover > rest,
-            "hover must lift further: {hover:.2} > {rest:.2}"
-        );
-        assert!(
-            pressed > hover,
-            "pressed must remain visible: {pressed:.2} > {hover:.2}"
-        );
-        for state in [
-            theme.secondary_button,
-            theme.secondary_button_hover,
-            theme.secondary_button_pressed,
-        ] {
+    fn secondary_button_separates_from_surface() {
+        for (name, theme) in builtin_themes() {
+            let rest = contrast(theme.secondary_button, theme.surface);
+            let hover = contrast(theme.secondary_button_hover, theme.surface);
+            let pressed = contrast(theme.secondary_button_pressed, theme.surface);
             assert!(
-                contrast(theme.secondary_button_text, state) >= 4.5,
-                "secondary button text must meet AA on every state"
+                rest >= 1.3,
+                "{name} secondary button vs surface: {rest:.2}"
+            );
+            assert!(
+                hover > rest,
+                "{name} hover must lift further: {hover:.2} > {rest:.2}"
+            );
+            assert!(
+                pressed > hover,
+                "{name} pressed must remain visible: {pressed:.2} > {hover:.2}"
+            );
+            for state in [
+                theme.secondary_button,
+                theme.secondary_button_hover,
+                theme.secondary_button_pressed,
+            ] {
+                assert!(
+                    contrast(theme.secondary_button_text, state) >= 4.5,
+                    "{name} secondary button text must meet AA on every state"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn placeholder_text_meets_aa_on_input_field() {
+        for (name, theme) in builtin_themes() {
+            let ratio = contrast(theme.placeholder_text, theme.input_background);
+            assert!(
+                ratio >= 4.5,
+                "{name} placeholder on input field: {ratio:.2}"
             );
         }
     }
 
     #[test]
-    fn dark_placeholder_text_meets_aa_on_input_field() {
-        let theme = Theme::dark();
-        let ratio = contrast(theme.placeholder_text, theme.input_background);
-        assert!(ratio >= 4.5, "dark placeholder on input field: {ratio:.2}");
-    }
-
-    #[test]
     fn destructive_button_text_meets_aa_in_every_state() {
-        for theme in [Theme::dark(), Theme::light()] {
+        for (name, theme) in builtin_themes() {
             for (state, background) in [
                 ("rest", theme.destructive_button),
                 ("hover", theme.destructive_button_hover),
@@ -764,7 +780,7 @@ mod default_palette_tests {
                 let ratio = contrast(theme.destructive_text, background);
                 assert!(
                     ratio >= 4.5,
-                    "destructive_text on {state} surface must meet AA: {ratio:.2}"
+                    "{name} destructive_text on {state} surface must meet AA: {ratio:.2}"
                 );
             }
         }
