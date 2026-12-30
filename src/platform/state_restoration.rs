@@ -19,6 +19,12 @@ pub fn validate_restoration_payload(bytes: &[u8]) -> Result<(), String> {
 pub trait StateRestorationBackend {
     fn save_state(&self, bytes: &[u8]) -> Result<(), String>;
     fn load_state(&self) -> Option<Vec<u8>>;
+
+    /// Loads state while preserving I/O failures that [`Self::load_state`]
+    /// cannot represent. Backends with no failure mode report their `Option`.
+    fn load_state_checked(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.load_state())
+    }
 }
 
 /// Default no-op backend used on platforms without process-death state restoration.
@@ -47,7 +53,7 @@ pub fn save_restoration_state_with(
 pub fn load_restoration_state_checked_with(
     backend: &dyn StateRestorationBackend,
 ) -> Result<Option<Vec<u8>>, String> {
-    let Some(bytes) = backend.load_state() else {
+    let Some(bytes) = backend.load_state_checked()? else {
         return Ok(None);
     };
     validate_restoration_payload(&bytes)?;
@@ -100,13 +106,23 @@ impl StateRestorationBackend for FileStateRestorationBackend {
     }
 
     fn load_state(&self) -> Option<Vec<u8>> {
+        self.load_state_checked().ok().flatten()
+    }
+
+    fn load_state_checked(&self) -> Result<Option<Vec<u8>>, String> {
         use std::io::Read;
-        let file = std::fs::File::open(&self.path).ok()?;
+        let file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => {
+                return Err(format!("cannot read restoration state: {error}"));
+            }
+        };
         let mut bytes = Vec::new();
         file.take((MAX_STATE_RESTORATION_BYTES as u64).saturating_add(1))
             .read_to_end(&mut bytes)
-            .ok()?;
-        Some(bytes)
+            .map_err(|error| format!("cannot read restoration state: {error}"))?;
+        Ok(Some(bytes))
     }
 }
 
@@ -176,17 +192,17 @@ mod tests {
         save_restoration_state_with(b"tab=2", &backend).unwrap();
         assert_eq!(backend.load_state().as_deref(), Some(b"tab=2".as_slice()));
         assert_eq!(
-            load_restoration_state_checked_with(&backend).unwrap().as_deref(),
+            load_restoration_state_checked_with(&backend)
+                .unwrap()
+                .as_deref(),
             Some(b"tab=2".as_slice())
         );
     }
 
     #[test]
     fn file_backend_roundtrips_and_surfaces_invalid_payload() {
-        let dir = std::env::temp_dir().join(format!(
-            "ameui-state-restoration-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("ameui-state-restoration-{}", std::process::id()));
         let path = dir.join("state.bin");
         let _ = std::fs::remove_file(&path);
         let backend = FileStateRestorationBackend::new(&path);
@@ -194,11 +210,16 @@ mod tests {
 
         save_restoration_state_with(b"screen=settings", &backend).unwrap();
         assert_eq!(
-            load_restoration_state_checked_with(&backend).unwrap().as_deref(),
+            load_restoration_state_checked_with(&backend)
+                .unwrap()
+                .as_deref(),
             Some(b"screen=settings".as_slice())
         );
         assert_eq!(backend.path(), path.as_path());
-        assert!(save_restoration_state_with(&vec![1u8; MAX_STATE_RESTORATION_BYTES + 1], &backend).is_err());
+        assert!(
+            save_restoration_state_with(&vec![1u8; MAX_STATE_RESTORATION_BYTES + 1], &backend)
+                .is_err()
+        );
 
         let entries: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -209,6 +230,23 @@ mod tests {
         // A corrupted oversized file on disk is rejected rather than restored.
         std::fs::write(&path, vec![0u8; MAX_STATE_RESTORATION_BYTES + 1]).unwrap();
         assert!(load_restoration_state_checked_with(&backend).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_backend_reports_unreadable_state_instead_of_treating_it_as_absent() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-state-restoration-unreadable-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("state.bin");
+        std::fs::create_dir_all(&path).unwrap();
+
+        let backend = FileStateRestorationBackend::new(&path);
+        assert!(backend.load_state_checked().is_err());
+        assert!(load_restoration_state_checked_with(&backend).is_err());
+        assert_eq!(backend.load_state(), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
