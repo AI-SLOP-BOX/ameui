@@ -122,9 +122,11 @@ impl FileDragBackend for NativeFileDragBackend {
                     .collect::<Vec<_>>(),
             )
             .map_err(|e| format!("cannot encode drag paths: {e}"))?;
+            use std::os::windows::process::CommandExt;
             let status = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-STA", "-Command", windows_file_drag_script()])
                 .env("AMEUI_DRAG_PATHS", json)
+                .creation_flags(0x0800_0000)
                 .status()
                 .map_err(|e| format!("failed to launch Windows drag helper: {e}"))?;
             if status.success() || status.code() == Some(2) {
@@ -245,5 +247,17 @@ mod tests {
 
         assert!(windows_file_drag_script().contains("DoDragDrop"));
         assert!(start_file_drag_with(&[PathBuf::from("/no/such/file")], &NativeFileDragBackend).is_err());
+    }
+
+    #[test]
+    fn windows_powershell_call_hides_console_window() {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/platform/file_drag.rs"
+        ));
+        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        let calls = production.matches(r#"Command::new("powershell")"#).count();
+        assert_eq!(calls, 1);
+        assert_eq!(calls, production.matches(".creation_flags(0x0800_0000)").count());
     }
 }

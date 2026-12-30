@@ -95,15 +95,18 @@ impl StateRestorationBackend for FileStateRestorationBackend {
             std::fs::create_dir_all(parent)
                 .map_err(|error| format!("cannot create state directory: {error}"))?;
         }
-        let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, bytes)
-            .map_err(|error| format!("cannot write restoration state: {error}"))?;
-        std::fs::rename(&tmp, &self.path)
-            .map_err(|error| format!("cannot commit restoration state: {error}"))
+        crate::atomic_file::write_file_atomic(&self.path, bytes)
+            .map_err(|error| format!("cannot write restoration state: {error}"))
     }
 
     fn load_state(&self) -> Option<Vec<u8>> {
-        std::fs::read(&self.path).ok()
+        use std::io::Read;
+        let file = std::fs::File::open(&self.path).ok()?;
+        let mut bytes = Vec::new();
+        file.take((MAX_STATE_RESTORATION_BYTES as u64).saturating_add(1))
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(bytes)
     }
 }
 
@@ -197,8 +200,32 @@ mod tests {
         assert_eq!(backend.path(), path.as_path());
         assert!(save_restoration_state_with(&vec![1u8; MAX_STATE_RESTORATION_BYTES + 1], &backend).is_err());
 
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries, vec![std::ffi::OsString::from("state.bin")]);
+
         // A corrupted oversized file on disk is rejected rather than restored.
         std::fs::write(&path, vec![0u8; MAX_STATE_RESTORATION_BYTES + 1]).unwrap();
+        assert!(load_restoration_state_checked_with(&backend).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_backend_bounds_load_allocation() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-state-restoration-bounded-{}",
+            std::process::id()
+        ));
+        let path = dir.join("state.bin");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, vec![0u8; MAX_STATE_RESTORATION_BYTES * 2]).unwrap();
+
+        let backend = FileStateRestorationBackend::new(&path);
+        let loaded = backend.load_state().unwrap();
+        assert_eq!(loaded.len(), MAX_STATE_RESTORATION_BYTES + 1);
         assert!(load_restoration_state_checked_with(&backend).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

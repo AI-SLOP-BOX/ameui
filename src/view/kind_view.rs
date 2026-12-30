@@ -488,6 +488,8 @@ pub enum ViewKind {
         config: crate::deck_switcher::DeckConfig,
         #[serde(default)]
         header: bool,
+        #[serde(default)]
+        dots: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dismiss_action: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

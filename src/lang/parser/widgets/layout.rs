@@ -335,6 +335,7 @@ impl Parser {
                 self.expect_symbol('(')?;
                 let mut config = crate::deck_switcher::DeckConfig::default();
                 let mut header = false;
+                let mut dots = false;
                 let mut dismiss_action = None;
                 let mut change_action = None;
                 while !self.at_symbol(')') {
@@ -350,6 +351,7 @@ impl Parser {
                         "dismiss_distance" => config.dismiss_distance = self.take_f64("DeckSwitcher dismiss_distance")? as f32,
                         "dismiss_velocity" => config.dismiss_velocity = self.take_f64("DeckSwitcher dismiss_velocity")? as f32,
                         "header" => header = self.take_bool("DeckSwitcher header")?,
+                        "dots" | "page_dots" => dots = self.take_bool("DeckSwitcher dots")?,
                         "dismiss_action" => dismiss_action = Some(self.take_ident("DeckSwitcher dismiss_action")?),
                         "change_action" => change_action = Some(self.take_ident("DeckSwitcher change_action")?),
                         other => {
@@ -386,6 +388,7 @@ impl Parser {
                 Ok(Widget::DeckSwitcher {
                     config,
                     header,
+                    dots,
                     dismiss_action,
                     change_action,
                     children,

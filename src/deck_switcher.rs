@@ -143,6 +143,18 @@ pub fn rubber_band(delta: f32, edge_distance: f32, factor: f32) -> f32 {
     resisted.copysign(delta)
 }
 
+/// Horizontal offsets for page indicator dots, centered around 0 in paint
+/// order. With a single page there is nothing to indicate.
+pub fn deck_dot_positions(count: usize, spacing: f32) -> Vec<f32> {
+    if count <= 1 || !spacing.is_finite() || spacing <= 0.0 {
+        return Vec::new();
+    }
+    let center = (count - 1) as f32 * 0.5;
+    (0..count)
+        .map(|index| (index as f32 - center) * spacing)
+        .collect()
+}
+
 /// Prints the closest deck page index for a horizontal page offset.
 pub fn nearest_deck_page(offset: f32, step: f32, count: usize) -> usize {
     if count <= 1 || !offset.is_finite() || !step.is_finite() || step <= 0.0 {
@@ -498,6 +510,14 @@ mod tests {
         assert!(frames < 500);
         assert_eq!(state.count, 1);
         assert_eq!(state.active, 0);
+    }
+
+    #[test]
+    fn page_dot_positions_center_around_zero() {
+        let positions = deck_dot_positions(4, 14.0);
+        assert_eq!(positions, vec![-21.0, -7.0, 7.0, 21.0]);
+        assert!(deck_dot_positions(1, 14.0).is_empty());
+        assert!(deck_dot_positions(0, 14.0).is_empty());
     }
 
     #[test]
