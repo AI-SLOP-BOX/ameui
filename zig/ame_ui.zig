@@ -261,6 +261,21 @@ comptime {
     }
 }
 
+pub const abi_version: u32 = 2;
+pub const max_canvas_bytes: usize = 256 * 1024 * 1024;
+
+pub const Error = error{AbiVersionMismatch};
+
+/// Reject a native library that does not implement the ABI this binding targets.
+pub fn validateAbiVersion(actual: u32) Error!void {
+    if (actual != abi_version) return error.AbiVersionMismatch;
+}
+
+/// Query and validate the linked library's ABI version before using other symbols.
+pub fn ensureAbiCompatible() Error!void {
+    try validateAbiVersion(ame_ui_abi_version());
+}
+
 pub extern "c" fn ame_ui_abi_version() u32;
 pub extern "c" fn ame_runtime_theme(runtime: ?*const Runtime) i32;
 pub extern "c" fn ame_runtime_set_theme(runtime: ?*Runtime, theme: i32, error_out: ?*?[*:0]u8) i32;
@@ -305,15 +320,41 @@ pub fn submitCommands(canvas: *Canvas, cmds: []const DrawCmd) bool {
     return ame_canvas_submit_commands(canvas, cmds.ptr, cmds.len) == 1;
 }
 
+/// Checked RGBA8 byte length for a canvas size, matching the native allocation cap.
+pub fn checkedRgbaByteLen(width: u32, height: u32) ?usize {
+    if (width == 0 or height == 0) return null;
+    const pixels = std.math.mul(usize, @as(usize, width), @as(usize, height)) catch return null;
+    const bytes = std.math.mul(usize, pixels, 4) catch return null;
+    return if (bytes <= max_canvas_bytes) bytes else null;
+}
+
 /// Borrow the canvas RGBA8 buffer directly (valid until resize/set_rgba/free).
 pub fn rgbaSlice(canvas: *const Canvas) ?[]const u8 {
     var w: u32 = 0;
     var h: u32 = 0;
     var len: usize = 0;
     const ptr = ame_canvas_rgba_ptr(canvas, &w, &h, &len) orelse return null;
+    const expected = checkedRgbaByteLen(w, h) orelse return null;
+    if (len != expected) return null;
+    if (len > std.math.maxInt(isize)) return null;
     return ptr[0..len];
 }
 
 test "DrawCmd is 32 bytes" {
     try std.testing.expectEqual(@as(usize, 32), @sizeOf(DrawCmd));
+}
+
+test "ABI version matches the C header" {
+    try std.testing.expectEqual(@as(u32, 2), abi_version);
+    try validateAbiVersion(abi_version);
+    try std.testing.expectError(error.AbiVersionMismatch, validateAbiVersion(0));
+    try std.testing.expectError(error.AbiVersionMismatch, validateAbiVersion(abi_version + 1));
+}
+
+test "checkedRgbaByteLen rejects zero, overflow, and oversized buffers" {
+    try std.testing.expectEqual(@as(?usize, 16 * 16 * 4), checkedRgbaByteLen(16, 16));
+    try std.testing.expectEqual(@as(?usize, null), checkedRgbaByteLen(0, 16));
+    try std.testing.expectEqual(@as(?usize, null), checkedRgbaByteLen(16, 0));
+    try std.testing.expectEqual(@as(?usize, null), checkedRgbaByteLen(std.math.maxInt(u32), std.math.maxInt(u32)));
+    try std.testing.expectEqual(@as(?usize, null), checkedRgbaByteLen(0x4000, 0x4000));
 }
