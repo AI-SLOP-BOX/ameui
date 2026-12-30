@@ -372,6 +372,15 @@ class ViewBuilderTests(unittest.TestCase):
             "description": "Primary greeting",
             "live": "polite",
             "reading_order": 1,
+            "fallback_name": "Hello",
+            "custom_actions": [{"name": "Archive", "action_id": "msg.archive"}],
+            "expanded": False,
+            "selected": True,
+            "level": 2,
+            "row_index": 0,
+            "column_index": 1,
+            "row_count": 3,
+            "column_count": 2,
         }
         self.assertEqual(json.loads(dump_tree(accessible_tree)), accessible_tree)
 
@@ -398,7 +407,8 @@ class ViewBuilderTests(unittest.TestCase):
 
         for bad_a11y in (
             {},
-            {"live": "polite"},
+            {"expanded": "yes"},
+            {"custom_actions": [{"name": "Archive"}]},
             {"role": "invalid_role"},
             {"name": ""},
             {"reading_order": -1},
@@ -422,6 +432,26 @@ class ViewBuilderTests(unittest.TestCase):
             tree = build_tree(text("ok"))
             tree["root"]["accessibility"] = {"role": "status", "live": live}
             self.assertEqual(json.loads(dump_tree(tree)), tree)
+        a11y_sample = {
+            "role": "button",
+            "name": "Save",
+            "description": "Save the file",
+            "live": "polite",
+            "reading_order": 1,
+            "fallback_name": "Save",
+            "custom_actions": [{"name": "Archive", "action_id": "msg.archive"}],
+            "expanded": True,
+            "selected": False,
+            "level": 1,
+            "row_index": 0,
+            "column_index": 1,
+            "row_count": 2,
+            "column_count": 3,
+        }
+        self.assertEqual(set(a11y_sample), set(a11y_schema["properties"]))
+        tree = build_tree(text("ok"))
+        tree["root"]["accessibility"] = a11y_sample
+        self.assertEqual(json.loads(dump_tree(tree)), tree)
 
         one_of = schema["$defs"]["viewKind"]["oneOf"]
         by_type = {item["properties"]["type"]["const"]: item for item in one_of}
