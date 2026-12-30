@@ -133,7 +133,15 @@ impl<T> TileCache<T> {
     }
 }
 
+/// Upper bound on the number of tiles one [`visible_tiles`] query may
+/// enumerate. A finite but absurd viewport extent or overscan margin would
+/// otherwise expand into billions of entries; such a request is rejected
+/// (empty result) instead of allocating without bound.
+pub const MAX_VISIBLE_TILES: usize = 4096;
+
 /// Enumerates visible tiles for a viewport rectangle `[x, y, w, h]` with optional overscan margin.
+/// Returns an empty list when the request would span more than
+/// [`MAX_VISIBLE_TILES`] tiles.
 pub fn visible_tiles(
     level: u8,
     viewport: [f32; 4],
@@ -175,7 +183,13 @@ pub fn visible_tiles(
             .max(start_ty)
             .saturating_add(pad)
     };
-    let mut out = Vec::new();
+    let span_x = i64::from(x1) - i64::from(x0) + 1;
+    let span_y = i64::from(y1) - i64::from(y0) + 1;
+    let total = (span_x.max(0) as u128) * (span_y.max(0) as u128);
+    if total == 0 || total > MAX_VISIBLE_TILES as u128 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(total as usize);
     for ty in y0..=y1 {
         for tx in x0..=x1 {
             out.push(TileKey { level, tx, ty });
@@ -295,6 +309,23 @@ mod tests {
         assert_eq!(c.used_bytes(), 256);
         assert_eq!(c.get(a), Some(&1));
         assert_eq!(c.get(b), None);
+    }
+
+    #[test]
+    fn huge_viewport_extent_is_rejected_instead_of_enumerating_billions_of_tiles() {
+        // A finite viewport wider than i32 tile coordinates used to loop
+        // billions of times and grow the result vector without bound.
+        assert!(visible_tiles(0, [-1.0e20, 0.0, 1.0e20, 256.0], 256.0, 0).is_empty());
+        assert!(visible_tiles(0, [0.0, 0.0, 256.0, 256.0], 256.0, 1_000_000).is_empty());
+        // Requests within the cap still enumerate normally.
+        assert_eq!(
+            visible_tiles(0, [0.0, 0.0, 256.0, 256.0], 256.0, 1).len(),
+            9
+        );
+        assert_eq!(
+            visible_tiles(0, [0.0, 0.0, 256.0 * 64.0, 256.0 * 64.0], 256.0, 0).len(),
+            MAX_VISIBLE_TILES
+        );
     }
 
     #[test]

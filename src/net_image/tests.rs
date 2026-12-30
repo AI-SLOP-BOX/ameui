@@ -355,3 +355,38 @@ fn slot_budget_and_release_bound_retained_bytes() {
     assert_eq!(loader.prune_terminal_slots(), 1);
     assert_eq!(loader.pending_len(), 0);
 }
+
+/// A cache hit whose bytes exceed the slot byte budget cannot become a ready
+/// slot, so `load` must not claim `LoadOutcome::Ready` for a slot that only
+/// paints a placeholder.
+#[test]
+fn cache_hit_over_the_slot_budget_is_reported_as_an_error() {
+    let caps = NetImageCaps {
+        max_memory_entries: 4,
+        max_memory_bytes: 1_000,
+        max_disk_entries: 4,
+        max_disk_bytes: 1_000,
+    };
+    let mut mock = MockHttp::new();
+    mock.serve(A, vec![7; 64]);
+    let mut loader = NetImageLoader::with_caps(mock, caps);
+    let LoadOutcome::Pending(id) = loader.load(A).unwrap() else {
+        panic!("first load is pending");
+    };
+    assert_eq!(loader.finish(id), FinishOutcome::Ready(64));
+
+    loader.set_slot_budget(4, 32);
+    assert_eq!(
+        loader.load(A),
+        Err(NetImageError::PayloadTooLarge(64)),
+        "an oversized cached payload must not be reported ready"
+    );
+    assert_eq!(loader.display(A), NetImageDisplay::Placeholder);
+    assert!(matches!(
+        loader.phase(A),
+        Some(NetImagePhase::Failed {
+            error: NetFetchError::Transport,
+            ..
+        })
+    ));
+}
