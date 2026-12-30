@@ -146,6 +146,11 @@ pub(super) fn try_build_input_leaf(
                     sort_descending_binding: button.sort_descending_binding,
                     swatch_color: button.swatch_color,
                     press_scale: button.press_scale,
+                    custom_radius: button.custom_radius,
+                    custom_padding: button.custom_padding,
+                    custom_background: button.custom_background,
+                    custom_border: button.custom_border,
+                    custom_text_color: button.custom_text_color,
                 },
                 children,
             )

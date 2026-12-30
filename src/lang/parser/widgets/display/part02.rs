@@ -283,6 +283,11 @@ impl Parser {
                 let mut size = EnumExpr::Literal(ButtonSize::Regular);
                 let mut disabled = None;
                 let loading = None;
+                let mut radius = None;
+                let mut padding = None;
+                let mut background = None;
+                let mut border = None;
+                let mut text_color = None;
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;
@@ -292,6 +297,11 @@ impl Parser {
                     tone = options.tone;
                     size = options.size;
                     disabled = options.disabled;
+                    radius = options.radius;
+                    padding = options.padding;
+                    background = options.background;
+                    border = options.border;
+                    text_color = options.text_color;
                     self.expect_symbol(')')?;
                     action
                 } else {
@@ -330,6 +340,11 @@ impl Parser {
                     loading,
                     icon_name: Some(icon_expr),
                     content: None,
+                    radius,
+                    padding,
+                    background,
+                    border,
+                    text_color,
                 })
             }
             "Pressable" => {
@@ -396,6 +411,11 @@ impl Parser {
                     loading: options.loading,
                     icon_name: None,
                     content,
+                    radius: options.radius,
+                    padding: options.padding,
+                    background: options.background,
+                    border: options.border,
+                    text_color: options.text_color,
                 })
             }
             "Button" => {
@@ -406,6 +426,11 @@ impl Parser {
                 let mut disabled = None;
                 let mut loading = None;
                 let mut icon_name: Option<Expr> = None;
+                let mut radius = None;
+                let mut padding = None;
+                let mut background = None;
+                let mut border = None;
+                let mut text_color = None;
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;
@@ -417,6 +442,11 @@ impl Parser {
                     disabled = options.disabled;
                     loading = options.loading;
                     icon_name = options.icon_name;
+                    radius = options.radius;
+                    padding = options.padding;
+                    background = options.background;
+                    border = options.border;
+                    text_color = options.text_color;
                     self.expect_symbol(')')?;
                     action
                 } else {
@@ -469,6 +499,11 @@ impl Parser {
                     loading,
                     icon_name,
                     content,
+                    radius,
+                    padding,
+                    background,
+                    border,
+                    text_color,
                 })
             }
             "FormField" => {
@@ -697,10 +732,22 @@ impl Parser {
                             }
                             debounce_ms = Some(ms);
                         }
-                        "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "debounce_ms" | "disabled" | "read_only" | "select_stem"
-                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" | "select_all_on_focus"
-                        | "border" | "borderless" => {
+                        "action"
+                        | "invalid"
+                        | "submit_action"
+                        | "password"
+                        | "allow_reveal"
+                        | "debounce_ms"
+                        | "disabled"
+                        | "read_only"
+                        | "select_stem"
+                        | "leading_icon"
+                        | "icon"
+                        | "auto_focus"
+                        | "autofocus"
+                        | "select_all_on_focus"
+                        | "border"
+                        | "borderless" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
