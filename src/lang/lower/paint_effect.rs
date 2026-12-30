@@ -68,6 +68,13 @@ fn argument<'a>(arguments: &'a [(String, Expr)], name: &str) -> Option<&'a Expr>
         .map(|(_, expression)| expression)
 }
 
+fn non_negative_u32(value: f64, name: &str) -> Result<u32, String> {
+    if !value.is_finite() || value < 0.0 || value > f64::from(u32::MAX) {
+        return Err(format!("{name} must be a non-negative 32-bit integer"));
+    }
+    Ok(value as u32)
+}
+
 fn number_argument(arguments: &[(String, Expr)], name: &str, default: f64) -> Result<f64, String> {
     match argument(arguments, name) {
         None => Ok(default),
@@ -124,7 +131,7 @@ pub(super) fn spec_from_arguments(
             .unwrap_or_else(|| "#b8c8dc".to_owned());
         let gradient = argument(arguments, "gradient").and_then(literal_string);
         let radius = number_argument(arguments, "radius", 12.0)? as f32;
-        let blur_radius = number_argument(arguments, "blur_radius", 3.0)? as u32;
+        let blur_radius = non_negative_u32(number_argument(arguments, "blur_radius", 3.0)?, "blur_radius")?;
         let swell = number_argument(arguments, "swell", 0.0)? as f32;
         let spec = PaintEffectSpec::LiquidGlass {
             color,
@@ -205,7 +212,7 @@ pub(super) fn spec_from_arguments(
             .or_else(|| argument(arguments, "to"))
             .and_then(literal_string)
             .unwrap_or_else(|| "#a855f7".to_owned());
-        let duration_ms = number_argument(arguments, "duration_ms", 4_000.0)? as u32;
+        let duration_ms = non_negative_u32(number_argument(arguments, "duration_ms", 4_000.0)?, "duration_ms")?;
         let radius = number_argument(arguments, "radius", 14.0)? as f32;
         let thickness = number_argument(arguments, "thickness", 2.0)? as f32;
         let spec = PaintEffectSpec::BorderBeam {
@@ -228,7 +235,7 @@ pub(super) fn spec_from_arguments(
             .and_then(literal_string)
             .unwrap_or_else(|| "#f472b6".to_owned());
         let radius = number_argument(arguments, "radius", 16.0)? as f32;
-        let duration_ms = number_argument(arguments, "duration_ms", 9_000.0)? as u32;
+        let duration_ms = non_negative_u32(number_argument(arguments, "duration_ms", 9_000.0)?, "duration_ms")?;
         let spec = PaintEffectSpec::Aurora {
             primary,
             secondary,

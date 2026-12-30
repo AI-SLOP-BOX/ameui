@@ -197,7 +197,8 @@ impl<A: App> UiTestHarness<A> {
             let queue = &pipeline.context.devices[pipeline.device_id].queue;
             let engine = &mut pipeline.engine;
 
-            let record_started = Instant::now();
+            let layout_ms = frame_started.elapsed().as_secs_f64() * 1000.0;
+        let record_started = Instant::now();
             let mut scene = vello::Scene::new();
             let mut record_ms = 0.0f64;
             {
@@ -386,6 +387,7 @@ impl<A: App> UiTestHarness<A> {
             Ok((
                 image,
                 FrameTimingSample {
+                    layout_ms,
                     record_ms: measured_record_ms,
                     gpu_ms,
                     total_ms,

@@ -107,6 +107,7 @@ struct OffscreenTarget {
 /// Per-frame timing breakdown from [`UiTestHarness::render_frame_no_readback`].
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct FrameTimingSample {
+    pub layout_ms: f64,
     pub record_ms: f64,
     pub gpu_ms: f64,
     pub total_ms: f64,

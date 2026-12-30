@@ -91,14 +91,22 @@ pub fn emit_packed_amec(entry_path: &std::path::Path) -> Result<Vec<u8>, String>
     out.extend_from_slice(AMEP_MAGIC);
     out.extend_from_slice(&AMEP_VERSION.to_le_bytes());
     let entry_bytes = entry_rel.as_bytes();
-    out.extend_from_slice(&(entry_bytes.len() as u32).to_le_bytes());
+    let entry_len = u32::try_from(entry_bytes.len())
+        .map_err(|_| "AMEP entry path exceeds 4 GiB".to_owned())?;
+    out.extend_from_slice(&entry_len.to_le_bytes());
     out.extend_from_slice(entry_bytes);
-    out.extend_from_slice(&(files.len() as u32).to_le_bytes());
+    let file_count = u32::try_from(files.len())
+        .map_err(|_| "AMEP bundle has too many files".to_owned())?;
+    out.extend_from_slice(&file_count.to_le_bytes());
     for (rel, data) in files {
         let rb = rel.as_bytes();
-        out.extend_from_slice(&(rb.len() as u32).to_le_bytes());
+        let rb_len = u32::try_from(rb.len())
+            .map_err(|_| "AMEP file path exceeds 4 GiB".to_owned())?;
+        out.extend_from_slice(&rb_len.to_le_bytes());
         out.extend_from_slice(rb);
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        let data_len = u32::try_from(data.len())
+            .map_err(|_| "AMEP file data exceeds 4 GiB".to_owned())?;
+        out.extend_from_slice(&data_len.to_le_bytes());
         out.extend_from_slice(&data);
     }
     Ok(out)
@@ -163,17 +171,24 @@ pub fn decode_packed_amec(blob: &[u8]) -> Result<PackedAmecBundle, String> {
         return Err("truncated AMEP entry list".to_owned());
     }
     let mut files = Vec::with_capacity(count.min(4096));
+    let mut seen_paths = std::collections::HashSet::with_capacity(count.min(4096));
     for _ in 0..count {
         let p_len = take_u32(&mut pos)? as usize;
         let path = String::from_utf8(take_bytes(&mut pos, p_len)?)
             .map_err(|e| format!("invalid UTF-8 file path: {e}"))?;
         validate_packed_rel_path(&path)?;
+        if !seen_paths.insert(path.clone()) {
+            return Err(format!("duplicate AMEP file path: {path}"));
+        }
         let d_len = take_u32(&mut pos)? as usize;
         let data = take_bytes(&mut pos, d_len)?;
         files.push((path, data));
     }
     if pos != blob.len() {
         return Err("unexpected trailing bytes in AMEP bundle".to_owned());
+    }
+    if !seen_paths.contains(&entry_rel) {
+        return Err(format!("AMEP entry path is missing from files: {entry_rel}"));
     }
     Ok(PackedAmecBundle { entry_rel, files })
 }
