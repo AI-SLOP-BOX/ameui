@@ -1,0 +1,207 @@
+use super::*;
+
+#[test]
+fn foreach_recovery_keeps_item_scope_and_avoids_spurious_diagnostics() {
+    let source = r#"app ForEachRecovery {
+  window { title: "ForEach" size: 400, 300 min_size: 200, 160 }
+  record Row { id: Int; name: String; }
+  bind rows: List<Row> = [];
+  view {
+    ForEach(rows, row, key: id, where: row.name) {
+      Text("{row.name}")
+    }
+  }
+}
+"#;
+    let error = compile("foreach_recovery.ame", source)
+        .expect_err("non-Bool where condition must be rejected");
+    assert!(
+        error.message.contains("where condition must be Bool"),
+        "unexpected primary diagnostic: {}",
+        error.message
+    );
+    assert!(
+        !error
+            .related
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("row.name")),
+        "recovery re-validated the loop body without its item scope: {:?}",
+        error.related
+    );
+}
+
+#[test]
+fn translations_inside_previously_unwalked_wrappers_are_validated() {
+    let source = r#"app WrappedTranslation {
+  translations(locale: "en", fallback: "en") {
+    locale "en" { title: "Hello" }
+  }
+  window { title: "Wrapped" size: 320, 240 min_size: 200, 160 }
+  view {
+    AutoHide {
+      Badge("{t.missing_badge}")
+    }
+  }
+}
+"#;
+    let error = compile("wrapped_translation.ame", source)
+        .expect_err("missing translation key inside AutoHide must be diagnosed");
+    assert!(
+        error.message.contains("missing_badge"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+}
+
+#[test]
+fn wrapped_child_widgets_still_receive_validation() {
+    for suffix in [".frosted()", ".canvas_cursor(\"pencil\")"] {
+        let source = format!(
+            "app WrappedChild {{\n  window {{ title: \"Wrapped\" size: 320, 240 min_size: 200, 160 }}\n  view {{\n    Text(\"{{missing}}\"){suffix}\n  }}\n}}\n"
+        );
+        let error = compile("wrapped_child.ame", &source)
+            .expect_err("invalid template inside a wrapper must be diagnosed");
+        assert!(
+            error
+                .message
+                .contains("unknown state `missing` in template"),
+            "wrapper {suffix} skipped child validation: {}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn tooltip_templates_and_their_locations_are_validated() {
+    let source = r#"app TooltipTemplate {
+  window { title: "Tooltip" size: 320, 240 min_size: 200, 160 }
+  action noop;
+  view {
+    Button("Save", action: noop).tooltip("{missing}")
+  }
+}
+"#;
+    let error = compile("tooltip_template.ame", source)
+        .expect_err("unknown state in a tooltip template must be diagnosed");
+    assert!(
+        error
+            .message
+            .contains("unknown state `missing` in template"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 5,
+        "tooltip diagnostics should point at the widget line, got {}",
+        error.line
+    );
+}
+
+#[test]
+fn template_state_errors_point_at_the_template_line() {
+    let source = r#"app TemplateLocation {
+  window { title: "Template" size: 320, 240 min_size: 200, 160 }
+  view {
+    Text("{missing}")
+  }
+}
+"#;
+    let error = compile("template_location.ame", source).expect_err("unknown template state");
+    assert!(
+        error
+            .message
+            .contains("unknown state `missing` in template"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 4,
+        "template diagnostics should point at the widget line, got {}",
+        error.line
+    );
+}
+
+#[test]
+fn spaced_translation_keys_report_the_template_line() {
+    let source = r#"app SpacedKey {
+  translations(locale: "en", fallback: "en") {
+    locale "en" { present: "Hello" }
+  }
+  window { title: "Spaced" size: 320, 240 min_size: 200, 160 }
+  view {
+    Text("{ t.missing_key }")
+  }
+}
+"#;
+    let error = compile("spaced_key.ame", source)
+        .expect_err("missing spaced translation key must be diagnosed");
+    assert!(
+        error.message.contains("missing_key"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 7,
+        "spaced translation diagnostics should point at the template line, got {}",
+        error.line
+    );
+}
+
+#[test]
+fn action_local_binding_is_visible_to_function_call_arguments() {
+    let source = r#"app LocalFnArg {
+  window { title: "Local" size: 320, 240 min_size: 200, 160 }
+  state total: Int = 0;
+  fn double(v: Int): Int { v * 2 }
+  action add {
+    const base = 2;
+    total = double(base);
+  }
+  view {
+    Button("Add", action: add)
+  }
+}
+"#;
+    let mut runtime =
+        compile("local_fn_arg.ame", source).expect("local binding should satisfy function args");
+    runtime.invoke_action("add").expect("action runs");
+    assert_eq!(runtime.state("total"), Some(&Value::Int(4)));
+}
+
+#[test]
+fn collection_initial_value_diagnostics_are_deterministic_and_located() {
+    let source = r#"app CollectionOrder {
+  window { title: "Order" size: 320, 240 min_size: 200, 160 }
+  record Row { id: Int; name: String; }
+  bind first_bad: List<Row> = [1];
+  bind second_bad: List<Row> = [2];
+  view { Text("x") }
+}
+"#;
+    let error = compile("collection_order.ame", source).expect_err("invalid list initializer");
+    assert!(
+        error.message.contains("first_bad"),
+        "expected the first declaration to win deterministically, got: {}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 4,
+        "collection diagnostics should point at the declaration line, got {}",
+        error.line
+    );
+}
+
+#[test]
+fn formatter_handles_bom_and_multiple_leading_closes() {
+    let source = "\u{FEFF}   app BomApp {\n      view {\n        VStack {\n          Text(\"x\")\n        } }\n    }\n";
+    let formatted = format_source(source);
+    assert!(
+        formatted.starts_with("\u{FEFF}app BomApp {\n"),
+        "BOM must be preserved without shielding leading indentation: {formatted:?}"
+    );
+    assert!(
+        formatted.contains("\n  } }\n"),
+        "multiple closing braces must reduce the line indentation: {formatted:?}"
+    );
+    assert_eq!(format_source(&formatted), formatted);
+}

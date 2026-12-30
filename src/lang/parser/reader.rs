@@ -127,9 +127,9 @@ impl Parser {
                 } else {
                     Some(value)
                 };
-                let Some(signed) = signed.filter(|value| {
-                    (i64::from(i32::MIN)..=i64::from(i32::MAX)).contains(value)
-                }) else {
+                let Some(signed) = signed
+                    .filter(|value| (i64::from(i32::MIN)..=i64::from(i32::MAX)).contains(value))
+                else {
                     return Err(self.error_here(format!("integer {label} is out of range")));
                 };
                 self.advance();
@@ -317,26 +317,56 @@ impl Parser {
     /// the location of a named token from the diagnostic instead of pointing
     /// users at the end of the file.
     pub(super) fn translation_error(&self, key: &str, message: String) -> Diagnostic {
-        let needle = format!("{{t.{key}");
-        if let Some(token) = self
-            .tokens
-            .iter()
-            .find(|token| matches!(&token.kind, TokenKind::String(s) if s.contains(&needle)))
-        {
+        if let Some(token) = self.tokens.iter().find(|token| {
+            matches!(
+                &token.kind,
+                TokenKind::String(source)
+                    if super::localization_references(source)
+                        .iter()
+                        .any(|reference| *reference == key)
+            )
+        }) {
             return self.error_at(token.line, token.column, message);
         }
         self.error_here(message)
     }
 
     pub(super) fn validation_error(&self, message: String) -> Diagnostic {
-        let identifier = message.split('`').nth(1).filter(|name| !name.is_empty());
-        if let Some(identifier) = identifier.and_then(|identifier| identifier.rsplit('.').next())
-            && let Some(token) = self
+        let identifiers: Vec<String> = message
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect();
+        for identifier in &identifiers {
+            if let Some(token) = self
                 .tokens
                 .iter()
                 .find(|token| matches!(&token.kind, TokenKind::Ident(name) if name == identifier))
-        {
-            return self.error_at(token.line, token.column, message);
+            {
+                return self.error_at(token.line, token.column, message);
+            }
+        }
+        for identifier in &identifiers {
+            if let Some(token) = self.tokens.iter().find(|token| {
+                matches!(
+                    &token.kind,
+                    TokenKind::String(source) if template_references_identifier(source, identifier)
+                )
+            }) {
+                return self.error_at(token.line, token.column, message);
+            }
+        }
+        for identifier in &identifiers {
+            let last = identifier.rsplit('.').next().unwrap_or(identifier);
+            if let Some(token) = self
+                .tokens
+                .iter()
+                .find(|token| matches!(&token.kind, TokenKind::Ident(name) if name == last))
+            {
+                return self.error_at(token.line, token.column, message);
+            }
         }
         self.error_here(message)
     }
@@ -355,6 +385,58 @@ impl Parser {
             related: Vec::new(),
         }
     }
+
+    pub(super) fn declaration_location(&self, name: &str) -> Option<(usize, usize)> {
+        self.tokens.windows(2).find_map(|pair| {
+            let TokenKind::Ident(candidate) = &pair[1].kind else {
+                return None;
+            };
+            if candidate != name {
+                return None;
+            }
+            let TokenKind::Ident(keyword) = &pair[0].kind else {
+                return None;
+            };
+            matches!(
+                keyword.as_str(),
+                "state"
+                    | "bind"
+                    | "const"
+                    | "undoable"
+                    | "record"
+                    | "enum"
+                    | "component"
+                    | "fn"
+                    | "action"
+                    | "command"
+            )
+            .then(|| (pair[1].line, pair[1].column))
+        })
+    }
+}
+
+fn template_references_identifier(source: &str, identifier: &str) -> bool {
+    let last = identifier.rsplit('.').next().unwrap_or(identifier);
+    let mut remainder = source;
+    while let Some(start) = remainder.find('{') {
+        let after_open = &remainder[start + 1..];
+        if let Some(stripped) = after_open.strip_prefix('{') {
+            remainder = stripped;
+            continue;
+        }
+        let Some(end) = after_open.find('}') else {
+            break;
+        };
+        let placeholder = after_open[..end].trim();
+        let name = placeholder.split(':').next().unwrap_or(placeholder);
+        let name = name.split('[').next().unwrap_or(name).trim();
+        let candidate = name.strip_prefix("t.").unwrap_or(name);
+        if candidate == identifier || candidate == last {
+            return true;
+        }
+        remainder = &after_open[end + 1..];
+    }
+    false
 }
 
 pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
@@ -375,13 +457,38 @@ pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
         | Widget::Badge {
             template: value, ..
         } => templates.push(value.as_str()),
-        Widget::Button { label, .. }
-        | Widget::Checkbox { label, .. }
+        Widget::Button { label, tooltip, .. } => {
+            templates.push(label.as_str());
+            if let Some(tooltip) = tooltip.as_deref() {
+                templates.push(tooltip);
+            }
+        }
+        Widget::Checkbox { label, .. }
         | Widget::Switch { label, .. }
         | Widget::AttachedButton { label, .. }
         | Widget::Accordion { header: label, .. } => {
             templates.push(label.as_str());
         }
+        Widget::Tooltip { text, shortcut, .. } => {
+            templates.push(text.as_str());
+            if let Some(shortcut) = shortcut.as_deref() {
+                templates.push(shortcut);
+            }
+        }
+        Widget::MenuBar { menus } => {
+            for (label, items) in menus {
+                templates.push(label.as_str());
+                templates.extend(items.iter().map(|(item_label, _)| item_label.as_str()));
+            }
+        }
+        Widget::Diff { old, new, .. } => {
+            for source in [old, new] {
+                if let super::DiffSource::Template(template) = source {
+                    templates.push(template.as_str());
+                }
+            }
+        }
+        Widget::DockPanel { title, .. } => templates.push(title.as_str()),
         Widget::Misc(misc) => match misc.as_ref() {
             crate::lang::WidgetMisc::Chip { label, .. }
             | crate::lang::WidgetMisc::Avatar { label, .. } => {

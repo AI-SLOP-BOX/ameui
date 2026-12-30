@@ -55,7 +55,7 @@ impl Parser {
         };
 
         let mut nested = Vec::new();
-        match widget {
+        let handled_children = match widget {
             Widget::ForEach {
                 collection,
                 item_name,
@@ -85,7 +85,14 @@ impl Parser {
                         .unwrap_or(AmeType::ListRecord);
                     item_types.insert(item_name.clone(), item_type);
                     for (field, ty) in fields {
-                        item_types.insert(format!("{item_name}.{field}"), *ty);
+                        let path = format!("{item_name}.{field}");
+                        item_types.insert(path.clone(), *ty);
+                        crate::lang::parser::insert_record_path_types(
+                            &path,
+                            *ty,
+                            records,
+                            &mut item_types,
+                        );
                     }
                     nested.extend(self.collect_widget_diagnostics(
                         body,
@@ -101,15 +108,26 @@ impl Parser {
                             collection_types,
                         },
                     ));
+                } else {
+                    nested.extend(self.collect_widget_diagnostics(body, ctx));
                 }
+                if let Widget::VirtualList {
+                    empty: Some(empty), ..
+                } = widget
+                {
+                    nested.extend(self.collect_widget_diagnostics(empty, ctx));
+                }
+                true
             }
-            _ => {}
-        }
-        for child in validation_children(widget) {
-            nested.extend(self.collect_widget_diagnostics(child, ctx));
-            if nested.len() >= MAX_DIAGNOSTICS {
-                nested.truncate(MAX_DIAGNOSTICS);
-                break;
+            _ => false,
+        };
+        if !handled_children {
+            for child in validation_children(widget) {
+                nested.extend(self.collect_widget_diagnostics(child, ctx));
+                if nested.len() >= MAX_DIAGNOSTICS {
+                    nested.truncate(MAX_DIAGNOSTICS);
+                    break;
+                }
             }
         }
 
@@ -144,12 +162,18 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Wrap { children, .. }
         | Widget::ZStack(children)
         | Widget::Grid { children, .. }
+        | Widget::AdaptiveGrid { children, .. }
         | Widget::Card(children)
+        | Widget::Center(children)
         | Widget::CardStyled { children, .. }
         | Widget::MultiSplit { children, .. }
         | Widget::ScrollView { children, .. }
         | Widget::HorizontalScrollView { children, .. }
-        | Widget::Overlay { children, .. } => children.iter().collect(),
+        | Widget::Overlay { children, .. }
+        | Widget::Ledger { children, .. }
+        | Widget::DeckSwitcher { children, .. }
+        | Widget::DockSpace { children, .. } => children.iter().collect(),
+        Widget::SettingsRow { children, .. } => children.iter().collect(),
         // REQ-473: the empty-slot child has its own bindings/actions and must
         // be validated just like the row body.
         Widget::VirtualList { body, empty, .. } => {
@@ -166,7 +190,14 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::DragSource { child: body, .. }
         | Widget::DropTarget { child: body, .. }
         | Widget::ContextMenu { child: body, .. }
+        | Widget::GestureSurface { child: body, .. }
         | Widget::BackdropBlur { child: body, .. } => vec![body],
+        Widget::BottomSheet { base, content, .. } => vec![base.as_ref(), content.as_ref()],
+        Widget::DockWorkspace(decl) => {
+            let mut children = Vec::new();
+            collect_dock_node_widgets(&decl.root, &mut children);
+            children
+        }
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
         Widget::ZoomLod {
@@ -179,6 +210,10 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Scale { child, .. }
         | Widget::Magnify { child, .. }
         | Widget::Liquid { child, .. }
+        | Widget::Frosted { child, .. }
+        | Widget::AutoHide { child, .. }
+        | Widget::Static { child, .. }
+        | Widget::AnimatedVisibility { child, .. }
         | Widget::Pendulum { child, .. }
         | Widget::PressScale { child, .. }
         | Widget::Ripple { child, .. }
@@ -215,11 +250,16 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Grow { child, .. }
         | Widget::FillAvailable { child, .. }
         | Widget::Align { child, .. }
+        | Widget::Offset { child, .. }
+        | Widget::HoverAction { child, .. }
+        | Widget::RelativeFrame { child, .. }
+        | Widget::RelativeWidth { child, .. }
         | Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
         | Widget::TextColor { child, .. }
         | Widget::LineHeight { child, .. }
-        | Widget::Decorate { child, .. } => vec![child],
+        | Widget::Decorate { child, .. }
+        | Widget::TextDecoration { child, .. } => vec![child],
         Widget::Dialog { base, content, .. } => vec![base, content],
         Widget::If {
             then_widget,
@@ -248,14 +288,18 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::PointerLighting { child, .. }
         | Widget::SyncScroll { child, .. }
         | Widget::Transformable { child, .. }
-        | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
+        | Widget::NotificationToast { child, .. }
+        | Widget::CanvasCursor { child, .. }
+        | Widget::CanvasPointerLock { child, .. }
+        | Widget::DockPanel { child, .. } => vec![child.as_ref()],
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::SettingsSection { children, .. }
             | WidgetMisc::SettingsCard { children, .. }
             | WidgetMisc::NamedGrid { children, .. } => children.iter().collect(),
             WidgetMisc::AccessibleHitArea { child, .. }
             | WidgetMisc::AccessibilityLabel { child, .. }
-            | WidgetMisc::GridArea { child, .. } => vec![child.as_ref()],
+            | WidgetMisc::GridArea { child, .. }
+            | WidgetMisc::DynamicMaterial { child, .. } => vec![child.as_ref()],
             WidgetMisc::ManagedOverlay { base, overlay, .. } => {
                 vec![base.as_ref(), overlay.as_ref()]
             }
@@ -283,6 +327,22 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::ComponentCall { children, .. } => children.iter().map(Box::as_ref).collect(),
         Widget::SlotContent { child, .. } => vec![child.as_ref()],
         _ => Vec::new(),
+    }
+}
+
+fn collect_dock_node_widgets<'a>(
+    node: &'a crate::lang::widget::DockNodeDecl,
+    children: &mut Vec<&'a Widget>,
+) {
+    match node {
+        crate::lang::widget::DockNodeDecl::Pane(pane) => children.push(&pane.content),
+        crate::lang::widget::DockNodeDecl::Tabs { panes, .. } => {
+            children.extend(panes.iter().map(|pane| &pane.content));
+        }
+        crate::lang::widget::DockNodeDecl::Split { first, second, .. } => {
+            collect_dock_node_widgets(first, children);
+            collect_dock_node_widgets(second, children);
+        }
     }
 }
 

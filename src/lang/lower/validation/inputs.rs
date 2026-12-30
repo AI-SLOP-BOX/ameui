@@ -14,6 +14,7 @@ pub(super) fn validate_inputs(
             loading,
             icon_name,
             content,
+            tooltip,
             ..
         } => {
             validate_template(label, ctx.state_types)?;
@@ -39,6 +40,9 @@ pub(super) fn validate_inputs(
             }
             if let Some(content) = content {
                 validate_widget(content, ctx)?;
+            }
+            if let Some(tooltip) = tooltip.as_deref() {
+                validate_template(tooltip, ctx.state_types)?;
             }
         }
         Widget::FormField {
