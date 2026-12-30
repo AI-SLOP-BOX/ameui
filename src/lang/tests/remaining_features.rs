@@ -7,9 +7,7 @@ fn find_node<'a>(
     if predicate(node) {
         return Some(node);
     }
-    node.children
-        .iter()
-        .find_map(|child| find_node(child, predicate))
+    node.children.iter().find_map(|child| find_node(child, predicate))
 }
 
 #[test]
@@ -54,30 +52,26 @@ app RemainingFeaturesProbe {
         )),
         Some(_)
     ));
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::TextField {
-                borderless: true,
-                autofocus: true,
-                ..
-            }
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::Image {
-                width: 0,
-                height: 0,
-                fit: crate::view::ImageFit::Cover,
-                corner_radius: Some(12.0),
-                ..
-            }
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::TextField {
+            borderless: true,
+            autofocus: true,
+            ..
+        }
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::Image {
+            width: 0,
+            height: 0,
+            fit: crate::view::ImageFit::Cover,
+            corner_radius: Some(12.0),
+            ..
+        }
+    ))
+    .is_some());
 }
 
 #[test]
@@ -143,45 +137,15 @@ app MobileFeaturesProbe {
 "##;
     let runtime = compile("mobile_features.ame", source).expect("mobile features compile");
     let tree = runtime.view_tree().expect("view tree builds");
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::AutoHide
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::Spin { duration_ms: 1000 }
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::NativeSurface { .. }
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::BottomSheetPanel { .. }
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::AssetImage {
-                width: 120,
-                height: 80,
-                ..
-            }
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::AutoHide)).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::Spin { duration_ms: 1000 })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::NativeSurface { .. })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(node.kind, crate::view::ViewKind::BottomSheetPanel { .. })).is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::AssetImage { width: 120, height: 80, .. }
+    ))
+    .is_some());
     let has_tokens = find_node(&tree.root, &|node| match &node.kind {
         crate::view::ViewKind::Text(text) => {
             text.contains("dark=false")
@@ -204,18 +168,11 @@ app BitmapProbe {
 }
 "#;
     let mut runtime = compile("bitmap_probe.ame", source).expect("compile");
-    let pixels = [
-        255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
-    ];
+    let pixels = [255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255];
     runtime
         .register_bitmap("thumb", 1, 2, 2, &pixels)
         .expect("registers RGBA bitmap");
-    assert!(
-        runtime
-            .assets
-            .get(&crate::asset::AssetKey::new("thumb", 1).unwrap())
-            .is_some()
-    );
+    assert!(runtime.assets.get(&crate::asset::AssetKey::new("thumb", 1).unwrap()).is_some());
     runtime
         .register_bitmap("thumb", 2, 2, 2, &pixels[..3])
         .expect_err("rejects short pixel buffers");
@@ -267,35 +224,29 @@ app PillRadiusProbe {
 "##;
     let runtime = compile("pill_radius.ame", source).expect("pill radii compile");
     let tree = runtime.view_tree().expect("view tree builds");
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::CardStyled { radius: Some(r), .. }
-                if (r - crate::view::PILL_RADIUS).abs() < 1.0
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::CardStyled { radius: Some(r), .. }
-                if (r - 999.0).abs() < 0.01
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            node.kind,
-            crate::view::ViewKind::CardStyled {
-                corner_radii: Some([tl, tr, br, bl]),
-                ..
-            } if (tl - crate::view::PILL_RADIUS).abs() < 1.0
-                && tr == 0.0
-                && (br - 999.0).abs() < 0.01
-                && bl == 0.0
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled { radius: Some(r), .. }
+            if (r - crate::view::PILL_RADIUS).abs() < 1.0
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled { radius: Some(r), .. }
+            if (r - 999.0).abs() < 0.01
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled {
+            corner_radii: Some([tl, tr, br, bl]),
+            ..
+        } if (tl - crate::view::PILL_RADIUS).abs() < 1.0
+            && tr == 0.0
+            && (br - 999.0).abs() < 0.01
+            && bl == 0.0
+    ))
+    .is_some());
     let negative = r##"
 app NegativeRadiusProbe {
   window { title: "Bad" size: 200, 120 min_size: 200, 120 }
@@ -323,50 +274,42 @@ app TextColorProbe {
 "##;
     let runtime = compile("text_color.ame", source).expect("text color compiles");
     let tree = runtime.view_tree().expect("view tree builds");
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            &node.kind,
-            crate::view::ViewKind::TextSized { text, color: Some(color), .. }
-                if text == "GH" && color == "#FFFFFF"
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            &node.kind,
-            crate::view::ViewKind::TextSized { text, size: 20, color: Some(color), .. }
-                if text == "Size" && color == "#FF0000"
-        ))
-        .is_some()
-    );
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            &node.kind,
-            crate::view::ViewKind::TextWeighted {
-                text,
-                weight: crate::view::TextWeight::Bold,
-                color: Some(color),
-                ..
-            } if text == "Weight" && color == "#00FF00"
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextSized { text, color: Some(color), .. }
+            if text == "GH" && color == "#FFFFFF"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextSized { text, size: 20, color: Some(color), .. }
+            if text == "Size" && color == "#FF0000"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextWeighted {
+            text,
+            weight: crate::view::TextWeight::Bold,
+            color: Some(color),
+            ..
+        } if text == "Weight" && color == "#00FF00"
+    ))
+    .is_some());
     assert!(find_node(&tree.root, &|node| matches!(
         &node.kind,
         crate::view::ViewKind::TextSized { text, role: crate::view::TextRole::Title, color: Some(color), .. }
             if text == "Title" && color == "#12345678"
     ))
     .is_some());
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            &node.kind,
-            crate::view::ViewKind::Markdown { spans }
-                if spans.len() == 1
-                    && spans[0].text == "Italic"
-                    && spans[0].color.as_deref() == Some("#ABCDEF")
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::Markdown { spans }
+            if spans.len() == 1
+                && spans[0].text == "Italic"
+                && spans[0].color.as_deref() == Some("#ABCDEF")
+    ))
+    .is_some());
     let invalid = r##"
 app BadTextColorProbe {
   window { title: "Bad" size: 200, 120 min_size: 200, 120 }
@@ -401,29 +344,22 @@ app SafeAreaProbe {
         ("safe_bottom", 16.0),
         ("safe_left", 0.0),
     ] {
-        runtime.states.insert(name.to_owned(), Value::Float(value));
+        runtime
+            .states
+            .insert(name.to_owned(), Value::Float(value));
     }
     let tree = runtime.view_tree().expect("view tree builds");
-    let all = find_node(&tree.root, &|node| {
-        matches!(
-            node.kind,
-            crate::view::ViewKind::Padding {
-                insets: crate::view::EdgeInsets {
-                    top: 24,
-                    right: 0,
-                    bottom: 16,
-                    left: 0
-                },
-                ..
-            }
-        )
-    });
+    let all = find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::Padding {
+            insets: crate::view::EdgeInsets { top: 24, right: 0, bottom: 16, left: 0 },
+            ..
+        }
+    ));
     assert!(all.is_some());
-    assert!(
-        find_node(&tree.root, &|node| matches!(
-            &node.kind,
-            crate::view::ViewKind::Text(text) if text.contains("aliases 24 16 24")
-        ))
-        .is_some()
-    );
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::Text(text) if text.contains("aliases 24 16 24")
+    ))
+    .is_some());
 }
