@@ -156,10 +156,12 @@ pub(super) fn validate_modifiers(
                 if label.trim().is_empty() || label.chars().count() > 256 {
                     return Err("MenuBar menu labels must contain 1–256 characters".to_owned());
                 }
+                validate_template(label, ctx.state_types)?;
                 for (item_label, action) in items {
                     if item_label.trim().is_empty() || item_label.chars().count() > 256 {
                         return Err("MenuBar item labels must contain 1–256 characters".to_owned());
                     }
+                    validate_template(item_label, ctx.state_types)?;
                     if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                         return Err(format!("MenuBarItem requires declared action `{action}`"));
                     }
@@ -221,11 +223,25 @@ pub(super) fn validate_modifiers(
         }
         Widget::Material { child, .. }
         | Widget::Offset { child, .. }
-        | Widget::PointerLighting { child, .. } => {
+        | Widget::PointerLighting { child, .. }
+        | Widget::Frosted { child, .. }
+        | Widget::CanvasCursor { child, .. }
+        | Widget::CanvasPointerLock { child, .. } => {
             validate_widget(child, ctx)?;
         }
-        Widget::Tooltip { child, .. }
-        | Widget::FocusScope { child, .. }
+        Widget::Tooltip {
+            text,
+            shortcut,
+            child,
+            ..
+        } => {
+            validate_template(text, ctx.state_types)?;
+            if let Some(shortcut) = shortcut.as_deref() {
+                validate_template(shortcut, ctx.state_types)?;
+            }
+            validate_widget(child, ctx)?;
+        }
+        Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => {

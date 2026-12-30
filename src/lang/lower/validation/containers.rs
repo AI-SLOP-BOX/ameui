@@ -24,11 +24,21 @@ pub(super) fn validate_containers(
             content,
         } => {
             if !matches!(ctx.state_types.get(id), Some(AmeType::Bool))
-                && !matches!(ctx.state_types.get(&format!("show_{id}")), Some(AmeType::Bool))
+                && !matches!(
+                    ctx.state_types.get(&format!("show_{id}")),
+                    Some(AmeType::Bool)
+                )
             {
-                return Err(format!("BottomSheet `{id}` requires a Bool state or binding"));
+                return Err(format!(
+                    "BottomSheet `{id}` requires a Bool state or binding"
+                ));
             }
-            if !known_action(dismiss_action, ctx.actions, ctx.host_actions, ctx.state_types) {
+            if !known_action(
+                dismiss_action,
+                ctx.actions,
+                ctx.host_actions,
+                ctx.state_types,
+            ) {
                 return Err(format!(
                     "BottomSheet refers to unknown close action `{dismiss_action}`"
                 ));
@@ -53,12 +63,17 @@ pub(super) fn validate_containers(
             for child in children {
                 validate_widget(child, ctx)?;
             }
-            for action in [dismiss_action.as_ref(), change_action.as_ref()].into_iter().flatten() {
+            for action in [dismiss_action.as_ref(), change_action.as_ref()]
+                .into_iter()
+                .flatten()
+            {
                 if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                     return Err(format!("DeckSwitcher refers to unknown action `{action}`"));
                 }
                 if ctx.host_action_types.contains_key(action) {
-                    return Err(format!("DeckSwitcher action `{action}` cannot require a value"));
+                    return Err(format!(
+                        "DeckSwitcher action `{action}` cannot require a value"
+                    ));
                 }
             }
         }
@@ -206,9 +221,7 @@ pub(super) fn validate_containers(
                     && !matches!((min, max), (Some(min), Some(max)) if min > max)
             };
             if !bounds_ok(*min_width, *max_width) || !bounds_ok(*min_height, *max_height) {
-                return Err(
-                    "FillAvailable bounds must be 1–32768 and ordered".to_owned(),
-                );
+                return Err("FillAvailable bounds must be 1–32768 and ordered".to_owned());
             }
             if !(1..=64).contains(priority) {
                 return Err("FillAvailable priority must be between 1 and 64".to_owned());
@@ -319,7 +332,10 @@ pub(super) fn validate_containers(
             }
             for child in children {
                 match child {
-                    Widget::DockPanel { child, .. } => validate_widget(child, ctx)?,
+                    Widget::DockPanel { title, child, .. } => {
+                        validate_template(title, ctx.state_types)?;
+                        validate_widget(child, ctx)?;
+                    }
                     other => {
                         return Err(format!(
                             "DockSpace only accepts DockPanel children; got {other:?}"
@@ -348,9 +364,7 @@ pub(super) fn validate_containers(
                     }
                     None if ctx.bindings.contains(binding) => {}
                     None => {
-                        return Err(format!(
-                            "unknown DockWorkspace layout binding `{binding}`"
-                        ));
+                        return Err(format!("unknown DockWorkspace layout binding `{binding}`"));
                     }
                 }
             }
@@ -366,9 +380,13 @@ fn validate_dock_node(
     ctx: &mut WidgetValidationCtx<'_>,
 ) -> Result<(), String> {
     match node {
-        crate::lang::widget::DockNodeDecl::Pane(pane) => validate_widget(&pane.content, ctx),
+        crate::lang::widget::DockNodeDecl::Pane(pane) => {
+            validate_template(&pane.title, ctx.state_types)?;
+            validate_widget(&pane.content, ctx)
+        }
         crate::lang::widget::DockNodeDecl::Tabs { panes, .. } => {
             for pane in panes {
+                validate_template(&pane.title, ctx.state_types)?;
                 validate_widget(&pane.content, ctx)?;
             }
             Ok(())

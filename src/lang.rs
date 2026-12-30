@@ -219,12 +219,20 @@ pub fn compile_with_sources_and_edition(
 /// Re-indents `.ame` source by brace depth. String literals and line
 /// comments are respected so quoted braces never affect indentation.
 pub fn format_source(source: &str) -> String {
+    let (had_bom, source) = match source.strip_prefix('\u{FEFF}') {
+        Some(rest) => (true, rest),
+        None => (false, source),
+    };
     let mut depth = 0usize;
-    let mut output = String::with_capacity(source.len());
+    let mut output = String::with_capacity(source.len() + 3);
+    if had_bom {
+        output.push('\u{FEFF}');
+    }
+    let mut started = false;
     for line in source.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() {
-            if !output.is_empty() && !output.ends_with("\n\n") {
+            if started && !output.ends_with("\n\n") {
                 output.push('\n');
             }
             continue;
@@ -232,12 +240,14 @@ pub fn format_source(source: &str) -> String {
         let (opens, closes) = brace_counts(trimmed);
         let leading_closes = trimmed
             .chars()
-            .take_while(|character| *character == '}')
+            .take_while(|character| *character == '}' || character.is_whitespace())
+            .filter(|character| *character == '}')
             .count();
         let line_depth = depth.saturating_sub(leading_closes);
         output.push_str(&"  ".repeat(line_depth.min(128)));
         output.push_str(trimmed);
         output.push('\n');
+        started = true;
         depth = depth.saturating_add(opens).saturating_sub(closes).min(128);
     }
     output
