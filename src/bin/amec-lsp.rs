@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    io::{self, BufRead, BufReader, BufWriter, Write},
+    io::{self, BufRead, BufReader, BufWriter, Read, Write},
 };
 
 #[path = "amec-lsp/refactor.rs"]
@@ -270,33 +270,67 @@ fn serve() -> io::Result<()> {
     Ok(())
 }
 
+const MAX_LSP_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_LSP_HEADER_LINE_BYTES: usize = 8 * 1024;
+const MAX_LSP_HEADERS: usize = 64;
+
+fn invalid_framing(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
+}
+
+fn read_header_line(reader: &mut impl BufRead) -> io::Result<Option<Vec<u8>>> {
+    let mut line = Vec::new();
+    let mut limited = reader.by_ref().take((MAX_LSP_HEADER_LINE_BYTES + 1) as u64);
+    if limited.read_until(b'\n', &mut line)? == 0 {
+        return Ok(None);
+    }
+    if line.len() > MAX_LSP_HEADER_LINE_BYTES {
+        return Err(invalid_framing("LSP header line exceeds limit"));
+    }
+    Ok(Some(line))
+}
+
 fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value>> {
-    let mut content_length = None;
+    let mut content_length: Option<usize> = None;
+    let mut header_count = 0usize;
     loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 {
-            return Ok(None);
-        }
-        if header == "\r\n" || header == "\n" {
+        let Some(header) = read_header_line(reader)? else {
+            if header_count == 0 {
+                return Ok(None);
+            }
+            return Err(invalid_framing("unexpected EOF while reading LSP headers"));
+        };
+        let header = std::str::from_utf8(&header)
+            .map_err(|_| invalid_framing("LSP header line is not valid UTF-8"))?;
+        let trimmed = header.trim_end_matches(['\r', '\n']);
+        if trimmed.is_empty() {
             break;
         }
-        if let Some((name, value)) = header.split_once(':')
-            && name.eq_ignore_ascii_case("content-length")
-        {
-            content_length = value.trim().parse::<usize>().ok();
+        header_count += 1;
+        if header_count > MAX_LSP_HEADERS {
+            return Err(invalid_framing("too many LSP headers"));
+        }
+        let Some((name, value)) = trimmed.split_once(':') else {
+            return Err(invalid_framing("malformed LSP header"));
+        };
+        if name.trim().eq_ignore_ascii_case("content-length") {
+            let length = value
+                .trim()
+                .parse::<usize>()
+                .map_err(|_| invalid_framing("invalid Content-Length header"))?;
+            if let Some(existing) = content_length
+                && existing != length
+            {
+                return Err(invalid_framing("conflicting Content-Length headers"));
+            }
+            content_length = Some(length);
         }
     }
     let Some(length) = content_length else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "missing Content-Length",
-        ));
+        return Err(invalid_framing("missing Content-Length"));
     };
-    if length > 16 * 1024 * 1024 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "LSP message exceeds 16 MiB",
-        ));
+    if length > MAX_LSP_MESSAGE_BYTES {
+        return Err(invalid_framing("LSP message exceeds 16 MiB"));
     }
     let mut payload = vec![0; length];
     reader.read_exact(&mut payload)?;
@@ -552,5 +586,44 @@ mod formatting_range_tests {
         assert_eq!(document_end_position("abc"), (0, 3));
         assert_eq!(document_end_position("abc\n"), (1, 0));
         assert_eq!(document_end_position("😀x\nY"), (1, 1));
+    }
+}
+
+#[cfg(test)]
+mod framing_tests {
+    use super::*;
+    use std::io::Cursor;
+
+    fn error_kind(input: &[u8]) -> io::ErrorKind {
+        match read_message(&mut Cursor::new(input)) {
+            Err(error) => error.kind(),
+            Ok(_) => panic!("expected framing error"),
+        }
+    }
+
+    #[test]
+    fn frames_messages_and_rejects_invalid_headers() {
+        let payload = json!({ "jsonrpc": "2.0", "method": "shutdown" }).to_string();
+        let valid = format!("Content-Length: {}\r\n\r\n{payload}", payload.len());
+        let mut cursor = Cursor::new(valid.as_bytes());
+        let message = read_message(&mut cursor).expect("parse").expect("message");
+        assert_eq!(message["method"], "shutdown");
+
+        assert_eq!(error_kind(b"\r\n"), io::ErrorKind::InvalidData);
+        assert_eq!(
+            error_kind(b"Content-Length: nope\r\n\r\n"),
+            io::ErrorKind::InvalidData
+        );
+        assert_eq!(
+            error_kind(b"Content-Length: 1\r\nContent-Length: 2\r\n\r\n"),
+            io::ErrorKind::InvalidData
+        );
+        let oversized = format!("Content-Length: {}\r\n\r\n", MAX_LSP_MESSAGE_BYTES + 1);
+        assert_eq!(error_kind(oversized.as_bytes()), io::ErrorKind::InvalidData);
+        let long_header = format!("X-Long: {}\r\n\r\n", "a".repeat(MAX_LSP_HEADER_LINE_BYTES));
+        assert_eq!(
+            error_kind(long_header.as_bytes()),
+            io::ErrorKind::InvalidData
+        );
     }
 }

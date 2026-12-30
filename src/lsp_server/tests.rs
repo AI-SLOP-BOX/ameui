@@ -354,3 +354,97 @@ fn lsp_supports_formatting_references_and_named_breakpoints() {
             || formatted_text.contains("  breakpoint Compact = 640")
     );
 }
+
+#[test]
+fn read_message_accepts_valid_framing_and_identical_duplicate_headers() {
+    let payload = json!({ "jsonrpc": "2.0", "id": 1, "method": "shutdown" }).to_string();
+    let input = format!(
+        "Content-Length: {len}\r\nContent-Type: application/vscode-jsonrpc; charset=utf-8\r\nContent-Length: {len}\r\n\r\n{payload}",
+        len = payload.len()
+    );
+    let mut cursor = Cursor::new(input.as_bytes());
+    let msg = read_message(&mut cursor).expect("parse").expect("message");
+    assert_eq!(msg["method"], "shutdown");
+    assert_eq!(read_message(&mut cursor).expect("eof"), None);
+}
+
+#[test]
+fn read_message_rejects_invalid_or_oversized_framing() {
+    fn framing_error(input: &[u8]) -> io::Error {
+        match read_message(&mut Cursor::new(input)) {
+            Err(error) => error,
+            Ok(_) => panic!("expected invalid framing error"),
+        }
+    }
+
+    // Missing header on a non-empty stream is invalid, not a graceful EOF.
+    assert_eq!(framing_error(b"\r\n").kind(), io::ErrorKind::InvalidData);
+    assert_eq!(
+        framing_error(b"Content-Type: application/json\r\n\r\n{}").kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        framing_error(b"Content-Length: nope\r\n\r\n{}").kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        framing_error(b"Content-Length: 999999999999999999999999999\r\n\r\n").kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(
+        framing_error(b"Content-Length: 5\r\nContent-Length: 6\r\n\r\n").kind(),
+        io::ErrorKind::InvalidData
+    );
+
+    let oversized = format!(
+        "Content-Length: {}\r\n\r\n",
+        MAX_LSP_MESSAGE_BYTES.saturating_add(1)
+    );
+    assert_eq!(
+        framing_error(oversized.as_bytes()).kind(),
+        io::ErrorKind::InvalidData
+    );
+
+    let long_header = format!("X-Long: {}\r\n\r\n", "a".repeat(MAX_LSP_HEADER_LINE_BYTES));
+    assert_eq!(
+        framing_error(long_header.as_bytes()).kind(),
+        io::ErrorKind::InvalidData
+    );
+
+    let mut many_headers = String::new();
+    for index in 0..=MAX_LSP_HEADERS {
+        many_headers.push_str(&format!("X-Header-{index}: value\r\n"));
+    }
+    many_headers.push_str("\r\n");
+    assert_eq!(
+        framing_error(many_headers.as_bytes()).kind(),
+        io::ErrorKind::InvalidData
+    );
+
+    assert_eq!(
+        framing_error(b"Content-Length: 5\r\n\r\n{}").kind(),
+        io::ErrorKind::UnexpectedEof
+    );
+}
+
+#[test]
+fn uri_to_path_accepts_localhost_and_rejects_bad_file_uris() {
+    use super::handlers::uri_to_path;
+    use std::path::PathBuf;
+
+    assert_eq!(
+        uri_to_path("file:///tmp/My%20Doc.ame"),
+        Some(PathBuf::from("/tmp/My Doc.ame"))
+    );
+    assert_eq!(
+        uri_to_path("file://localhost/tmp/My%20Doc.ame"),
+        Some(PathBuf::from("/tmp/My Doc.ame"))
+    );
+    assert_eq!(uri_to_path("file://evil.example/tmp/a.ame"), None);
+    assert_eq!(uri_to_path("file://localhost"), None);
+    assert_eq!(uri_to_path("file:///tmp/%00bad.ame"), None);
+    assert_eq!(uri_to_path("file:///tmp/%0Abad.ame"), None);
+    assert_eq!(uri_to_path("file:///tmp/%FF.ame"), None);
+    assert_eq!(uri_to_path("file:///tmp/%2.ame"), None);
+    assert_eq!(uri_to_path("https://example.com/tmp/a.ame"), None);
+}
