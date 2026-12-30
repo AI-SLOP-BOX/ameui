@@ -12,6 +12,33 @@ impl View {
         }
     }
 
+    /// Tactile tap spring-scale: the subtree sinks to `min_scale` while pressed
+    /// and springs back on release.
+    pub fn tactile_press_scale(self, min_scale: f32) -> Self {
+        Self::PressScale {
+            min_scale,
+            child: Box::new(self),
+        }
+    }
+
+    /// Expanding tap ripple ring that fades over `duration_ms`.
+    pub fn ripple(self, duration_ms: u32) -> Self {
+        Self::Ripple {
+            duration_ms,
+            child: Box::new(self),
+        }
+    }
+
+    /// Elastic rubber-band drag with spring-back inertia on release.
+    pub fn drag_inertia(self, stiffness: f32, damping: f32, max_offset: f32) -> Self {
+        Self::DragInertia {
+            stiffness,
+            damping,
+            max_offset,
+            child: Box::new(self),
+        }
+    }
+
     /// Renders an organic liquid surface behind the subtree. The surface
     /// slowly breathes against the panel with drifting blobs.
     pub fn liquid(self) -> Self {

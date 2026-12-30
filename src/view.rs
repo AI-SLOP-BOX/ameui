@@ -258,6 +258,24 @@ pub enum View {
         damping_seconds: f32,
         child: Box<View>,
     },
+    /// Spring-driven press scale: the subtree sinks toward `min_scale` while
+    /// pressed and springs back with a subtle overshoot on release.
+    PressScale {
+        min_scale: f32,
+        child: Box<View>,
+    },
+    /// Expanding ripple ring from the tap point, fading over `duration_ms`.
+    Ripple {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    /// Elastic rubber-band drag with spring-back inertia on release.
+    DragInertia {
+        stiffness: f32,
+        damping: f32,
+        max_offset: f32,
+        child: Box<View>,
+    },
     /// A highlight band that sweeps along the rounded border of the wrapper
     /// continuously — the "light runs around the edge" treatment.
     BorderTracer {
