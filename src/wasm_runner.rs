@@ -683,7 +683,7 @@ impl WebHost {
                 self.dpr as f32,
             )
             .map_err(|error| JsValue::from_str(&format!("widget paint failed: {error}")))?;
-        self.last_view_tree = Some(tree);
+        self.last_view_tree = Some(std::sync::Arc::new(tree));
 
         let summary = format!(
             "nodes={node_count} bounds=0,0,{width}x{height} draws={}",
