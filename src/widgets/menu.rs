@@ -139,7 +139,14 @@ impl WidgetRenderer {
         };
         let (clamped, _) = crate::cap_policy::clamp_paste_text(text);
         let filtered: String = clamped.chars().filter(|c| !c.is_control()).collect();
+        let cleared_preedit = commit_preedit && !self.palette_preedit.is_empty();
+        if commit_preedit {
+            self.palette_preedit.clear();
+        }
         if filtered.is_empty() {
+            if cleared_preedit {
+                self.invalidate_paint_cache();
+            }
             return false;
         }
         let Some(state) = self.palette_state(states, &identity) else {
@@ -147,9 +154,6 @@ impl WidgetRenderer {
         };
         let mut next = state.get();
         next.query.push_str(&filtered);
-        if commit_preedit {
-            self.palette_preedit.clear();
-        }
         next.selected = 0;
         let changed = next != state.get();
         if changed {
