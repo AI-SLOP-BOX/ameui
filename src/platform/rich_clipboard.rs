@@ -41,11 +41,19 @@ pub fn validate_rich_clipboard_payload_with_limit(
             kind.as_str()
         ));
     }
-    if payload.len() > limit {
+    validate_rich_payload_len(kind, payload.len(), limit)
+}
+
+fn validate_rich_payload_len(
+    kind: RichClipboardKind,
+    len: usize,
+    limit: usize,
+) -> Result<(), String> {
+    if len > limit {
         return Err(format!(
             "{} clipboard payload is {} bytes, exceeding the {} byte limit",
             kind.as_str(),
-            payload.len(),
+            len,
             limit
         ));
     }
@@ -333,10 +341,21 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSPasteboard, NSPasteboardTypeRTF};
+        use objc2_foundation::MainThreadMarker;
+        let Some(_mtm) = MainThreadMarker::new() else {
+            return Err(
+                "native RTF clipboard reads must run on the main thread".to_string(),
+            );
+        };
         let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
         let Some(data) = (unsafe { pasteboard.dataForType(NSPasteboardTypeRTF) }) else {
             return Ok(None);
         };
+        validate_rich_payload_len(
+            RichClipboardKind::Rtf,
+            data.length(),
+            MAX_RICH_CLIPBOARD_BYTES,
+        )?;
         let bytes = data.bytes().to_vec();
         Ok(Some(rtf_bytes_to_string(&bytes)))
     }
@@ -559,6 +578,25 @@ mod tests {
         );
         let huge = "a".repeat(MAX_RICH_CLIPBOARD_BYTES + 1);
         assert!(validate_rich_clipboard_payload(RichClipboardKind::Html, &huge).is_err());
+    }
+
+    #[test]
+    fn bounds_native_payload_length_before_copying() {
+        assert!(
+            validate_rich_payload_len(
+                RichClipboardKind::Rtf,
+                MAX_RICH_CLIPBOARD_BYTES,
+                MAX_RICH_CLIPBOARD_BYTES
+            )
+            .is_ok()
+        );
+        let error = validate_rich_payload_len(
+            RichClipboardKind::Rtf,
+            MAX_RICH_CLIPBOARD_BYTES + 1,
+            MAX_RICH_CLIPBOARD_BYTES,
+        )
+        .unwrap_err();
+        assert!(error.contains("exceeding"));
     }
 
     #[test]

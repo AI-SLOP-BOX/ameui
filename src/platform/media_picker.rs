@@ -231,8 +231,10 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         #[cfg(target_os = "windows")]
         {
             let script = windows_media_picker_script(request)?;
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-STA", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
