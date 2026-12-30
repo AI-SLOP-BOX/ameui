@@ -293,7 +293,7 @@ func TestRejectsIncompatibleReadyHandshakes(t *testing.T) {
 		{"fractional_protocol_precision", `{"type":"ready","protocol_version":10.0000000000000001,"tree_version":80}`},
 		{"string_versions", `{"type":"ready","protocol_version":"10","tree_version":"80"}`},
 		{"null_versions", `{"type":"ready","protocol_version":null,"tree_version":null}`},
-		{"wrong_integer", `{"type":"ready","protocol_version":9,"tree_version":80}`},
+		{"wrong_integer", fmt.Sprintf(`{"type":"ready","protocol_version":%d,"tree_version":%d}`, ProtocolVersion-1, TreeVersion)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

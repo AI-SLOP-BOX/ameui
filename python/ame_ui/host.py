@@ -87,7 +87,7 @@ class JsonHost:
         for line_number, line in enumerate(stream, start=1):
             try:
                 record = json.loads(line, parse_constant=_reject_non_finite)
-            except json.JSONDecodeError as error:
+            except ValueError as error:
                 raise HostProtocolError(
                     f"host emitted invalid JSON on stdout line {line_number}: {error}"
                 ) from error

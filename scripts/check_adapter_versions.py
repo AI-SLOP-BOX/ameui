@@ -39,6 +39,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 TREE_SOURCE = "src/view/tree.rs"
@@ -138,8 +139,12 @@ LITERAL_SOURCES = (
 #: Adapter test doubles announce the handshake either as JSON (`"tree_version": 80`),
 #: as an escaped JSON string inside source code (`\"tree_version\":80`), or as a
 #: JavaScript object literal (`tree_version: 80`), so the quote is optional.
-TREE_LITERAL = re.compile(r'tree_version\\?"?\s*:\s*(\d+)')
-PROTOCOL_LITERAL = re.compile(r'protocol_version\\?"?\s*:\s*(\d+)')
+#: The number capture must cover the whole JSON number token: matching only the
+#: leading digits misread `"tree_version":8e1` as 8 and broke the gate on a
+#: precision-preserving handshake test.
+NUMBER_LITERAL = r"(-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"
+TREE_LITERAL = re.compile(r'tree_version\\?"?\s*:\s*' + NUMBER_LITERAL)
+PROTOCOL_LITERAL = re.compile(r'protocol_version\\?"?\s*:\s*' + NUMBER_LITERAL)
 
 
 def first_int(pattern: re.Pattern[str], text: str) -> int | None:
@@ -174,13 +179,31 @@ def declared_versions(
     return declared_versions_in(path.read_text(encoding="utf-8"), tree_pattern, protocol_pattern)
 
 
+def literal_number(token: str) -> int | None:
+    """Return the integer value of a JSON number token, or None if it is not integral.
+
+    Non-integral payloads (`10.9`, `80.9`) are deliberate rejection fixtures in
+    the adapter suites, not version pins, so they are not drift candidates.
+    """
+    try:
+        value = Decimal(token)
+    except InvalidOperation:
+        return None
+    if not value.is_finite() or value != value.to_integral_value():
+        return None
+    return int(value)
+
+
 def literal_versions(text: str) -> list[tuple[int, int, int, str]]:
     """Return (line, column, value, kind) for handshake literals in a test double."""
     found: list[tuple[int, int, int, str]] = []
     for kind, pattern in (("tree_version", TREE_LITERAL), ("protocol_version", PROTOCOL_LITERAL)):
         for match in pattern.finditer(text):
+            value = literal_number(match.group(1))
+            if value is None:
+                continue
             line = text.count("\n", 0, match.start()) + 1
-            found.append((line, match.start(), int(match.group(1)), kind))
+            found.append((line, match.start(), value, kind))
     found.sort()
     return found
 
@@ -399,6 +422,15 @@ def self_test() -> int:
     expect("literal kinds", [kind for _l, _c, _v, kind in literals],
            ["protocol_version", "tree_version", "tree_version"])
     expect("literal line numbers", [line for line, _c, _v, _k in literals], [1, 1, 2])
+    numeric_forms = literal_versions(
+        '{"type":"ready","protocol_version":10.0,"tree_version":8e1}\n'
+        '{"type":"ready","protocol_version":10.9,"tree_version":80.9}\n'
+    )
+    expect(
+        "numeric handshake forms",
+        [(value, kind) for _l, _c, value, kind in numeric_forms],
+        [(10, "protocol_version"), (80, "tree_version")],
+    )
 
     expect(
         "ready versions",
