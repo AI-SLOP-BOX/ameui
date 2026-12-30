@@ -43,6 +43,8 @@ pub(super) fn print_json(value: &Value) {
     );
 }
 
+pub(super) const MAX_AGENT_CLI_BYTES: u64 = 16 * 1024 * 1024;
+
 // ---------------------------------------------------------------------------
 // (1) `amec check --format json`
 // ---------------------------------------------------------------------------
@@ -186,9 +188,23 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
 
-    const MAX_AGENT_CLI_BYTES: u64 = 16 * 1024 * 1024;
     if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > MAX_AGENT_CLI_BYTES {
-        return Err(format!("{path}: file exceeds 16 MiB limit"));
+        let message = format!("{path}: file exceeds 16 MiB limit");
+        if format == "json" {
+            print_json(&json!({
+                "status": "error",
+                "format": "json",
+                "diagnostics": [{
+                    "source": path,
+                    "line": 1,
+                    "column": 1,
+                    "code": "io_error",
+                    "message": message,
+                }],
+            }));
+            return Err(String::new());
+        }
+        return Err(message);
     }
     let source = match std::fs::read_to_string(&path) {
         Ok(source) => source,
