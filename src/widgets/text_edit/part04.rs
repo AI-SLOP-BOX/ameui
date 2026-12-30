@@ -417,7 +417,7 @@ impl WidgetRenderer {
     ) -> Option<(ViewId, String)> {
         let (replacement, _) = crate::cap_policy::clamp_paste_text(replacement);
         let field = self.focused_field()?.clone();
-        if !field.editable {
+        if !field.editable || field.password {
             return None;
         }
         let normalized = if field.multiline {
