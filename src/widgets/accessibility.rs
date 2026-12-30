@@ -567,6 +567,86 @@ mod a11y_bridge_wiring_tests {
     }
 
     #[test]
+    fn dialog_alert_tab_menu_tooltip_and_link_roles_map_to_accesskit() {
+        let cases = [
+            (AccessibilityRole::Dialog, accesskit::Role::Dialog),
+            (AccessibilityRole::AlertDialog, accesskit::Role::AlertDialog),
+            (AccessibilityRole::Alert, accesskit::Role::Alert),
+            (AccessibilityRole::TabList, accesskit::Role::TabList),
+            (AccessibilityRole::Tab, accesskit::Role::Tab),
+            (AccessibilityRole::TabPanel, accesskit::Role::TabPanel),
+            (AccessibilityRole::Menu, accesskit::Role::Menu),
+            (AccessibilityRole::MenuItem, accesskit::Role::MenuItem),
+            (AccessibilityRole::Tooltip, accesskit::Role::Tooltip),
+            (AccessibilityRole::Link, accesskit::Role::Link),
+        ];
+        let children = cases
+            .iter()
+            .enumerate()
+            .map(|(index, (role, _))| {
+                View::accessible(
+                    View::Text(format!("body-{index}")),
+                    *role,
+                    format!("label-{index}"),
+                )
+            })
+            .collect::<Vec<_>>();
+        let tree = View::VStack(children).build().expect("tree builds").tree;
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_accessibility_enabled(true);
+        let update = renderer.accessibility_tree_update(&tree, "Roles", &HashMap::new());
+
+        for (index, (_, expected)) in cases.iter().enumerate() {
+            let label = format!("label-{index}");
+            let node = update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label.as_str()))
+                .map(|(_, node)| node)
+                .unwrap_or_else(|| panic!("no node labeled {label:?}"));
+            assert_eq!(node.role(), *expected, "role for {label}");
+            if matches!(expected, accesskit::Role::Dialog | accesskit::Role::AlertDialog) {
+                assert!(node.is_modal(), "{label} is modal");
+            }
+            if *expected == accesskit::Role::Alert {
+                assert_eq!(node.live(), Some(accesskit::Live::Assertive));
+            }
+        }
+    }
+
+    #[test]
+    fn alert_live_level_honors_explicit_declaration() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_accessibility_enabled(true);
+        let tree = View::VStack(vec![
+            View::accessible(
+                View::Text("Saved".to_owned()),
+                AccessibilityRole::Alert,
+                "alert-default",
+            ),
+            View::accessible(
+                View::Text("Queued".to_owned()),
+                AccessibilityRole::Alert,
+                "alert-polite",
+            )
+            .with_live(AccessibilityLive::Polite),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let update = renderer.accessibility_tree_update(&tree, "Alerts", &HashMap::new());
+        let live_for = |label: &str| {
+            update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .and_then(|(_, node)| node.live())
+        };
+        assert_eq!(live_for("alert-default"), Some(accesskit::Live::Assertive));
+        assert_eq!(live_for("alert-polite"), Some(accesskit::Live::Polite));
+    }
+
+    #[test]
     fn stable_accesskit_id_survives_reorder_and_avoids_reserved_bit() {
         let a = View::Text("row-a".to_owned()).build().expect("builds").tree;
         let b = View::Text("row-b".to_owned()).build().expect("builds").tree;

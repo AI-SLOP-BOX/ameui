@@ -88,6 +88,16 @@ pub enum AccessibilityRole {
     ColumnHeader,
     Tree,
     TreeItem,
+    Dialog,
+    AlertDialog,
+    Alert,
+    TabList,
+    Tab,
+    TabPanel,
+    Menu,
+    MenuItem,
+    Tooltip,
+    Link,
 }
 
 #[cfg(test)]
