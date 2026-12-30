@@ -784,7 +784,11 @@ impl WebHost {
         };
         Ok(format!(
             "adapter={} backend={:?} surface={}x{} presented={} {paint}",
-            if info.name.is_empty() { "unknown" } else { info.name.as_str() },
+            if info.name.is_empty() {
+                "unknown"
+            } else {
+                info.name.as_str()
+            },
             info.backend,
             surf_w,
             surf_h,

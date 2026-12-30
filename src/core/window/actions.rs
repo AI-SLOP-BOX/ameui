@@ -256,10 +256,7 @@ impl<A: App> AmeApplication<A> {
             }
             Action::CustomAction => {
                 if let Some(ActionData::CustomAction(index)) = request.data
-                    && let Some(node) = self
-                        .last_view_tree
-                        .as_ref()
-                        .and_then(|tree| tree.node(id))
+                    && let Some(node) = self.last_view_tree.as_ref().and_then(|tree| tree.node(id))
                     && let Some(custom) = node
                         .accessibility
                         .as_ref()
