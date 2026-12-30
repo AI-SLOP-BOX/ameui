@@ -428,6 +428,30 @@ pub(crate) fn lower_containers_layout(
             insets: EdgeInsets::vertical_horizontal(*vertical, *horizontal),
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },
+        Widget::SafeArea {
+            top,
+            right,
+            bottom,
+            left,
+            child,
+        } => {
+            let inset = |name: &str| match states.get(name) {
+                Some(Value::Float(value)) if value.is_finite() => {
+                    value.round().clamp(0.0, 4096.0) as u32
+                }
+                Some(Value::Int(value)) => (*value).clamp(0, 4096) as u32,
+                _ => 0,
+            };
+            View::Padding {
+                insets: EdgeInsets {
+                    top: if *top { inset("safe_area_top") } else { 0 },
+                    right: if *right { inset("safe_area_right") } else { 0 },
+                    bottom: if *bottom { inset("safe_area_bottom") } else { 0 },
+                    left: if *left { inset("safe_area_left") } else { 0 },
+                },
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
         Widget::Indent { depth, child } => {
             let Value::Int(depth) = evaluate(depth, states)? else {
                 return Err("Indent depth must evaluate to Int".to_owned());

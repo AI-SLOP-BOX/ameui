@@ -234,6 +234,7 @@ fn text_explicit_line_height_and_font_profile_apply_to_layout_measurement() {
             text_overflow: None,
             max_lines: None,
             role: crate::view::TextRole::Body,
+            color: None,
         })
         .expect("text metrics");
     assert_eq!(metrics, (16.0, 40.0));

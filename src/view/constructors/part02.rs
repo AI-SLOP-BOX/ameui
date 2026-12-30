@@ -35,6 +35,7 @@ impl View {
                 decoration: None,
                 text_overflow: None,
                 max_lines: None,
+                color: None,
             }),
         };
         let content = View::Stack {

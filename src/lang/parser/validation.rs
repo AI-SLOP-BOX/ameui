@@ -203,6 +203,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
             vec![child]
         }
         Widget::PaddingXY { child, .. }
+        | Widget::SafeArea { child, .. }
         | Widget::Indent { child, .. }
         | Widget::MaxWidth { child, .. }
         | Widget::Frame { child, .. }
@@ -212,6 +213,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Align { child, .. }
         | Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
+        | Widget::TextColor { child, .. }
         | Widget::LineHeight { child, .. }
         | Widget::Decorate { child, .. } => vec![child],
         Widget::Dialog { base, content, .. } => vec![base, content],

@@ -185,6 +185,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextExpressionSecondary(expression) => View::TextSized {
             text: evaluate(expression, states)?.display(),
@@ -194,6 +195,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextAccent(template) => View::TextSized {
             text: render_template(template, states)?,
@@ -203,6 +205,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextExpressionAccent(expression) => View::TextSized {
             text: evaluate(expression, states)?.display(),
@@ -212,6 +215,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextSecondarySized(template, size) => View::TextSized {
             text: render_template(template, states)?,
@@ -221,6 +225,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextExpressionSecondarySized(expression, size) => View::TextSized {
             text: evaluate(expression, states)?.display(),
@@ -230,6 +235,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextAccentSized(template, size) => View::TextSized {
             text: render_template(template, states)?,
@@ -239,6 +245,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextExpressionAccentSized(expression, size) => View::TextSized {
             text: evaluate(expression, states)?.display(),
@@ -248,6 +255,7 @@ pub(super) fn lower_text_display(
             decoration: None,
             text_overflow: None,
             max_lines: None,
+            color: None,
         },
         Widget::TextExpressionSized { expression, size } => {
             View::Text(evaluate(expression, states)?.display()).font_size(*size)
@@ -266,6 +274,9 @@ pub(super) fn lower_text_display(
         }
         Widget::TextContrast { contrast, child } => {
             lower_widget(child, states, components, component_stack)?.contrast(*contrast)
+        }
+        Widget::TextColor { color, child } => {
+            lower_widget(child, states, components, component_stack)?.text_color(color.clone())
         }
         Widget::Title(template) => View::Title(render_template(template, states)?),
         Widget::Caption(template) => View::Caption(render_template(template, states)?),

@@ -206,3 +206,159 @@ app MenuLocaleProbe {
     assert_eq!(after[0].title, "File");
     assert_eq!(after[0].items[0].label, "保存");
 }
+
+#[test]
+fn surface_pill_radius_accepts_full_and_large_values() {
+    let source = r##"
+app PillRadiusProbe {
+  window { title: "Pill" size: 320, 200 min_size: 200, 120 }
+  view {
+    VStack(spacing: 8) {
+      Surface(radius: full) { Text("Pill") }
+      Surface(radius: 999) { Text("Large") }
+      Surface(radius_top_left: full, radius_bottom_right: 999) { Text("Corner") }
+    }
+  }
+}
+"##;
+    let runtime = compile("pill_radius.ame", source).expect("pill radii compile");
+    let tree = runtime.view_tree().expect("view tree builds");
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled { radius: Some(r), .. }
+            if (r - crate::view::PILL_RADIUS).abs() < 1.0
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled { radius: Some(r), .. }
+            if (r - 999.0).abs() < 0.01
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::CardStyled {
+            corner_radii: Some([tl, tr, br, bl]),
+            ..
+        } if (tl - crate::view::PILL_RADIUS).abs() < 1.0
+            && tr == 0.0
+            && (br - 999.0).abs() < 0.01
+            && bl == 0.0
+    ))
+    .is_some());
+    let negative = r##"
+app NegativeRadiusProbe {
+  window { title: "Bad" size: 200, 120 min_size: 200, 120 }
+  view { Surface(radius: -4) { Text("Bad") } }
+}
+"##;
+    assert!(compile("negative_radius.ame", negative).is_err());
+}
+
+#[test]
+fn text_color_modifier_overrides_text_and_composes_with_text_modifiers() {
+    let source = r##"
+app TextColorProbe {
+  window { title: "Color" size: 320, 200 min_size: 200, 120 }
+  view {
+    VStack(spacing: 4) {
+      Text("GH").color("#FFFFFF")
+      Text("Size").font_size(20).color("#FF0000")
+      Text("Weight").color("#00FF00").weight(bold)
+      Title("Title").color("#12345678")
+      Text("Italic").italic().color("#ABCDEF")
+    }
+  }
+}
+"##;
+    let runtime = compile("text_color.ame", source).expect("text color compiles");
+    let tree = runtime.view_tree().expect("view tree builds");
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextSized { text, color: Some(color), .. }
+            if text == "GH" && color == "#FFFFFF"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextSized { text, size: 20, color: Some(color), .. }
+            if text == "Size" && color == "#FF0000"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextWeighted {
+            text,
+            weight: crate::view::TextWeight::Bold,
+            color: Some(color),
+            ..
+        } if text == "Weight" && color == "#00FF00"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::TextSized { text, role: crate::view::TextRole::Title, color: Some(color), .. }
+            if text == "Title" && color == "#12345678"
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::Markdown { spans }
+            if spans.len() == 1
+                && spans[0].text == "Italic"
+                && spans[0].color.as_deref() == Some("#ABCDEF")
+    ))
+    .is_some());
+    let invalid = r##"
+app BadTextColorProbe {
+  window { title: "Bad" size: 200, 120 min_size: 200, 120 }
+  view { Text("Bad").color("#GGGGGG") }
+}
+"##;
+    assert!(compile("bad_text_color.ame", invalid).is_err());
+}
+
+#[test]
+fn safe_area_modifier_and_aliases_use_runtime_insets() {
+    let source = r##"
+app SafeAreaProbe {
+  window { title: "Safe" size: 320, 200 min_size: 200, 120 }
+  view {
+    VStack(spacing: 4) {
+      Surface(radius: full) { Text("All") }.safe_area()
+      Surface { Text("TB") }.safe_area(top: true, bottom: true)
+      Text("aliases {safe_top} {safe_bottom} {safe_area_top}")
+    }
+  }
+}
+"##;
+    let mut runtime = compile("safe_area.ame", source).expect("safe_area compiles");
+    for (name, value) in [
+        ("safe_area_top", 24.0),
+        ("safe_area_right", 0.0),
+        ("safe_area_bottom", 16.0),
+        ("safe_area_left", 0.0),
+        ("safe_top", 24.0),
+        ("safe_right", 0.0),
+        ("safe_bottom", 16.0),
+        ("safe_left", 0.0),
+    ] {
+        runtime
+            .states
+            .insert(name.to_owned(), Value::Float(value));
+    }
+    let tree = runtime.view_tree().expect("view tree builds");
+    let all = find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::Padding {
+            insets: crate::view::EdgeInsets { top: 24, right: 0, bottom: 16, left: 0 },
+            ..
+        }
+    ));
+    assert!(all.is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::Text(text) if text.contains("aliases 24 16 24")
+    ))
+    .is_some());
+}

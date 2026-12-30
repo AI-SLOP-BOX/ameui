@@ -1,4 +1,4 @@
-use super::modifiers::{supports_text_decoration, text_role_for_decoration};
+use super::modifiers::{supports_text_color, supports_text_decoration, text_role_for_decoration};
 use super::*;
 
 impl Parser {
@@ -6,7 +6,7 @@ impl Parser {
     /// Split out to keep the parser under the 800-line file budget.
     pub(super) fn parse_modifier_tail(
         &mut self,
-        mut widget: Widget,
+        widget: Widget,
         modifier: &str,
         line: usize,
         column: usize,
@@ -60,6 +60,17 @@ impl Parser {
         ) {
             return self.parse_modifier_tail2(widget, modifier, line, column);
         }
+        let (pending_color, mut widget) = if matches!(
+            modifier,
+            "italic" | "underline" | "letter_spacing" | "font_family"
+        ) {
+            match widget {
+                Widget::TextColor { color, child } => (Some(color), *child),
+                other => (None, other),
+            }
+        } else {
+            (None, widget)
+        };
 
         match modifier {
             "italic" | "underline" => {
@@ -179,9 +190,82 @@ impl Parser {
                     ));
                 }
             }
+            "color" => {
+                let raw = self.take_string("text color")?;
+                self.expect_symbol(')')?;
+                let hex = raw.strip_prefix('#').unwrap_or("");
+                if !matches!(hex.len(), 6 | 8)
+                    || !hex.is_ascii()
+                    || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("text color `{raw}` must be #RRGGBB or #RRGGBBAA"),
+                    ));
+                }
+                if !supports_text_color(&widget) {
+                    return Err(self.error_at(line, column, "`.color(...)` can only modify Text"));
+                }
+                if matches!(widget, Widget::TextColor { .. }) {
+                    return Err(self.error_at(line, column, "text color is already specified"));
+                }
+                widget = Widget::TextColor {
+                    color: raw,
+                    child: Box::new(widget),
+                };
+            }
             "card" => {
                 self.expect_symbol(')')?;
                 widget = Widget::Card(vec![widget]);
+            }
+            "safe_area" => {
+                let mut sides: [Option<bool>; 4] = [None; 4];
+                let mut named_args = false;
+                while !self.at_symbol(')') {
+                    named_args = true;
+                    let (side_line, side_column) = self.location();
+                    let side = self.take_ident("safe_area side")?;
+                    let enabled = if self.at_symbol(':') {
+                        self.advance();
+                        self.take_bool("safe_area side flag")?
+                    } else {
+                        true
+                    };
+                    let slot = match side.as_str() {
+                        "top" => &mut sides[0],
+                        "right" => &mut sides[1],
+                        "bottom" => &mut sides[2],
+                        "left" => &mut sides[3],
+                        _ => {
+                            return Err(self.error_at(
+                                side_line,
+                                side_column,
+                                "safe_area accepts `top`, `right`, `bottom`, and `left`",
+                            ));
+                        }
+                    };
+                    if slot.replace(enabled).is_some() {
+                        return Err(self.error_at(
+                            side_line,
+                            side_column,
+                            format!("duplicate safe_area side `{side}`"),
+                        ));
+                    }
+                    if !self.at_symbol(')') {
+                        self.expect_symbol(',')?;
+                    }
+                }
+                let default = !named_args;
+                let [top, right, bottom, left] = sides.map(|value| value.unwrap_or(default));
+                self.expect_symbol(')')?;
+                widget = Widget::SafeArea {
+                    top,
+                    right,
+                    bottom,
+                    left,
+                    child: Box::new(widget),
+                };
             }
             "padding" => {
                 let (horizontal, vertical) = self.parse_padding_values()?;
@@ -574,6 +658,12 @@ impl Parser {
             other => {
                 return Err(self.error_at(line, column, format!("unknown modifier `.{other}`")));
             }
+        }
+        if let Some(color) = pending_color {
+            widget = Widget::TextColor {
+                color,
+                child: Box::new(widget),
+            };
         }
         Ok(widget)
     }

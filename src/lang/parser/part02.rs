@@ -30,6 +30,10 @@ impl Parser {
             ("safe_area_right", AmeType::Float, Value::Float(0.0)),
             ("safe_area_bottom", AmeType::Float, Value::Float(0.0)),
             ("safe_area_left", AmeType::Float, Value::Float(0.0)),
+            ("safe_top", AmeType::Float, Value::Float(0.0)),
+            ("safe_right", AmeType::Float, Value::Float(0.0)),
+            ("safe_bottom", AmeType::Float, Value::Float(0.0)),
+            ("safe_left", AmeType::Float, Value::Float(0.0)),
             ("ime_height", AmeType::Float, Value::Float(0.0)),
         ] {
             states.insert(name.to_owned(), value);
