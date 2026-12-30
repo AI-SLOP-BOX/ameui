@@ -200,7 +200,10 @@ pub fn parse_iso_date(date: &str) -> Option<(i32, u32, u32)> {
     let year: i32 = parts.next()?.parse().ok()?;
     let month: u32 = parts.next()?.parse().ok()?;
     let day: u32 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() || !(1..=12).contains(&month) || year.abs() > 999_999 {
+    if parts.next().is_some()
+        || !(1..=12).contains(&month)
+        || !(-999_999..=999_999).contains(&year)
+    {
         return None;
     }
     let days_in_month = days_in_month(year, month);
@@ -701,6 +704,20 @@ impl KeycapView {
 impl From<KeycapView> for View {
     fn from(keycap: KeycapView) -> Self {
         keycap.into_view()
+    }
+}
+
+#[cfg(test)]
+mod date_parser_tests {
+    use super::{days_in_month, parse_iso_date};
+
+    #[test]
+    fn parse_iso_date_rejects_extreme_years_without_overflow() {
+        assert_eq!(parse_iso_date("-2147483648-01-01"), None);
+        assert_eq!(parse_iso_date("2147483647-01-01"), None);
+        assert_eq!(parse_iso_date("2024-02-29"), Some((2024, 2, 29)));
+        assert_eq!(parse_iso_date("2023-02-29"), None);
+        assert_eq!(days_in_month(2024, 2), 29);
     }
 }
 

@@ -25,7 +25,24 @@ use crate::shader_effect::{BuiltinUniform, ShaderSpec, UniformBinding, UniformVa
 /// Coordinates live in the `[-1, 1]` sample square used by the raster adapter.
 /// Bad syntax, unknown operators and non-finite numbers return a diagnostic
 /// rather than a partial tree.
+const MAX_SDF_EXPR_BYTES: usize = 8 * 1024;
+const MAX_SDF_EXPR_DEPTH: usize = 64;
+
 pub fn parse_sdf_expr(source: &str) -> Result<SdfExpr, String> {
+    if source.len() > MAX_SDF_EXPR_BYTES {
+        return Err(format!(
+            "SDF expression exceeds the {MAX_SDF_EXPR_BYTES}-byte limit"
+        ));
+    }
+    parse_sdf_expr_at_depth(source, 0)
+}
+
+fn parse_sdf_expr_at_depth(source: &str, depth: usize) -> Result<SdfExpr, String> {
+    if depth >= MAX_SDF_EXPR_DEPTH {
+        return Err(format!(
+            "SDF expression exceeds the {MAX_SDF_EXPR_DEPTH}-level nesting limit"
+        ));
+    }
     let (name, args) = split_call(source.trim())?;
     match name {
         "circle" => {
@@ -41,8 +58,8 @@ pub fn parse_sdf_expr(source: &str) -> Result<SdfExpr, String> {
             if parts.len() != 2 {
                 return Err(format!("{name} expects 2 expressions, got {}", parts.len()));
             }
-            let a = parse_sdf_expr(parts[0])?;
-            let b = parse_sdf_expr(parts[1])?;
+            let a = parse_sdf_expr_at_depth(parts[0], depth + 1)?;
+            let b = parse_sdf_expr_at_depth(parts[1], depth + 1)?;
             Ok(match name {
                 "union" => SdfExpr::Union(Box::new(a), Box::new(b)),
                 "subtract" => SdfExpr::Subtract(Box::new(a), Box::new(b)),
@@ -57,8 +74,8 @@ pub fn parse_sdf_expr(source: &str) -> Result<SdfExpr, String> {
                     parts.len()
                 ));
             }
-            let a = parse_sdf_expr(parts[0])?;
-            let b = parse_sdf_expr(parts[1])?;
+            let a = parse_sdf_expr_at_depth(parts[0], depth + 1)?;
+            let b = parse_sdf_expr_at_depth(parts[1], depth + 1)?;
             let k = numbers(parts[2], 1, "smooth_union radius")?[0];
             Ok(SdfExpr::SmoothUnion {
                 a: Box::new(a),
@@ -213,6 +230,25 @@ mod tests {
         assert!(parse_sdf_expr("nope(0)").is_err());
         assert!(parse_sdf_expr("union(circle(0,0,0.5)").is_err());
         assert!(parse_sdf_expr("circle(0, NaN, 0.5)").is_err());
+    }
+
+    #[test]
+    fn sdf_expression_bounds_byte_length_and_nesting_depth() {
+        let oversized = format!("circle(0, 0, {})", "0".repeat(9000));
+        assert!(parse_sdf_expr(&oversized).is_err());
+
+        let mut nested = "circle(0, 0, 0.5)".to_owned();
+        for _ in 0..200 {
+            nested = format!("union({nested}, circle(0, 0, 0.5))");
+        }
+        let error = parse_sdf_expr(&nested).unwrap_err();
+        assert!(error.contains("nesting limit"), "{error}");
+
+        let mut allowed = "circle(0, 0, 0.5)".to_owned();
+        for _ in 0..10 {
+            allowed = format!("union({allowed}, circle(0, 0, 0.5))");
+        }
+        assert!(parse_sdf_expr(&allowed).is_ok());
     }
 
     #[test]
