@@ -199,7 +199,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::ChartLine { child, .. }
         | Widget::ProgressMorph { child, .. }
         | Widget::Reveal { child, .. }
-        | Widget::Shimmer { child, .. } => {
+        | Widget::Shimmer { child, .. }
+        | Widget::Shadow { child, .. } => {
             vec![child]
         }
         Widget::PaddingXY { child, .. }

@@ -2,7 +2,11 @@ use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock, RwLock},
 };
-use winit::{dpi::PhysicalPosition, window::Window};
+use crate::platform::{MonitorWorkArea, clamp_physical_position};
+use winit::{
+    dpi::{LogicalSize, PhysicalPosition},
+    window::Window,
+};
 
 /// Key Ame registers for the single native window of an ordinary `run` /
 /// `run_with` application. Multi-window hosts can register their own keys with
@@ -55,6 +59,113 @@ pub fn center_position_in(
     )
 }
 
+fn window_work_areas(window: &Window) -> Vec<MonitorWorkArea> {
+    let mut areas: Vec<MonitorWorkArea> = window
+        .available_monitors()
+        .map(|monitor| {
+            let position = monitor.position();
+            let size = monitor.size();
+            MonitorWorkArea {
+                x: position.x,
+                y: position.y,
+                width: size.width,
+                height: size.height,
+            }
+        })
+        .collect();
+    if areas.is_empty()
+        && let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor())
+    {
+        let position = monitor.position();
+        let size = monitor.size();
+        areas.push(MonitorWorkArea {
+            x: position.x,
+            y: position.y,
+            width: size.width,
+            height: size.height,
+        });
+    }
+    areas
+}
+
+/// Clamps an explicit physical position for `window` so the window's outer
+/// bounds stay within the nearest connected monitor work area.
+pub(crate) fn clamp_position_for_window(window: &Window, x: i32, y: i32) -> (i32, i32) {
+    let outer = window.outer_size();
+    let areas = window_work_areas(window);
+    clamp_physical_position(x, y, outer.width, outer.height, &areas)
+}
+
+/// Selects the monitor nearest the requested physical origin; a point inside a
+/// monitor has zero distance, and off-screen requests clamp to the closest one.
+fn select_monitor_for_bounds(
+    monitors: &[(i32, i32, u32, u32, f64)],
+    x: i32,
+    y: i32,
+) -> Option<(i32, i32, u32, u32)> {
+    monitors
+        .iter()
+        .min_by_key(|&&(mx, my, mw, mh, _)| {
+            let x64 = i64::from(x);
+            let y64 = i64::from(y);
+            let dx = if x64 < i64::from(mx) {
+                i64::from(mx) - x64
+            } else if x64 >= i64::from(mx) + i64::from(mw) {
+                x64 - (i64::from(mx) + i64::from(mw) - 1)
+            } else {
+                0
+            };
+            let dy = if y64 < i64::from(my) {
+                i64::from(my) - y64
+            } else if y64 >= i64::from(my) + i64::from(mh) {
+                y64 - (i64::from(my) + i64::from(mh) - 1)
+            } else {
+                0
+            };
+            dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+        })
+        .map(|&(mx, my, mw, mh, _)| (mx, my, mw, mh))
+}
+
+/// Clamps a requested physical origin and logical size into the selected
+/// monitor's area, converting the size with `scale`. Returns
+/// `(x, y, logical_width, logical_height)`.
+#[allow(clippy::too_many_arguments)]
+fn clamp_bounds_to_monitors(
+    x: i32,
+    y: i32,
+    width: f64,
+    height: f64,
+    monitors: &[(i32, i32, u32, u32, f64)],
+    scale: f64,
+    min_w: f64,
+    min_h: f64,
+) -> Option<(i32, i32, f64, f64)> {
+    if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+        return None;
+    }
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let (mx, my, mw, mh) = select_monitor_for_bounds(monitors, x, y)?;
+    let clamped = crate::app::WindowGeometry {
+        width,
+        height,
+        x: Some(x),
+        y: Some(y),
+        maximized: false,
+    }
+    .clamp_to_monitor_with_scale(mx, my, mw, mh, scale, min_w, min_h);
+    Some((
+        clamped.x?,
+        clamped.y?,
+        clamped.width,
+        clamped.height,
+    ))
+}
+
 /// Applies a window-position command to a concrete winit window. This is the
 /// event-loop side of the managed window-command API: `set_outer_position`
 /// takes physical pixels, exactly what the commands carry.
@@ -65,7 +176,55 @@ pub fn center_position_in(
 pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
     match command {
         WindowCommand::MoveToPhysical { x, y, .. } => {
-            window.set_outer_position(PhysicalPosition::new(*x, *y));
+            let (x, y) = clamp_position_for_window(window, *x, *y);
+            window.set_outer_position(PhysicalPosition::new(x, y));
+            true
+        }
+        WindowCommand::SetBounds {
+            x,
+            y,
+            width,
+            height,
+            ..
+        } => {
+            let scale = crate::core::window::valid_scale_factor(window.scale_factor());
+            let mut monitors: Vec<(i32, i32, u32, u32, f64)> = window
+                .available_monitors()
+                .map(|monitor| {
+                    let p = monitor.position();
+                    let s = monitor.size();
+                    (
+                        p.x,
+                        p.y,
+                        s.width,
+                        s.height,
+                        crate::core::window::valid_scale_factor(monitor.scale_factor()),
+                    )
+                })
+                .collect();
+            if monitors.is_empty()
+                && let Some(monitor) = window
+                    .current_monitor()
+                    .or_else(|| window.primary_monitor())
+            {
+                let p = monitor.position();
+                let s = monitor.size();
+                monitors.push((
+                    p.x,
+                    p.y,
+                    s.width,
+                    s.height,
+                    crate::core::window::valid_scale_factor(monitor.scale_factor()),
+                ));
+            }
+            let Some((cx, cy, cw, ch)) = clamp_bounds_to_monitors(
+                *x, *y, *width, *height, &monitors, scale, 1.0, 1.0,
+            )
+            else {
+                return false;
+            };
+            window.set_outer_position(PhysicalPosition::new(cx, cy));
+            let _ = window.request_inner_size(LogicalSize::new(cw, ch));
             true
         }
         WindowCommand::Center { .. } => {
@@ -163,6 +322,16 @@ pub fn apply_registered_command(command: WindowCommand) -> bool {
         WindowCommand::MoveToPhysical { key, x, y } => {
             (key.clone(), format!("MoveToPhysical {key} -> ({x}, {y})"))
         }
+        WindowCommand::SetBounds {
+            key,
+            x,
+            y,
+            width,
+            height,
+        } => (
+            key.clone(),
+            format!("SetBounds {key} -> ({x}, {y}, {width}x{height})"),
+        ),
         WindowCommand::Center { key } => (key.clone(), format!("Center {key}")),
         WindowCommand::SetFullscreen { key, fullscreen } => {
             (key.clone(), format!("SetFullscreen {key} -> {fullscreen}"))
@@ -273,6 +442,16 @@ pub enum WindowCommand {
         key: String,
         x: i32,
         y: i32,
+    },
+    /// Resize and move an already-open window in one request. `x`/`y` are
+    /// physical desktop pixels; `width`/`height` are logical pixels converted
+    /// with the window's scale factor and clamped to the selected monitor.
+    SetBounds {
+        key: String,
+        x: i32,
+        y: i32,
+        width: f64,
+        height: f64,
     },
     /// Recenter an already-open window on the monitor it is currently on.
     /// The event-loop side queries the real outer size and monitor work area,
@@ -423,6 +602,24 @@ impl WindowManager {
         (self.send)(WindowCommand::HideToTray)
     }
 
+    /// Read the live geometry of a managed window, in the same representation
+    /// as the persisted [`crate::app::WindowGeometry`]: logical inner size,
+    /// physical outer position, and maximize state. Returns `None` when the
+    /// window is not registered, minimized, or reports an invalid geometry.
+    pub fn window_geometry(&self, key: &str) -> Option<crate::app::WindowGeometry> {
+        let window = Self::native_window(key)?;
+        let scale = crate::core::window::valid_scale_factor(window.scale_factor());
+        let inner = window.inner_size().to_logical::<f64>(scale);
+        let pos = window.outer_position().ok().map(|p| (p.x, p.y));
+        crate::core::window::sanitize_persisted_geometry(
+            inner.width,
+            inner.height,
+            pos,
+            window.is_maximized(),
+            window.is_minimized().unwrap_or(false),
+        )
+    }
+
     /// Look up a registered native window. Kept public so hosts can route
     /// commands through [`apply_to_window`] themselves when needed.
     pub fn native_window(key: &str) -> Option<Arc<Window>> {
@@ -477,6 +674,37 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::MoveToPhysical { key, x, y })
+    }
+
+    /// Resize and move an already-open window. `x`/`y` are physical desktop
+    /// pixels; `width`/`height` are logical pixels converted with the window's
+    /// scale factor and clamped to the selected monitor's area. Returns false
+    /// when the key is empty, the size is invalid, or the request cannot be
+    /// queued.
+    pub fn set_window_bounds(
+        &self,
+        key: impl Into<String>,
+        x: i32,
+        y: i32,
+        width: f64,
+        height: f64,
+    ) -> bool {
+        let key = key.into();
+        if key.trim().is_empty()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width <= 0.0
+            || height <= 0.0
+        {
+            return false;
+        }
+        (self.send)(WindowCommand::SetBounds {
+            key,
+            x,
+            y,
+            width,
+            height,
+        })
     }
 
     /// Recenter an already-open window on the monitor it is currently on. The

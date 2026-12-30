@@ -167,6 +167,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".material" "(" identifier ")"      // wraps the current widget in a declared material
                 | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
                 | ".shimmer" ["(" ["duration_ms:" integer] ")"] // skeleton loading band
+                | ".shadow" ["(" ["elevation" | "blur:" number "," "y:" number "," "alpha:" number] ")"] // soft two-layer elevation shadow
                 | ".liquid" "(" ")" // animated gooey surface
                 | ".pendulum" ["(" ["frequency_hz:" integer] ["," "amplitude_rad:" number] ["," "damping_seconds:" number] ")"] // hanging swing
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
@@ -1754,6 +1755,11 @@ ramp as the `.ame` theme block without replacing the whole palette.
 - `.haze()` bends the subtree with slow sinusoidal skew, the “heat rising”
   displacement. `amplitude_rad`/`frequency_hz` are wired in the Rust API via
   `.haze()`.
+- `.shadow()` attaches a soft two-layer (key + ambient) drop shadow behind
+  `Surface`/`Card`, or wraps another subtree in a quiet shadowed surface.
+  `.shadow(blur: 24, y: 6, alpha: 0.25)` tunes the ambient blur radius,
+  downward offset, and opacity tint; `.shadow(8)` is an elevation shorthand
+  (0–32).
 - `.glow()` draws a pulsing halo behind the subtree born from theme accent tint.
 - `.float()` gives the subtree a breathing drop shadow and a gentle vertical lift.
 - `.tilt()` rotates the subtree toward the pointer like a print-emulated card.

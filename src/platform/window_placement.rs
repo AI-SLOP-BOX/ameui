@@ -164,6 +164,109 @@ impl WindowPlacement {
     }
 }
 
+fn nearest_work_area_index(
+    x: i32,
+    y: i32,
+    monitors: &[(MonitorWorkArea, f64)],
+) -> Option<usize> {
+    let px = i64::from(x);
+    let py = i64::from(y);
+    let mut best: Option<(i64, usize)> = None;
+    for (index, (area, _)) in monitors.iter().enumerate() {
+        let left = i64::from(area.x);
+        let top = i64::from(area.y);
+        let right = left + i64::from(area.width);
+        let bottom = top + i64::from(area.height);
+        let dx = if px < left {
+            left - px
+        } else if px >= right {
+            px - right + 1
+        } else {
+            0
+        };
+        let dy = if py < top {
+            top - py
+        } else if py >= bottom {
+            py - bottom + 1
+        } else {
+            0
+        };
+        let distance = dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy));
+        if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+            best = Some((distance, index));
+        }
+    }
+    best.map(|(_, index)| index)
+}
+
+fn clamp_position_in_area(
+    x: i32,
+    y: i32,
+    window_w: u32,
+    window_h: u32,
+    area: MonitorWorkArea,
+) -> (i32, i32) {
+    let clamped = WindowPlacement {
+        x,
+        y,
+        width: window_w,
+        height: window_h,
+        maximized: false,
+        monitor_id: None,
+    }
+    .clamp_to_work_area(area);
+    (clamped.x, clamped.y)
+}
+
+/// Clamps an explicit physical window origin `(x, y)` so a `window_w x
+/// window_h` window's outer bounds stay within the nearest connected monitor
+/// work area. Coordinates already inside a connected monitor are preserved
+/// when the window fits; coordinates off every monitor snap into the nearest
+/// one. Returns the original coordinates when no monitor is known.
+#[must_use]
+pub fn clamp_physical_position(
+    x: i32,
+    y: i32,
+    window_w: u32,
+    window_h: u32,
+    monitors: &[MonitorWorkArea],
+) -> (i32, i32) {
+    let scaled: Vec<(MonitorWorkArea, f64)> = monitors.iter().map(|area| (*area, 1.0)).collect();
+    let Some(index) = nearest_work_area_index(x, y, &scaled) else {
+        return (x, y);
+    };
+    clamp_position_in_area(x, y, window_w, window_h, monitors[index])
+}
+
+/// Logical-unit variant of [`clamp_physical_position`] for windows that do not
+/// exist yet: the logical size is converted to physical pixels with the
+/// selected monitor's scale factor.
+#[must_use]
+pub fn clamp_logical_position(
+    x: i32,
+    y: i32,
+    logical_width: f64,
+    logical_height: f64,
+    monitors: &[(MonitorWorkArea, f64)],
+) -> (i32, i32) {
+    let Some(index) = nearest_work_area_index(x, y, monitors) else {
+        return (x, y);
+    };
+    let (area, scale) = monitors[index];
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let window_w = (logical_width.max(1.0) * scale)
+        .round()
+        .clamp(1.0, f64::from(u32::MAX)) as u32;
+    let window_h = (logical_height.max(1.0) * scale)
+        .round()
+        .clamp(1.0, f64::from(u32::MAX)) as u32;
+    clamp_position_in_area(x, y, window_w, window_h, area)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +392,73 @@ mod tests {
         assert_eq!(on_primary.y, 100);
 
         assert_eq!(saved.restore_within(&[]), None);
+    }
+
+    #[test]
+    fn explicit_position_clamps_into_connected_monitor() {
+        let laptop = MonitorWorkArea {
+            x: 0,
+            y: 24,
+            width: 1440,
+            height: 876,
+        };
+        assert_eq!(clamp_physical_position(3200, 200, 800, 600, &[laptop]), (640, 200));
+        assert_eq!(clamp_physical_position(-50, -50, 800, 600, &[laptop]), (0, 24));
+        assert_eq!(
+            clamp_physical_position(100, 100, 800, 600, &[laptop]),
+            (100, 100)
+        );
+        assert_eq!(
+            clamp_physical_position(3200, 200, 800, 600, &[]),
+            (3200, 200)
+        );
+    }
+
+    #[test]
+    fn explicit_position_preserves_connected_secondary_monitor() {
+        let primary = MonitorWorkArea {
+            x: 0,
+            y: 0,
+            width: 1440,
+            height: 900,
+        };
+        let secondary = MonitorWorkArea {
+            x: 1440,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let left = MonitorWorkArea {
+            x: -1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        assert_eq!(
+            clamp_physical_position(1600, 100, 800, 600, &[primary, secondary]),
+            (1600, 100)
+        );
+        assert_eq!(
+            clamp_physical_position(-1800, 50, 800, 600, &[primary, left]),
+            (-1800, 50)
+        );
+        assert_eq!(
+            clamp_physical_position(3000, 100, 800, 600, &[primary, secondary]),
+            (2560, 100)
+        );
+    }
+
+    #[test]
+    fn explicit_position_with_scale_converts_logical_size() {
+        let primary = MonitorWorkArea {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        assert_eq!(
+            clamp_logical_position(1500, 100, 800.0, 400.0, &[(primary, 2.0)]),
+            (320, 100)
+        );
     }
 }
