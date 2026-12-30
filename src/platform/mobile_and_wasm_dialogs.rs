@@ -96,7 +96,7 @@ pub(crate) fn android_activity_result_bridge_enabled() -> bool {
 
 pub(crate) fn allocate_android_request_code() -> i32 {
     NEXT_ANDROID_REQUEST_CODE
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
             Some(
                 if (ANDROID_REQUEST_CODE_BASE..=ANDROID_REQUEST_CODE_MAX).contains(&code) {
                     code + 1

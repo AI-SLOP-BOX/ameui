@@ -190,7 +190,7 @@ fn fetch_http_image_unchecked(request: &HttpImageRequest) -> Result<Vec<u8>, Net
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| NetFetchError::Transport)?;
-    let Some(mut stdout) = child.stdout.take() else {
+    let Some(stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
         return Err(NetFetchError::Transport);
