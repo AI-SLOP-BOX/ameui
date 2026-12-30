@@ -5,7 +5,10 @@
 //! timeout, and redirect depth are all bounded before bytes reach the decoder.
 
 use std::io::Read as _;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, TryRecvError};
+use std::time::{Duration, Instant};
 
 use crate::net_image::{NetFetchError, NetFetcher};
 
@@ -44,9 +47,13 @@ impl HttpImageRequest {
 
     /// Builds the curl argument vector enforcing fail-on-HTTP-error, redirect
     /// cap, request timeout, and maximum body size.
+    ///
+    /// `-q` disables local `.curlrc` overrides and must come first; `--`
+    /// terminates options so a hostile URL can never be parsed as a flag.
     pub fn curl_args(&self) -> Vec<String> {
         let timeout_secs = format!("{:.3}", self.limits.timeout_ms.max(1) as f64 / 1000.0);
         vec![
+            "-q".into(),
             "-sS".into(),
             "-L".into(),
             "--fail".into(),
@@ -58,9 +65,107 @@ impl HttpImageRequest {
             self.limits.max_redirects.to_string(),
             "--proto".into(),
             "=http,https".into(),
+            "--proto-redir".into(),
+            "=http,https".into(),
+            "--".into(),
             self.url.clone(),
         ]
     }
+}
+
+fn parse_http_authority(url: &str) -> Option<(&str, u16)> {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let (rest, default_port) = if let Some(rest) = url.strip_prefix("http://") {
+        (rest, 80)
+    } else if let Some(rest) = url.strip_prefix("https://") {
+        (rest, 443)
+    } else {
+        return None;
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    if authority.is_empty() {
+        return None;
+    }
+    if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, tail) = bracketed.split_once(']')?;
+        host.parse::<Ipv6Addr>().ok()?;
+        let port = match tail {
+            "" => default_port,
+            suffix => suffix.strip_prefix(':')?.parse::<u16>().ok()?,
+        };
+        if port == 0 {
+            return None;
+        }
+        return Some((host, port));
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().ok()?),
+        None => (authority, default_port),
+    };
+    if host.is_empty() || host.contains([':', '[' , ']']) || port == 0 {
+        return None;
+    }
+    Some((host, port))
+}
+
+fn is_blocked_ip(ip: IpAddr) -> bool {
+    let ip = ip.to_canonical();
+    match ip {
+        IpAddr::V4(v4) => is_blocked_ipv4(v4),
+        IpAddr::V6(v6) => is_blocked_ipv6(v6),
+    }
+}
+
+fn is_blocked_ipv4(ip: Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_documentation()
+        || ip.is_multicast()
+        || octets[0] == 0
+        || octets[0] >= 240
+        || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+        || (octets[0] == 192 && octets[1] == 0 && octets[2] == 0)
+        || (octets[0] == 198 && (octets[1] == 18 || octets[1] == 19))
+        || (octets[0] == 192 && octets[1] == 88 && octets[2] == 99)
+}
+
+fn is_blocked_ipv6(ip: Ipv6Addr) -> bool {
+    let segments = ip.segments();
+    ip.is_unspecified()
+        || ip.is_loopback()
+        || ip.is_multicast()
+        || (segments[0] & 0xfe00) == 0xfc00
+        || (segments[0] & 0xffc0) == 0xfe80
+        || (segments[0] & 0xffc0) == 0xfec0
+        || (segments[0] == 0x2001 && segments[1] == 0x0db8)
+        || (segments[0] == 0x0064 && segments[1] == 0xff9b)
+}
+
+/// Rejects URLs whose scheme is not HTTP(S), whose host does not resolve, or
+/// whose resolution includes loopback, private, link-local, or reserved space.
+fn validate_http_request(request: &HttpImageRequest) -> Result<(), NetFetchError> {
+    let (host, port) = parse_http_authority(&request.url).ok_or(NetFetchError::Transport)?;
+    let resolved = (host, port)
+        .to_socket_addrs()
+        .map_err(|_| NetFetchError::Transport)?;
+    let mut any = false;
+    for addr in resolved {
+        any = true;
+        if is_blocked_ip(addr.ip()) {
+            return Err(NetFetchError::Transport);
+        }
+    }
+    if !any {
+        return Err(NetFetchError::Transport);
+    }
+    Ok(())
 }
 
 /// Fetches a URL synchronously through `curl`, returning bounded response bytes.
@@ -70,30 +175,74 @@ impl HttpImageRequest {
 /// (for example a chunked response) can never buffer more than the cap in
 /// process memory.
 pub fn fetch_http_image(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
+    validate_http_request(request)?;
+    fetch_http_image_unchecked(request)
+}
+
+/// Runs curl without address validation; only tests may call this with a
+/// loopback fixture server.
+fn fetch_http_image_unchecked(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
     let max_bytes = request.limits.max_bytes;
+    let deadline = Instant::now() + Duration::from_millis(request.limits.timeout_ms.max(1));
     let mut child = Command::new("curl")
         .args(request.curl_args())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| NetFetchError::Transport)?;
-    let mut bytes = Vec::new();
-    if let Some(stdout) = child.stdout.take() {
-        let limit = u64::try_from(max_bytes)
-            .unwrap_or(u64::MAX)
-            .saturating_add(1);
-        if stdout.take(limit).read_to_end(&mut bytes).is_err() {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(NetFetchError::Transport);
-        }
-    }
-    if bytes.len() > max_bytes {
+    let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill();
         let _ = child.wait();
         return Err(NetFetchError::Transport);
-    }
-    let status = child.wait().map_err(|_| NetFetchError::Transport)?;
+    };
+    let (tx, rx) = mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        let limit = u64::try_from(max_bytes)
+            .unwrap_or(u64::MAX)
+            .saturating_add(1);
+        let mut bytes = Vec::new();
+        let result = stdout.take(limit).read_to_end(&mut bytes).map(|_| bytes);
+        let _ = tx.send(result);
+    });
+    let read_result = loop {
+        match rx.try_recv() {
+            Ok(result) => break result,
+            Err(TryRecvError::Disconnected) => break Err(std::io::Error::other("reader exited")),
+            Err(TryRecvError::Empty) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = reader.join();
+                    return Err(NetFetchError::Transport);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    };
+    let bytes = match read_result {
+        Ok(bytes) if bytes.len() <= max_bytes => bytes,
+        _ => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            return Err(NetFetchError::Transport);
+        }
+    };
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(NetFetchError::Transport);
+            }
+        }
+    };
+    let _ = reader.join();
     if !status.success() {
         return Err(match status.code() {
             Some(28) => NetFetchError::Transport,
@@ -257,6 +406,49 @@ mod tests {
         assert!(args.windows(2).any(|w| w == ["--max-time", "1.500"]));
         assert!(args.windows(2).any(|w| w == ["--max-redirs", "3"]));
         assert!(args.contains(&"--fail".to_owned()));
+        assert_eq!(args.first().map(String::as_str), Some("-q"));
+        assert!(args.windows(2).any(|w| w == ["--proto-redir", "=http,https"]));
+        assert_eq!(args[args.len() - 2], "--");
+        assert_eq!(args.last().unwrap(), "https://example.invalid/a.png");
+    }
+
+    #[test]
+    fn rejects_private_loopback_link_local_and_bad_schemes() {
+        assert!(is_blocked_ip("127.0.0.1".parse().unwrap()));
+        assert!(is_blocked_ip("10.0.0.5".parse().unwrap()));
+        assert!(is_blocked_ip("172.16.4.5".parse().unwrap()));
+        assert!(is_blocked_ip("192.168.1.20".parse().unwrap()));
+        assert!(is_blocked_ip("169.254.169.254".parse().unwrap()));
+        assert!(is_blocked_ip("100.64.0.1".parse().unwrap()));
+        assert!(is_blocked_ip("0.0.0.0".parse().unwrap()));
+        assert!(is_blocked_ip("::1".parse().unwrap()));
+        assert!(is_blocked_ip("fe80::1".parse().unwrap()));
+        assert!(is_blocked_ip("fc00::1".parse().unwrap()));
+        assert!(is_blocked_ip("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!is_blocked_ip("8.8.8.8".parse().unwrap()));
+        assert!(!is_blocked_ip("1.1.1.1".parse().unwrap()));
+        assert!(!is_blocked_ip("2606:4700:4700::1111".parse().unwrap()));
+
+        assert_eq!(parse_http_authority("http://example.com/a"), Some(("example.com", 80)));
+        assert_eq!(parse_http_authority("https://example.com:8443/a?b"), Some(("example.com", 8443)));
+        assert_eq!(parse_http_authority("http://[::1]:8080/a"), Some(("::1", 8080)));
+        assert_eq!(parse_http_authority("https://user@example.com/"), Some(("example.com", 443)));
+        assert_eq!(parse_http_authority("file:///etc/passwd"), None);
+        assert_eq!(parse_http_authority("https://example.com/a b"), None);
+        assert_eq!(parse_http_authority("https://[::1/a"), None);
+
+        let local = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\npng!", 0);
+        let blocked = fetch_http_image(&HttpImageRequest::new(local, HttpImageLimits::default()));
+        assert_eq!(blocked, Err(NetFetchError::Transport));
+        for url in [
+            "http://localhost:1/a",
+            "http://169.254.169.254/latest/meta-data",
+            "http://10.0.0.1/a",
+            "http://[::1]:8080/a",
+            "ftp://example.com/a",
+        ] {
+            assert!(fetch_http_image(&HttpImageRequest::new(url, HttpImageLimits::default())).is_err());
+        }
     }
 
     #[test]
@@ -265,15 +457,16 @@ mod tests {
             return;
         }
         let ok_url = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\npng!", 0);
-        let bytes = fetch_http_image(&HttpImageRequest::new(ok_url, HttpImageLimits::default()))
-            .expect("success");
+        let bytes =
+            fetch_http_image_unchecked(&HttpImageRequest::new(ok_url, HttpImageLimits::default()))
+                .expect("success");
         assert_eq!(bytes, b"png!");
         let missing_url = serve_once(
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
             0,
         );
         assert_eq!(
-            fetch_http_image(&HttpImageRequest::new(
+            fetch_http_image_unchecked(&HttpImageRequest::new(
                 missing_url,
                 HttpImageLimits::default()
             )),
@@ -295,7 +488,7 @@ mod tests {
             timeout_ms: 50,
             ..HttpImageLimits::default()
         };
-        assert!(fetch_http_image(&HttpImageRequest::new(slow_url, limits)).is_err());
+        assert!(fetch_http_image_unchecked(&HttpImageRequest::new(slow_url, limits)).is_err());
         assert!(start.elapsed() < Duration::from_millis(450));
         let big = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789";
         let big_url = serve_once(big, 0);
@@ -303,13 +496,13 @@ mod tests {
             max_bytes: 16,
             ..HttpImageLimits::default()
         };
-        assert!(fetch_http_image(&HttpImageRequest::new(big_url, limits)).is_err());
+        assert!(fetch_http_image_unchecked(&HttpImageRequest::new(big_url, limits)).is_err());
 
         // Length-less streaming body: curl cannot pre-reject from a header, so
         // the bounded read must cap in-process buffering and fail the fetch.
         let streamed = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n0123456789012345678901234567890123456789012345678901234567890123456789";
         let streamed_url = serve_once(streamed, 0);
-        assert!(fetch_http_image(&HttpImageRequest::new(streamed_url, limits)).is_err());
+        assert!(fetch_http_image_unchecked(&HttpImageRequest::new(streamed_url, limits)).is_err());
     }
 
     #[test]
