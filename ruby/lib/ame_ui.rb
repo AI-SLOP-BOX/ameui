@@ -10,6 +10,55 @@ require "rbconfig"
 module AmeUI
   class Error < StandardError; end
 
+  ABI_VERSION = 2
+  MAX_CANVAS_BYTES = 256 * 1024 * 1024
+
+  def self.utf8_string(value, label)
+    raise Error, "#{label} must be a String" unless value.is_a?(String)
+
+    str = value.encoding == Encoding::UTF_8 ? value : value.encode(Encoding::UTF_8)
+    raise Error, "#{label} is not valid UTF-8" unless str.valid_encoding?
+    raise Error, "#{label} contains a NUL byte" if str.include?("\0")
+
+    str
+  rescue EncodingError => e
+    raise Error, "#{label} is not valid UTF-8: #{e.message}"
+  end
+
+  def self.checked_u32(value, label, zero_ok: false)
+    raise Error, "#{label} must be an Integer" unless value.is_a?(Integer)
+    raise Error, "#{label} is out of range" if value < (zero_ok ? 0 : 1) || value > 0xFFFF_FFFF
+
+    value
+  end
+
+  def self.checked_i32(value, label)
+    raise Error, "#{label} must be an Integer" unless value.is_a?(Integer)
+    raise Error, "#{label} is out of range" if value < -0x8000_0000 || value > 0x7FFF_FFFF
+
+    value
+  end
+
+  def self.checked_rgba_bytes(width, height)
+    width = checked_u32(width, "width")
+    height = checked_u32(height, "height")
+    bytes = width * height * 4
+    raise Error, "canvas pixel buffer is too large (#{width}x#{height})" if bytes > MAX_CANVAS_BYTES
+
+    bytes
+  end
+
+  def self.rgba_string(bytes, width, height, label = "pixels")
+    raise Error, "#{label} must be a String" unless bytes.is_a?(String)
+
+    expected = checked_rgba_bytes(width, height)
+    unless bytes.bytesize == expected
+      raise Error, "#{label} must be exactly #{expected} bytes (got #{bytes.bytesize})"
+    end
+
+    bytes
+  end
+
   module DrawCmd
     RECT           = 1
     ROUNDED_RECT   = 2
@@ -273,6 +322,12 @@ module AmeUI
       candidates.each do |candidate|
         begin
           dlload(candidate)
+          extern "unsigned int ame_ui_abi_version()"
+          version = ame_ui_abi_version
+          unless version == AmeUI::ABI_VERSION
+            @bound = false
+            raise Error, "AmeUI shared library ABI version #{version} is incompatible with binding version #{AmeUI::ABI_VERSION}"
+          end
           bind_functions!
           return candidate
         rescue Fiddle::DLError => e
@@ -285,7 +340,6 @@ module AmeUI
     def self.bind_functions!
       return if @bound
 
-      extern "unsigned int ame_ui_abi_version()"
       extern "int ame_runtime_theme(void *)"
       extern "int ame_runtime_set_theme(void *, int, void **)"
       extern "void *ame_runtime_new(const char *, void **)"
@@ -328,22 +382,49 @@ module AmeUI
     end
   end
 
+  def self.build_finalizer(state, kind)
+    proc do
+      ptr = state[0]
+      next if ptr.nil? || ptr.null?
+
+      state[0] = nil
+      begin
+        if kind == :runtime
+          Native.ame_runtime_free(ptr)
+        else
+          Native.ame_canvas_free(ptr)
+        end
+      rescue StandardError
+        nil
+      end
+    end
+  end
+
+  def self.attach_finalizer(object, handle, kind)
+    state = [handle]
+    ObjectSpace.define_finalizer(object, build_finalizer(state, kind))
+    state
+  end
+
   def self.take_string(ptr)
     return nil if ptr.nil? || ptr.null?
 
     begin
-      ptr.to_s.force_encoding(Encoding::UTF_8)
+      str = ptr.to_s.force_encoding(Encoding::UTF_8)
+      raise Error, "native returned invalid UTF-8" unless str.valid_encoding?
+
+      str
     ensure
       Native.ame_string_free(ptr)
     end
   end
 
   def self.with_error_slot
-    slot = Fiddle::Pointer.malloc(Fiddle::SIZEOF_VOIDP, Fiddle::RUBY_FREE)
-    slot[0, Fiddle::SIZEOF_VOIDP] = [0].pack("Q") if Fiddle::SIZEOF_VOIDP == 8
-    slot[0, Fiddle::SIZEOF_VOIDP] = [0].pack("L") if Fiddle::SIZEOF_VOIDP == 4
+    size = Fiddle::SIZEOF_VOIDP
+    slot = Fiddle::Pointer.malloc(size, Fiddle::RUBY_FREE)
+    slot[0, size] = ("\0".b * size)
     result = yield slot
-    err_ptr = Fiddle::Pointer.new(slot[0, Fiddle::SIZEOF_VOIDP].unpack1(Fiddle::SIZEOF_VOIDP == 8 ? "Q" : "L"))
+    err_ptr = Fiddle::Pointer.new(slot[0, size].unpack1("J"))
     message = AmeUI.take_string(err_ptr)
     [result, message]
   end
@@ -351,133 +432,177 @@ module AmeUI
   class Runtime
     def initialize(source, edition: nil, lib: nil)
       Native.load!(lib) unless Native.instance_variable_get(:@bound)
+      source = AmeUI.utf8_string(source, "source")
+      unless edition.nil?
+        raise Error, "edition must be an Integer" unless edition.is_a?(Integer)
+        raise Error, "edition is out of range" if edition.negative? || edition > 0xFFFF_FFFF
+      end
       @handle, err = AmeUI.with_error_slot do |slot|
         if edition.nil?
-          Native.ame_runtime_new(source.encode(Encoding::UTF_8), slot)
+          Native.ame_runtime_new(source, slot)
         else
-          Native.ame_runtime_new_with_edition(source.encode(Encoding::UTF_8), edition, slot)
+          Native.ame_runtime_new_with_edition(source, edition, slot)
         end
       end
       raise Error, err || "failed to compile Ame source" if @handle.nil? || @handle.null?
+
+      @finalizer_state = AmeUI.attach_finalizer(self, @handle, :runtime)
     end
 
     def close
-      return if @handle.nil? || @handle.null?
+      ptr = @handle
+      return if ptr.nil? || ptr.null?
 
-      Native.ame_runtime_free(@handle)
       @handle = nil
+      @finalizer_state[0] = nil if @finalizer_state
+      ObjectSpace.undefine_finalizer(self)
+      Native.ame_runtime_free(ptr)
+    end
+
+    def closed?
+      @handle.nil? || @handle.null?
+    end
+
+    def ensure_open!
+      raise Error, "runtime is closed" if closed?
+
+      @handle
     end
 
     def app_name
-      AmeUI.take_string(Native.ame_runtime_app_name(@handle))
+      AmeUI.take_string(Native.ame_runtime_app_name(ensure_open!))
     end
 
     def theme
-      Native.ame_runtime_theme(@handle)
+      Native.ame_runtime_theme(ensure_open!)
     end
 
     def set_theme(mode)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_theme(@handle, mode, slot) }
+      handle = ensure_open!
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_theme(handle, mode, slot) }
       raise Error, err || "set_theme failed" unless ok == 1
     end
 
     def invoke(action)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_invoke(@handle, action, slot) }
+      handle = ensure_open!
+      action = AmeUI.utf8_string(action, "action")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_invoke(handle, action, slot) }
       raise Error, err || "invoke(#{action}) failed" unless ok == 1
     end
 
     def emit_text_change(action, value)
-      ok, err = AmeUI.with_error_slot do |slot|
-        Native.ame_runtime_emit_text_change(@handle, action, value.encode(Encoding::UTF_8), slot)
-      end
+      handle = ensure_open!
+      action = AmeUI.utf8_string(action, "action")
+      value = AmeUI.utf8_string(value, "value")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_emit_text_change(handle, action, value, slot) }
       raise Error, err || "emit_text_change(#{action}) failed" unless ok == 1
     end
 
     def emit_string_action(action, value)
-      ok, err = AmeUI.with_error_slot do |slot|
-        Native.ame_runtime_emit_string_action(@handle, action, value.encode(Encoding::UTF_8), slot)
-      end
+      handle = ensure_open!
+      action = AmeUI.utf8_string(action, "action")
+      value = AmeUI.utf8_string(value, "value")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_emit_string_action(handle, action, value, slot) }
       raise Error, err || "emit_string_action(#{action}) failed" unless ok == 1
     end
 
     def emit_checkbox_change(action, checked)
-      ok, err = AmeUI.with_error_slot do |slot|
-        Native.ame_runtime_emit_checkbox_change(@handle, action, checked ? 1 : 0, slot)
-      end
+      handle = ensure_open!
+      action = AmeUI.utf8_string(action, "action")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_emit_checkbox_change(handle, action, checked ? 1 : 0, slot) }
       raise Error, err || "emit_checkbox_change(#{action}) failed" unless ok == 1
     end
 
     def emit_number_change(action, value)
-      ok, err = AmeUI.with_error_slot do |slot|
-        Native.ame_runtime_emit_number_change(@handle, action, value.to_f, slot)
-      end
+      handle = ensure_open!
+      action = AmeUI.utf8_string(action, "action")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_emit_number_change(handle, action, value.to_f, slot) }
       raise Error, err || "emit_number_change(#{action}) failed" unless ok == 1
     end
 
     def next_action
-      AmeUI.take_string(Native.ame_runtime_next_action(@handle))
+      AmeUI.take_string(Native.ame_runtime_next_action(ensure_open!))
     end
 
     def next_event
-      raw = AmeUI.take_string(Native.ame_runtime_next_event_json(@handle))
+      raw = AmeUI.take_string(Native.ame_runtime_next_event_json(ensure_open!))
       raw ? JSON.parse(raw) : nil
     end
 
     def view_tree
-      raw = AmeUI.take_string(Native.ame_runtime_view_json(@handle))
+      raw = AmeUI.take_string(Native.ame_runtime_view_json(ensure_open!))
       raw ? JSON.parse(raw) : nil
     end
 
     def window
-      raw = AmeUI.take_string(Native.ame_runtime_window_json(@handle))
+      raw = AmeUI.take_string(Native.ame_runtime_window_json(ensure_open!))
       raw ? JSON.parse(raw) : nil
     end
 
     def get_int(name)
-      buf = "\0".b * 8
-      rc = Native.ame_runtime_get_int(@handle, name, buf)
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      buf = "\0".b * Fiddle::SIZEOF_LONG_LONG
+      rc = Native.ame_runtime_get_int(handle, name, buf)
       rc == 1 ? buf.unpack1("q") : nil
     end
 
     def get_float(name)
-      buf = "\0".b * 8
-      rc = Native.ame_runtime_get_float(@handle, name, buf)
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      buf = "\0".b * Fiddle::SIZEOF_DOUBLE
+      rc = Native.ame_runtime_get_float(handle, name, buf)
       rc == 1 ? buf.unpack1("d") : nil
     end
 
     def get_bool(name)
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
       buf = "\0".b * 4
-      rc = Native.ame_runtime_get_bool(@handle, name, buf)
+      rc = Native.ame_runtime_get_bool(handle, name, buf)
       rc == 1 ? buf.unpack1("l") != 0 : nil
     end
 
     def get_string(name)
-      AmeUI.take_string(Native.ame_runtime_get_string(@handle, name))
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      AmeUI.take_string(Native.ame_runtime_get_string(handle, name))
     end
 
     def set_int(name, value)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_int(@handle, name, value, slot) }
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_int(handle, name, value, slot) }
       raise Error, err || "set_int(#{name}) failed" unless ok == 1
     end
 
     def set_float(name, value)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_float(@handle, name, value, slot) }
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_float(handle, name, value, slot) }
       raise Error, err || "set_float(#{name}) failed" unless ok == 1
     end
 
     def set_bool(name, value)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_bool(@handle, name, value ? 1 : 0, slot) }
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_bool(handle, name, value ? 1 : 0, slot) }
       raise Error, err || "set_bool(#{name}) failed" unless ok == 1
     end
 
     def set_string(name, value)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_string(@handle, name, value.encode(Encoding::UTF_8), slot) }
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      value = AmeUI.utf8_string(value, "value")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_string(handle, name, value, slot) }
       raise Error, err || "set_string(#{name}) failed" unless ok == 1
     end
 
     def set_binding(name, value)
-      json = JSON.generate(value)
-      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_binding_json(@handle, name, json, slot) }
+      handle = ensure_open!
+      name = AmeUI.utf8_string(name, "name")
+      json = AmeUI.utf8_string(JSON.generate(value), "binding JSON")
+      ok, err = AmeUI.with_error_slot { |slot| Native.ame_runtime_set_binding_json(handle, name, json, slot) }
       raise Error, err || "set_binding(#{name}) failed" unless ok == 1
     end
   end
@@ -487,42 +612,79 @@ module AmeUI
 
     def initialize(width, height, lib: nil)
       Native.load!(lib) unless Native.instance_variable_get(:@bound)
+      width = AmeUI.checked_u32(width, "width")
+      height = AmeUI.checked_u32(height, "height")
+      AmeUI.checked_rgba_bytes(width, height)
       @handle = Native.ame_canvas_new(width, height)
       raise Error, "invalid canvas dimensions #{width}x#{height}" if @handle.nil? || @handle.null?
 
       @width = width
       @height = height
+      @finalizer_state = AmeUI.attach_finalizer(self, @handle, :canvas)
     end
 
     def close
-      return if @handle.nil? || @handle.null?
+      ptr = @handle
+      return if ptr.nil? || ptr.null?
 
-      Native.ame_canvas_free(@handle)
       @handle = nil
+      @finalizer_state[0] = nil if @finalizer_state
+      ObjectSpace.undefine_finalizer(self)
+      Native.ame_canvas_free(ptr)
+    end
+
+    def closed?
+      @handle.nil? || @handle.null?
+    end
+
+    def ensure_open!
+      raise Error, "canvas is closed" if closed?
+
+      @handle
     end
 
     def resize(width, height)
-      raise Error, "canvas resize failed" unless Native.ame_canvas_resize(@handle, width, height) == 1
+      handle = ensure_open!
+      width = AmeUI.checked_u32(width, "width")
+      height = AmeUI.checked_u32(height, "height")
+      AmeUI.checked_rgba_bytes(width, height)
+      raise Error, "canvas resize failed" unless Native.ame_canvas_resize(handle, width, height) == 1
 
       @width = width
       @height = height
     end
 
     def clear(color_rgba)
-      raise Error, "canvas clear failed" unless Native.ame_canvas_clear(@handle, color_rgba) == 1
+      handle = ensure_open!
+      raise Error, "color_rgba must be an Integer" unless color_rgba.is_a?(Integer)
+      raise Error, "color_rgba is out of range" if color_rgba.negative? || color_rgba > 0xFFFF_FFFF
+      raise Error, "canvas clear failed" unless Native.ame_canvas_clear(handle, color_rgba) == 1
     end
 
-    def submit_commands(packed_commands, count: packed_commands.bytesize / 32)
-      ok = Native.ame_canvas_submit_commands(@handle, packed_commands, count)
+    def submit_commands(packed_commands, count: nil)
+      handle = ensure_open!
+      raise Error, "packed_commands must be a String" unless packed_commands.is_a?(String)
+      raise Error, "packed_commands must be a multiple of 32 bytes" unless (packed_commands.bytesize % 32).zero?
+
+      max_count = packed_commands.bytesize / 32
+      count = max_count if count.nil?
+      raise Error, "count must be an Integer" unless count.is_a?(Integer)
+      raise Error, "count is out of range" if count.negative? || count > max_count
+
+      ok = Native.ame_canvas_submit_commands(handle, packed_commands, count)
       raise Error, "canvas submit_commands failed" unless ok == 1
     end
 
     def command_count
-      Native.ame_canvas_command_count(@handle)
+      Native.ame_canvas_command_count(ensure_open!)
     end
 
     def set_rgba(width, height, bytes)
-      ok = Native.ame_canvas_set_rgba(@handle, width, height, bytes, bytes.bytesize)
+      handle = ensure_open!
+      width = AmeUI.checked_u32(width, "width")
+      height = AmeUI.checked_u32(height, "height")
+      bytes = AmeUI.rgba_string(bytes, width, height, "rgba pixels")
+      ok = Native.ame_canvas_set_rgba(handle, width, height, bytes, bytes.bytesize)
       raise Error, "canvas set_rgba failed" unless ok == 1
 
       @width = width
@@ -530,13 +692,35 @@ module AmeUI
     end
 
     def blit_rgba(dst_x, dst_y, src_w, src_h, bytes)
-      ok = Native.ame_canvas_blit_rgba(@handle, dst_x, dst_y, src_w, src_h, bytes, bytes.bytesize)
+      handle = ensure_open!
+      dst_x = AmeUI.checked_i32(dst_x, "dst_x")
+      dst_y = AmeUI.checked_i32(dst_y, "dst_y")
+      src_w = AmeUI.checked_u32(src_w, "src_w")
+      src_h = AmeUI.checked_u32(src_h, "src_h")
+      bytes = AmeUI.rgba_string(bytes, src_w, src_h, "rgba pixels")
+      ok = Native.ame_canvas_blit_rgba(handle, dst_x, dst_y, src_w, src_h, bytes, bytes.bytesize)
       raise Error, "canvas blit_rgba failed" unless ok == 1
     end
 
     def blit_rgba_region(src_w, src_h, bytes, src_x, src_y, region_w, region_h, dst_x, dst_y, dst_w, dst_h)
+      handle = ensure_open!
+      src_w = AmeUI.checked_u32(src_w, "src_w")
+      src_h = AmeUI.checked_u32(src_h, "src_h")
+      bytes = AmeUI.rgba_string(bytes, src_w, src_h, "rgba pixels")
+      src_x = AmeUI.checked_u32(src_x, "src_x", zero_ok: true)
+      src_y = AmeUI.checked_u32(src_y, "src_y", zero_ok: true)
+      region_w = AmeUI.checked_u32(region_w, "region_w")
+      region_h = AmeUI.checked_u32(region_h, "region_h")
+      dst_w = AmeUI.checked_u32(dst_w, "dst_w")
+      dst_h = AmeUI.checked_u32(dst_h, "dst_h")
+      dst_x = AmeUI.checked_i32(dst_x, "dst_x")
+      dst_y = AmeUI.checked_i32(dst_y, "dst_y")
+      if src_x + region_w > src_w || src_y + region_h > src_h
+        raise Error, "source region is outside the source image"
+      end
+
       ok = Native.ame_canvas_blit_rgba_region(
-        @handle, src_w, src_h, bytes, bytes.bytesize,
+        handle, src_w, src_h, bytes, bytes.bytesize,
         src_x, src_y, region_w, region_h,
         dst_x, dst_y, dst_w, dst_h
       )
@@ -544,8 +728,10 @@ module AmeUI
     end
 
     def copy_rgba
-      buf = "\0".b * (@width * @height * 4)
-      raise Error, "canvas copy_rgba failed" unless Native.ame_canvas_copy_rgba(@handle, buf, buf.bytesize) == 1
+      handle = ensure_open!
+      bytes = AmeUI.checked_rgba_bytes(@width, @height)
+      buf = "\0".b * bytes
+      raise Error, "canvas copy_rgba failed" unless Native.ame_canvas_copy_rgba(handle, buf, buf.bytesize) == 1
 
       buf
     end
