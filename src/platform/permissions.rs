@@ -31,9 +31,59 @@ impl PermissionStatus {
     }
 }
 
-pub trait PermissionBackend {
+pub trait PermissionBackend: Send + Sync {
     fn check(&self, permission: Permission) -> PermissionStatus;
     fn request(&self, permission: Permission) -> PermissionStatus;
+}
+
+type HostPermissionBackend = std::sync::Arc<dyn PermissionBackend>;
+
+static HOST_PERMISSION_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostPermissionBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_permission_slot() -> &'static std::sync::Mutex<Option<HostPermissionBackend>> {
+    HOST_PERMISSION_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host permission backend (for example an Android
+/// `ActivityCompat.requestPermissions` or iOS `AVCaptureDevice` / `PHPhotoLibrary`
+/// shim). Registering `None` clears the host backend, causing
+/// [`NativePermissionBackend`] to report `NotDetermined` / `Denied`.
+pub fn register_host_permission_backend(backend: Option<std::sync::Arc<dyn PermissionBackend>>) {
+    if let Ok(mut slot) = host_permission_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native permission backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards check and request calls.
+/// - No adapter registered: reports `NotDetermined` on check and `Denied` on
+///   request, matching [`NoopPermissionBackend`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativePermissionBackend;
+
+impl PermissionBackend for NativePermissionBackend {
+    fn check(&self, permission: Permission) -> PermissionStatus {
+        let Ok(slot) = host_permission_slot().lock() else {
+            return PermissionStatus::NotDetermined;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.check(permission),
+            None => PermissionStatus::NotDetermined,
+        }
+    }
+
+    fn request(&self, permission: Permission) -> PermissionStatus {
+        let Ok(slot) = host_permission_slot().lock() else {
+            return PermissionStatus::Denied;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.request(permission),
+            None => PermissionStatus::Denied,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -78,10 +128,10 @@ pub fn ensure_permission_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct GrantCamera {
-        requests: Cell<usize>,
+        requests: AtomicUsize,
     }
     impl PermissionBackend for GrantCamera {
         fn check(&self, p: Permission) -> PermissionStatus {
@@ -93,7 +143,7 @@ mod tests {
             }
         }
         fn request(&self, p: Permission) -> PermissionStatus {
-            self.requests.set(self.requests.get() + 1);
+            self.requests.fetch_add(1, Ordering::SeqCst);
             if p == Permission::Camera {
                 PermissionStatus::Granted
             } else {
@@ -105,7 +155,7 @@ mod tests {
     #[test]
     fn checks_and_requests_permissions() {
         let backend = GrantCamera {
-            requests: Cell::new(0),
+            requests: AtomicUsize::new(0),
         };
         assert_eq!(
             check_permission_with(Permission::Camera, &backend),
@@ -115,22 +165,22 @@ mod tests {
             request_permission_with(Permission::Camera, &backend),
             PermissionStatus::Granted
         );
-        assert_eq!(backend.requests.get(), 1);
+        assert_eq!(backend.requests.load(Ordering::SeqCst), 1);
     }
 
     #[test]
     fn ensure_permission_skips_prompt_when_terminal() {
         let backend = GrantCamera {
-            requests: Cell::new(0),
+            requests: AtomicUsize::new(0),
         };
         assert!(ensure_permission_with(Permission::Photos, &backend).is_granted());
         assert_eq!(
             ensure_permission_with(Permission::Location, &backend),
             PermissionStatus::PermanentlyDenied
         );
-        assert_eq!(backend.requests.get(), 0);
+        assert_eq!(backend.requests.load(Ordering::SeqCst), 0);
 
         assert!(ensure_permission_with(Permission::Camera, &backend).is_granted());
-        assert_eq!(backend.requests.get(), 1);
+        assert_eq!(backend.requests.load(Ordering::SeqCst), 1);
     }
 }

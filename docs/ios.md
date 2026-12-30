@@ -51,6 +51,12 @@ A manual Xcode setup works too: add a build phase running
 launch screen (`UILaunchScreen`) and request the portrait/landscape
 orientations it supports.
 
+[`examples/ios_app`](../examples/ios_app) is a minimal iOS starter mirroring
+the Android NativeActivity example. It embeds an Ame program, registers the
+`register_host_*` hooks an iOS app typically needs (scene lifecycle, splash
+screen, permissions, background tasks), and documents how Ame already handles
+safe areas and the software keyboard inset.
+
 ## Input contract
 
 - Touches are delivered through the same `Touch` → pointer pipeline as

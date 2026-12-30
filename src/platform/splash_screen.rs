@@ -1,9 +1,56 @@
 //! Mobile startup splash screen hold/hide contract (`SplashScreen` / `LaunchScreen`) (#868).
 
 /// Host backend contract for keeping the native splash screen visible until first ready frame.
-pub trait SplashScreenBackend {
+pub trait SplashScreenBackend: Send + Sync {
     fn hold(&self);
     fn hide(&self);
+}
+
+type HostSplashScreenBackend = std::sync::Arc<dyn SplashScreenBackend>;
+
+static HOST_SPLASH_SCREEN_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostSplashScreenBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_splash_screen_slot() -> &'static std::sync::Mutex<Option<HostSplashScreenBackend>> {
+    HOST_SPLASH_SCREEN_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host splash screen backend (for example an
+/// Android `SplashScreen` or iOS `LaunchScreen` storyboard shim). Registering
+/// `None` clears the host backend, causing [`NativeSplashScreenBackend`] to
+/// become a no-op.
+pub fn register_host_splash_screen_backend(
+    backend: Option<std::sync::Arc<dyn SplashScreenBackend>>,
+) {
+    if let Ok(mut slot) = host_splash_screen_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native splash screen backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards hold and hide calls.
+/// - No adapter registered: no-op.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeSplashScreenBackend;
+
+impl SplashScreenBackend for NativeSplashScreenBackend {
+    fn hold(&self) {
+        if let Ok(slot) = host_splash_screen_slot().lock()
+            && let Some(backend) = slot.as_ref()
+        {
+            backend.hold();
+        }
+    }
+
+    fn hide(&self) {
+        if let Ok(slot) = host_splash_screen_slot().lock()
+            && let Some(backend) = slot.as_ref()
+        {
+            backend.hide();
+        }
+    }
 }
 
 /// Default no-op backend on desktop/headless targets.
@@ -27,12 +74,12 @@ pub fn hide_splash_screen_with(backend: &dyn SplashScreenBackend) {
 
 /// Holds the native splash screen using the default platform backend.
 pub fn hold_splash_screen() {
-    hold_splash_screen_with(&NoopSplashScreenBackend);
+    hold_splash_screen_with(&NativeSplashScreenBackend);
 }
 
 /// Hides the native splash screen using the default platform backend.
 pub fn hide_splash_screen() {
-    hide_splash_screen_with(&NoopSplashScreenBackend);
+    hide_splash_screen_with(&NativeSplashScreenBackend);
 }
 
 /// Tracks splash screen hold state so `hold` and `hide` are only dispatched on transitions.
@@ -72,20 +119,20 @@ impl SplashScreenTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     struct FlagSplash {
-        held: Cell<bool>,
-        calls: Cell<usize>,
+        held: AtomicBool,
+        calls: AtomicUsize,
     }
     impl SplashScreenBackend for FlagSplash {
         fn hold(&self) {
-            self.held.set(true);
-            self.calls.set(self.calls.get() + 1);
+            self.held.store(true, Ordering::SeqCst);
+            self.calls.fetch_add(1, Ordering::SeqCst);
         }
         fn hide(&self) {
-            self.held.set(false);
-            self.calls.set(self.calls.get() + 1);
+            self.held.store(false, Ordering::SeqCst);
+            self.calls.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -94,20 +141,20 @@ mod tests {
         hold_splash_screen();
         hide_splash_screen();
         let backend = FlagSplash {
-            held: Cell::new(false),
-            calls: Cell::new(0),
+            held: AtomicBool::new(false),
+            calls: AtomicUsize::new(0),
         };
         hold_splash_screen_with(&backend);
-        assert!(backend.held.get());
+        assert!(backend.held.load(Ordering::SeqCst));
         hide_splash_screen_with(&backend);
-        assert!(!backend.held.get());
+        assert!(!backend.held.load(Ordering::SeqCst));
     }
 
     #[test]
     fn tracker_deduplicates_splash_transitions() {
         let backend = FlagSplash {
-            held: Cell::new(false),
-            calls: Cell::new(0),
+            held: AtomicBool::new(false),
+            calls: AtomicUsize::new(0),
         };
         let mut tracker = SplashScreenTracker::default();
         assert!(!tracker.hide(&backend));
@@ -116,6 +163,6 @@ mod tests {
         assert!(tracker.is_held());
         assert!(tracker.hide(&backend));
         assert!(!tracker.is_held());
-        assert_eq!(backend.calls.get(), 2);
+        assert_eq!(backend.calls.load(Ordering::SeqCst), 2);
     }
 }

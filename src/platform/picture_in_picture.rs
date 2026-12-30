@@ -70,7 +70,7 @@ pub enum PipError {
 }
 
 /// Host backend contract for Picture-in-Picture control.
-pub trait PictureInPictureBackend {
+pub trait PictureInPictureBackend: Send + Sync {
     /// Returns whether PiP is supported on the current host.
     fn is_supported(&self) -> bool;
 
@@ -82,6 +82,75 @@ pub trait PictureInPictureBackend {
 
     /// Returns the current PiP lifecycle state.
     fn state(&self) -> PipState;
+}
+
+type HostPictureInPictureBackend = std::sync::Arc<dyn PictureInPictureBackend>;
+
+static HOST_PICTURE_IN_PICTURE_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostPictureInPictureBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_picture_in_picture_slot() -> &'static std::sync::Mutex<Option<HostPictureInPictureBackend>>
+{
+    HOST_PICTURE_IN_PICTURE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host Picture-in-Picture backend (for example an
+/// iOS/macOS `AVPictureInPictureController` or Android `PictureInPictureParams`
+/// shim). Registering `None` clears the host backend, causing
+/// [`NativePictureInPictureBackend`] to report unsupported / inactive.
+pub fn register_host_picture_in_picture_backend(
+    backend: Option<std::sync::Arc<dyn PictureInPictureBackend>>,
+) {
+    if let Ok(mut slot) = host_picture_in_picture_slot().lock() {
+        *slot = backend;
+    }
+}
+
+/// Native Picture-in-Picture backend that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards support query, enter/exit, and state.
+/// - No adapter registered: reports unsupported and [`PipState::Inactive`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativePictureInPictureBackend;
+
+impl PictureInPictureBackend for NativePictureInPictureBackend {
+    fn is_supported(&self) -> bool {
+        let Ok(slot) = host_picture_in_picture_slot().lock() else {
+            return false;
+        };
+        slot.as_ref().is_some_and(|backend| backend.is_supported())
+    }
+
+    fn enter_pip(&self, aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
+        let Ok(slot) = host_picture_in_picture_slot().lock() else {
+            return Err(PipError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.enter_pip(aspect_ratio),
+            None => Err(PipError::Unsupported),
+        }
+    }
+
+    fn exit_pip(&self) -> Result<(), PipError> {
+        let Ok(slot) = host_picture_in_picture_slot().lock() else {
+            return Err(PipError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.exit_pip(),
+            None => Err(PipError::Unsupported),
+        }
+    }
+
+    fn state(&self) -> PipState {
+        let Ok(slot) = host_picture_in_picture_slot().lock() else {
+            return PipState::Inactive;
+        };
+        match slot.as_ref() {
+            Some(backend) => backend.state(),
+            None => PipState::Inactive,
+        }
+    }
 }
 
 /// Validates `aspect_ratio` before forwarding `enter_pip` to `backend`.

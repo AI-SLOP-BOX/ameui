@@ -1,0 +1,11 @@
+[package]
+name = "ame-ios-starter"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ame_ios_starter"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+ame-ui = { path = "../../.." }
