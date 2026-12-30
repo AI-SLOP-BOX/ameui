@@ -246,3 +246,111 @@ fn accessibility_set_value_enforces_editable_and_length_limits() {
         crate::cap_policy::MAX_PASTE_CHARS
     );
 }
+
+#[test]
+fn accessibility_focus_clears_active_ime_composition_before_typing() {
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let tree = View::VStack(vec![
+        View::TextField(crate::view::TextFieldView::new("", "first")),
+        View::TextField(crate::view::TextFieldView::new("", "second")),
+    ])
+    .build()
+    .expect("builds")
+    .tree;
+    let second_a11y =
+        crate::widgets::accessibility::stable_accesskit_id(&tree.root.children[1].identity);
+    let first_identity = tree.root.children[0].identity.clone();
+    let mut scene = vello::Scene::new();
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+    app.widgets.set_focused_text_field(Some(first_identity));
+    assert!(
+        app.widgets
+            .update_preedit("にほん".to_owned(), Some((0, "にほん".len())))
+    );
+    app.ime_composing = true;
+    app.canvas_pointer_focus = Some("scene".to_owned());
+    app.widgets.focused_canvas_item = Some(("scene".to_owned(), 0));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Focus,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: second_a11y,
+        data: None,
+    });
+    assert!(!app.ime_composing);
+    assert!(app.canvas_pointer_focus.is_none());
+    assert!(app.widgets.focused_canvas_item.is_none());
+    let focused = app.widgets.focused_field().expect("second field focused");
+    assert!(focused.editor.get().preedit.is_empty());
+    assert!(app.widgets.insert_text("x").is_some());
+}
+
+#[test]
+fn accessibility_set_value_updates_widget_text_caret_and_undo() {
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    let tree = View::TextField(crate::view::TextFieldView::new("old", "value"))
+        .build()
+        .expect("builds")
+        .tree;
+    let field_a11y = crate::widgets::accessibility::stable_accesskit_id(&tree.root.identity);
+    let mut scene = vello::Scene::new();
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::SetValue,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: field_a11y,
+        data: Some(accesskit::ActionData::Value("new".into())),
+    });
+    assert_eq!(app.widgets.focused_text_value().as_deref(), Some("new"));
+    let editor = app.widgets.focused_field().expect("focused").editor.get();
+    assert_eq!(editor.cursor, 3);
+    assert_eq!(editor.anchor, 3);
+    let (_, undone) = app
+        .widgets
+        .edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            },
+        )
+        .expect("undo restores previous value");
+    assert_eq!(undone, "old");
+}

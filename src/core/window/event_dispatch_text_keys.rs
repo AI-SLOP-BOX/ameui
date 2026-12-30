@@ -313,6 +313,7 @@ impl<A: App> AmeApplication<A> {
                         .widgets
                         .move_focus_with_scopes(modifiers.shift, &scopes)
                 {
+                    self.release_canvas_focus();
                     self.notify_text_focus_transitions();
                     if self.widgets.has_text_focus() {
                         self.widgets.reset_caret_blink();

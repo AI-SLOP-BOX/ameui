@@ -9,6 +9,11 @@ use accesskit::{Action, Node, Rect, Role};
 use std::collections::HashMap;
 
 fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<AccessibilityRole>) -> Role {
+    if matches!(view.kind, ViewKind::TextField { password: true, .. })
+        && matches!(declared_role, None | Some(AccessibilityRole::TextField))
+    {
+        return Role::PasswordInput;
+    }
     declared_role.map_or_else(
         || match &view.kind {
             ViewKind::Text(_)
@@ -338,6 +343,10 @@ pub(super) fn append_accessibility_nodes(
     if let Some(label) = resolved_label.as_ref() {
         node.set_label(label.clone());
     }
+    // Apply widget-derived state before explicit accessibility metadata so a
+    // caller-provided description is never overwritten by fallback text such
+    // as "Read-only" or "No selection".
+    apply_kind_accessibility_state(&view.kind, &mut node);
     if let Some(description) = view
         .accessibility
         .as_ref()
@@ -422,7 +431,6 @@ pub(super) fn append_accessibility_nodes(
         }
     }
 
-    apply_kind_accessibility_state(&view.kind, &mut node);
     apply_table_semantics(&mut node);
     if node.role() == Role::RadioButton
         && let ViewKind::Button { selected, .. } = &view.kind

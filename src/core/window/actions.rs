@@ -155,6 +155,10 @@ impl<A: App> AmeApplication<A> {
         match request.action {
             Action::Focus => {
                 if self.widgets.focus_accessibility_node(id) {
+                    self.ime_composing = false;
+                    self.last_ime_commit_at = None;
+                    self.widgets.cancel_preedit();
+                    self.release_canvas_focus();
                     self.notify_text_focus_transitions();
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
@@ -216,17 +220,16 @@ impl<A: App> AmeApplication<A> {
                     && let Some(ActionData::Value(text)) = request.data
                     && self.widgets.focus_accessibility_node(id)
                 {
-                    self.notify_text_focus_transitions();
-                    let raw = text.into_string();
-                    let is_single_line = matches!(kind, crate::view::ViewKind::TextField { .. });
-                    let normalized = if is_single_line {
-                        raw.replace(['\r', '\n'], "")
-                    } else {
-                        raw
-                    };
-                    let (clamped, _clipped) = crate::cap_policy::clamp_paste_text(&normalized);
-                    self.notify_text_change(id, clamped.to_owned());
                     self.ime_composing = false;
+                    self.last_ime_commit_at = None;
+                    self.release_canvas_focus();
+                    self.notify_text_focus_transitions();
+                    let host_undo = self.app.integrates_text_edit_undo();
+                    self.widgets.set_host_text_undo_enabled(host_undo);
+                    let raw = text.into_string();
+                    if let Some((id, value)) = self.widgets.replace_focused_text(&raw) {
+                        self.notify_text_change(id, value);
+                    }
                     let _ = self.widgets.select_search_clear_preedit();
                     let _ = self.widgets.palette_clear_preedit();
                     self.widgets.cancel_preedit();

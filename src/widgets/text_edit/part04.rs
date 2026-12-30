@@ -130,6 +130,68 @@ impl WidgetRenderer {
         Some((field.id, next_value))
     }
 
+    /// Replaces the whole focused editor value (used by accessibility
+    /// `SetValue`). Keeps the widget's local state, selection, caret and undo
+    /// history in sync with the new value before the host state catches up.
+    pub(crate) fn replace_focused_text(&mut self, raw: &str) -> Option<(ViewId, String)> {
+        let field = self.focused_field()?.clone();
+        if !field.editable {
+            return None;
+        }
+        let normalized = if field.multiline {
+            raw.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            raw.to_owned()
+        };
+        let filtered: String = normalized
+            .chars()
+            .filter(|character| {
+                if field.multiline {
+                    !character.is_control() || matches!(character, '\n' | '\t')
+                } else {
+                    !character.is_control()
+                }
+            })
+            .collect();
+        let (clamped, _) = crate::cap_policy::clamp_paste_text(&filtered);
+        if clamped == field.value {
+            return None;
+        }
+        let text = clamped.to_owned();
+        let host_undo = self.host_text_undo_enabled;
+        let path = field.identity.clone();
+        let previous_value = field.value;
+        let mut next_value = previous_value.clone();
+        field.editor.update(|editor| {
+            if !host_undo {
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: previous_value.clone(),
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
+                    },
+                );
+            }
+            next_value = text.clone();
+            editor.cursor = text.len();
+            editor.anchor = text.len();
+            editor.preferred_x = None;
+            editor.preedit.clear();
+            editor.preedit_cursor = None;
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+            editor.redo.clear();
+        });
+        self.machines.ime.cancel();
+        self.update_cached_value(&path, &next_value);
+        Some((field.id, next_value))
+    }
+
     /// Reads selected text from the focused editor without rescanning fields.
     pub fn selected_text(&mut self) -> Option<String> {
         let field = self.focused_field()?;
