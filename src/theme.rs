@@ -733,10 +733,7 @@ mod default_palette_tests {
             let rest = contrast(theme.secondary_button, theme.surface);
             let hover = contrast(theme.secondary_button_hover, theme.surface);
             let pressed = contrast(theme.secondary_button_pressed, theme.surface);
-            assert!(
-                rest >= 1.3,
-                "{name} secondary button vs surface: {rest:.2}"
-            );
+            assert!(rest >= 1.3, "{name} secondary button vs surface: {rest:.2}");
             assert!(
                 hover > rest,
                 "{name} hover must lift further: {hover:.2} > {rest:.2}"

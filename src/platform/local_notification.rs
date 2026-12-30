@@ -376,9 +376,10 @@ fn notify_send_args(notification: &LocalNotification) -> Vec<String> {
             other => args.push(format!("--category={other}")),
         }
     }
-    args.push("--".to_string());
-    args.push(notification.title.clone());
-    args.push(notification.body.clone());
+    super::cli_runner::push_positional_args(
+        &mut args,
+        [notification.title.clone(), notification.body.clone()],
+    );
     args
 }
 
@@ -386,58 +387,35 @@ fn send_native(notification: &LocalNotification) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let script = applescript_notification_script(notification);
-        let output = std::process::Command::new("osascript")
-            .arg("-e")
-            .arg(&script)
-            .output()
-            .map_err(|error| format!("osascript could not be launched: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "macOS notification failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
+        super::cli_runner::osascript_command(&script)
+            .timeout(std::time::Duration::from_secs(10))
+            .run_checked()
+            .map(|_| ())
+            .map_err(|error| format!("macOS notification failed: {error}"))
     }
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
         let script = powershell_toast_script(notification);
-        let output = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Sta", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .output()
-            .map_err(|error| format!("powershell could not be launched: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "Windows toast failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
+        super::cli_runner::powershell_command(&script)
+            .timeout(std::time::Duration::from_secs(10))
+            .run_checked()
+            .map(|_| ())
+            .map_err(|error| format!("Windows toast failed: {error}"))
     }
     #[cfg(target_os = "linux")]
     {
-        let output = std::process::Command::new("notify-send")
+        super::cli_runner::CliCommand::new("notify-send")
             .args(notify_send_args(notification))
-            .output()
+            .timeout(std::time::Duration::from_secs(10))
+            .run_checked()
+            .map(|_| ())
             .map_err(|error| {
-                if error.kind() == std::io::ErrorKind::NotFound {
+                if matches!(error, super::cli_runner::CliError::Missing { .. }) {
                     "notify-send (libnotify) is not installed on this host".to_string()
                 } else {
-                    format!("notify-send could not be launched: {error}")
+                    format!("notify-send failed: {error}")
                 }
-            })?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "notify-send failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
+            })
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
@@ -452,7 +430,7 @@ fn cancel_native(id: &str) -> Result<(), String> {
         let numeric: u32 = id
             .parse()
             .map_err(|_| "cancelling a desktop notification requires its numeric id".to_string())?;
-        let output = std::process::Command::new("dbus-send")
+        super::cli_runner::CliCommand::new("dbus-send")
             .args([
                 "--session",
                 "--print-reply",
@@ -461,16 +439,10 @@ fn cancel_native(id: &str) -> Result<(), String> {
                 "org.freedesktop.Notifications.CloseNotification",
                 &format!("uint32:{numeric}"),
             ])
-            .output()
-            .map_err(|error| format!("dbus-send could not be launched: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!(
-                "CloseNotification failed: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            ))
-        }
+            .timeout(std::time::Duration::from_secs(10))
+            .run_checked()
+            .map(|_| ())
+            .map_err(|error| format!("CloseNotification failed: {error}"))
     }
     #[cfg(target_os = "macos")]
     {
