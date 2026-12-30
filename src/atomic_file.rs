@@ -54,18 +54,23 @@ pub(crate) fn sync_directory(_directory: &Path) -> std::io::Result<()> {
 }
 
 const MAX_FILE_NAME_BYTES: usize = 255;
+const MAX_TEMP_ATTEMPTS: usize = 128;
 
-struct TempFileGuard {
+pub(crate) struct TempFileGuard {
     path: PathBuf,
     armed: bool,
 }
 
 impl TempFileGuard {
-    fn new(path: PathBuf) -> Self {
+    pub(crate) fn new(path: PathBuf) -> Self {
         Self { path, armed: true }
     }
 
-    fn disarm(&mut self) {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(crate) fn disarm(&mut self) {
         self.armed = false;
     }
 }
@@ -107,23 +112,82 @@ fn validate_path(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn random_temp_name() -> std::io::Result<String> {
-    use std::hash::{BuildHasher, Hasher};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
+fn random_temp_token() -> std::io::Result<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|error| {
+        std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("cannot generate random temporary name: {error}"),
+        )
+    })?;
+    let mut token = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write;
+        let _ = write!(token, "{byte:02x}");
+    }
+    Ok(token)
+}
 
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-    hasher.write_u64(sequence);
-    hasher.write_u32(std::process::id());
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    hasher.write_u128(nanos);
-    let nonce = hasher.finish();
-    Ok(format!(".ameui-{}-{nonce:016x}.tmp", std::process::id()))
+pub(crate) fn create_private_temp_file(
+    parent: &Path,
+    prefix: &str,
+    suffix: &str,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
+    let mut open_options = std::fs::OpenOptions::new();
+    open_options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_options.mode(0o600);
+    }
+    let mut collision = None;
+    for _ in 0..MAX_TEMP_ATTEMPTS {
+        let candidate = parent.join(format!("{prefix}{}{suffix}", random_temp_token()?));
+        match open_options.open(&candidate) {
+            Ok(file) => return Ok((candidate, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                collision = Some(error);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(collision.unwrap_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not create a unique temporary file",
+        )
+    }))
+}
+
+#[cfg(unix)]
+fn create_private_dir(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(path)
+}
+
+#[cfg(not(unix))]
+fn create_private_dir(path: &Path) -> std::io::Result<()> {
+    std::fs::DirBuilder::new().create(path)
+}
+
+pub(crate) fn create_private_temp_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+    let mut collision = None;
+    for _ in 0..MAX_TEMP_ATTEMPTS {
+        let candidate = parent.join(format!("{prefix}{}", random_temp_token()?));
+        match create_private_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                collision = Some(error);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(collision.unwrap_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not create a unique temporary directory",
+        )
+    }))
 }
 
 fn regular_file_or_missing(path: &Path) -> std::io::Result<Option<std::fs::Metadata>> {
@@ -159,22 +223,7 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
         _ => Path::new("."),
     };
 
-    let mut open_options = std::fs::OpenOptions::new();
-    open_options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        open_options.mode(0o600);
-    }
-
-    let (temp_path, mut temp_file) = loop {
-        let candidate = parent.join(random_temp_name()?);
-        match open_options.open(&candidate) {
-            Ok(file) => break (candidate, file),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    };
+    let (temp_path, mut temp_file) = create_private_temp_file(parent, ".ameui-", ".tmp")?;
     let mut guard = TempFileGuard::new(temp_path.clone());
 
     (|| -> std::io::Result<()> {
@@ -392,6 +441,46 @@ mod tests {
         let mode = std::fs::metadata(&preserved).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o640);
         assert_eq!(std::fs::read(&preserved).unwrap(), b"updated");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_temp_helpers_use_restrictive_modes_and_random_names() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_private_temp_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let (file_a, mut handle) = create_private_temp_file(&dir, "ameui-test-", ".tmp").unwrap();
+        handle.write_all(b"payload").unwrap();
+        let (file_b, _handle_b) = create_private_temp_file(&dir, "ameui-test-", ".tmp").unwrap();
+        assert_ne!(file_a, file_b);
+        assert_eq!(std::fs::read(&file_a).unwrap(), b"payload");
+        assert_eq!(
+            std::fs::metadata(&file_a).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        let sub_a = create_private_temp_dir(&dir, "ameui-test-dir-").unwrap();
+        let sub_b = create_private_temp_dir(&dir, "ameui-test-dir-").unwrap();
+        assert_ne!(sub_a, sub_b);
+        assert_eq!(
+            std::fs::metadata(&sub_a).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+
+        let mut disarmed = TempFileGuard::new(file_a.clone());
+        disarmed.disarm();
+        drop(disarmed);
+        assert!(file_a.exists());
+        drop(TempFileGuard::new(file_a.clone()));
+        assert!(!file_a.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
