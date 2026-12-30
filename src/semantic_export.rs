@@ -162,6 +162,16 @@ fn declared_role(role: AccessibilityRole) -> &'static str {
         AccessibilityRole::ColumnHeader => "column_header",
         AccessibilityRole::Tree => "tree",
         AccessibilityRole::TreeItem => "tree_item",
+        AccessibilityRole::Dialog => "dialog",
+        AccessibilityRole::AlertDialog => "alert_dialog",
+        AccessibilityRole::Alert => "alert",
+        AccessibilityRole::TabList => "tab_list",
+        AccessibilityRole::Tab => "tab",
+        AccessibilityRole::TabPanel => "tab_panel",
+        AccessibilityRole::Menu => "menu",
+        AccessibilityRole::MenuItem => "menu_item",
+        AccessibilityRole::Tooltip => "tooltip",
+        AccessibilityRole::Link => "link",
     }
 }
 
@@ -372,6 +382,7 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
         Some(crate::view::AccessibilityLive::Polite) => Some("polite"),
         Some(crate::view::AccessibilityLive::Assertive) => Some("assertive"),
         None if explicit_role == Some(AccessibilityRole::Status) => Some("polite"),
+        None if explicit_role == Some(AccessibilityRole::Alert) => Some("assertive"),
         None => None,
     };
     if let Some(live) = live {
