@@ -34,6 +34,21 @@ pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
     value.clamp(lo, hi)
 }
 
+fn validate_f32_bounds(min: f64, max: f64, control: &str) -> Result<(), String> {
+    if !min.is_finite()
+        || !max.is_finite()
+        || min >= max
+        || min < -(f32::MAX as f64)
+        || max > f32::MAX as f64
+        || !((max as f32) - (min as f32)).is_finite()
+    {
+        return Err(format!(
+            "{control} bounds must be finite f32 values with min < max"
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn validate_pickers(
     widget: &Widget,
     ctx: &mut WidgetValidationCtx<'_>,
@@ -84,14 +99,7 @@ pub(super) fn validate_pickers(
             ..
         } => {
             validate_numeric_control_value_path(binding, "Slider", ctx.state_types, ctx.bindings)?;
-            if !min.is_finite()
-                || !max.is_finite()
-                || min >= max
-                || *min < -(f32::MAX as f64)
-                || *max > f32::MAX as f64
-            {
-                return Err("Slider bounds must be finite f32 values with min < max".to_owned());
-            }
+            validate_f32_bounds(*min, *max, "Slider")?;
             if let Some(disabled) = disabled
                 && check_expression(disabled, ctx.state_types)? != AmeType::Bool
             {
@@ -127,16 +135,7 @@ pub(super) fn validate_pickers(
                 ctx.state_types,
                 ctx.bindings,
             )?;
-            if !min.is_finite()
-                || !max.is_finite()
-                || min >= max
-                || *min < -(f32::MAX as f64)
-                || *max > f32::MAX as f64
-            {
-                return Err(
-                    "ValueSlider bounds must be finite f32 values with min < max".to_owned(),
-                );
-            }
+            validate_f32_bounds(*min, *max, "ValueSlider")?;
             if unit.chars().count() > 16 || *precision > 3 {
                 return Err("ValueSlider unit or precision is invalid".to_owned());
             }
@@ -175,14 +174,7 @@ pub(super) fn validate_pickers(
                 ctx.state_types,
                 ctx.bindings,
             )?;
-            if !min.is_finite()
-                || !max.is_finite()
-                || min >= max
-                || *min < -(f32::MAX as f64)
-                || *max > f32::MAX as f64
-            {
-                return Err("DragValue bounds must be finite f32 values with min < max".to_owned());
-            }
+            validate_f32_bounds(*min, *max, "DragValue")?;
             if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!("DragValue requires a declared action `{action}`"));
             }
@@ -250,15 +242,20 @@ pub(super) fn validate_pickers(
         Widget::Vec2Pad {
             x_binding,
             y_binding,
+            min,
+            max,
             action,
             ..
         }
         | Widget::ColorWheel {
             x_binding,
             y_binding,
+            min,
+            max,
             action,
             ..
         } => {
+            validate_f32_bounds(*min, *max, "2D widget")?;
             validate_numeric_control_value_path(
                 x_binding,
                 "Vec2Pad",
@@ -305,14 +302,7 @@ pub(super) fn validate_pickers(
                 ctx.state_types,
                 ctx.bindings,
             )?;
-            if !min.is_finite()
-                || !max.is_finite()
-                || min >= max
-                || *min < -(f32::MAX as f64)
-                || *max > f32::MAX as f64
-            {
-                return Err("UnitPicker bounds must be finite f32 values with min < max".to_owned());
-            }
+            validate_f32_bounds(*min, *max, "UnitPicker")?;
             if !known_action(value_action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "UnitPicker requires a declared value action `{value_action}`"

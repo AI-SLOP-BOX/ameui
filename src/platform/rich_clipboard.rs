@@ -152,9 +152,16 @@ pub fn rtf_to_plain_text(rtf: &str) -> String {
                 }
             }
             b'\r' | b'\n' => i += 1,
-            other => {
+            other if other < 0x80 => {
                 out.push(cp1252_char(other));
                 i += 1;
+            }
+            _ => {
+                let Some(ch) = rtf[i..].chars().next() else {
+                    break;
+                };
+                out.push(ch);
+                i += ch.len_utf8();
             }
         }
     }
@@ -621,6 +628,11 @@ mod tests {
             "café — dash"
         );
         assert_eq!(rtf_to_plain_text("{\\rtf1 a\\tab b}"), "a b");
+        assert_eq!(rtf_to_plain_text("{\\rtf1 raw café 日本語}"), "raw café 日本語");
+        assert_eq!(
+            rtf_to_plain_text(&rtf_bytes_to_string(&[b'{', b'c', b'a', b'f', 0xE9, b'}'])),
+            "café"
+        );
         assert_eq!(
             rtf_to_plain_text("{\\rtf1 \\'93quoted\\'94 \\'96 \\'80}"),
             "“quoted” – €"
