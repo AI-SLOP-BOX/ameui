@@ -196,3 +196,63 @@ replacements; follow-up PRs should reference #2418:
 | Share sheet | `share_sheet.rs` | `osascript` (JXA) | `NSSharingServicePicker` |
 | Idle time | `idle_time.rs` | `xprintidle` | `XScreenSaver`, ext-idle-notify |
 | File drag | `file_drag.rs` | PowerShell | `DoDragDrop` |
+
+## Native backend roadmap for Noop-only modules (#2448)
+
+Status verified on `main` @ `69384654`: 71 files in `src/platform/` define a
+`Noop*` type; 43 pair it with a native or host backend. The 28 modules below
+still ship only the trait contract, validators, and `Noop*` fallback
+(`media_controls.rs` and `auto_update.rs` gained host-wired backends,
+`HostMediaControlsBackend` and `HostAutoUpdateBackend`, and are no longer
+Noop-only). Tier 1 and Tier 2 native backends should reuse
+`src/platform/cli_runner.rs` (#2418) wherever they shell out to a system
+helper, and must keep the `Noop*`/explicit-`Unsupported` fallback when the host
+lacks the capability. Track each module's PR against #2448 (one small, focused
+PR per module).
+
+### Tier 1 — everyday desktop and accessibility impact
+
+| Module | Capability | Native target |
+| --- | --- | --- |
+| `src/platform/external_url.rs` | Open validated URLs | `open` / `xdg-open` / `ShellExecuteW` |
+| `src/platform/reveal_file.rs` | Reveal a file in the file manager | Finder / Explorer / FileManager1 |
+| `src/platform/trash.rs` | Move paths to Trash / Recycle Bin | `NSFileManager` trash / `SHFileOperationW` / XDG Trash |
+| `src/platform/screen_reader_state.rs` | Query active screen-reader state | VoiceOver / `SPI_GETSCREENREADER` / AT-SPI2 / Android `AccessibilityManager` |
+| `src/platform/increased_contrast.rs` | Query increased-contrast preference | `NSWorkspace` / `SPI_GETHIGHCONTRAST` / XDG portal |
+| `src/platform/keep_awake.rs` | Inhibit sleep/dimming | `IOPMAssertion` / `SetThreadExecutionState` / DBus `Inhibit` |
+
+### Tier 2 — system integration and visual polish
+
+| Module | Capability | Native target |
+| --- | --- | --- |
+| `src/platform/secure_store.rs` | Secure credential storage | Keychain / Credential Manager / Secret Service |
+| `src/platform/text_to_speech.rs` | OS text-to-speech | `AVSpeechSynthesizer` / `SAPI` / Speech Dispatcher |
+| `src/platform/wide_gamut.rs` | Wide-gamut capability query | Display P3 / ICC profile APIs |
+| `src/platform/xdg_portal.rs` | Linux portal execution | `org.freedesktop.portal.*` D-Bus |
+| `src/platform/frame_rate_hint.rs` | ProMotion / VRR hints | `CADisplayLink` / `Surface.setFrameRate` |
+| `src/platform/system_accent.rs` | OS accent-color discovery | `NSColor.controlAccentColor` / `UISettings` / XDG portal |
+| `src/platform/window_backdrop.rs` | Native window backdrop material | `NSVisualEffectView` / DWM Mica / compositor blur |
+| `src/platform/window_shadow.rs` | Window drop-shadow toggle | `NSWindow.hasShadow` / `DwmExtendFrameIntoClientArea` |
+
+### Tier 3 — host-provided contracts (no built-in OS backend planned)
+
+These modules are explicit host-provided contracts. They stay trait/validator
+surface with a `Noop*` fallback until a host (or a dedicated request) supplies
+an adapter; no built-in OS backend is planned in this roadmap.
+
+| Module | Contract |
+| --- | --- |
+| `src/platform/android_talkback.rs` | Android TalkBack accessibility bridge |
+| `src/platform/background_task.rs` | Bounded mobile background-task lease |
+| `src/platform/barcode_scanner.rs` | QR / barcode scanner plugin |
+| `src/platform/biometric.rs` | Biometric authentication |
+| `src/platform/camera.rs` | Live camera preview / capture |
+| `src/platform/display_capture.rs` | Permission-aware display capture |
+| `src/platform/gamepad_nav.rs` | Gamepad focus navigation |
+| `src/platform/home_widget.rs` | Mobile home-screen widget bridge |
+| `src/platform/ios_scene_lifecycle.rs` | iOS `UIScene` lifecycle bridge |
+| `src/platform/permissions.rs` | Unified runtime permissions |
+| `src/platform/picture_in_picture.rs` | Picture-in-Picture lifecycle |
+| `src/platform/splash_screen.rs` | Mobile splash-screen hold/hide |
+| `src/platform/video_player.rs` | Native video playback surface |
+| `src/platform/webauthn.rs` | Platform WebAuthn / passkey hook |
