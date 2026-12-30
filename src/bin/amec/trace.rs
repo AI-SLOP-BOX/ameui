@@ -12,9 +12,11 @@
 //! Each phase becomes a Chrome Trace "complete" (`ph: "X"`) event with
 //! microsecond `ts`/`dur` fields and stable `pid`/`tid` identifiers.
 
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use ame_ui::{app::Viewport, testing::UiTestHarness};
+
+const MAX_TRACE_DIMENSION: u32 = 32_768;
 
 /// One Chrome Trace Event (the `X` / "complete" flavour).
 #[derive(serde::Serialize)]
@@ -108,6 +110,11 @@ fn parse_args(arguments: Vec<String>) -> Result<TraceArgs, String> {
     if width == 0 || height == 0 {
         return Err("viewport dimensions must be positive".to_owned());
     }
+    if width > MAX_TRACE_DIMENSION || height > MAX_TRACE_DIMENSION {
+        return Err(format!(
+            "viewport dimensions must be at most {MAX_TRACE_DIMENSION}"
+        ));
+    }
     Ok(TraceArgs {
         output,
         frames,
@@ -153,7 +160,7 @@ pub(super) fn run(path: String, arguments: Vec<String>) -> Result<(), String> {
     let json = serde_json::to_string_pretty(&events).map_err(|error| error.to_string())?;
     match args.output {
         Some(path) => {
-            fs::write(&path, format!("{json}\n"))
+            ame_ui::atomic_file::atomic_write(&path, format!("{json}\n").as_bytes())
                 .map_err(|error| format!("{}: {error}", path.display()))?;
             eprintln!("wrote Chrome Trace to {}", path.display());
         }
@@ -210,8 +217,10 @@ mod tests {
         assert!(parse_args(s(&["--frames", "abc"])).is_err());
         assert!(parse_args(s(&["--width"])).is_err());
         assert!(parse_args(s(&["--width", "0"])).is_err());
+        assert!(parse_args(s(&["--width", "32769"])).is_err());
         assert!(parse_args(s(&["--height"])).is_err());
         assert!(parse_args(s(&["--height", "0"])).is_err());
+        assert!(parse_args(s(&["--height", "32769"])).is_err());
         assert!(parse_args(s(&["--unknown"])).is_err());
     }
 

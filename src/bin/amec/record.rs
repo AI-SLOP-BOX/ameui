@@ -17,6 +17,10 @@ pub(crate) fn usage() -> &'static str {
      [--fps <n>] [--frames <n>] [--width <n>] [--height <n>] [--transparent]"
 }
 
+const MAX_RECORD_DIMENSION: u32 = 16_384;
+const MAX_RECORD_PIXELS: u64 = 16 * 1024 * 1024;
+const MAX_RECORD_SCENARIO_BYTES: usize = 4 * 1024 * 1024;
+
 #[derive(Debug, PartialEq, Eq)]
 struct RecordArgs {
     out_dir: String,
@@ -68,6 +72,14 @@ fn parse_record_args(arguments: &[String]) -> Result<Option<RecordArgs>, String>
     if width == 0 || height == 0 {
         return Err("--width and --height must be greater than zero".to_owned());
     }
+    if width > MAX_RECORD_DIMENSION
+        || height > MAX_RECORD_DIMENSION
+        || u64::from(width) * u64::from(height) > MAX_RECORD_PIXELS
+    {
+        return Err(format!(
+            "--width/--height must be at most {MAX_RECORD_DIMENSION} and within {MAX_RECORD_PIXELS} pixels"
+        ));
+    }
     let out_dir = out_dir.ok_or_else(|| format!("--out-dir is required\n{}", usage()))?;
     Ok(Some(RecordArgs {
         out_dir,
@@ -96,8 +108,12 @@ pub(crate) fn run(path: &str, arguments: &[String]) -> Result<(), String> {
     } = args;
     let scenario = match scenario_path {
         Some(path) => {
-            let text =
-                std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path))?;
+            let bytes = ame_ui::atomic_file::read_file_bounded(
+                std::path::Path::new(&path),
+                MAX_RECORD_SCENARIO_BYTES,
+            )
+            .map_err(|error| format!("{path}: {error}"))?;
+            let text = String::from_utf8(bytes).map_err(|error| format!("{path}: {error}"))?;
             RecordScenario::parse(&text)?
         }
         None => RecordScenario { steps: Vec::new() },
@@ -266,6 +282,39 @@ mod tests {
         assert!(parse_record_args(&s(&["--out-dir", "out", "--width", "0"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--height", "0"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--unknown"])).is_err());
+        assert!(
+            parse_record_args(&s(&[
+                "--out-dir",
+                "out",
+                "--width",
+                "4294967295",
+                "--height",
+                "1"
+            ]))
+            .is_err()
+        );
+        assert!(
+            parse_record_args(&s(&[
+                "--out-dir",
+                "out",
+                "--width",
+                "8192",
+                "--height",
+                "4096"
+            ]))
+            .is_err()
+        );
+        assert!(
+            parse_record_args(&s(&[
+                "--out-dir",
+                "out",
+                "--width",
+                "4096",
+                "--height",
+                "4096"
+            ]))
+            .is_ok()
+        );
     }
 
     #[test]

@@ -251,7 +251,7 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
 
 /// Reads a regular file up to `max_bytes`, rejecting symlinks, directories,
 /// and oversized payloads before allocating an unbounded buffer.
-pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+pub fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
 
     validate_path(path)?;

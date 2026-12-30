@@ -8,7 +8,9 @@
 //! object is supplied, no perf section is emitted at all. It does not capture
 //! pixels or start a timer — that is the honest boundary of the policy module.
 
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
+
+const MAX_SNAPSHOT_INPUT_BYTES: usize = 16 * 1024 * 1024;
 
 use ame_ui::snapshot_policy::{
     DigestDiff, PerfRecord, PerfReport, SceneItem, SceneItemKind, SceneParams, capture_digest,
@@ -167,8 +169,9 @@ pub(super) fn scene_from_json(value: &Value, context: &str) -> Result<SceneParam
 }
 
 fn read_json(path: &PathBuf, label: &str) -> Result<Value, String> {
-    let text = fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    serde_json::from_str(&text)
+    let bytes = ame_ui::atomic_file::read_file_bounded(path, MAX_SNAPSHOT_INPUT_BYTES)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    serde_json::from_slice(&bytes)
         .map_err(|error| format!("{}: invalid {label} JSON: {error}", path.display()))
 }
 
@@ -319,7 +322,7 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
     }
     if let Some(path) = &args.output {
         let json = serde_json::to_string_pretty(&report).map_err(|error| error.to_string())?;
-        fs::write(path, format!("{json}\n"))
+        ame_ui::atomic_file::atomic_write(path, format!("{json}\n").as_bytes())
             .map_err(|error| format!("{}: {error}", path.display()))?;
         eprintln!("wrote snapshot report to {}", path.display());
     }

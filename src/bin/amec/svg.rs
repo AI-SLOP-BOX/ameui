@@ -20,8 +20,21 @@ use ame_ui::app::{App, Viewport};
 use ame_ui::lang::AmeRuntime;
 use ame_ui::testing::{PaintedNode, UiTestHarness};
 use std::fmt::Write as _;
-use std::fs;
 use std::path::PathBuf;
+
+const MAX_SVG_VIEWPORT_DIMENSION: u32 = 32_768;
+
+fn validate_svg_viewport(width: u32, height: u32) -> Result<(), String> {
+    if width == 0 || height == 0 {
+        return Err("--width/--height must be greater than zero".to_owned());
+    }
+    if width > MAX_SVG_VIEWPORT_DIMENSION || height > MAX_SVG_VIEWPORT_DIMENSION {
+        return Err(format!(
+            "--width/--height must be at most {MAX_SVG_VIEWPORT_DIMENSION}"
+        ));
+    }
+    Ok(())
+}
 
 pub(super) fn usage() -> &'static str {
     "usage: amec svg FILE.ame [--output PATH] [--width PX --height PX] [--viewport WIDTHxHEIGHT]\n\nRenders the app's painted nodes as an SVG vector snapshot.\n\n  --output PATH          write the SVG to PATH instead of stdout\n  --width PX --height PX logical viewport size (default 1280x800)\n  --viewport WIDTHxHEIGHT    same as --width x --height\n  --wireframe                draw dashed container outlines and debug labels\n  --debug-labels             alias for --wireframe"
@@ -78,9 +91,7 @@ pub(super) fn run(
             other => return Err(format!("unknown svg option `{other}`; use --help")),
         }
     }
-    if width == 0 || height == 0 {
-        return Err("--width/--height must be greater than zero".to_owned());
-    }
+    validate_svg_viewport(width, height)?;
 
     let viewport = Viewport { width, height };
     let mut harness = UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0)
@@ -98,7 +109,7 @@ pub(super) fn run(
     );
 
     match &output {
-        Some(path) => fs::write(path, &svg)
+        Some(path) => ame_ui::atomic_file::atomic_write(path, svg.as_bytes())
             .map_err(|error| format!("{}: {error}", path.display()))
             .map(|_| {
                 println!(
@@ -429,6 +440,15 @@ mod tests {
         }));
         assert!(svg.contains("fill=\"red&quot; onclick=&quot;alert(1)\""));
         assert!(svg.contains("stroke=\"blue&lt;bad&gt;\""));
+    }
+
+    #[test]
+    fn svg_viewport_validation_rejects_zero_and_oversized_dimensions() {
+        assert!(validate_svg_viewport(1280, 800).is_ok());
+        assert!(validate_svg_viewport(0, 800).is_err());
+        assert!(validate_svg_viewport(1280, 0).is_err());
+        assert!(validate_svg_viewport(32_769, 800).is_err());
+        assert!(validate_svg_viewport(800, 32_769).is_err());
     }
 
     #[test]
