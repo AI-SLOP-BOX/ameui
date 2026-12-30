@@ -69,6 +69,18 @@ fn create_pipeline_cache(
     (Some(cache), None)
 }
 
+fn renderer_options(
+    use_cpu: bool,
+    pipeline_cache: Option<vello::wgpu::PipelineCache>,
+) -> RendererOptions {
+    RendererOptions {
+        use_cpu,
+        antialiasing_support: [AaConfig::Area].into_iter().collect(),
+        num_init_threads: NonZeroUsize::new(1),
+        pipeline_cache,
+    }
+}
+
 fn install_device_lost_callback(device: &vello::wgpu::Device, flag: Arc<AtomicBool>) {
     device.set_device_lost_callback(move |reason, message| {
         if matches!(reason, vello::wgpu::DeviceLostReason::Destroyed) {
@@ -103,15 +115,7 @@ impl Engine {
         let device_lost = Arc::new(AtomicBool::new(false));
         install_device_lost_callback(device, Arc::clone(&device_lost));
         let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
-        let renderer = Renderer::new(
-            device,
-            RendererOptions {
-                use_cpu,
-                antialiasing_support: [AaConfig::Area].into_iter().collect(),
-                num_init_threads: NonZeroUsize::new(1),
-                pipeline_cache: pipeline_cache.clone(),
-            },
-        )?;
+        let renderer = Renderer::new(device, renderer_options(use_cpu, pipeline_cache.clone()))?;
 
         Ok(Self {
             renderer,
@@ -327,6 +331,11 @@ impl Engine {
         device: &vello::wgpu::Device,
         use_cpu: bool,
     ) -> Result<(), RenderError> {
+        // Build the replacement first so a failed renderer initialization
+        // leaves the existing engine state (and its caches) intact.
+        let (pipeline_cache, _) = create_pipeline_cache(device);
+        let renderer =
+            vello::Renderer::new(device, renderer_options(use_cpu, pipeline_cache.clone()))?;
         self.device_lost.store(false, Ordering::Release);
         install_device_lost_callback(device, Arc::clone(&self.device_lost));
         self.device = device.clone();
@@ -339,18 +348,8 @@ impl Engine {
         self.alpha_mask = None;
         self.gpu_timer = crate::core::gpu_timer::GpuTimestampPool::new_if_supported(device);
         self.last_render_passes.clear();
-        let (pipeline_cache, pipeline_cache_path) = create_pipeline_cache(device);
         self.pipeline_cache = pipeline_cache;
-        self.pipeline_cache_path = pipeline_cache_path;
-        self.renderer = vello::Renderer::new(
-            device,
-            vello::RendererOptions {
-                use_cpu,
-                antialiasing_support: vello::AaSupport::all(),
-                num_init_threads: None,
-                pipeline_cache: self.pipeline_cache.clone(),
-            },
-        )?;
+        self.renderer = renderer;
         Ok(())
     }
 

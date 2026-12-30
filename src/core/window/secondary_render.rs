@@ -18,7 +18,29 @@ impl MultiWindowHost {
             return;
         }
         if engine.is_device_lost() {
-            state.window.request_redraw();
+            match self
+                .gpu_recovery
+                .record_loss(crate::platform::GpuLossKind::DeviceLost)
+            {
+                crate::platform::GpuRecoveryAction::RecreateDevice
+                | crate::platform::GpuRecoveryAction::ReconfigureSurface => {
+                    let device = &context.devices[state.surface.dev_id].device;
+                    if let Err(err) = engine.recreate_renderer(device) {
+                        eprintln!(
+                            "Ame UI: failed to recreate secondary renderer after device loss: {err}"
+                        );
+                    }
+                    engine.recover_surface(context, &mut state.surface);
+                    state.widgets.invalidate_paint_cache();
+                    state.window.request_redraw();
+                }
+                crate::platform::GpuRecoveryAction::NotifyFallback => {
+                    eprintln!(
+                        "Ame UI: secondary GPU device lost {} consecutive times; pausing automatic recovery",
+                        self.gpu_recovery.consecutive_device_losses()
+                    );
+                }
+            }
             return;
         }
         if let Some(size) = state.pending_surface_size.take()
@@ -159,6 +181,7 @@ impl MultiWindowHost {
                         );
                     }
                     engine.recover_surface(context, &mut state.surface);
+                    state.widgets.invalidate_paint_cache();
                     state.window.request_redraw();
                 }
                 crate::platform::GpuRecoveryAction::NotifyFallback => {

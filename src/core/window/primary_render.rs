@@ -369,6 +369,7 @@ impl<A: App> AmeApplication<A> {
                                                 device,
                                                 queue,
                                             );
+                                            self.widgets.invalidate_paint_cache();
                                             self.multi_window
                                                 .recreate_secondary_surfaces(&mut new_context);
                                             self.context = new_context;
