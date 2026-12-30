@@ -1,6 +1,7 @@
 app Req545DockRepro {
   window { title: "REQ-545 Declarative Docking" size: 680, 420 min_size: 480, 320 }
   theme dark;
+  action dock_changed;
 
   view {
     Padding(12) {
