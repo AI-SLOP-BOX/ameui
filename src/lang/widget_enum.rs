@@ -770,6 +770,7 @@ pub(crate) enum Widget {
     DeckSwitcher {
         config: crate::deck_switcher::DeckConfig,
         header: bool,
+        dots: bool,
         dismiss_action: Option<String>,
         change_action: Option<String>,
         children: Vec<Widget>,

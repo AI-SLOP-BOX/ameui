@@ -147,11 +147,12 @@ impl StaticViewEmitter {
             crate::view::ViewKind::DeckSwitcher {
                 config,
                 header,
+                dots,
                 dismiss_action,
                 change_action,
             } => {
                 self.output.push_str(&format!(
-                    "ame_ui::view::View::DeckSwitcher {{ config: ame_ui::deck_switcher::DeckConfig {{ card_width: {:?}, card_height: {:?}, stack_offset: {:?}, side_scale_step: {:?}, min_scale: {:?}, side_dim: {:?}, axis_lock_threshold: {:?}, rubber_band: {:?}, dismiss_distance: {:?}, dismiss_velocity: {:?}, snap_velocity: {:?}, gap_close_rate: {:?}, header_height: {:?} }}, header: {:?}, dismiss_action: {:?}.map(ToOwned::to_owned), change_action: {:?}.map(ToOwned::to_owned), children: vec![",
+                    "ame_ui::view::View::DeckSwitcher {{ config: ame_ui::deck_switcher::DeckConfig {{ card_width: {:?}, card_height: {:?}, stack_offset: {:?}, side_scale_step: {:?}, min_scale: {:?}, side_dim: {:?}, axis_lock_threshold: {:?}, rubber_band: {:?}, dismiss_distance: {:?}, dismiss_velocity: {:?}, snap_velocity: {:?}, gap_close_rate: {:?}, header_height: {:?} }}, header: {:?}, dots: {:?}, dismiss_action: {:?}.map(ToOwned::to_owned), change_action: {:?}.map(ToOwned::to_owned), children: vec![",
                     config.card_width,
                     config.card_height,
                     config.stack_offset,
@@ -166,6 +167,7 @@ impl StaticViewEmitter {
                     config.gap_close_rate,
                     config.header_height,
                     header,
+                    dots,
                     dismiss_action,
                     change_action
                 ));

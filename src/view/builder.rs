@@ -162,6 +162,7 @@ pub(crate) fn build_node(
         View::DeckSwitcher {
             config,
             header,
+            dots,
             dismiss_action,
             change_action,
             children,
@@ -177,6 +178,7 @@ pub(crate) fn build_node(
                 ViewKind::DeckSwitcher {
                     config,
                     header,
+                    dots,
                     dismiss_action,
                     change_action,
                 },
