@@ -4,14 +4,16 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
     match &node.kind {
         ViewKind::ScrollView {
             height, scroll_to, ..
-        } if *height > 16_384
+        } if *height == 0
+            || *height > 16_384
             || scroll_to.is_some_and(|offset| !(-1..=9_007_199_254_740_991).contains(&offset)) =>
         {
             return Err("scroll view height or command is outside the supported range".to_owned());
         }
         ViewKind::HorizontalScrollView {
             width, scroll_to, ..
-        } if *width > 32768
+        } if *width == 0
+            || *width > 32768
             || scroll_to.is_some_and(|offset| !(-1..=9_007_199_254_740_991).contains(&offset)) =>
         {
             return Err(
@@ -61,6 +63,27 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             || value > max =>
         {
             return Err("slider value and finite bounds are invalid".to_owned());
+        }
+        ViewKind::Slider {
+            track_color,
+            active_color,
+            thumb_color,
+            track_thickness,
+            height,
+            ..
+        } if [track_color, active_color, thumb_color]
+            .into_iter()
+            .flatten()
+            .any(|color| {
+                color.strip_prefix('#').is_none_or(|hex| {
+                    hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                })
+            })
+            || track_thickness
+                .is_some_and(|value| !value.is_finite() || !(2.0..=24.0).contains(&value))
+            || height.is_some_and(|value| !value.is_finite() || !(16.0..=96.0).contains(&value)) =>
+        {
+            return Err("slider style colors or dimensions are invalid".to_owned());
         }
         ViewKind::Select {
             selected, options, ..
@@ -184,7 +207,9 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             height,
             source,
             ..
-        } if *width > 4096
+        } if *width == 0
+            || *height == 0
+            || *width > 4096
             || *height > 4096
             || source.chars().count() > 4_194_304 =>
         {
@@ -291,6 +316,12 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             || submit_action_id.as_ref().is_some_and(String::is_empty) =>
         {
             return Err("text field action IDs must not be empty".to_owned());
+        }
+        ViewKind::TextField {
+            debounce_ms: Some(debounce_ms),
+            ..
+        } if *debounce_ms > 5000 => {
+            return Err("text field debounce must be between 0 and 5000 ms".to_owned());
         }
         ViewKind::Markdown { spans }
             if spans.len() > 2_048

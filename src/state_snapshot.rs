@@ -132,13 +132,7 @@ impl StateSnapshot {
                         .map_err(|_| "unexpected end of snapshot".to_owned())?;
                     SnapshotValue::I64(i64::from_le_bytes(raw))
                 }
-                3 => {
-                    let value = f64::from_bits(read_u64(payload, &mut cur)?);
-                    if !value.is_finite() {
-                        return Err("non-finite f64 in snapshot".into());
-                    }
-                    SnapshotValue::F64(value)
-                }
+                3 => SnapshotValue::F64(f64::from_bits(read_u64(payload, &mut cur)?)),
                 4 => {
                     let slen = read_u32(payload, &mut cur)? as usize;
                     let sbytes = read_slice(payload, &mut cur, slen)?;
@@ -215,6 +209,25 @@ fn fnv1a_64(data: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_roundtrips_all_f64_bit_patterns() {
+        let mut snap = StateSnapshot::new(1);
+        snap.insert("nan", SnapshotValue::F64(f64::NAN));
+        snap.insert("inf", SnapshotValue::F64(f64::INFINITY));
+        snap.insert("neg_inf", SnapshotValue::F64(f64::NEG_INFINITY));
+        let decoded = StateSnapshot::decode(&snap.encode()).expect("encode output must decode");
+        for key in ["nan", "inf", "neg_inf"] {
+            let (SnapshotValue::F64(expected), SnapshotValue::F64(actual)) =
+                (&snap.entries[key], &decoded.entries[key])
+            else {
+                panic!("expected f64 entries");
+            };
+            assert_eq!(expected.to_bits(), actual.to_bits());
+        }
+        let compressed = snap.encode_compressed();
+        assert!(StateSnapshot::decode_compressed(&compressed, 4096).is_ok());
+    }
 
     #[test]
     fn snapshot_roundtrips_and_rejects_corruption() {

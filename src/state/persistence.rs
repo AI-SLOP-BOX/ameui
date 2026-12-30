@@ -124,7 +124,13 @@ impl PersistentStateContext {
                         (obj.get("version").and_then(|v| v.as_u64()), obj.get("data"))
                     && obj.len() == 2
                 {
-                    migrate(ver as u32, data.clone())?
+                    let version = u32::try_from(ver).map_err(|_| {
+                        PersistentStateError(format!(
+                            "{}: persisted state version {ver} is out of range",
+                            path.display()
+                        ))
+                    })?;
+                    migrate(version, data.clone())?
                 } else {
                     serde_json::from_value::<T>(raw).map_err(|error| {
                         PersistentStateError(format!(
@@ -358,6 +364,29 @@ mod tests {
                 .persisted_state("workspace", Vec::<String>::new())
                 .unwrap();
         assert_eq!(reopened.get(), ["home", "editor"]);
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn versioned_state_rejects_out_of_range_envelope_version() {
+        let directory = temp_directory();
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            directory.join("preferences.json"),
+            r#"{"version":4294967297,"data":true}"#,
+        )
+        .unwrap();
+        let context =
+            PersistentStateContext::at_directory(StateContext::default(), directory.clone());
+        let error = context
+            .persisted_state_versioned("preferences", 1, false, |_version, _value| Ok(true))
+            .err()
+            .expect("out-of-range version must be rejected");
+        assert!(error.to_string().contains("out of range"));
+        assert_eq!(
+            fs::read_to_string(directory.join("preferences.json")).unwrap(),
+            r#"{"version":4294967297,"data":true}"#
+        );
         let _ = fs::remove_dir_all(directory);
     }
 

@@ -77,7 +77,7 @@ impl InputShortcut {
     /// Creates a shortcut from an explicit trigger and modifier mask.
     pub fn new(trigger: InputTrigger, modifiers: KeyModifiers) -> Self {
         let normalized_trigger = match trigger {
-            InputTrigger::Key(k) => InputTrigger::Key(k.to_ascii_lowercase()),
+            InputTrigger::Key(k) => InputTrigger::Key(crate::event::normalize_shortcut_key(&k)),
             other => other,
         };
         Self {
@@ -139,7 +139,12 @@ impl InputShortcut {
     /// Returns `true` if a pressed keyboard key and modifier state match.
     pub fn matches_key(&self, event_key: &str, event_modifiers: KeyModifiers) -> bool {
         self.modifiers == event_modifiers
-            && matches!(&self.trigger, InputTrigger::Key(k) if k.eq_ignore_ascii_case(event_key))
+            && matches!(
+                &self.trigger,
+                InputTrigger::Key(k)
+                    if crate::event::normalize_shortcut_key(k)
+                        == crate::event::normalize_shortcut_key(event_key)
+            )
     }
 
     /// Returns `true` if a pressed pointer button and modifier state match.
@@ -215,7 +220,7 @@ fn parse_trigger_token(token: &str) -> Result<InputTrigger, String> {
                     return Ok(InputTrigger::Pointer(button));
                 }
             }
-            InputTrigger::Key(other.to_owned())
+            InputTrigger::Key(crate::event::normalize_shortcut_key(other))
         }
     };
     Ok(trigger)
@@ -419,6 +424,22 @@ mod tests {
         assert!(InputShortcut::parse("Ctrl+Shift").is_err());
         assert!(InputShortcut::parse("Mouse0").is_err());
         assert!(InputShortcut::parse("Ctrl+A+B").is_err());
+    }
+
+    #[test]
+    fn named_keys_and_shifted_characters_match_canonical_event_keys() {
+        let ctrl = KeyModifiers {
+            control: true,
+            ..KeyModifiers::default()
+        };
+        let enter = InputShortcut::parse("Ctrl+Enter").expect("Ctrl+Enter parses");
+        assert!(enter.matches_key("Named(Enter)", ctrl));
+
+        let f1 = InputShortcut::parse("F1").expect("F1 parses");
+        assert!(f1.matches_key("Named(F1)", KeyModifiers::default()));
+
+        let shift_k = InputShortcut::parse("Shift+K").expect("Shift+K parses");
+        assert!(shift_k.matches_key("K", KeyModifiers::shift()));
     }
 
     #[test]

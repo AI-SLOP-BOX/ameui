@@ -4500,12 +4500,20 @@
                 "heading",
                 "button",
                 "checkbox",
+                "radio_group",
+                "radio_button",
                 "text_field",
                 "text_area",
                 "slider",
+                "select",
                 "image",
                 "status",
-                "select"
+                "table",
+                "row",
+                "cell",
+                "column_header",
+                "tree",
+                "tree_item"
               ]
             },
             "name": {
@@ -4529,6 +4537,63 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 4294967295
+            },
+            "fallback_name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "custom_actions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "action_id"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "action_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "expanded": {
+              "type": "boolean"
+            },
+            "selected": {
+              "type": "boolean"
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "row_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "column_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "row_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "column_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
             }
           },
           "anyOf": [
@@ -4545,6 +4610,76 @@
             {
               "required": [
                 "description"
+              ]
+            },
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "name"
+              ]
+            },
+            {
+              "required": [
+                "description"
+              ]
+            },
+            {
+              "required": [
+                "live"
+              ]
+            },
+            {
+              "required": [
+                "reading_order"
+              ]
+            },
+            {
+              "required": [
+                "fallback_name"
+              ]
+            },
+            {
+              "required": [
+                "custom_actions"
+              ]
+            },
+            {
+              "required": [
+                "expanded"
+              ]
+            },
+            {
+              "required": [
+                "selected"
+              ]
+            },
+            {
+              "required": [
+                "level"
+              ]
+            },
+            {
+              "required": [
+                "row_index"
+              ]
+            },
+            {
+              "required": [
+                "column_index"
+              ]
+            },
+            {
+              "required": [
+                "row_count"
+              ]
+            },
+            {
+              "required": [
+                "column_count"
               ]
             }
           ]
