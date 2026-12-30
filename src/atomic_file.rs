@@ -1,7 +1,7 @@
 //! Small platform-specific pieces shared by the library and its example host.
 
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[cfg(not(windows))]
 pub(crate) fn replace_file(temporary: &Path, destination: &Path) -> std::io::Result<()> {
@@ -53,17 +53,81 @@ pub(crate) fn sync_directory(_directory: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Writes `bytes` to `path` via a same-directory temporary file, `sync_all`,
-/// atomic rename/replace, and parent directory sync. Existing regular-file
-/// permissions are preserved when readable. Symlinks and directories are
-/// rejected without truncating the destination.
-pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
+const MAX_FILE_NAME_BYTES: usize = 255;
+
+struct TempFileGuard {
+    path: PathBuf,
+    armed: bool,
+}
+
+impl TempFileGuard {
+    fn new(path: PathBuf) -> Self {
+        Self { path, armed: true }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+fn validate_path(path: &Path) -> std::io::Result<()> {
+    let raw = path.as_os_str().as_encoded_bytes();
+    if raw.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "atomic file path must not be empty",
+        ));
+    }
+    if raw.contains(&0) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "atomic file path must not contain NUL",
+        ));
+    }
+    let Some(file_name) = path.file_name() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "atomic file path must include a file name",
+        ));
+    };
+    if file_name.as_encoded_bytes().len() > MAX_FILE_NAME_BYTES {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "atomic file name exceeds 255 bytes",
+        ));
+    }
+    Ok(())
+}
+
+fn random_temp_name() -> std::io::Result<String> {
+    use std::hash::{BuildHasher, Hasher};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let sequence = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u64(sequence);
+    hasher.write_u32(std::process::id());
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    hasher.write_u128(nanos);
+    let nonce = hasher.finish();
+    Ok(format!(".ameui-{}-{nonce:016x}.tmp", std::process::id()))
+}
 
-    let existing_permissions = match std::fs::symlink_metadata(path) {
+fn regular_file_or_missing(path: &Path) -> std::io::Result<Option<std::fs::Metadata>> {
+    match std::fs::symlink_metadata(path) {
         Ok(metadata) => {
             if !metadata.file_type().is_file() {
                 return Err(std::io::Error::new(
@@ -71,52 +135,69 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
                     "atomic file write requires a regular file destination",
                 ));
             }
-            Some(metadata.permissions())
+            Ok(Some(metadata))
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Writes `bytes` to `path` via a same-directory temporary file, `sync_all`,
+/// atomic rename/replace, and parent directory sync. New files are created
+/// with mode `0600` on Unix. Existing regular-file permissions are preserved
+/// when readable. Symlinks and directories are rejected without truncating
+/// the destination.
+pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    validate_path(path)?;
+    let existing_metadata = regular_file_or_missing(path)?;
+    let existing_permissions = existing_metadata.map(|metadata| metadata.permissions());
 
     let parent = match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
     };
-    let file_name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("ame");
-    let pid = std::process::id();
+
+    let mut open_options = std::fs::OpenOptions::new();
+    open_options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open_options.mode(0o600);
+    }
 
     let (temp_path, mut temp_file) = loop {
-        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let candidate = parent.join(format!(".{file_name}.tmp-{pid}-{seq}"));
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
+        let candidate = parent.join(random_temp_name()?);
+        match open_options.open(&candidate) {
             Ok(file) => break (candidate, file),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
     };
+    let mut guard = TempFileGuard::new(temp_path.clone());
 
-    let write_result = (|| -> std::io::Result<()> {
+    (|| -> std::io::Result<()> {
         if let Some(permissions) = existing_permissions {
-            let _ = std::fs::set_permissions(&temp_path, permissions);
+            temp_file.set_permissions(permissions)?;
         }
         temp_file.write_all(bytes)?;
         temp_file.sync_all()?;
+        if !temp_file.metadata()?.file_type().is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "atomic file write temporary path is not a regular file",
+            ));
+        }
+        // Re-check the destination right before replacement to narrow the
+        // window between the initial type check and the atomic rename.
+        let _ = regular_file_or_missing(path)?;
         drop(temp_file);
         replace_file(&temp_path, path)?;
+        guard.disarm();
         sync_directory(parent)?;
         Ok(())
-    })();
-
-    if write_result.is_err() {
-        let _ = std::fs::remove_file(&temp_path);
-    }
-    write_result
+    })()
 }
 
 /// Reads a regular file up to `max_bytes`, rejecting symlinks, directories,
@@ -124,7 +205,23 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
 pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
 
-    let metadata = std::fs::symlink_metadata(path)?;
+    validate_path(path)?;
+    let path_metadata = std::fs::symlink_metadata(path)?;
+    if !path_metadata.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "bounded file read requires a regular file source",
+        ));
+    }
+    if path_metadata.len() > max_bytes as u64 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "file exceeds bounded read limit",
+        ));
+    }
+
+    let file = open_read_no_follow(path)?;
+    let metadata = file.metadata()?;
     if !metadata.file_type().is_file() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -137,7 +234,6 @@ pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Resul
             "file exceeds bounded read limit",
         ));
     }
-    let file = std::fs::File::open(path)?;
     let mut buf = Vec::with_capacity(metadata.len() as usize);
     file.take((max_bytes as u64).saturating_add(1))
         .read_to_end(&mut buf)?;
@@ -148,6 +244,52 @@ pub(crate) fn read_file_bounded(path: &Path, max_bytes: usize) -> std::io::Resul
         ));
     }
     Ok(buf)
+}
+
+#[cfg(unix)]
+fn open_read_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(o_nofollow())
+        .open(path)
+}
+
+#[cfg(unix)]
+fn o_nofollow() -> i32 {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        0o400000
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "dragonfly",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "dragonfly",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(not(unix))]
+fn open_read_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::File::open(path)
 }
 
 #[cfg(test)]
@@ -223,6 +365,110 @@ mod tests {
         assert_eq!(read_file_bounded(&target, 10).unwrap(), b"0123456789");
         let err = read_file_bounded(&target, 9).unwrap_err();
         assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_atomic_uses_private_creation_mode_and_preserves_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_write_mode_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let created = dir.join("created.txt");
+        write_file_atomic(&created, b"fresh").unwrap();
+        let mode = std::fs::metadata(&created).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+
+        let preserved = dir.join("preserved.txt");
+        std::fs::write(&preserved, b"old").unwrap();
+        std::fs::set_permissions(&preserved, std::fs::Permissions::from_mode(0o640)).unwrap();
+        write_file_atomic(&preserved, b"updated").unwrap();
+        let mode = std::fs::metadata(&preserved).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o640);
+        assert_eq!(std::fs::read(&preserved).unwrap(), b"updated");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_file_atomic_rejects_nul_and_overlong_names() {
+        let empty = Path::new("");
+        assert_eq!(
+            write_file_atomic(empty, b"x").unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        assert_eq!(
+            write_file_atomic(Path::new("bad\0name.txt"), b"x")
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_write_name_length_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let overlong = dir.join("a".repeat(MAX_FILE_NAME_BYTES + 1));
+        assert_eq!(
+            write_file_atomic(&overlong, b"x").unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+        let maximum = dir.join("a".repeat(MAX_FILE_NAME_BYTES));
+        write_file_atomic(&maximum, b"bounded").unwrap();
+        assert_eq!(std::fs::read(&maximum).unwrap(), b"bounded");
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn temp_file_guard_cleans_up_on_drop() {
+        let dir =
+            std::env::temp_dir().join(format!("ameui_atomic_guard_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("pending.tmp");
+        std::fs::write(&path, b"partial").unwrap();
+        {
+            let _guard = TempFileGuard::new(path.clone());
+        }
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_file_bounded_rejects_symlinks_and_reports_size_from_open_file() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_read_symlink_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("real.txt");
+        std::fs::write(&real, b"payload").unwrap();
+        let link = dir.join("link.txt");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert_eq!(
+            read_file_bounded(&link, 64).unwrap_err().kind(),
+            std::io::ErrorKind::Unsupported
+        );
+        assert_eq!(
+            read_file_bounded(Path::new("bad\0name.txt"), 64)
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::InvalidInput
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
