@@ -167,8 +167,8 @@ pub fn shutdown_taskbar_overlays() {
 /// native window handle is available (`AMEUI_TASKBAR_HWND`).
 #[must_use]
 pub fn windows_overlay_ps_script(hwnd: u64, icon_path: &std::path::Path, description: &str) -> String {
-    let icon_path = icon_path.to_string_lossy().replace('\'', "''");
-    let description = description.replace('\'', "''").replace('"', "`\"");
+    let icon_path = super::escape_powershell_single_quoted(&icon_path.to_string_lossy());
+    let description = super::escape_powershell_single_quoted(description);
     format!(
         "Add-Type -AssemblyName System.Drawing; \
          Add-Type -TypeDefinition @\"\n\
@@ -287,5 +287,15 @@ mod tests {
         assert!(script.contains("[IntPtr]42"));
         assert!(script.contains("'it''s'"));
         assert!(script.contains("C:\\a''b.ico"));
+
+        let hostile = windows_overlay_ps_script(
+            7,
+            std::path::Path::new("C:\\a\u{2019}b.ico"),
+            "say \"hi\"\u{2018}\nline",
+        );
+        assert!(hostile.contains("C:\\a''b.ico"));
+        assert!(hostile.contains("'say \"hi\"'' line'"));
+        assert!(!hostile.contains('\u{2019}'));
+        assert!(!hostile.contains('\u{2018}'));
     }
 }

@@ -160,7 +160,7 @@ pub fn windows_media_picker_script(request: &MediaPickerRequest) -> Result<Strin
          $d.Filter = '{1}'; \
          if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{ $d.FileNames -join \"`n\" }}",
         if request.multiple { "true" } else { "false" },
-        filter.replace('\'', "''")
+        super::escape_powershell_single_quoted(&filter)
     ))
 }
 

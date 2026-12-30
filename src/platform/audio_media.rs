@@ -78,18 +78,40 @@ fn validate_audio_path(path: &str) -> Result<(), AudioError> {
     if path.trim().is_empty() {
         return Err(AudioError::Io("audio path must not be empty".to_string()));
     }
+    if path.chars().any(char::is_control) {
+        return Err(AudioError::Io(
+            "audio path must not contain control characters".to_string(),
+        ));
+    }
     Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn afplay_args(path: &str) -> Vec<String> {
+    vec!["--".to_string(), path.to_string()]
+}
+
+#[cfg(any(not(target_os = "macos"), test))]
+fn ffplay_args(path: &str) -> Vec<String> {
+    vec![
+        "-nodisp".to_string(),
+        "-autoexit".to_string(),
+        "--".to_string(),
+        path.to_string(),
+    ]
 }
 
 fn spawn_playback_command(path: &str) -> std::io::Result<std::process::Child> {
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("afplay").arg(path).spawn()
+        std::process::Command::new("afplay")
+            .args(afplay_args(path))
+            .spawn()
     }
     #[cfg(not(target_os = "macos"))]
     {
         std::process::Command::new("ffplay")
-            .args(["-nodisp", "-autoexit", path])
+            .args(ffplay_args(path))
             .spawn()
     }
 }
@@ -184,5 +206,14 @@ mod tests {
             Err(AudioError::Unsupported)
         );
         assert_eq!(backend.stop_recording(), Err(AudioError::Unsupported));
+        assert!(matches!(
+            validate_audio_path("-bad\npath.mp3"),
+            Err(AudioError::Io(_))
+        ));
+        assert_eq!(afplay_args("-note.mp3"), vec!["--", "-note.mp3"]);
+        assert_eq!(
+            ffplay_args("-note.mp3"),
+            vec!["-nodisp", "-autoexit", "--", "-note.mp3"]
+        );
     }
 }
