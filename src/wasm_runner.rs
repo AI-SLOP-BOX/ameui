@@ -197,6 +197,29 @@ impl WebHost {
         self.dispatch(dom_wheel(delta_x, delta_y));
     }
 
+    /// Forward IME composition text from the browser.
+    pub fn ime_preedit(&mut self, text: &str) {
+        self.dispatch(crate::event::AmeEvent::ImePreedit {
+            text: text.to_owned(),
+            cursor_range: None,
+        });
+    }
+
+    /// Forward a committed IME composition string.
+    pub fn ime_commit(&mut self, text: &str) {
+        self.dispatch(crate::event::AmeEvent::ImeCommit(text.to_owned()));
+    }
+
+    /// Cancel an active pointer gesture when the browser sends pointercancel.
+    pub fn pointer_cancel(&mut self, button: i16, x: f64, y: f64) {
+        self.dispatch(crate::dom_event_map::dom_pointer_up(button, x, y));
+    }
+
+    /// Notify the runtime that the canvas lost focus.
+    pub fn blur(&mut self) {
+        self.dispatch(crate::event::AmeEvent::Focused(false));
+    }
+
     /// Dispatch an IME-aware key event with DOM primitives.
     #[allow(clippy::too_many_arguments)]
     pub fn key_composed(
