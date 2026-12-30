@@ -75,6 +75,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
 pub(super) struct A11yWalkCtx<'a> {
     pub(super) view_state: Option<&'a ViewStateStore>,
     pub(super) scale: f32,
+    pub(super) zoom_lod_scale: f32,
     pub(super) open_select: Option<&'a crate::view::NodePath>,
     pub(super) overlay_scope: Option<&'a crate::view::NodePath>,
     pub(super) bounds: &'a HashMap<ViewId, &'a InspectorNodeBounds>,
@@ -225,15 +226,36 @@ pub(super) fn append_accessibility_nodes(
     });
     // Explicit reading_order overrides document order among siblings.
     // Stable: unordered children keep their paint-order among themselves.
-    let keep_alive_selected = match view.kind {
+    let selected_child = match view.kind {
         ViewKind::KeepAlive { selected } => Some(selected as usize),
+        ViewKind::Responsive {
+            breakpoint,
+            regular_breakpoint,
+            has_compact,
+            has_regular,
+        } => Some(crate::view::responsive_selected_child_index(
+            breakpoint,
+            regular_breakpoint,
+            has_compact,
+            has_regular,
+            view.children.len(),
+            width,
+        )),
+        ViewKind::ZoomLod {
+            min_scale,
+            max_scale,
+        } => Some(usize::from(!crate::widgets::zoom_lod::lod_allows(
+            min_scale,
+            max_scale,
+            ctx.zoom_lod_scale,
+        ))),
         _ => None,
     };
     let mut indexed: Vec<(usize, Option<u32>, ViewId)> = view
         .children
         .iter()
         .enumerate()
-        .filter(|(index, _)| keep_alive_selected.is_none_or(|sel| *index == sel))
+        .filter(|(index, _)| selected_child.is_none_or(|sel| *index == sel))
         .map(|(index, child)| {
             (
                 index,
@@ -493,7 +515,10 @@ pub(super) fn append_accessibility_nodes(
         ctx.output
             .push((password_reveal_accesskit_id(view.id), reveal));
     }
-    for child in &view.children {
+    for (index, child) in view.children.iter().enumerate() {
+        if selected_child.is_some_and(|sel| index != sel) {
+            continue;
+        }
         append_accessibility_nodes(child, child_fallback, ctx);
     }
 }

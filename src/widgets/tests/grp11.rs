@@ -627,3 +627,18 @@ app HoverHintProbe {
     .expect("harness builds");
     assert!(harness.layout_overflows().is_empty());
 }
+
+#[test]
+fn vertical_line_target_clamps_non_boundary_and_out_of_range_cursors() {
+    let value = "ab\n漢字";
+    assert_eq!(
+        super::text_helpers::vertical_line_target(value, 5, false),
+        0,
+        "a cursor inside a multi-byte character moves up from the clamped position"
+    );
+    assert_eq!(
+        super::text_helpers::vertical_line_target("a\nb", 99, true),
+        3,
+        "an out-of-range cursor is clamped before the missing target line falls back"
+    );
+}

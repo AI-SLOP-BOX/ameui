@@ -306,7 +306,7 @@ pub struct WidgetRenderer {
     inspector_hit_index: RectHitIndex,
     canvas_hit_index: RectHitIndex,
     canvas_by_id: HashMap<String, usize>,
-    canvas_paint_transforms: Vec<vello::kurbo::Affine>,
+    pub(crate) canvas_paint_transforms: Vec<vello::kurbo::Affine>,
     slider_hit_index: RectHitIndex,
     slider_identity_index: IdentityIndex,
     date_picker_hit_index: RectHitIndex,
