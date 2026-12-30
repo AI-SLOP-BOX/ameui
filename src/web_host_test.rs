@@ -136,10 +136,7 @@ mod host_page_tests {
             "presented=1",
             "server_address[1]",
         ] {
-            assert!(
-                smoke.contains(marker),
-                "webgpu_smoke.py lost `{marker}`"
-            );
+            assert!(smoke.contains(marker), "webgpu_smoke.py lost `{marker}`");
         }
         assert!(
             !smoke.contains("8791"),
