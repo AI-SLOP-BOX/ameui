@@ -134,7 +134,7 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     }
 }
 
-fn collect_ame_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+pub(crate) fn collect_ame_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     if path.is_file() {
         out.push(path.to_path_buf());
         return Ok(());
@@ -267,7 +267,7 @@ fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     })
 }
 
-fn is_valid_module_fragment(source: &str) -> bool {
+pub(crate) fn is_valid_module_fragment(source: &str) -> bool {
     let mut first_word: Option<&str> = None;
     for line in source.lines() {
         let trimmed = line.trim();

@@ -7,7 +7,7 @@ use super::agent_cli_diagnostics::diagnostic_json;
 use super::print_json;
 
 pub(super) fn check_multiple_files(
-    paths: &[&String],
+    paths: &[String],
     format: &str,
     sources: &ExternalTranslationSources,
     strict_locales: bool,
@@ -99,17 +99,31 @@ fn check_single_file_result(
             message,
         )
     })?;
-    let mut runtime = if lib_mode {
+    let mut runtime = match if lib_mode {
         compile_library_file(path, sources)
     } else {
         compile_file_with_translations(path, sources)
-    }
-    .map_err(|diagnostic| {
-        (
-            vec![diagnostic_json(&diagnostic, &source)],
-            diagnostic.to_string(),
-        )
-    })?;
+    } {
+        Ok(runtime) => runtime,
+        Err(diagnostic)
+            if diagnostic.message == "expected `app`"
+                && crate::doctor::is_valid_module_fragment(&source) =>
+        {
+            return Ok((
+                path.to_owned(),
+                "module".to_owned(),
+                "module".to_owned(),
+                Vec::new(),
+                Vec::new(),
+            ));
+        }
+        Err(diagnostic) => {
+            return Err((
+                vec![diagnostic_json(&diagnostic, &source)],
+                diagnostic.to_string(),
+            ));
+        }
+    };
     runtime.initialize_lazy_windows_for_headless();
     if let Err(diagnostic) = runtime.view_tree() {
         return Err((
