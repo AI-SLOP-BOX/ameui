@@ -243,10 +243,20 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
     ))
 }
 
+#[cfg(target_os = "ios")]
+thread_local! {
+    static IOS_KEYBOARD_OBSERVER: std::cell::RefCell<
+        Option<objc2::rc::Retained<objc2_foundation::NSObject>>,
+    > = std::cell::RefCell::new(None);
+}
+
 /// Installs the iOS keyboard-frame observer once on the main thread.
 #[cfg(target_os = "ios")]
 pub fn install_ios_keyboard_observer() {
-    use objc2_foundation::{MainThreadMarker, NSNotification, NSNotificationCenter};
+    use objc2::ClassType;
+    use objc2_foundation::{
+        MainThreadMarker, NSNotification, NSNotificationCenter, NSNumber, NSValue,
+    };
     use objc2_ui_kit::UIKeyboardWillChangeFrameNotification;
     use std::sync::Once;
 
@@ -271,6 +281,12 @@ pub fn install_ios_keyboard_observer() {
             if frame_value.is_null() {
                 return;
             }
+            let frame_is_value: objc2::runtime::Bool = unsafe {
+                objc2::msg_send![frame_value, isKindOfClass: NSValue::class()]
+            };
+            if !frame_is_value.as_bool() {
+                return;
+            }
             let frame: objc2_foundation::CGRect =
                 unsafe { objc2::msg_send![frame_value, CGRectValue] };
             let duration_key = unsafe {
@@ -282,11 +298,18 @@ pub fn install_ios_keyboard_observer() {
             let duration_ms = if duration_value.is_null() {
                 0
             } else {
-                let secs: f64 = unsafe { objc2::msg_send![duration_value, doubleValue] };
-                if secs.is_finite() && secs > 0.0 {
-                    (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32
-                } else {
+                let duration_is_number: objc2::runtime::Bool = unsafe {
+                    objc2::msg_send![duration_value, isKindOfClass: NSNumber::class()]
+                };
+                if !duration_is_number.as_bool() {
                     0
+                } else {
+                    let secs: f64 = unsafe { objc2::msg_send![duration_value, doubleValue] };
+                    if secs.is_finite() && secs > 0.0 {
+                        (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32
+                    } else {
+                        0
+                    }
                 }
             };
             let height = ios_keyboard_inset_from_frame(
@@ -299,14 +322,17 @@ pub fn install_ios_keyboard_observer() {
         let handler: &block2::Block<dyn Fn(std::ptr::NonNull<NSNotification>) + 'static> =
             &handler;
         let center = unsafe { NSNotificationCenter::defaultCenter() };
-        unsafe {
-            let _observer = center.addObserverForName_object_queue_usingBlock(
+        let observer = unsafe {
+            center.addObserverForName_object_queue_usingBlock(
                 Some(UIKeyboardWillChangeFrameNotification),
                 None,
                 None,
                 handler,
-            );
-        }
+            )
+        };
+        IOS_KEYBOARD_OBSERVER.with(|slot| {
+            *slot.borrow_mut() = Some(observer);
+        });
     });
 }
 
