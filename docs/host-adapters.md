@@ -17,7 +17,6 @@ integration contracts, not stable compatibility promises.
 
 - Current schema: `schemas/ame-view-tree.schema.json` (versioned snapshots in `schemas/` and `docs/history/schemas/`).
 - Compatibility notes: [docs/schema-compatibility.md](schema-compatibility.md).
-- Known issue on `main` (`fbde5759`): `schemas/ame-view-tree.schema.json` is missing a closing `}` at EOF (fixed in open PR `#568`).
 
 ## 3. Keeping adapter versions in sync
 

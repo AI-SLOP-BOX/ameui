@@ -228,6 +228,8 @@ def check_schemas(root: Path, tree: int, protocol: int) -> list[str]:
         f"schemas/ame-view-tree-v{tree}.schema.json",
     )
     wanted_id = f"urn:ame-ui:schema:view-tree:v{tree}"
+    wanted_title = f"Ame ViewTree v{tree}"
+    documents = {}
     for relative in tree_schemas:
         path = root / relative
         if not path.is_file():
@@ -238,11 +240,23 @@ def check_schemas(root: Path, tree: int, protocol: int) -> list[str]:
         except json.JSONDecodeError as error:
             problems.append(f"{relative}: invalid JSON: {error}")
             continue
+        documents[relative] = document
         if document.get("$id") != wanted_id:
             problems.append(f"{relative}: $id is {document.get('$id')!r}, wanted {wanted_id!r}")
+        if document.get("title") != wanted_title:
+            problems.append(
+                f"{relative}: title is {document.get('title')!r}, wanted {wanted_title!r}"
+            )
         const = document.get("properties", {}).get("version", {}).get("const")
         if const != tree:
             problems.append(f"{relative}: version.const is {const!r}, runtime is v{tree}")
+    if len(documents) == len(tree_schemas) and len(set(
+        json.dumps(document, sort_keys=True) for document in documents.values()
+    )) != 1:
+        problems.append(
+            "schemas/ame-view-tree.schema.json and "
+            f"schemas/ame-view-tree-v{tree}.schema.json must describe the same contract"
+        )
 
     relative = f"schemas/ame-host-protocol-v{protocol}.schema.json"
     path = root / relative
@@ -311,6 +325,20 @@ def check_docs(root: Path, tree: int, protocol: int) -> list[str]:
             f"docs/schema-compatibility.md needs migration notes ending at "
             f"v{tree} / protocol v{protocol}"
         )
+    roadmap_text = roadmap.read_text(encoding="utf-8")
+    adapter_claim = re.search(r"adapters v(\d+) current", roadmap_text)
+    if adapter_claim and int(adapter_claim.group(1)) != tree:
+        problems.append(
+            f"docs/roadmap-status.md claims adapters v{adapter_claim.group(1)} current, "
+            f"runtime is v{tree}"
+        )
+    architecture = root / "docs/architecture.md"
+    if architecture.is_file():
+        architecture_text = architecture.read_text(encoding="utf-8")
+        if f"currently `{tree}`" not in architecture_text:
+            problems.append(
+                f"docs/architecture.md does not state the current tree-format version {tree}"
+            )
     return problems
 
 
