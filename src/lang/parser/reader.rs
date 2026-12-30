@@ -121,12 +121,18 @@ impl Parser {
             self.advance();
         }
         match self.current().kind.clone() {
-            TokenKind::Int(value)
-                if (!negative && value <= i32::MAX as i64)
-                    || (negative && value <= i32::MAX as i64 + 1) =>
-            {
+            TokenKind::Int(value) => {
+                let signed = if negative {
+                    value.checked_neg()
+                } else {
+                    Some(value)
+                };
+                let Some(signed) = signed.filter(|value| {
+                    (i64::from(i32::MIN)..=i64::from(i32::MAX)).contains(value)
+                }) else {
+                    return Err(self.error_here(format!("integer {label} is out of range")));
+                };
                 self.advance();
-                let signed = if negative { -value } else { value };
                 Ok(signed as i32)
             }
             _ => Err(self.error_here(format!("expected integer {label}"))),

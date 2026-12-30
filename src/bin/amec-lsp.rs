@@ -238,12 +238,11 @@ fn serve() -> io::Result<()> {
                         .and_then(|uri| documents.get(uri))
                         .map(|document| {
                             let formatted = ame_ui::lang::format_source(&document.text);
-                            let original_lines = document.text.lines().count();
-                            let formatted_lines = formatted.lines().count();
+                            let (end_line, end_character) = document_end_position(&document.text);
                             json!([{
                                 "range": {
                                     "start": { "line": 0, "character": 0 },
-                                    "end": { "line": original_lines.max(formatted_lines), "character": 0 },
+                                    "end": { "line": end_line, "character": end_character },
                                 },
                                 "newText": formatted,
                             }])
@@ -353,6 +352,19 @@ fn lsp_character(source: &str, line_index: usize, scalar_column: usize) -> usize
         .nth(line_index)
         .map(|line| line.chars().take(scalar_column).map(char::len_utf16).sum())
         .unwrap_or(scalar_column)
+}
+
+fn document_end_position(text: &str) -> (usize, usize) {
+    let mut line = 0usize;
+    let mut last_line_start = 0usize;
+    for (idx, byte) in text.bytes().enumerate() {
+        if byte == b'\n' {
+            line += 1;
+            last_line_start = idx + 1;
+        }
+    }
+    let last_line_utf16 = text[last_line_start..].encode_utf16().count();
+    (line, last_line_utf16)
 }
 
 fn string_field(value: &Value, key: &str) -> String {
@@ -529,4 +541,16 @@ fn completion_items() -> Vec<Value> {
     .into_iter()
     .map(|label| json!({ "label": label, "kind": 14 }))
     .collect()
+}
+
+#[cfg(test)]
+mod formatting_range_tests {
+    use super::document_end_position;
+
+    #[test]
+    fn document_end_position_covers_the_last_line_and_utf16_columns() {
+        assert_eq!(document_end_position("abc"), (0, 3));
+        assert_eq!(document_end_position("abc\n"), (1, 0));
+        assert_eq!(document_end_position("😀x\nY"), (1, 1));
+    }
 }

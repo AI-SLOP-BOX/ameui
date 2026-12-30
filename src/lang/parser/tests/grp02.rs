@@ -334,3 +334,65 @@ app TransitionSlice {
             .any(|spec| spec.duration_ms == 180 && spec.easing == crate::view::Easing::EaseOut)
     );
 }
+
+#[test]
+fn modifier_state_is_rejected_outside_action_blocks_after_an_action() {
+    let source = r#"
+app ModifierLeakProbe {
+  window { title: "Leak" size: 320, 240 min_size: 200, 160 }
+  bind pressed: Bool = false;
+  action noop {
+    pressed = ShiftPressed;
+  }
+  view {
+    Button("x", action: noop, disabled: ShiftPressed)
+  }
+}
+"#;
+    let err =
+        parse("modifier_leak.ame".into(), source).expect_err("modifier state must be action-only");
+    assert!(
+        err.message
+            .contains("modifier state is only available inside action blocks"),
+        "unexpected diagnostic: {}",
+        err.message
+    );
+}
+
+#[test]
+fn scroll_observer_accepts_component_action_parameters() {
+    let source = r#"
+app ScrollObserverComponentProbe {
+  window { title: "Scroll" size: 320, 240 min_size: 240, 160 }
+  bind pos: Int = 0;
+  bind max_pos: Int = 0;
+  bind vp: Int = 0;
+  bind at_end: Bool = false;
+  action scrolled {}
+  component Observer(on_scroll: Action) {
+    ScrollView(200, offset: pos, max_offset: max_pos, viewport: vp, at_end: at_end, on_scroll: on_scroll) {
+      Text("row")
+    }
+  }
+  view {
+    Observer(on_scroll: scrolled)
+  }
+}
+"#;
+    let runtime = parse("scroll_observer_component.ame".into(), source)
+        .expect("component action parameter should be accepted for on_scroll");
+    runtime.view_tree().expect("view tree lowers");
+}
+
+#[test]
+fn out_of_range_i32_options_are_rejected_instead_of_truncated() {
+    let source = r#"
+app OutOfRangeOptionProbe {
+  window { title: "Range" size: 320, 240 min_size: 200, 160 }
+  view {
+    Text("x").letter_spacing(-9223372036854775808)
+  }
+}
+"#;
+    assert!(parse("i32_range.ame".into(), source).is_err());
+}
