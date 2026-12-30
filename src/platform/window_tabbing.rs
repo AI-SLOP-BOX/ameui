@@ -61,14 +61,18 @@ impl WindowTabbingConfig {
         }
         matches!(
             (&self.tabbing_identifier, &other.tabbing_identifier),
-            (Some(a), Some(b)) if a == b
+            (Some(a), Some(b)) if !a.trim().is_empty() && a == b
         )
     }
 
     /// Returns `true` if this window has a non-empty identifier and allows tabbing.
     #[must_use]
     pub fn is_mergeable(&self) -> bool {
-        self.mode != WindowTabbingMode::Disallowed && self.tabbing_identifier.is_some()
+        self.mode != WindowTabbingMode::Disallowed
+            && self
+                .tabbing_identifier
+                .as_deref()
+                .is_some_and(|id| !id.trim().is_empty())
     }
 }
 
@@ -135,7 +139,11 @@ impl WindowTabbingRegistry {
             if cfg.mode == WindowTabbingMode::Disallowed {
                 continue;
             }
-            if let Some(id) = cfg.tabbing_identifier.as_deref() {
+            if let Some(id) = cfg
+                .tabbing_identifier
+                .as_deref()
+                .filter(|id| !id.trim().is_empty())
+            {
                 by_id.entry(id).or_default().push(key.clone());
             }
         }
@@ -185,6 +193,21 @@ mod tests {
         assert!(a.is_mergeable());
         assert!(!c.is_mergeable());
         assert!(!empty.is_mergeable());
+    }
+
+    #[test]
+    fn raw_blank_identifiers_are_not_mergeable_or_grouped() {
+        let blank = WindowTabbingConfig {
+            tabbing_identifier: Some("   ".to_owned()),
+            mode: WindowTabbingMode::Preferred,
+        };
+        assert!(!blank.is_mergeable());
+        assert!(!blank.can_merge_with(&blank));
+
+        let mut registry = WindowTabbingRegistry::new();
+        assert!(registry.set("doc-1", blank.clone()));
+        assert!(registry.set("doc-2", blank));
+        assert!(registry.merge_groups().is_empty());
     }
 
     #[test]

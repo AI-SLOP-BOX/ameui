@@ -107,13 +107,23 @@ impl WidgetRenderer {
         fn find_virtual_list(
             node: &ViewNode,
             target: &crate::view::NodePath,
-        ) -> Option<(String, crate::view::NodePath, usize, usize, u32, u32)> {
+        ) -> Option<(
+            String,
+            crate::view::NodePath,
+            usize,
+            usize,
+            u32,
+            bool,
+            Option<crate::view::AdaptiveGridSpec>,
+        )> {
             if let ViewKind::VirtualList {
-                height,
+                height: _,
                 row_height,
                 start_index,
                 total_count,
                 source_id: Some(source_id),
+                grid,
+                variable_height,
                 ..
             } = &node.kind
             {
@@ -125,7 +135,8 @@ impl WidgetRenderer {
                             start_index + local_index,
                             *total_count,
                             *row_height,
-                            *height,
+                            *variable_height,
+                            *grid,
                         ));
                     }
                 }
@@ -143,8 +154,15 @@ impl WidgetRenderer {
                     .any(|child| contains_identity(child, target))
         }
 
-        let Some((_source_id, list_identity, current_index, total_count, row_height, _height)) =
-            find_virtual_list(&tree.root, &identity)
+        let Some((
+            _source_id,
+            list_identity,
+            current_index,
+            total_count,
+            row_height,
+            variable_height,
+            grid,
+        )) = find_virtual_list(&tree.root, &identity)
         else {
             return false;
         };
@@ -165,12 +183,47 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let target_start = target_index as f32 * row_height as f32;
+        let row_h = row_height as f32;
+        let spacing = grid.map_or(0.0, |spec| spec.spacing as f32);
+        let columns = grid.map_or(1, |spec| {
+            crate::layout::AdaptiveGridMetrics::resolve(
+                bounds.width.max(1.0),
+                spec.min_item_width,
+                spec.max_item_width,
+                spec.max_columns,
+                spec.spacing,
+                total_count.max(1),
+            )
+            .map_or(1, |metrics| metrics.columns)
+            .max(1)
+        });
+        let measured_height = |index: usize| -> f32 {
+            self.virtual_row_heights
+                .get(&(list_identity.clone(), index))
+                .copied()
+                .unwrap_or(row_h)
+        };
+        let row_top = |index: usize| -> f32 {
+            if grid.is_some() {
+                let row = index / columns;
+                row as f32 * (row_h + spacing)
+            } else if variable_height {
+                (0..index).map(measured_height).sum()
+            } else {
+                index as f32 * row_h
+            }
+        };
+        let target_start = row_top(target_index);
+        let target_height = if grid.is_some() || !variable_height {
+            row_h
+        } else {
+            measured_height(target_index)
+        };
         let visible_end = bounds.motion.get().offset + bounds.height;
         let next_offset = if target_start < bounds.motion.get().offset {
             target_start
-        } else if target_start + row_height as f32 > visible_end {
-            target_start + row_height as f32 - bounds.height
+        } else if target_start + target_height > visible_end {
+            target_start + target_height - bounds.height
         } else {
             return false;
         }
@@ -187,6 +240,7 @@ impl WidgetRenderer {
             overscroll_held: false,
             ..motion
         });
+        self.invalidate_paint_cache();
         true
     }
 
@@ -293,6 +347,76 @@ impl WidgetRenderer {
 mod focus_target_tests {
     use super::*;
     use crate::view::{View, ViewId};
+
+    #[test]
+    fn virtual_grid_keyboard_scroll_uses_grid_rows() {
+        use crate::view::{AdaptiveGridSpec, StableKey, View};
+
+        let total = 100;
+        let rows = (0..total).map(|index| {
+            (
+                StableKey::from(index as u64),
+                View::Text(format!("Item {index}")),
+            )
+        });
+        let tree = View::virtual_list_grid_windowed(
+            100,
+            50,
+            0,
+            total,
+            0,
+            "rows",
+            AdaptiveGridSpec {
+                min_item_width: 80,
+                max_item_width: None,
+                max_columns: 4,
+                spacing: 5,
+            },
+            rows,
+        )
+        .build()
+        .expect("grid builds")
+        .tree;
+        let columns = crate::layout::AdaptiveGridMetrics::resolve(
+            400.0,
+            80,
+            None,
+            4,
+            5,
+            total,
+        )
+        .unwrap()
+        .columns
+        .max(1);
+        let ctx = crate::state::StateContext::default();
+        let mut states = ctx.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 400,
+                    height: 400,
+                },
+                &mut states,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
+            .expect("draws");
+        renderer.focused_button = Some(tree.root.children[columns - 1].identity.clone());
+        assert!(renderer.scroll_focused_virtual_neighbor(
+            1,
+            crate::event::KeyModifiers::default(),
+            crate::platform::DesktopPlatform::current(),
+        ));
+        let offset = renderer.scroll_bounds[0].motion.get().offset;
+        let expected = 5.0_f32;
+        assert!(
+            (offset - expected).abs() < 0.01,
+            "next grid row must align to the viewport bottom: offset={offset}, expected={expected}"
+        );
+    }
 
     #[test]
     fn focus_target_moves_between_widgets_and_clear_focus_resets() {

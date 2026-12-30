@@ -71,6 +71,30 @@ fn platform_dialog_handler_overrides_message_and_file_dialogs() {
         .unwrap();
     assert_eq!(saved, Some(PathBuf::from("export.json")));
 
+    assert_eq!(
+        NativeFileDialog::new()
+            .set_directory("/workspace")
+            .pick_file(),
+        Some(PathBuf::from("/workspace/picked.txt"))
+    );
+    assert_eq!(
+        NativeFileDialog::new().pick_files(),
+        vec![
+            PathBuf::from("/mock/a.png"),
+            PathBuf::from("/mock/b.png")
+        ]
+    );
+    assert_eq!(
+        NativeFileDialog::new().pick_folder(),
+        Some(PathBuf::from("/mock/folder"))
+    );
+    assert_eq!(
+        NativeFileDialog::new()
+            .set_file_name("export.json")
+            .save_file(),
+        Some(PathBuf::from("export.json"))
+    );
+
     clear_platform_dialog_handler();
 }
 

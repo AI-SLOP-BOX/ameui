@@ -184,6 +184,11 @@ impl NativeFileDialog {
         if let Some(path) = test_hooks::take_file() {
             return Some(path);
         }
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_file(self))
+        {
+            return res.ok().flatten();
+        }
         #[cfg(target_os = "macos")]
         {
             let mut script = String::from("choose file");
@@ -308,6 +313,11 @@ impl NativeFileDialog {
         if let Some(path) = test_hooks::take_folder() {
             return Some(path);
         }
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.pick_folder(self))
+        {
+            return res.ok().flatten();
+        }
         #[cfg(target_os = "macos")]
         {
             let mut script = String::from("choose folder");
@@ -420,6 +430,11 @@ impl NativeFileDialog {
     pub fn save_file(&self) -> Option<std::path::PathBuf> {
         if let Some(path) = test_hooks::take_save() {
             return Some(path);
+        }
+        if let Some(res) =
+            super::mobile_and_wasm_dialogs::with_platform_dialog_handler(|h| h.save_file(self))
+        {
+            return res.ok().flatten();
         }
         #[cfg(target_os = "macos")]
         {
