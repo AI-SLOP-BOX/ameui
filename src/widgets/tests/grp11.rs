@@ -234,6 +234,39 @@ fn word_wise_movement_keeps_hangul_as_single_graphemes() {
 }
 
 #[test]
+fn word_wise_movement_treats_decomposed_combining_graphemes_as_words() {
+    let latin = "e\u{301}clair".to_owned();
+    assert_eq!(
+        super::text_helpers::next_word_boundary(&latin, 0),
+        latin.len()
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(&latin, latin.len()),
+        0
+    );
+
+    let text = "e\u{301}clair か\u{3099}き";
+    let cjk_start = "e\u{301}clair ".len();
+    let first_cjk_end = cjk_start + "か\u{3099}".len();
+    assert_eq!(
+        super::text_helpers::next_word_boundary(text, cjk_start),
+        first_cjk_end
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(text, first_cjk_end),
+        text.len()
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(text, text.len()),
+        first_cjk_end
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(text, first_cjk_end),
+        cjk_start
+    );
+}
+
+#[test]
 fn rtl_text_field_click_maps_to_expected_logical_bytes() {
     // REQ-055/BiDi: click positions in an RTL single-line field map to
     // the logical byte indices cosmic-text assigns through its own layout,

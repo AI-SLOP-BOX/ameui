@@ -657,4 +657,66 @@ mod a11y_bridge_wiring_tests {
         assert_eq!(id_a1.0 & (1_u64 << 63), 0);
         assert!(id_a1.0 >= 1);
     }
+
+    #[test]
+    fn read_only_text_inputs_expose_state_without_clobbering_explicit_description() {
+        let tree = View::VStack(vec![
+            View::TextField(crate::view::TextFieldView::new("fixed", "User ID").read_only(true))
+                .with_accessibility_description("Cannot be edited"),
+            View::TextArea(crate::view::TextAreaView::new("body", "Notes").read_only(true))
+                .with_accessibility_description("Generated copy"),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let mut renderer = WidgetRenderer::new();
+        let update = renderer.accessibility_tree_update(&tree, "ReadOnly", &HashMap::new());
+        let fields: Vec<&accesskit::Node> = update
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .filter(|node| {
+                matches!(
+                    node.role(),
+                    accesskit::Role::TextInput | accesskit::Role::MultilineTextInput
+                )
+            })
+            .collect();
+        assert_eq!(fields.len(), 2);
+        for field in fields {
+            assert!(field.is_read_only(), "role {:?}", field.role());
+        }
+        let descriptions: Vec<_> = update
+            .nodes
+            .iter()
+            .filter_map(|(_, node)| node.description().map(str::to_owned))
+            .collect();
+        assert!(descriptions.iter().any(|text| text == "Cannot be edited"));
+        assert!(descriptions.iter().any(|text| text == "Generated copy"));
+        assert!(!descriptions.iter().any(|text| text == "Read-only"));
+    }
+
+    #[test]
+    fn declared_text_field_role_does_not_downgrade_password_input() {
+        let mut tree =
+            View::TextField(crate::view::TextFieldView::new("1234", "PIN").password(true))
+                .build()
+                .expect("tree builds")
+                .tree;
+        tree.root.accessibility = Some(AccessibilityProperties {
+            role: Some(AccessibilityRole::TextField),
+            name: Some("PIN".to_owned()),
+            ..Default::default()
+        });
+        let mut renderer = WidgetRenderer::new();
+        let update = renderer.accessibility_tree_update(&tree, "Password", &HashMap::new());
+        let node = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("PIN"))
+            .map(|(_, node)| node)
+            .expect("declared-field node exists");
+        assert_eq!(node.role(), accesskit::Role::PasswordInput);
+        assert_ne!(node.value(), Some("1234"));
+    }
 }
