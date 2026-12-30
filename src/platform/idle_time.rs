@@ -104,7 +104,10 @@ fn native_idle_duration() -> Option<Duration> {
     if std::env::var_os("DISPLAY").is_none() {
         return None;
     }
-    let output = std::process::Command::new("xprintidle").output().ok()?;
+    let output = super::cli_runner::CliCommand::new("xprintidle")
+        .timeout(std::time::Duration::from_secs(2))
+        .run()
+        .ok()?;
     if !output.status.success() {
         return None;
     }

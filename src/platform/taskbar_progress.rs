@@ -226,9 +226,10 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 state,
                 clamped,
             );
-            let output = std::process::Command::new("dbus-send")
+            let output = super::cli_runner::CliCommand::new("dbus-send")
                 .args(&args)
-                .output()
+                .timeout(std::time::Duration::from_secs(10))
+                .run()
                 .map_err(|e| TaskbarProgressError::Backend(format!("dbus-send unavailable: {e}")))?;
             if output.status.success() {
                 Ok(())
@@ -241,7 +242,6 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
             let hwnd = std::env::var("AMEUI_TASKBAR_HWND")
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
@@ -251,10 +251,8 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                     )
                 })?;
             let script = windows_taskbar_progress_script(hwnd, state, clamped);
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|e| TaskbarProgressError::Backend(format!("powershell failed: {e}")))?;
             if output.status.success() {
                 Ok(())
@@ -376,10 +374,16 @@ mod tests {
             "/src/platform/taskbar_progress.rs"
         ));
         let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        assert_eq!(production.matches("powershell_command(").count(), 1);
         assert_eq!(
             production.matches(r#"Command::new("powershell")"#).count(),
-            production.matches(".creation_flags(0x0800_0000)").count(),
-            "every Windows PowerShell call must set CREATE_NO_WINDOW"
+            0,
+            "Windows PowerShell calls must go through cli_runner::powershell_command"
+        );
+        assert_eq!(
+            production.matches(".creation_flags(").count(),
+            0,
+            "CREATE_NO_WINDOW is applied centrally by cli_runner"
         );
     }
 
