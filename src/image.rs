@@ -188,6 +188,106 @@ mod tests {
         )
     }
 
+    fn oversized_gif_uri() -> String {
+        let red = image::Frame::from_parts(
+            image::RgbaImage::from_pixel(5000, 1, image::Rgba([255, 0, 0, 255])),
+            0,
+            0,
+            image::Delay::from_numer_denom_ms(100, 1),
+        );
+        let green = image::Frame::from_parts(
+            image::RgbaImage::from_pixel(5000, 1, image::Rgba([0, 255, 0, 255])),
+            0,
+            0,
+            image::Delay::from_numer_denom_ms(100, 1),
+        );
+        let mut bytes = Cursor::new(Vec::new());
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(&mut bytes, 10);
+            encoder
+                .encode_frames([red, green])
+                .expect("gif encoder writes oversized header frames");
+        }
+        format!(
+            "data:image/gif;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+        )
+    }
+
+    fn oversized_apng_uri() -> String {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 5000, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_animated(2, 0).expect("animated encoder");
+            encoder.set_frame_delay(3, 10).expect("first frame delay");
+            let mut writer = encoder.write_header().expect("apng header");
+            let frame = vec![0u8; 5000 * 4];
+            writer.write_image_data(&frame).expect("frame 0");
+            writer.set_frame_delay(7, 10).expect("second frame delay");
+            writer.write_image_data(&frame).expect("frame 1");
+            writer.finish().expect("apng footer");
+        }
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        )
+    }
+
+    fn oversized_webp_uri() -> String {
+        let mut bytes = base64::engine::general_purpose::STANDARD
+            .decode(ANIMATED_WEBP_BASE64)
+            .expect("animated webp fixture decodes");
+        assert_eq!(&bytes[12..16], b"VP8X");
+        bytes[24..27].copy_from_slice(&4999u32.to_le_bytes()[..3]);
+        format!(
+            "data:image/webp;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        )
+    }
+
+    #[test]
+    fn animated_header_dimensions_are_rejected_before_frame_decode() {
+        for (name, source) in [
+            ("gif", oversized_gif_uri()),
+            ("apng", oversized_apng_uri()),
+            ("webp", oversized_webp_uri()),
+        ] {
+            let mut decoder = ImageDecoder::default();
+            let error = decoder
+                .decode_animated_frame(&source, 1, 1, ImageFit::Fill)
+                .expect_err(&format!("{name} header must be rejected"));
+            assert!(
+                error.contains("4096 pixel / 16 megapixel"),
+                "{name}: {error}"
+            );
+            assert!(decoder.animations.is_empty(), "{name}");
+            assert!(decoder.static_animation_probes.is_empty(), "{name}");
+        }
+    }
+
+    #[test]
+    fn static_animation_probes_are_bounded() {
+        let source = gradient_png_uri();
+        let mut decoder = ImageDecoder::default();
+        for index in 0..MAX_STATIC_ANIMATION_PROBES as u32 + 5 {
+            let width = 1 + index % 32;
+            let height = 1 + index / 32;
+            assert!(
+                decoder
+                    .decode_animated_frame(&source, width, height, ImageFit::Contain)
+                    .expect("static png probe succeeds")
+                    .is_none()
+            );
+            assert!(
+                decoder.static_animation_probes.len() <= MAX_STATIC_ANIMATION_PROBES,
+                "probe cache exceeds its cap"
+            );
+        }
+        assert!(!decoder.static_animation_probes.is_empty());
+    }
+
     #[test]
     fn animated_gif_decodes_bounded_frames() {
         let source = gif_uri_two_frames();
