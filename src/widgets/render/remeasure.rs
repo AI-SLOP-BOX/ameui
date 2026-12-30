@@ -86,27 +86,23 @@ impl WidgetRenderer {
                 .layout_nodes
                 .get(&node.id)
                 .ok_or_else(|| format!("missing retained layout node for {:?}", node.id))?;
-            layout.upsert(
-                Some(layout_node),
-                FlexStyle {
-                    direction: self.layout_direction(),
-                    size: LayoutSize {
-                        width: length(width),
-                        height: length(height),
-                    },
-                    min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(height),
-                    },
-                    max_size: LayoutSize {
-                        width: taffy::style::LengthPercentageAuto::percent(1.0),
-                        height: taffy::style::LengthPercentageAuto::auto(),
-                    },
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-            )?;
+            let mut style = layout.style_clone(layout_node).unwrap_or_default();
+            style.direction = self.layout_direction();
+            style.size = LayoutSize {
+                width: length(width),
+                height: length(height),
+            };
+            style.min_size.height = length(height);
+            style.max_size = LayoutSize {
+                width: taffy::style::LengthPercentageAuto::percent(1.0),
+                height: taffy::style::LengthPercentageAuto::auto(),
+            };
+            if style.flex_shrink == 0.0 {
+                style.min_size.width = length(width);
+            } else {
+                style.min_size.width = length(0.0);
+            }
+            layout.upsert(Some(layout_node), style, &[])?;
         }
         if let ViewKind::Markdown { spans } = &node.kind {
             let text = markdown_plain_text(spans);
@@ -129,23 +125,20 @@ impl WidgetRenderer {
                 .layout_nodes
                 .get(&node.id)
                 .ok_or_else(|| format!("missing retained layout node for {:?}", node.id))?;
-            layout.upsert(
-                Some(layout_node),
-                FlexStyle {
-                    direction: self.layout_direction(),
-                    size: LayoutSize {
-                        width: length(width),
-                        height: length(height),
-                    },
-                    max_size: LayoutSize {
-                        width: taffy::style::LengthPercentageAuto::percent(1.0),
-                        height: taffy::style::LengthPercentageAuto::auto(),
-                    },
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-            )?;
+            let mut style = layout.style_clone(layout_node).unwrap_or_default();
+            style.direction = self.layout_direction();
+            style.size = LayoutSize {
+                width: length(width),
+                height: length(height),
+            };
+            style.max_size = LayoutSize {
+                width: taffy::style::LengthPercentageAuto::percent(1.0),
+                height: taffy::style::LengthPercentageAuto::auto(),
+            };
+            if style.flex_shrink == 0.0 {
+                style.min_size.width = length(width);
+            }
+            layout.upsert(Some(layout_node), style, &[])?;
         }
         if matches!(
             node.kind,
@@ -239,27 +232,23 @@ impl WidgetRenderer {
                 if (width - current_size.width).abs() > 0.5
                     || (height - current_size.height).abs() > 0.5
                 {
-                    layout.upsert(
-                        Some(layout_node),
-                        FlexStyle {
-                            direction: self.layout_direction(),
-                            size: LayoutSize {
-                                width: length(width),
-                                height: length(height),
-                            },
-                            min_size: LayoutSize {
-                                width: length(0.0),
-                                height: length(height),
-                            },
-                            max_size: LayoutSize {
-                                width: taffy::style::LengthPercentageAuto::percent(1.0),
-                                height: taffy::style::LengthPercentageAuto::auto(),
-                            },
-                            flex_shrink: 1.0,
-                            ..Default::default()
-                        },
-                        &[],
-                    )?;
+                    let mut style = layout.style_clone(layout_node).unwrap_or_default();
+                    style.direction = self.layout_direction();
+                    style.size = LayoutSize {
+                        width: length(width),
+                        height: length(height),
+                    };
+                    style.min_size.height = length(height);
+                    style.max_size = LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::percent(1.0),
+                        height: taffy::style::LengthPercentageAuto::auto(),
+                    };
+                    if style.flex_shrink == 0.0 {
+                        style.min_size.width = length(width);
+                    } else {
+                        style.min_size.width = length(0.0);
+                    }
+                    layout.upsert(Some(layout_node), style, &[])?;
                     changed = true;
                 }
             }
@@ -302,27 +291,23 @@ impl WidgetRenderer {
                 if (width - current_size.width).abs() > 0.5
                     || (height - current_size.height).abs() > 0.5
                 {
-                    layout.upsert(
-                        Some(layout_node),
-                        FlexStyle {
-                            direction: self.layout_direction(),
-                            size: LayoutSize {
-                                width: length(width),
-                                height: length(height),
-                            },
-                            min_size: LayoutSize {
-                                width: length(0.0),
-                                height: length(height),
-                            },
-                            max_size: LayoutSize {
-                                width: taffy::style::LengthPercentageAuto::percent(1.0),
-                                height: taffy::style::LengthPercentageAuto::auto(),
-                            },
-                            flex_shrink: 1.0,
-                            ..Default::default()
-                        },
-                        &[],
-                    )?;
+                    let mut style = layout.style_clone(layout_node).unwrap_or_default();
+                    style.direction = self.layout_direction();
+                    style.size = LayoutSize {
+                        width: length(width),
+                        height: length(height),
+                    };
+                    style.min_size.height = length(height);
+                    style.max_size = LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::percent(1.0),
+                        height: taffy::style::LengthPercentageAuto::auto(),
+                    };
+                    if style.flex_shrink == 0.0 {
+                        style.min_size.width = length(width);
+                    } else {
+                        style.min_size.width = length(0.0);
+                    }
+                    layout.upsert(Some(layout_node), style, &[])?;
                     changed = true;
                 }
             }
