@@ -405,6 +405,32 @@ fn amec_new_android_scaffolds_expected_files() {
 }
 
 #[test]
+fn amec_new_ios_scaffolds_valid_manifest_and_plist() {
+    let dir = TempDir::new("new_ios");
+    let project = dir.join("E2EIos");
+    let output = amec(&["new", "E2EIos", "--ios", "--output", path_str(&project)]);
+    assert_ok(&output, "amec new --ios");
+
+    let manifest = std::fs::read_to_string(project.join("ame.toml")).expect("ame.toml");
+    assert!(
+        manifest.contains("[language]") && manifest.contains("edition = \"2026\""),
+        "{manifest}"
+    );
+    let plist = std::fs::read_to_string(project.join("ios/Info.plist")).expect("Info.plist");
+    for key in [
+        "CFBundleExecutable",
+        "CFBundleIdentifier",
+        "CFBundlePackageType",
+        "UILaunchScreen",
+        "UISupportedInterfaceOrientations",
+    ] {
+        assert!(plist.contains(key), "missing {key} in Info.plist:\n{plist}");
+    }
+    assert!(plist.contains("dev.ameui.e2eios"), "{plist}");
+    assert!(project.join("rust/src/main.ame").is_file());
+}
+
+#[test]
 fn amec_measure_accepts_app_message_flag() {
     let dir = TempDir::new("app_message");
     let source = dir.join("app.ame");

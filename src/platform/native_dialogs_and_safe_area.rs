@@ -214,8 +214,8 @@ impl NativeMessageDialog {
 pub mod safe_area_events;
 pub use safe_area_events::{
     SafeAreaChangeListener, ViewportInsetWakeListener, clear_window_safe_area_insets,
-    safe_area_insets_for_window, set_safe_area_change_listener,
-    set_viewport_inset_wake_listener, set_window_safe_area_insets,
+    safe_area_insets_for_window, set_safe_area_change_listener, set_viewport_inset_wake_listener,
+    set_window_safe_area_insets,
 };
 
 pub(crate) fn notify_viewport_insets_changed() {
@@ -284,8 +284,8 @@ pub fn compose_viewport_insets(
     safe: crate::view::EdgeInsets,
     keyboard_bottom: u32,
 ) -> crate::view::EdgeInsets {
-    let safe = crate::platform::SoftKeyboardInset::new(keyboard_bottom, 0)
-        .apply_to_viewport_insets(safe);
+    let safe =
+        crate::platform::SoftKeyboardInset::new(keyboard_bottom, 0).apply_to_viewport_insets(safe);
     combine_viewport_insets(host, safe)
 }
 
@@ -363,6 +363,16 @@ pub(crate) fn android_safe_area_from_content_rect(
     density_dpi: Option<u32>,
 ) -> Option<crate::view::EdgeInsets> {
     if win_w <= 0 || win_h <= 0 {
+        return None;
+    }
+    // android-activity initializes the content rect to an empty rectangle until
+    // the first onContentRectChanged callback. Treat that as "not known yet"
+    // instead of computing full-window insets from (0, 0, 0, 0).
+    let left = left.clamp(0, win_w);
+    let right = right.clamp(0, win_w);
+    let top = top.clamp(0, win_h);
+    let bottom = bottom.clamp(0, win_h);
+    if right <= left || bottom <= top {
         return None;
     }
     let density = density_dpi
@@ -513,10 +523,14 @@ pub(crate) mod ios {
             return None;
         };
         let application = UIApplication::sharedApplication(marker);
-        #[allow(deprecated)] // keyWindow is the practical pre-scene API here.
-        let key_window = unsafe { application.keyWindow() }?;
-        let insets = key_window.safeAreaInsets();
-        let scale = key_window.screen().scale();
+        #[allow(deprecated)]
+        let windows = application.windows();
+        let window = windows
+            .iter()
+            .find(|window| window.isKeyWindow())
+            .or_else(|| windows.iter().next())?;
+        let insets = window.safeAreaInsets();
+        let scale = window.screen().scale();
         Some(super::ios_safe_area_from_points(
             insets.top,
             insets.right,
@@ -869,6 +883,13 @@ mod safe_area_tests {
             }
         );
         assert!(android_safe_area_from_content_rect(0, 0, 0, 0, 0, 100, None).is_none());
+        // An uninitialized empty content rect must not collapse the viewport.
+        assert!(android_safe_area_from_content_rect(0, 0, 0, 0, 1080, 2400, None).is_none());
+        assert!(android_safe_area_from_content_rect(0, 0, 1080, 0, 1080, 2400, None).is_none());
+        // Out-of-window content rect edges clamp to the window bounds.
+        let clamped = android_safe_area_from_content_rect(-20, -10, 1200, 2600, 1080, 2400, None)
+            .expect("edges clamp to window");
+        assert_eq!(clamped, crate::view::EdgeInsets::default());
 
         // UIKit safeAreaInsets are already in logical points across 1x/2x/3x.
         for scale in [1.0, 2.0, 3.0, 0.0, f64::NAN] {

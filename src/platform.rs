@@ -495,8 +495,8 @@ pub use mobile_and_wasm_dialogs::{
 };
 #[cfg(target_os = "android")]
 pub use mobile_and_wasm_dialogs::{
-    cancel_android_file_dialog, complete_android_file_dialog, fail_android_file_dialog,
-    set_android_activity_result_bridge_enabled,
+    cancel_all_android_file_dialogs, cancel_android_file_dialog, complete_android_file_dialog,
+    fail_android_file_dialog, set_android_activity_result_bridge_enabled,
 };
 mod ios_scene_lifecycle;
 pub use ios_scene_lifecycle::*;

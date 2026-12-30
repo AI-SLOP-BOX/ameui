@@ -2,6 +2,8 @@ use super::*;
 
 use crate::platform::{MessageDialogButtons, MessageDialogLevel};
 
+static ANDROID_DIALOG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct MockDialogHandler;
 
 impl PlatformDialogHandler for MockDialogHandler {
@@ -126,6 +128,9 @@ fn wasm_helpers_format_message_accept_and_relative_root() {
 
 #[test]
 fn android_mime_and_activity_result_roundtrip() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let img_filters = vec![FileDialogFilter::new("Images", &["png", "webp"])];
     assert_eq!(android_mime_type_for_filters(&img_filters), "image/*");
     let mixed = vec![
@@ -191,6 +196,9 @@ fn android_mime_spec_preserves_exact_types() {
 
 #[test]
 fn cancel_all_android_dialogs_wakes_and_clears_pending() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let c1 = allocate_android_request_code();
     let c2 = allocate_android_request_code();
     let s1 = register_pending_android_dialog(c1);
@@ -204,6 +212,38 @@ fn cancel_all_android_dialogs_wakes_and_clears_pending() {
     ));
     assert!(!complete_android_file_dialog(
         c2,
+        vec![PathBuf::from("content://late")]
+    ));
+}
+
+#[test]
+fn android_request_codes_stay_in_16_bit_range() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    for _ in 0..70_000 {
+        let code = allocate_android_request_code();
+        assert!(
+            (1..=0xFFFF).contains(&code),
+            "request code {code} must fit Android's 16-bit Activity requestCode"
+        );
+    }
+}
+
+#[test]
+fn cancel_all_android_dialogs_wakes_waiters_from_another_thread() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let code = allocate_android_request_code();
+    let slot = register_pending_android_dialog(code);
+    let count = std::thread::spawn(cancel_all_android_file_dialogs)
+        .join()
+        .expect("canceller thread joins");
+    assert!(count >= 1);
+    assert_eq!(*slot.0.lock().unwrap(), Some(DialogOutcome::Cancelled));
+    assert!(!complete_android_file_dialog(
+        code,
         vec![PathBuf::from("content://late")]
     ));
 }
