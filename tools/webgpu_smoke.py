@@ -31,7 +31,6 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 WEB = Path(__file__).resolve().parents[1] / "web"
-PORT = 8791
 SOURCE = (
     'app WebSmoke { window { title: "W" size: 320, 200 min_size: 240, 160 } '
     'view { Text("WebGPU OK") } }'
@@ -40,7 +39,8 @@ SOURCE = (
 
 async def run(engine: str = "chromium") -> bool:
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(WEB))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     ok = False
     try:
@@ -63,9 +63,17 @@ async def run(engine: str = "chromium") -> bool:
                     ],
                 )
             page = await browser.new_page()
+            page_errors = []
+            page.on("pageerror", lambda exc: page_errors.append(str(exc)))
+            page.on(
+                "console",
+                lambda msg: page_errors.append(msg.text)
+                if msg.type == "error" or "AMEUI PANIC:" in msg.text
+                else None,
+            )
             page.set_default_timeout(20000)
             await page.goto(
-                f"http://127.0.0.1:{PORT}/index.html",
+                f"http://127.0.0.1:{port}/index.html",
                 wait_until="domcontentloaded",
                 timeout=20000,
             )
@@ -93,7 +101,9 @@ async def run(engine: str = "chromium") -> bool:
                 SOURCE,
             )
             print("REQ385 browser result:", result)
-            ok = bool(result.get("ok"))
+            if page_errors:
+                print("REQ385 browser console errors:", page_errors)
+            ok = bool(result.get("ok")) and not page_errors
             await browser.close()
     finally:
         server.shutdown()
