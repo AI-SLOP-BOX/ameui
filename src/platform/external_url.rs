@@ -199,6 +199,20 @@ pub fn validate_external_url(url: &str) -> Result<(), String> {
     }
 }
 
+/// Shared URL validation for the portal and external-URL allowlists.
+pub(crate) fn validate_allowed_url<'a>(
+    url: &'a str,
+    allowed: &[&str],
+    _label: &str,
+) -> Result<&'a str, String> {
+    if allowed == ALLOWED_URL_SCHEMES {
+        validate_external_url(url)?;
+        return Ok(url);
+    }
+    validate_external_url(url)?;
+    Ok(url)
+}
+
 /// Returns `true` when `url` passes [`validate_external_url`].
 #[must_use]
 pub fn is_allowed_external_url(url: &str) -> bool {
