@@ -331,3 +331,19 @@ fn shortcut_parse_accepts_literal_plus_key() {
     assert_eq!(plus.key, "+");
     assert_eq!(plus.modifiers, KeyModifiers::default());
 }
+
+#[test]
+fn shortcut_matches_named_event_keys_and_shifted_character_case() {
+    let ctrl = KeyModifiers {
+        control: true,
+        ..KeyModifiers::default()
+    };
+    let enter = Shortcut::parse("Ctrl+Enter").expect("Ctrl+Enter parses");
+    assert!(enter.matches("Named(Enter)", ctrl));
+
+    let f1 = Shortcut::parse("F1").expect("F1 parses");
+    assert!(f1.matches("Named(F1)", KeyModifiers::default()));
+
+    let shift_k = Shortcut::parse("Shift+K").expect("Shift+K parses");
+    assert!(shift_k.matches("K", KeyModifiers::shift()));
+}

@@ -65,6 +65,52 @@ fn scope_resolution_prefers_the_innermost_marker() {
 }
 
 #[test]
+fn directional_focus_navigation_moves_between_timelines() {
+    use crate::view::NodePath;
+    let timeline = |identity: NodePath, x: f32| TimelineBounds {
+        id: crate::view::ViewId(identity.segments.first().map_or(0, |_| 1)),
+        identity,
+        playhead: 0.0,
+        duration: 10.0,
+        zoom: None,
+        offset: None,
+        header_indent: 0.0,
+        axis: crate::view::TimelineTimeAxis::Seconds,
+        markers: Vec::new(),
+        loop_region: None,
+        loop_gesture_band: false,
+        selection: None,
+        x,
+        y: 0.0,
+        width: 120.0,
+        height: 80.0,
+        ruler_height: 20.0,
+        disabled: false,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    };
+    let left = path(&[0]);
+    let right = path(&[1]);
+    let mut renderer = WidgetRenderer::new();
+    renderer.timeline_bounds = vec![timeline(left.clone(), 0.0), timeline(right.clone(), 200.0)];
+    for identity in [left.clone(), right.clone()] {
+        renderer.focus_order.push(FocusTarget {
+            id: crate::view::ViewId(1),
+            identity,
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: true,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        });
+    }
+    renderer.focused_timeline = Some(left);
+    assert!(renderer.move_focus_direction_with_scopes(1, 0, &[]));
+    assert_eq!(renderer.focused_timeline, Some(right));
+}
+
+#[test]
 fn move_focus_advances_from_focused_pagination() {
     let mut renderer = WidgetRenderer::new();
     renderer.focus_order = vec![

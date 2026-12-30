@@ -441,8 +441,9 @@ where
             if *current == replacement {
                 false
             } else {
+                let previous = current.clone();
                 update(&mut current);
-                true
+                *current != previous
             }
         };
         if changed {
@@ -497,6 +498,24 @@ mod tests {
         NodePath {
             segments: vec![NodePathSegment::Key(StableKey::from(key))],
         }
+    }
+
+    #[test]
+    fn update_if_changed_skips_notification_for_no_op_updates() {
+        let context = StateContext::default();
+        let state = context.state(1_i64);
+        let _ = context.take_pending_changes();
+
+        state.update_if_changed(2, |value| *value = 1);
+        assert_eq!(state.get(), 1);
+        let (pending, requires_full_rebuild) = context.take_pending_changes();
+        assert!(!pending.contains(&state.id()));
+        assert!(!requires_full_rebuild);
+
+        state.update_if_changed(2, |value| *value = 9);
+        assert_eq!(state.get(), 9);
+        let (pending, _) = context.take_pending_changes();
+        assert!(pending.contains(&state.id()));
     }
 
     #[test]

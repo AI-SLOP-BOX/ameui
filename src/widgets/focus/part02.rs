@@ -199,6 +199,7 @@ impl WidgetRenderer {
         else {
             return false;
         };
+        self.blur_focused_text_field_for(target.is_text_field.then_some(&target.identity));
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
@@ -212,20 +213,23 @@ impl WidgetRenderer {
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
-        if target.is_text_field
-            && let Some(field) = self
+        if target.is_text_field {
+            self.caret_visible = true;
+            if let Some(field) = self
                 .text_field_bounds
                 .iter()
                 .find(|field| field.identity == target.identity)
-        {
-            let end = field.value.len();
-            field.editor.update(|editor| {
-                editor.cursor = end;
-                editor.anchor = end;
-                editor.preedit.clear();
-                editor.last_insert = None;
-                editor.last_insert_cursor = None;
-            });
+            {
+                let end = field.value.len();
+                field.editor.update(|editor| {
+                    editor.cursor = end;
+                    editor.anchor = end;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    editor.last_insert = None;
+                    editor.last_insert_cursor = None;
+                });
+            }
         }
         self.ensure_focus_visible(&target.identity);
         true
@@ -269,6 +273,7 @@ impl WidgetRenderer {
     /// Returns `true` if any widget was previously focused.
     pub fn clear_focus(&mut self) -> bool {
         let had_focus = self.focused_identity_path().is_some();
+        self.blur_focused_text_field_for(None);
         self.focused_text_field = None;
         self.focused_button = None;
         self.focused_slider = None;

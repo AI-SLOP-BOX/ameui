@@ -347,10 +347,13 @@ pub(crate) fn handle_secondary_arrow_key(
         );
     } else {
         let scopes = secondary_focus_scopes(state);
-        state
+        if state
             .widgets
-            .move_focus_direction_with_scopes(dx, dy, &scopes);
-        state.widgets.reset_caret_blink();
+            .move_focus_direction_with_scopes(dx, dy, &scopes)
+        {
+            state.widgets.reset_caret_blink();
+            super::super::secondary_interactions::notify_secondary_text_focus_transitions(state);
+        }
     }
     true
 }

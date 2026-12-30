@@ -396,3 +396,112 @@ fn compare_with_limits_sees_frame_width_change() {
     let (same, _) = a.compare_with_limits(Some(&b)).expect("compare");
     assert!(!same, "ViewKind::Frame width must be visible to compare");
 }
+
+#[test]
+fn reading_order_alone_is_valid_accessibility_metadata() {
+    let tree = View::Text("x".into())
+        .with_reading_order(3)
+        .build()
+        .expect("reading order alone satisfies accessibility validation")
+        .tree;
+    tree.validate().expect("tree validates");
+    let restored: ViewTree =
+        serde_json::from_str(&serde_json::to_string(&tree).unwrap()).expect("tree deserializes");
+    assert_eq!(restored, tree);
+}
+
+#[test]
+fn validation_rejects_zero_sized_image_and_scroll_viewports() {
+    let base = View::Text("x".into()).build().expect("builds").tree;
+
+    let mut image = base.clone();
+    image.root.kind = ViewKind::Image {
+        source: "data:image/png;base64,AA==".into(),
+        width: 0,
+        height: 16,
+        fit: view::ImageFit::Contain,
+        corner_radius: None,
+        tint: None,
+    };
+    assert!(image.validate().unwrap_err().contains("image"));
+
+    let mut scroll = base.clone();
+    scroll.root.kind = ViewKind::ScrollView {
+        height: 0,
+        auto_height: false,
+        follow_bottom: false,
+        scroll_to: None,
+        scrollbar: view::ScrollbarVisibility::Auto,
+        observer: None,
+    };
+    assert!(scroll.validate().unwrap_err().contains("scroll view"));
+
+    let mut horizontal = base;
+    horizontal.root.kind = ViewKind::HorizontalScrollView {
+        width: 0,
+        id: None,
+        scroll_to: None,
+        scrollbar: view::ScrollbarVisibility::Auto,
+        observer: None,
+    };
+    assert!(horizontal
+        .validate()
+        .unwrap_err()
+        .contains("horizontal scroll view"));
+}
+
+#[test]
+fn validation_rejects_out_of_range_slider_style_and_text_debounce() {
+    let slider = View::Slider(view::SliderView::new(0.5, 0.0, 1.0))
+        .build()
+        .expect("builds")
+        .tree;
+
+    let mut color = slider.clone();
+    if let ViewKind::Slider { track_color, .. } = &mut color.root.kind {
+        *track_color = Some("orange".into());
+    }
+    assert!(color.validate().unwrap_err().contains("slider style"));
+
+    let mut thickness = slider.clone();
+    if let ViewKind::Slider {
+        track_thickness, ..
+    } = &mut thickness.root.kind
+    {
+        *track_thickness = Some(40.0);
+    }
+    assert!(thickness.validate().unwrap_err().contains("slider style"));
+
+    let mut height = slider;
+    if let ViewKind::Slider { height, .. } = &mut height.root.kind {
+        *height = Some(4.0);
+    }
+    assert!(height.validate().unwrap_err().contains("slider style"));
+
+    let mut field = View::TextField(view::TextFieldView::new("v", "p"))
+        .build()
+        .expect("builds")
+        .tree;
+    if let ViewKind::TextField { debounce_ms, .. } = &mut field.root.kind {
+        *debounce_ms = Some(5001);
+    }
+    assert!(field.validate().unwrap_err().contains("debounce"));
+}
+
+#[test]
+fn diff_reports_accessibility_and_modifier_changes_as_updated() {
+    let before = View::Text("x".into())
+        .with_accessibility_name("before")
+        .build()
+        .expect("builds")
+        .tree;
+    let after = View::Text("x".into())
+        .with_accessibility_name("after")
+        .build()
+        .expect("builds")
+        .tree;
+    let diff = before.diff(&after);
+    assert_eq!(diff.changes.len(), 1);
+    assert_eq!(diff.changes[0].kind, view::NodeChangeKind::Updated);
+    assert_eq!(diff.changes[0].identity, before.root.identity);
+}

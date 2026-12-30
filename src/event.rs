@@ -177,11 +177,27 @@ pub struct Shortcut {
     pub modifiers: KeyModifiers,
 }
 
+/// Canonical form of a shortcut trigger key.
+///
+/// Native event keys spell named keys as `"Named(Enter)"` while shortcut
+/// patterns are written as `"Enter"`, and character keys can arrive with
+/// Shift-applied casing. Shortcut matching and equality both normalize through
+/// this helper so the two spellings resolve to the same trigger.
+pub(crate) fn normalize_shortcut_key(key: &str) -> String {
+    let trimmed = key
+        .get(..6)
+        .filter(|prefix| prefix.eq_ignore_ascii_case("named("))
+        .and_then(|_| key.ends_with(')').then(|| &key[6..key.len() - 1]))
+        .unwrap_or(key);
+    trimmed.to_ascii_lowercase()
+}
+
 impl Shortcut {
     /// Creates a shortcut matching an exact key and modifier mask.
     pub fn new(key: impl Into<String>, modifiers: KeyModifiers) -> Self {
+        let raw = key.into();
         Self {
-            key: key.into(),
+            key: normalize_shortcut_key(&raw),
             modifiers,
         }
     }
@@ -220,7 +236,7 @@ impl Shortcut {
                             "shortcut pattern '{pattern}' contains multiple triggers"
                         ));
                     }
-                    key = Some(k.to_ascii_lowercase());
+                    key = Some(normalize_shortcut_key(k));
                 }
             }
         }
@@ -231,7 +247,8 @@ impl Shortcut {
 
     /// Returns `true` if the given pressed key and active modifiers match this shortcut.
     pub fn matches(&self, event_key: &str, event_modifiers: KeyModifiers) -> bool {
-        self.modifiers == event_modifiers && self.key.eq_ignore_ascii_case(event_key)
+        self.modifiers == event_modifiers
+            && normalize_shortcut_key(&self.key) == normalize_shortcut_key(event_key)
     }
 }
 

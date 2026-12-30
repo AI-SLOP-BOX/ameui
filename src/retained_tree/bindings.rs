@@ -307,7 +307,6 @@ impl<T: PartialEq> BindingArena<T> {
         if entry.generation != handle.generation || entry.value.is_none() {
             return false;
         }
-        entry.subscribers.insert(node);
         let targets = entry.leaf_subscriptions.entry(node).or_default();
         if !targets.contains(&target) {
             targets.push(target);
@@ -324,10 +323,7 @@ impl<T: PartialEq> BindingArena<T> {
             let leaf_removed = entry.leaf_subscriptions.remove(&node).is_some();
             if sub_removed || leaf_removed {
                 removed += 1;
-                entry.has_structural_subscribers = entry
-                    .subscribers
-                    .iter()
-                    .any(|n| !entry.leaf_subscriptions.contains_key(n));
+                entry.has_structural_subscribers = !entry.subscribers.is_empty();
             }
         }
         removed
@@ -350,10 +346,7 @@ impl<T: PartialEq> BindingArena<T> {
                 }
             }
             if touched {
-                entry.has_structural_subscribers = entry
-                    .subscribers
-                    .iter()
-                    .any(|n| !entry.leaf_subscriptions.contains_key(n));
+                entry.has_structural_subscribers = !entry.subscribers.is_empty();
             }
         }
         removed

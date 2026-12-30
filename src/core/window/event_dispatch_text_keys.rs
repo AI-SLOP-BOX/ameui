@@ -107,7 +107,17 @@ impl<A: App> AmeApplication<A> {
                 repeat: false,
                 ..
             } if key == "Named(Escape)" && !self.ime_composing => {
-                let mut cancelled = self.widgets.cancel_keyboard_drag();
+                let canvas_capture_active = self.canvas_pointer_capture.is_some();
+                let outbound_capture_active = self.outbound_pointer_capture.is_active();
+                if canvas_capture_active {
+                    self.cancel_canvas_pointer_capture();
+                }
+                if outbound_capture_active {
+                    self.cancel_outbound_pointer_capture();
+                }
+                let mut cancelled = canvas_capture_active
+                    || outbound_capture_active
+                    || self.widgets.cancel_keyboard_drag();
                 if let Some((id, value)) = self.widgets.cancel_slider_drag() {
                     self.notify_slider_change(id, value);
                     cancelled = true;
