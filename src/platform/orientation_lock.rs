@@ -53,7 +53,8 @@ pub fn set_preferred_orientation_with(
     backend.set_orientation(orientation)
 }
 
-type HostOrientationHandler = Box<dyn Fn(ScreenOrientation) -> Result<(), String> + Send + Sync>;
+type HostOrientationHandler =
+    std::sync::Arc<dyn Fn(ScreenOrientation) -> Result<(), String> + Send + Sync>;
 
 static HOST_ORIENTATION: std::sync::OnceLock<std::sync::Mutex<Option<HostOrientationHandler>>> =
     std::sync::OnceLock::new();
@@ -62,13 +63,18 @@ fn host_orientation_slot() -> &'static std::sync::Mutex<Option<HostOrientationHa
     HOST_ORIENTATION.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_orientation_handler() -> Option<HostOrientationHandler> {
+    let slot = host_orientation_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers a host orientation-lock handler (for example Android
 /// `Activity.setRequestedOrientation` via JNI).
 pub fn register_host_orientation_handler(
     handler: impl Fn(ScreenOrientation) -> Result<(), String> + Send + Sync + 'static,
 ) {
     if let Ok(mut slot) = host_orientation_slot().lock() {
-        *slot = Some(Box::new(handler));
+        *slot = Some(std::sync::Arc::new(handler));
     }
 }
 
@@ -89,9 +95,7 @@ impl OrientationBackend for NativeOrientationBackend {
         }
         #[cfg(not(target_os = "ios"))]
         {
-            if let Ok(slot) = host_orientation_slot().lock()
-                && let Some(handler) = slot.as_ref()
-            {
+            if let Some(handler) = host_orientation_handler() {
                 return handler(orientation);
             }
             if orientation == ScreenOrientation::Auto {
@@ -249,6 +253,29 @@ mod tests {
             });
             assert!(set_preferred_orientation(ScreenOrientation::Portrait).is_ok());
             assert!(set_preferred_orientation(ScreenOrientation::Landscape).is_err());
+            if let Ok(mut slot) = host_orientation_slot().lock() {
+                *slot = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod host_callback_tests {
+    use super::*;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn host_handler_can_re_register_during_set_orientation_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(not(target_os = "ios"))]
+        {
+            register_host_orientation_handler(|_orientation| {
+                register_host_orientation_handler(|_| Ok(()));
+                Ok(())
+            });
+            assert!(set_preferred_orientation(ScreenOrientation::Portrait).is_ok());
             if let Ok(mut slot) = host_orientation_slot().lock() {
                 *slot = None;
             }
