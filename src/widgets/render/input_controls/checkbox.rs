@@ -77,15 +77,16 @@ impl WidgetRenderer {
             if *checked || *indeterminate { 1.0 } else { 0.0 },
             120,
         );
+        let theme_mode = crate::widgets::interaction_polish::interactive_theme_mode_for(theme);
         let hover_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
             crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
             crate::widgets::interaction_polish::InteractiveStateKind::Hovered,
-            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+            theme_mode,
         );
         let press_tokens = crate::widgets::interaction_polish::interactive_state_tokens(
             crate::widgets::interaction_polish::InteractiveSurfaceKind::Toggle,
             crate::widgets::interaction_polish::InteractiveStateKind::Pressed,
-            crate::widgets::interaction_polish::InteractiveThemeMode::Dark,
+            theme_mode,
         );
         let hover_t = self.sample_control_transition(
             crate::widgets::animation_sampling::TweenMap::ControlHover,
