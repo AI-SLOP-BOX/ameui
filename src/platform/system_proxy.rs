@@ -5,12 +5,30 @@
 //! backend trait for native OS proxy discovery
 //! (`CFNetworkCopySystemProxySettings`, WinHTTP, GNOME/KDE proxy config).
 
+use std::fmt;
+
 /// Discovered proxy configuration for outbound HTTP/HTTPS requests.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct SystemProxy {
     pub http_proxy: Option<String>,
     pub https_proxy: Option<String>,
     pub no_proxy: Vec<String>,
+}
+
+impl fmt::Debug for SystemProxy {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SystemProxy")
+            .field(
+                "http_proxy",
+                &self.http_proxy.as_deref().map(redact_proxy_url),
+            )
+            .field(
+                "https_proxy",
+                &self.https_proxy.as_deref().map(redact_proxy_url),
+            )
+            .field("no_proxy", &self.no_proxy)
+            .finish()
+    }
 }
 
 impl SystemProxy {
@@ -42,8 +60,10 @@ impl SystemProxy {
         }
         if scheme.eq_ignore_ascii_case("https") {
             self.https_proxy.as_deref().or(self.http_proxy.as_deref())
-        } else {
+        } else if scheme.eq_ignore_ascii_case("http") {
             self.http_proxy.as_deref().or(self.https_proxy.as_deref())
+        } else {
+            None
         }
     }
 
@@ -58,7 +78,7 @@ impl SystemProxy {
         if host.is_empty() {
             return false;
         }
-        let host_lower = host.to_ascii_lowercase();
+        let host_lower = strip_trailing_dot(host).to_ascii_lowercase();
         for raw in &self.no_proxy {
             let entry = raw.trim();
             if entry.is_empty() {
@@ -73,7 +93,7 @@ impl SystemProxy {
             {
                 continue;
             }
-            let pat = pattern_host.to_ascii_lowercase();
+            let pat = strip_trailing_dot(pattern_host).to_ascii_lowercase();
             let normalized = pat.strip_prefix('.').unwrap_or(&pat);
             if host_lower == normalized
                 || (!normalized.is_empty()
@@ -95,6 +115,56 @@ fn split_scheme_and_host(url: &str) -> Option<(&str, &str)> {
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
     Some((scheme, authority))
+}
+
+fn strip_trailing_dot(host: &str) -> &str {
+    host.strip_suffix('.').unwrap_or(host)
+}
+
+fn redact_proxy_url(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(authority_end);
+    let Some((_, host)) = authority.rsplit_once('@') else {
+        return url.to_owned();
+    };
+    format!("{scheme}://{host}{tail}")
+}
+
+fn is_supported_proxy_scheme(scheme: &str) -> bool {
+    matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "http" | "https" | "socks4" | "socks4a" | "socks5" | "socks5h"
+    )
+}
+
+fn is_valid_proxy_url(value: &str) -> bool {
+    if value.is_empty() || value.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    let Some((scheme, rest)) = value.split_once("://") else {
+        return false;
+    };
+    if !is_supported_proxy_scheme(scheme) {
+        return false;
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if authority.is_empty() {
+        return false;
+    }
+    let (host, port) = split_host_port(authority);
+    if host.is_empty() || (host.contains(':') && !authority.starts_with('[')) {
+        return false;
+    }
+    match port {
+        Some(port) => port.parse::<u16>().is_ok(),
+        None => true,
+    }
 }
 
 fn split_host_port(authority: &str) -> (&str, Option<&str>) {
@@ -133,9 +203,15 @@ pub fn parse_proxy_env_with_all(
     no_proxy: Option<&str>,
 ) -> Option<SystemProxy> {
     let clean = |v: Option<&str>| -> Option<String> {
-        v.map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
+        let value = v?;
+        if value.chars().any(char::is_control) {
+            return None;
+        }
+        let trimmed = value.trim();
+        if trimmed.is_empty() || !is_valid_proxy_url(trimmed) {
+            return None;
+        }
+        Some(trimmed.to_owned())
     };
     let all = clean(all_proxy);
     let http_proxy = clean(http_proxy).or_else(|| all.clone());
@@ -147,7 +223,7 @@ pub fn parse_proxy_env_with_all(
         .map(|s| {
             s.split(',')
                 .map(str::trim)
-                .filter(|item| !item.is_empty())
+                .filter(|item| !item.is_empty() && !item.chars().any(char::is_control))
                 .map(str::to_owned)
                 .collect()
         })
@@ -265,5 +341,94 @@ mod tests {
             .expect("expected proxy config");
         assert!(proxy.should_bypass("anything.example.org"));
         assert_eq!(proxy.proxy_for_url("http://anything.example.org"), None);
+    }
+
+    #[test]
+    fn debug_redacts_proxy_credentials() {
+        let proxy = parse_proxy_env(
+            Some("http://user:secret@proxy.local:8080"),
+            Some("https://alice:hunter2@secure.local:8443/path?x=1"),
+            None,
+        )
+        .expect("expected proxy config");
+        let rendered = format!("{proxy:?}");
+        assert!(!rendered.contains("secret"));
+        assert!(!rendered.contains("hunter2"));
+        assert!(!rendered.contains("user:"));
+        assert!(!rendered.contains("alice:"));
+        assert!(rendered.contains("http://proxy.local:8080"));
+        assert!(rendered.contains("https://secure.local:8443/path?x=1"));
+    }
+
+    #[test]
+    fn no_proxy_matches_fully_qualified_names_with_trailing_dot() {
+        let proxy = parse_proxy_env(
+            Some("http://proxy:8080"),
+            None,
+            Some("example.com, .internal.test, dotted.test."),
+        )
+        .expect("expected proxy config");
+        assert!(proxy.should_bypass("example.com."));
+        assert!(proxy.should_bypass("sub.example.com."));
+        assert!(proxy.should_bypass("svc.internal.test."));
+        assert!(proxy.should_bypass("dotted.test"));
+        assert_eq!(proxy.proxy_for_url("https://example.com./x"), None);
+        assert_eq!(proxy.proxy_for_url("https://dotted.test/x"), None);
+    }
+
+    #[test]
+    fn proxy_for_url_rejects_non_http_schemes() {
+        let proxy = parse_proxy_env(
+            Some("http://proxy:8080"),
+            Some("https://secure:8443"),
+            Some("localhost"),
+        )
+        .expect("expected proxy config");
+        assert_eq!(
+            proxy.proxy_for_url("http://public.test/x"),
+            Some("http://proxy:8080")
+        );
+        assert_eq!(
+            proxy.proxy_for_url("https://public.test/x"),
+            Some("https://secure:8443")
+        );
+        assert_eq!(proxy.proxy_for_url("ws://public.test/socket"), None);
+        assert_eq!(proxy.proxy_for_url("wss://public.test/socket"), None);
+        assert_eq!(proxy.proxy_for_url("ftp://public.test/file"), None);
+        assert_eq!(proxy.proxy_for_url("file:///etc/passwd"), None);
+    }
+
+    #[test]
+    fn rejects_malformed_proxy_env_values_and_control_chars() {
+        assert_eq!(parse_proxy_env(Some("not a url"), None, None), None);
+        assert_eq!(parse_proxy_env(Some("http://"), None, None), None);
+        assert_eq!(parse_proxy_env(Some("http://proxy:abc"), None, None), None);
+        assert_eq!(parse_proxy_env(Some("ftp://proxy:21"), None, None), None);
+        assert_eq!(parse_proxy_env(Some("http://proxy:8080\n"), None, None), None);
+        assert_eq!(parse_proxy_env(Some("http://proxy\r:8080"), None, None), None);
+        assert_eq!(
+            parse_proxy_env(Some("http://user:pass@proxy:99999"), None, None),
+            None
+        );
+        assert_eq!(
+            parse_proxy_env(Some("socks5://proxy:1080"), None, None)
+                .expect("expected proxy config")
+                .http_proxy
+                .as_deref(),
+            Some("socks5://proxy:1080")
+        );
+
+        let fallback = parse_proxy_env_with_all(
+            Some("garbage"),
+            None,
+            Some("http://all-proxy:8080"),
+            Some("localhost, bad\nentry"),
+        )
+        .expect("expected proxy config");
+        assert_eq!(
+            fallback.http_proxy.as_deref(),
+            Some("http://all-proxy:8080")
+        );
+        assert_eq!(fallback.no_proxy, vec!["localhost"]);
     }
 }
