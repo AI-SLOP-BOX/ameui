@@ -268,6 +268,8 @@ impl Diagnostic {
             .unwrap_or_else(|| {
                 "hint: modifiers are written after a widget, for example `.padding(8)`".to_owned()
             })
+        } else if self.message.contains("must be Bool") {
+            "hint: compare values explicitly, for example `count > 0`".to_owned()
         } else if self.message.contains("cannot assign")
             || self.message.contains(" expects ")
             || self.message.contains(" must be ")
@@ -277,8 +279,6 @@ impl Diagnostic {
                 .to_owned()
         } else if self.message.starts_with("expected") {
             "hint: check the nearby parentheses, commas, and braces".to_owned()
-        } else if self.message.contains("must be Bool") {
-            "hint: compare values explicitly, for example `count > 0`".to_owned()
         } else {
             "hint: the location points to the token where parsing or type checking stopped"
                 .to_owned()
@@ -398,6 +398,17 @@ mod hint_tests {
             diag("unknown material property `blur_radus`").render_with_source("intensity: 55");
         assert!(
             rendered.contains("hint: known material properties"),
+            "{}",
+            rendered
+        );
+    }
+
+    #[test]
+    fn bool_mismatch_uses_the_bool_specific_hint() {
+        let rendered =
+            diag("if condition must be Bool, got Int").render_with_source("if count { }");
+        assert!(
+            rendered.contains("compare values explicitly"),
             "{}",
             rendered
         );

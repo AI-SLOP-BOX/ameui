@@ -10,7 +10,7 @@ fn classify(message: &str, source: &str) -> (&'static str, String, Vec<String>) 
     let lower = |s: &[&str]| s.iter().map(|item| (*item).to_owned()).collect::<Vec<_>>();
     let suggested = |candidates: &[&str], prefix: &str| -> String {
         match closest(message, candidates) {
-            Some(name) => format!("hint: {prefix} `did you mean {name}?`"),
+            Some(name) => format!("hint: {prefix} `{name}`?"),
             None => format!(
                 "hint: check the spelling and declared names; valid options: {}",
                 candidates.join(", ")
@@ -230,5 +230,12 @@ mod tests {
             declarations_in_source("state count = 0; action count() {}"),
             vec!["state", "count", "0", "action"]
         );
+    }
+
+    #[test]
+    fn unknown_widget_hint_does_not_repeat_the_suggestion_phrase() {
+        let (code, hint, _) = classify("unknown widget `Buton`", "");
+        assert_eq!(code, "unknown_widget");
+        assert_eq!(hint, "hint: did you mean `Button`?");
     }
 }

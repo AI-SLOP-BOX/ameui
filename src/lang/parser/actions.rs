@@ -25,8 +25,8 @@ impl Parser {
         let mut file_read = None;
         let mut file_write = None;
 
-        self.allow_modifier_expressions = true;
         let prev = self.allow_modifier_expressions;
+        self.allow_modifier_expressions = true;
 
         while !self.at_symbol('}') {
             // Peek next token to determine if metadata option or assignment
@@ -554,9 +554,9 @@ impl Parser {
             return Err(self.error_here(message));
         }
         if slots.len() > 1 && slots.iter().any(|slot| slot.name == "children") {
-            return Err(self.error_here(
-                "a component cannot mix the default `slot` with named slots",
-            ));
+            return Err(
+                self.error_here("a component cannot mix the default `slot` with named slots")
+            );
         }
         Ok(Component {
             parameters,

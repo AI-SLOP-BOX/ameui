@@ -11,6 +11,24 @@ fn current_view_tree_version_matches_latest_schema_filename() {
     let schema: serde_json::Value =
         serde_json::from_str(schema_str).expect("v80 schema JSON is valid");
     assert!(schema.is_object());
+    let current_schema: serde_json::Value =
+        serde_json::from_str(include_str!("../../../schemas/ame-view-tree.schema.json"))
+            .expect("current schema JSON is valid");
+    assert_eq!(
+        current_schema, schema,
+        "current schema and v80 snapshot must describe the same contract"
+    );
+    let progress_morph = schema["$defs"]["viewKind"]["oneOf"]
+        .as_array()
+        .expect("viewKind variants")
+        .iter()
+        .find(|variant| variant["properties"]["type"]["const"] == "progress_morph")
+        .expect("progress_morph variant");
+    assert_eq!(
+        progress_morph["additionalProperties"],
+        serde_json::json!(false),
+        "progress_morph must reject unknown properties"
+    );
 }
 
 #[test]
