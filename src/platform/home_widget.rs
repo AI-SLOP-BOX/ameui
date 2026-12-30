@@ -21,7 +21,7 @@ impl HomeWidgetError {
 }
 
 /// Host bridge contract for sharing snapshot data with home-screen widgets.
-pub trait HomeWidgetBridge {
+pub trait HomeWidgetBridge: Send + Sync {
     /// Stores a UTF-8 snapshot value under `key` in the shared widget container.
     fn set_value(&self, key: &str, value: &str) -> Result<(), HomeWidgetError>;
 
@@ -33,6 +33,77 @@ pub trait HomeWidgetBridge {
 
     /// Requests the OS to reload widget timelines (all widgets when `None`).
     fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError>;
+}
+
+type HostHomeWidgetBridge = std::sync::Arc<dyn HomeWidgetBridge>;
+
+static HOST_HOME_WIDGET_BRIDGE: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostHomeWidgetBridge>>,
+> = std::sync::OnceLock::new();
+
+fn host_home_widget_slot() -> &'static std::sync::Mutex<Option<HostHomeWidgetBridge>> {
+    HOST_HOME_WIDGET_BRIDGE.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host home-screen widget bridge (for example an
+/// Android `AppWidgetManager` / `SharedPreferences` or iOS `WidgetKit` /
+/// App Group `UserDefaults` shim). Registering `None` clears the host bridge,
+/// causing [`NativeHomeWidgetBridge`] to return
+/// [`HomeWidgetError::Unsupported`].
+pub fn register_host_home_widget_bridge(bridge: Option<std::sync::Arc<dyn HomeWidgetBridge>>) {
+    if let Ok(mut slot) = host_home_widget_slot().lock() {
+        *slot = bridge;
+    }
+}
+
+/// Native home-widget bridge that forwards to the registered host adapter.
+///
+/// - Host adapter registered: forwards snapshot reads, writes, removals, and
+///   reload requests.
+/// - No adapter registered: returns explicit [`HomeWidgetError::Unsupported`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeHomeWidgetBridge;
+
+impl HomeWidgetBridge for NativeHomeWidgetBridge {
+    fn set_value(&self, key: &str, value: &str) -> Result<(), HomeWidgetError> {
+        let Ok(slot) = host_home_widget_slot().lock() else {
+            return Err(HomeWidgetError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(bridge) => bridge.set_value(key, value),
+            None => Err(HomeWidgetError::Unsupported),
+        }
+    }
+
+    fn get_value(&self, key: &str) -> Result<Option<String>, HomeWidgetError> {
+        let Ok(slot) = host_home_widget_slot().lock() else {
+            return Err(HomeWidgetError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(bridge) => bridge.get_value(key),
+            None => Err(HomeWidgetError::Unsupported),
+        }
+    }
+
+    fn remove_value(&self, key: &str) -> Result<(), HomeWidgetError> {
+        let Ok(slot) = host_home_widget_slot().lock() else {
+            return Err(HomeWidgetError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(bridge) => bridge.remove_value(key),
+            None => Err(HomeWidgetError::Unsupported),
+        }
+    }
+
+    fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError> {
+        let Ok(slot) = host_home_widget_slot().lock() else {
+            return Err(HomeWidgetError::Unsupported);
+        };
+        match slot.as_ref() {
+            Some(bridge) => bridge.reload(widget_kind),
+            None => Err(HomeWidgetError::Unsupported),
+        }
+    }
 }
 
 /// Stores a snapshot value and immediately requests a widget timeline reload.
@@ -71,35 +142,37 @@ impl HomeWidgetBridge for NoopHomeWidgetBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
     use std::collections::BTreeMap;
+    use std::sync::Mutex;
 
     #[derive(Default)]
     struct MemoryWidgetBridge {
-        store: RefCell<BTreeMap<String, String>>,
-        reloads: RefCell<Vec<Option<String>>>,
+        store: Mutex<BTreeMap<String, String>>,
+        reloads: Mutex<Vec<Option<String>>>,
     }
 
     impl HomeWidgetBridge for MemoryWidgetBridge {
         fn set_value(&self, key: &str, value: &str) -> Result<(), HomeWidgetError> {
             self.store
-                .borrow_mut()
+                .lock()
+                .unwrap()
                 .insert(key.to_owned(), value.to_owned());
             Ok(())
         }
 
         fn get_value(&self, key: &str) -> Result<Option<String>, HomeWidgetError> {
-            Ok(self.store.borrow().get(key).cloned())
+            Ok(self.store.lock().unwrap().get(key).cloned())
         }
 
         fn remove_value(&self, key: &str) -> Result<(), HomeWidgetError> {
-            self.store.borrow_mut().remove(key);
+            self.store.lock().unwrap().remove(key);
             Ok(())
         }
 
         fn reload(&self, widget_kind: Option<&str>) -> Result<(), HomeWidgetError> {
             self.reloads
-                .borrow_mut()
+                .lock()
+                .unwrap()
                 .push(widget_kind.map(str::to_owned));
             Ok(())
         }
@@ -114,7 +187,7 @@ mod tests {
         set_and_reload(&mem, "headline", "Sunny", Some("WeatherWidget")).unwrap();
         assert_eq!(mem.get_value("headline").unwrap(), Some("Sunny".to_owned()));
         assert_eq!(
-            mem.reloads.borrow().as_slice(),
+            mem.reloads.lock().unwrap().as_slice(),
             &[Some("WeatherWidget".to_owned())]
         );
         mem.remove_value("headline").unwrap();
