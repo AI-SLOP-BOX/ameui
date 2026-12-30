@@ -393,9 +393,11 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
             let script = windows_recent_docs_add_script(&normalized);
             let status = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .status()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
             if status.success() {
@@ -434,12 +436,14 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
             let status = std::process::Command::new("powershell")
                 .args([
                     "-NoProfile",
                     "-Command",
                     windows_recent_docs_clear_script(),
                 ])
+                .creation_flags(0x0800_0000)
                 .status()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
             if status.success() {
@@ -479,12 +483,14 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
             let output = std::process::Command::new("powershell")
                 .args([
                     "-NoProfile",
                     "-Command",
                     windows_recent_docs_list_script(),
                 ])
+                .creation_flags(0x0800_0000)
                 .output()
                 .map_err(|e| RecentDocsError::Backend(format!("powershell failed: {e}")))?;
             if !output.status.success() {
@@ -607,6 +613,22 @@ mod tests {
             self.0.borrow_mut().clear();
             Ok(())
         }
+    }
+
+    #[test]
+    fn windows_powershell_calls_hide_console_window() {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/platform/recent_docs.rs"
+        ));
+        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        let calls = production.matches(r#"Command::new("powershell")"#).count();
+        assert!(calls >= 3);
+        assert_eq!(
+            calls,
+            production.matches(".creation_flags(0x0800_0000)").count(),
+            "every Windows PowerShell call must set CREATE_NO_WINDOW"
+        );
     }
 
     #[test]

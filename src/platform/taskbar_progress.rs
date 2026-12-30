@@ -241,6 +241,7 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            use std::os::windows::process::CommandExt;
             let hwnd = std::env::var("AMEUI_TASKBAR_HWND")
                 .ok()
                 .and_then(|v| v.parse::<u64>().ok())
@@ -252,6 +253,7 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
             let script = windows_taskbar_progress_script(hwnd, state, clamped);
             let output = std::process::Command::new("powershell")
                 .args(["-NoProfile", "-Command", &script])
+                .creation_flags(0x0800_0000)
                 .output()
                 .map_err(|e| TaskbarProgressError::Backend(format!("powershell failed: {e}")))?;
             if output.status.success() {
@@ -365,6 +367,20 @@ mod tests {
             *self.items.borrow_mut() = items.to_vec();
             Ok(())
         }
+    }
+
+    #[test]
+    fn windows_powershell_calls_hide_console_window() {
+        let source = include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/platform/taskbar_progress.rs"
+        ));
+        let production = source.split("#[cfg(test)]").next().unwrap_or(source);
+        assert_eq!(
+            production.matches(r#"Command::new("powershell")"#).count(),
+            production.matches(".creation_flags(0x0800_0000)").count(),
+            "every Windows PowerShell call must set CREATE_NO_WINDOW"
+        );
     }
 
     #[test]
