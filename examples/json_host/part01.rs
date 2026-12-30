@@ -157,6 +157,9 @@ pub(crate) fn read_update(line: &str) -> Result<HostUpdate, Box<dyn std::error::
             let hex = raw
                 .as_str()
                 .ok_or("set_theme accent must be a #RRGGBB string")?;
+            if !hex.starts_with('#') {
+                return Err(format!("set_theme accent must be #RRGGBB, got {hex}").into());
+            }
             let rgb = ame_ui::view::hex_to_rgb(hex)
                 .ok_or_else(|| format!("set_theme accent must be #RRGGBB, got {hex}"))?;
             theme = theme.with_accent(vello::peniko::Color::from_rgb8(rgb[0], rgb[1], rgb[2]));
@@ -232,8 +235,8 @@ pub(crate) fn read_program_update(line: &str) -> Result<ProgramUpdate, Box<dyn s
             .and_then(serde_json::Value::as_str)
             .filter(|name| !name.is_empty())
             .ok_or("set_binding requires a non-empty name")?;
-        if !ame_identifier(name) {
-            return Err("set_binding name must be an Ame identifier".into());
+        if !ame_identifier(name) || name.len() > 128 {
+            return Err("set_binding name must be an Ame identifier up to 128 characters".into());
         }
         let json_value = value.get("value").ok_or("set_binding requires value")?;
         return Ok(ProgramUpdate::Binding {
@@ -262,6 +265,8 @@ pub(crate) fn decode_binding_value(
                     return Err("binding integer exceeds the cross-language safe range".into());
                 }
                 Value::Int(integer)
+            } else if value.is_u64() {
+                return Err("binding integer exceeds the cross-language safe range".into());
             } else {
                 let float = value.as_f64().ok_or("binding number is out of range")?;
                 if !float.is_finite() {

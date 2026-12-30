@@ -291,6 +291,40 @@ mod tests {
     }
 
     #[test]
+    fn program_updates_enforce_schema_name_and_integer_limits() {
+        let max_name = "a".repeat(128);
+        assert!(
+            read_program_update(&format!(
+                r#"{{"type":"set_binding","name":"{max_name}","value":1}}"#
+            ))
+            .is_ok()
+        );
+        let too_long = "a".repeat(129);
+        assert!(
+            read_program_update(&format!(
+                r#"{{"type":"set_binding","name":"{too_long}","value":1}}"#
+            ))
+            .is_err()
+        );
+        assert!(
+            read_program_update(
+                r#"{"type":"set_binding","name":"count","value":18446744073709551615}"#
+            )
+            .is_err()
+        );
+        assert!(
+            read_program_update(
+                r#"{"type":"set_binding","name":"count","value":9007199254740991}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            read_update(r#"{"type":"set_theme","theme":"dark","accent":"E98245"}"#).is_err(),
+            "accent must include the leading #"
+        );
+    }
+
+    #[test]
     fn typed_binding_updates_validate_type_and_rebuild_ame_tree() {
         let source = include_str!("../examples/host_bound_controls.ame");
         let mut program = ame_ui::lang::compile("host_bound_controls.ame", source).unwrap();

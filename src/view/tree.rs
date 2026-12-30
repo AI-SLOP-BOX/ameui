@@ -426,7 +426,9 @@ impl ViewTree {
                 }),
                 Some(new)
                     if old.node.kind != new.node.kind
-                        || old.node.dependencies != new.node.dependencies =>
+                        || old.node.dependencies != new.node.dependencies
+                        || old.node.modifiers != new.node.modifiers
+                        || old.node.accessibility != new.node.accessibility =>
                 {
                     changes.push(NodeChange {
                         identity: identity.clone(),
