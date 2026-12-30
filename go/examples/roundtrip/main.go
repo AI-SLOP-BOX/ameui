@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -107,7 +108,9 @@ func assertBinding(host *amehost.Host, name string, value any) {
 		fail(err)
 	}
 	var expected any
-	if err := json.Unmarshal(encoded, &expected); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	if err := decoder.Decode(&expected); err != nil {
 		fail(err)
 	}
 	if !reflect.DeepEqual(event["value"], expected) {
