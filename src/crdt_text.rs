@@ -116,7 +116,8 @@ impl CrdtText {
                     node.deleted = true;
                     node.delete_count = node.delete_count.saturating_add(1);
                 } else {
-                    *self.pending_deletes.entry(target).or_insert(0) += 1;
+                    let count = self.pending_deletes.entry(target).or_insert(0);
+                    *count = count.saturating_add(1);
                 }
             }
         }
@@ -260,6 +261,18 @@ mod tests {
         assert!(doc.undelete(id));
         assert_eq!(doc.text(), "A");
         assert!(!doc.undelete(id));
+    }
+
+    #[test]
+    fn pending_delete_count_saturates_instead_of_overflowing() {
+        let mut doc = CrdtText::new(1);
+        let target = OpId {
+            seq: 7,
+            client_id: 42,
+        };
+        doc.pending_deletes.insert(target, u32::MAX);
+        doc.apply(&TextOp::Delete { target });
+        assert_eq!(doc.pending_deletes.get(&target), Some(&u32::MAX));
     }
 
     #[test]

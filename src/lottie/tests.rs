@@ -204,6 +204,28 @@ fn layer_windows_and_invalid_documents() {
     );
 }
 
+/// A keyframe timestamp that overflows `f32` must be rejected, not turned
+/// into an infinite frame that poisons track sampling.
+#[test]
+fn non_finite_keyframe_timestamp_is_rejected() {
+    let json = r#"{
+        "ip": 0, "op": 10,
+        "layers": [{
+            "ty": 4, "nm": "huge-frame", "ip": 0, "op": 10,
+            "ks": {
+                "p": {"a": 1, "k": [
+                    {"t": 0, "s": [0, 0, 0]},
+                    {"t": 1e40, "s": [10, 10, 0]}
+                ]}
+            }
+        }]
+    }"#;
+    assert_eq!(
+        LottieView::from_json(json).unwrap_err(),
+        LottieError::NonFiniteValue("p")
+    );
+}
+
 /// Numbers that are valid JSON `f64` but overflow `f32` must fall back to
 /// finite defaults instead of poisoning parsed tracks with infinity.
 #[test]
