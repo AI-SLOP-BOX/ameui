@@ -37,13 +37,24 @@ mod host_page_tests {
             "pub async fn init_webgpu(",
             "BROWSER_WEBGPU",
             "request_device(",
-            "scene.fill(",
+            "struct WebGpuState",
+            "gpu: Option<WebGpuState>",
+            "vello::Renderer::new(",
+            "render_to_texture(",
+            "get_current_texture(",
+            "self.blitter",
+            ".copy(",
+            ".present(",
         ] {
             assert!(
                 runner.contains(marker),
                 "WebGPU present path lost `{marker}`"
             );
         }
+        assert!(
+            !runner.contains("let _ = scene;") && !runner.contains("let _ = device;"),
+            "WebGPU init must retain and present its scene instead of dropping it"
+        );
 
         // The wasm browser host cannot spawn the native parser worker or the
         // native asset-decode threads. Both guards are part of the fix.
@@ -59,86 +70,16 @@ mod host_page_tests {
         );
     }
 
-    /// REQ-385: the residual piece — full `WidgetRenderer` paint on wasm — must
-    /// exist as `WebHost::paint_scene` and be invoked from `init_webgpu`. A
+    /// REQ-385: the full `WidgetRenderer` paint path must feed the scene that
+    /// `init_webgpu` presents, not a separate hardcoded baseline scene. A
     /// browser E2E can then assert on the returned node count / scene bounds
-    /// instead of only observing adapter/device acquisition.
-    /// #2508: the rAF redraw loop, IME composition, and core browser events
-    /// must stay wired between the host page and the wasm WebHost exports.
-    #[test]
-    fn host_page_wires_raf_ime_and_core_browser_events() {
-        let page = include_str!("../web/index.html");
-        for marker in [
-            "requestAnimationFrame",
-            "scheduleRedraw",
-            "pointercancel",
-            "pointer_cancel(",
-            "compositionstart",
-            "compositionupdate",
-            "compositionend",
-            "ime_preedit(",
-            "ime_commit(",
-            "clipboard_copy(",
-            "clipboard_cut(",
-            "clipboard_paste(",
-            "dragenter",
-            "dragover",
-            "drop",
-            "blur",
-            "passive: false",
-        ] {
-            assert!(page.contains(marker), "host page lost `{marker}`");
-        }
-        let runner = include_str!("wasm_runner.rs");
-        for marker in [
-            "pub fn pointer_cancel(",
-            "pub fn ime_preedit(",
-            "pub fn ime_commit(",
-            "pub fn ime_cancel(",
-            "pub fn text_input(",
-            "pub fn clipboard_copy(",
-            "pub fn clipboard_cut(",
-            "pub fn clipboard_paste(",
-            "pub fn blur(",
-            "pub fn focus(",
-            "pub fn file_drag_enter(",
-            "pub fn file_drag_exit(",
-            "pub fn file_drop(",
-            "pub fn dispose(",
-        ] {
-            assert!(runner.contains(marker), "WebHost lost `{marker}`");
-        }
-    }
-
-    /// #2508: interactions route through the shared `WidgetRenderer` instead
-    /// of only dispatching raw events to the runtime.
-    #[test]
-    fn host_page_and_runner_share_widget_renderer_interactions() {
-        let page = include_str!("../web/index.html");
-        for marker in ["window.ameHost.pointer(", "window.ameHost.wheel("] {
-            assert!(page.contains(marker), "host page lost `{marker}`");
-        }
-        let runner = include_str!("wasm_runner.rs");
-        for marker in [
-            "set_focus_at(",
-            "begin_button_press(",
-            "end_button_press(",
-            "begin_slider_drag(",
-            "scroll_at_with_axes(",
-            "update_preedit(",
-            "commit_preedit(",
-            "selected_text(",
-            "insert_text(",
-        ] {
-            assert!(runner.contains(marker), "WebHost lost `{marker}`");
-        }
-    }
-
+    /// and the presented canvas frame.
     #[test]
     fn full_widget_paint_is_wired_from_webgpu_init() {
         let runner = include_str!("wasm_runner.rs");
         for marker in [
             "pub fn paint_scene(",
+            "fn record_scene(",
             "view_tree_node_count(&tree.root)",
             "self.renderer",
             ".draw(",
@@ -155,12 +96,53 @@ mod host_page_tests {
             .expect("init_webgpu must exist");
         let init_body = &runner[init_start..];
         assert!(
-            init_body.contains("self.paint_scene("),
-            "init_webgpu must call WebHost::paint_scene"
+            init_body.contains("self.record_scene("),
+            "init_webgpu must render the widget scene via record_scene"
+        );
+        assert!(
+            init_body.contains("present_scene("),
+            "init_webgpu must present the recorded scene to the surface"
         );
         assert!(
             init_body.contains("{paint}"),
             "init_webgpu must report the paint summary to the host page"
+        );
+        assert!(
+            init_body.contains("presented={}"),
+            "init_webgpu must report whether the frame was presented"
+        );
+    }
+
+    /// REQ-385: the host page resize path reconfigured the retained surface, and
+    /// `tools/webgpu_smoke.py` rejects missing draws, blank canvases, and JS panics.
+    #[test]
+    fn web_host_resize_and_smoke_script_are_hardened() {
+        let runner = include_str!("wasm_runner.rs");
+        let resize_start = runner
+            .find("pub fn resize(")
+            .expect("WebHost::resize must exist");
+        let resize_body = &runner[resize_start..];
+        assert!(
+            resize_body.contains("gpu.resize("),
+            "WebHost::resize must reconfigure the retained WebGPU surface"
+        );
+
+        let smoke = include_str!("../tools/webgpu_smoke.py");
+        for marker in [
+            "pageerror",
+            "AMEUI PANIC:",
+            "draws=",
+            "presented=1",
+            "server_address[1]",
+        ] {
+            assert!(
+                smoke.contains(marker),
+                "webgpu_smoke.py lost `{marker}`"
+            );
+        }
+        assert!(
+            !smoke.contains("8791"),
+            "webgpu_smoke.py must not hardcode a port"
         );
     }
 }

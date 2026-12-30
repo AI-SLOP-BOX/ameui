@@ -14,8 +14,7 @@
     #status { font-size: 12px; opacity: 0.8; }
     #stage { display: flex; justify-content: center; align-items: flex-start;
              padding: 16px; }
-    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff;
-             box-shadow: 0 8px 32px rgba(0,0,0,0.4); outline: none; touch-action: none; }
+    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
   </style>
 </head>
 <body>
@@ -27,55 +26,20 @@
     <button id="run">Compile</button>
     <span id="status">idle</span>
   </div>
-  <div id="stage"><canvas id="ame-canvas" width="480" height="240" tabindex="0"></canvas></div>
+  <div id="stage"><canvas id="ame-canvas" width="480" height="240"></canvas></div>
   <script type="module">
     // The wasm-bindgen glue is produced by `wasm-bindgen --target web`.
     // Framework-free host: compile a .ame program, size the canvas to the
-    // device pixel ratio, acquire a real WebGPU device through
-    // WebHost.init_webgpu(), then repaint on requestAnimationFrame after
-    // pointer, wheel, keyboard, IME, clipboard, drag/drop, and resize input.
-    import init, { WebHost, js_resize_canvas } from './pkg/ame_ui.js';
+    // device pixel ratio, then acquire a real WebGPU device and record a Vello
+    // scene through WebHost.init_webgpu() (REQ-385 present path).
+    import init, { WebHost, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
 
     const status = document.getElementById('status');
     const source = document.getElementById('source');
-    const run = document.getElementById('run');
     const canvas = document.getElementById('ame-canvas');
 
     const LOGICAL_WIDTH = 480;
     const LOGICAL_HEIGHT = 240;
-
-    let rafId = 0;
-    let dirty = false;
-
-    function scheduleRedraw() {
-      if (!window.ameHost) return;
-      dirty = true;
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        if (!dirty || !window.ameHost) return;
-        dirty = false;
-        try {
-          const summary = window.ameHost.paint_scene(canvas);
-          window.ameFrameCount = (window.ameFrameCount || 0) + 1;
-          status.textContent = `frame ${summary}`;
-        } catch (error) {
-          status.textContent = `render error: ${error}`;
-        }
-      });
-    }
-
-    function disposeHost() {
-      if (rafId) {
-        cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      dirty = false;
-      if (window.ameHost) {
-        window.ameHost.dispose();
-        window.ameHost = null;
-      }
-    }
 
     function fit() {
       const dpr = window.devicePixelRatio || 1;
@@ -86,176 +50,93 @@
         ? window.ameHost.resize(canvas, logicalW, logicalH, dpr)
         : js_resize_canvas(canvas, logicalW, logicalH, dpr);
       status.textContent = `logical ${logicalW}x${logicalH} physical ${physical[0]}x${physical[1]} @${dpr}x`;
-      scheduleRedraw();
-      return physical;
-    }
-
-    function toLogical(event) {
-      const rect = canvas.getBoundingClientRect();
-      return window.ameHost.to_logical(event.clientX, event.clientY, rect.left, rect.top);
     }
 
     try {
       await init();
       fit();
       window.addEventListener('resize', fit);
-      window.addEventListener('beforeunload', disposeHost);
-
-      canvas.addEventListener('pointerdown', (event) => {
+      canvas.tabIndex = 0;
+      const toLogical = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        return window.ameHost.to_logical(e.clientX, e.clientY, rect.left, rect.top);
+      };
+      canvas.addEventListener('pointerdown', (e) => {
         if (!window.ameHost) return;
-        canvas.focus({ preventScroll: true });
-        try { canvas.setPointerCapture(event.pointerId); } catch {}
-        const [x, y] = toLogical(event);
-        if (window.ameHost.pointer(event.button, x, y, true)) event.preventDefault();
-        scheduleRedraw();
+        canvas.focus();
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer(e.button, x, y, true);
       });
-      canvas.addEventListener('pointermove', (event) => {
+      canvas.addEventListener('pointerup', (e) => {
         if (!window.ameHost) return;
-        const [x, y] = toLogical(event);
-        if (window.ameHost.pointer_move(x, y)) event.preventDefault();
-        scheduleRedraw();
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer(e.button, x, y, false);
       });
-      canvas.addEventListener('pointerup', (event) => {
+      canvas.addEventListener('pointermove', (e) => {
         if (!window.ameHost) return;
-        try { canvas.releasePointerCapture(event.pointerId); } catch {}
-        const [x, y] = toLogical(event);
-        if (window.ameHost.pointer(event.button, x, y, false)) event.preventDefault();
-        scheduleRedraw();
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer_move(x, y);
       });
-      canvas.addEventListener('pointercancel', (event) => {
+      canvas.addEventListener('pointercancel', (e) => {
         if (!window.ameHost) return;
-        try { canvas.releasePointerCapture(event.pointerId); } catch {}
-        if (window.ameHost.pointer_cancel()) event.preventDefault();
-        scheduleRedraw();
+        const [x, y] = toLogical(e);
+        window.ameHost.pointer_cancel(e.button, x, y);
       });
-      canvas.addEventListener('wheel', (event) => {
+      canvas.addEventListener('wheel', (e) => {
         if (!window.ameHost) return;
-        const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
-        if (window.ameHost.wheel(event.deltaX * modeScale, event.deltaY * modeScale)) {
-          event.preventDefault();
-        }
-        scheduleRedraw();
+        e.preventDefault();
+        const modeScale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
+        window.ameHost.wheel(e.deltaX * modeScale, e.deltaY * modeScale);
       }, { passive: false });
-      canvas.addEventListener('keydown', (event) => {
+      canvas.addEventListener('blur', () => window.ameHost?.blur());
+      canvas.addEventListener('compositionstart', (e) => window.ameHost?.ime_preedit(e.data || ''));
+      canvas.addEventListener('compositionupdate', (e) => window.ameHost?.ime_preedit(e.data || ''));
+      canvas.addEventListener('compositionend', (e) => {
         if (!window.ameHost) return;
-        if (window.ameHost.key_composed(
-          event.key, event.code, !!event.isComposing, true, !!event.repeat,
-          event.shiftKey, event.ctrlKey, event.altKey, event.metaKey)) {
-          event.preventDefault();
+        window.ameHost.ime_preedit('');
+        if (e.data) window.ameHost.ime_commit(e.data);
+      });
+      canvas.addEventListener('dragover', (e) => e.preventDefault());
+      canvas.addEventListener('drop', (e) => e.preventDefault());
+      canvas.addEventListener('keydown', (e) => {
+        if (!window.ameHost) return;
+        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, true, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+      });
+      canvas.addEventListener('keyup', (e) => {
+        if (!window.ameHost) return;
+        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, false, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+      });
+      let animationHandle = 0;
+      function scheduleFrame() {
+        if (animationHandle || !window.ameHost) return;
+        animationHandle = requestAnimationFrame(() => {
+          animationHandle = 0;
+          try {
+            if (window.ameHost) window.ameHost.paint_scene(canvas);
+          } catch (e) {
+            status.textContent = `paint error: ${e}`;
+          }
+        });
+      }
+      for (const target of [canvas, window]) {
+        for (const name of ['pointerdown','pointerup','pointermove','pointercancel','wheel','keydown','keyup','compositionend','blur','drop']) {
+          target.addEventListener(name, () => scheduleFrame(), { passive: true });
         }
-        scheduleRedraw();
-      });
-      canvas.addEventListener('keyup', (event) => {
-        if (!window.ameHost) return;
-        if (window.ameHost.key_composed(
-          event.key, event.code, !!event.isComposing, false, !!event.repeat,
-          event.shiftKey, event.ctrlKey, event.altKey, event.metaKey)) {
-          event.preventDefault();
-        }
-        scheduleRedraw();
-      });
-      canvas.addEventListener('compositionstart', () => {
-        if (!window.ameHost) return;
-        window.ameHost.ime_preedit('', undefined, undefined);
-      });
-      canvas.addEventListener('compositionupdate', (event) => {
-        if (!window.ameHost) return;
-        window.ameHost.ime_preedit(event.data || '', undefined, undefined);
-        scheduleRedraw();
-      });
-      canvas.addEventListener('compositionend', (event) => {
-        if (!window.ameHost) return;
-        window.ameHost.ime_commit(event.data || '');
-        scheduleRedraw();
-      });
-      canvas.addEventListener('beforeinput', (event) => {
-        if (!window.ameHost || event.isComposing) return;
-        if (event.inputType === 'insertText' && event.data) {
-          if (window.ameHost.text_input(event.data)) event.preventDefault();
-          scheduleRedraw();
-        }
-      });
-      canvas.addEventListener('copy', (event) => {
-        if (!window.ameHost) return;
-        const text = window.ameHost.clipboard_copy();
-        if (text !== undefined && text !== null) {
-          event.clipboardData.setData('text/plain', text);
-          event.preventDefault();
-        }
-      });
-      canvas.addEventListener('cut', (event) => {
-        if (!window.ameHost) return;
-        const text = window.ameHost.clipboard_cut();
-        if (text !== undefined && text !== null) {
-          event.clipboardData.setData('text/plain', text);
-          event.preventDefault();
-          scheduleRedraw();
-        }
-      });
-      canvas.addEventListener('paste', (event) => {
-        if (!window.ameHost) return;
-        const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
-        if (window.ameHost.clipboard_paste(text)) {
-          event.preventDefault();
-          scheduleRedraw();
-        }
-      });
-      canvas.addEventListener('blur', () => {
-        if (!window.ameHost) return;
-        if (window.ameHost.blur()) scheduleRedraw();
-      });
-      canvas.addEventListener('focus', () => {
-        if (!window.ameHost) return;
-        window.ameHost.focus();
-        scheduleRedraw();
-      });
-      canvas.addEventListener('dragenter', (event) => {
-        if (!window.ameHost || !event.dataTransfer) return;
-        event.preventDefault();
-        const file = event.dataTransfer.files && event.dataTransfer.files[0];
-        if (file) {
-          const [x, y] = toLogical(event);
-          window.ameHost.file_drag_enter(file.name, x, y);
-          scheduleRedraw();
-        }
-      });
-      canvas.addEventListener('dragover', (event) => {
-        if (!window.ameHost) return;
-        event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-      });
-      canvas.addEventListener('dragleave', () => {
-        if (!window.ameHost) return;
-        window.ameHost.file_drag_exit();
-        scheduleRedraw();
-      });
-      canvas.addEventListener('drop', (event) => {
-        if (!window.ameHost) return;
-        event.preventDefault();
-        const files = event.dataTransfer ? Array.from(event.dataTransfer.files) : [];
-        if (!files.length) return;
-        const [x, y] = toLogical(event);
-        for (const file of files) window.ameHost.file_drop(file.name, x, y);
-        scheduleRedraw();
-      });
-
-      run.addEventListener('click', async () => {
+      }
+      document.getElementById('run').addEventListener('click', async () => {
         try {
-          disposeHost();
           const host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
           window.ameHost = host;
-          window.ameFrameCount = 0;
           fit();
           const summary = await host.init_webgpu(canvas);
+          scheduleFrame();
           status.textContent = `webgpu ${summary}`;
-          scheduleRedraw();
-        } catch (error) {
-          disposeHost();
-          status.textContent = `error: ${error}`;
+        } catch (e) {
+          status.textContent = `error: ${e}`;
         }
       });
-    } catch (error) {
-      status.textContent = `wasm init failed: ${error}`;
+    } catch (e) {
+      status.textContent = `wasm init failed: ${e}`;
     }
   </script>
 </body>

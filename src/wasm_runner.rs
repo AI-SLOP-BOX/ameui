@@ -113,6 +113,173 @@ pub fn js_resize_canvas(
     vec![w, h]
 }
 
+/// Retained WebGPU state for the browser canvas: the surface, device, Vello
+/// renderer, and the intermediate `Rgba8Unorm` target Vello computes into
+/// before blitting to the swapchain. Keeping it on the host lets `resize`
+/// reconfigure the surface and lets `paint_scene` present real frames.
+struct WebGpuState {
+    surface: vello::wgpu::Surface<'static>,
+    device: vello::wgpu::Device,
+    queue: vello::wgpu::Queue,
+    config: vello::wgpu::SurfaceConfiguration,
+    renderer: vello::Renderer,
+    target_texture: vello::wgpu::Texture,
+    target_view: vello::wgpu::TextureView,
+    blitter: vello::wgpu::util::TextureBlitter,
+}
+
+fn create_render_target(
+    device: &vello::wgpu::Device,
+    width: u32,
+    height: u32,
+) -> (vello::wgpu::Texture, vello::wgpu::TextureView) {
+    let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
+        label: Some("ame-ui web render target"),
+        size: vello::wgpu::Extent3d {
+            width: width.max(1),
+            height: height.max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: vello::wgpu::TextureDimension::D2,
+        format: vello::wgpu::TextureFormat::Rgba8Unorm,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
+    (texture, view)
+}
+
+impl WebGpuState {
+    fn new(
+        surface: vello::wgpu::Surface<'static>,
+        device: vello::wgpu::Device,
+        queue: vello::wgpu::Queue,
+        config: vello::wgpu::SurfaceConfiguration,
+        renderer: vello::Renderer,
+        blitter: vello::wgpu::util::TextureBlitter,
+        width: u32,
+        height: u32,
+    ) -> Self {
+        let (target_texture, target_view) = create_render_target(&device, width, height);
+        Self {
+            surface,
+            device,
+            queue,
+            config,
+            renderer,
+            target_texture,
+            target_view,
+            blitter,
+        }
+    }
+
+    fn resize(&mut self, width: u32, height: u32) {
+        let width = width.max(1);
+        let height = height.max(1);
+        if self.config.width == width && self.config.height == height {
+            return;
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        let (texture, view) = create_render_target(&self.device, width, height);
+        self.target_texture = texture;
+        self.target_view = view;
+    }
+
+    fn present_scene(
+        &mut self,
+        scene: &vello::Scene,
+        background: vello::peniko::Color,
+    ) -> Result<bool, JsValue> {
+        use vello::wgpu;
+        let width = self.config.width;
+        let height = self.config.height;
+        if width == 0 || height == 0 {
+            return Ok(false);
+        }
+
+        // Vello requires a non-empty resource patch table; mirror the native
+        // engine's keepalive so solid-only scenes still rasterize.
+        static KEEPALIVE: std::sync::OnceLock<vello::peniko::ImageData> =
+            std::sync::OnceLock::new();
+        let mut keepalive_scene;
+        let active_scene = if scene.encoding().resources.patches.is_empty() {
+            let image = KEEPALIVE.get_or_init(|| vello::peniko::ImageData {
+                data: vello::peniko::Blob::new(std::sync::Arc::new([0u8; 4])),
+                format: vello::peniko::ImageFormat::Rgba8,
+                alpha_type: vello::peniko::ImageAlphaType::Alpha,
+                width: 1,
+                height: 1,
+            });
+            keepalive_scene = vello::Scene::new();
+            keepalive_scene.append(scene, None);
+            keepalive_scene.draw_image(image, vello::kurbo::Affine::translate((-16.0, -16.0)));
+            &keepalive_scene
+        } else {
+            scene
+        };
+
+        self.renderer
+            .render_to_texture(
+                &self.device,
+                &self.queue,
+                active_scene,
+                &self.target_view,
+                &vello::RenderParams {
+                    base_color: background,
+                    width,
+                    height,
+                    antialiasing_method: vello::AaConfig::Area,
+                },
+            )
+            .map_err(|e| JsValue::from_str(&format!("vello render_to_texture failed: {e}")))?;
+
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&self.device, &self.config);
+                match self.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(frame)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+                    other => {
+                        return Err(JsValue::from_str(&format!(
+                            "surface unavailable after reconfigure: {other:?}"
+                        )));
+                    }
+                }
+            }
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => {
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                return Err(JsValue::from_str("surface lost during present"));
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                return Err(JsValue::from_str("surface validation error during present"));
+            }
+        };
+
+        let frame_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("ame-ui web present blit"),
+            });
+        self.blitter
+            .copy(&self.device, &mut encoder, &self.target_view, &frame_view);
+        self.queue.submit([encoder.finish()]);
+        self.queue.present(frame);
+        Ok(true)
+    }
+}
+
 /// Browser host that owns a compiled runtime, a retained widget renderer, and
 /// DOM event dispatch state.
 ///
@@ -125,11 +292,9 @@ pub struct WebHost {
     runtime: crate::lang::AmeRuntime,
     renderer: crate::widgets::WidgetRenderer,
     states: crate::state::ViewStateStore,
-    last_view_tree: Option<std::sync::Arc<crate::view::ViewTree>>,
-    pointer_pos: (f64, f64),
-    dragging_slider: bool,
     dpr: f64,
     logical_size: Option<(u32, u32)>,
+    gpu: Option<WebGpuState>,
 }
 
 #[wasm_bindgen]
@@ -144,54 +309,15 @@ impl WebHost {
             runtime,
             renderer: crate::widgets::WidgetRenderer::new(),
             states: crate::state::StateContext::default().view_state_store(),
-            last_view_tree: None,
-            pointer_pos: (0.0, 0.0),
-            dragging_slider: false,
             dpr,
             logical_size: None,
+            gpu: None,
         })
     }
 
     fn dispatch(&mut self, event: crate::event::AmeEvent) {
         use crate::app::App;
         self.runtime.on_event(&event);
-    }
-
-    fn activate_control(&mut self, id: crate::view::ViewId) {
-        self.dispatch(crate::event::AmeEvent::ButtonClicked(id));
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            crate::event::action_invoked(tree, id, crate::event::ActionKind::ButtonPress, None)
-        }) {
-            self.dispatch(action);
-        }
-    }
-
-    fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {
-        self.dispatch(crate::event::AmeEvent::SliderChanged { target: id, value });
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            crate::event::action_invoked(
-                tree,
-                id,
-                crate::event::ActionKind::SliderChange,
-                Some(crate::event::ActionValue::Number(f64::from(value))),
-            )
-        }) {
-            self.dispatch(action);
-        }
-    }
-
-    fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
-        self.dispatch(crate::event::AmeEvent::TextFieldChanged(id, value.clone()));
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            crate::event::action_invoked(
-                tree,
-                id,
-                crate::event::ActionKind::TextChange,
-                Some(crate::event::ActionValue::Text(value)),
-            )
-        }) {
-            self.dispatch(action);
-        }
     }
 
     /// Resize the backing canvas for the given CSS logical viewport and DPR,
@@ -207,6 +333,9 @@ impl WebHost {
         self.dpr = normalize_dpr(dpr);
         self.logical_size = Some((logical_width.max(1), logical_height.max(1)));
         let (w, h) = resize_canvas(canvas, logical_width, logical_height, self.dpr);
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.resize(w, h);
+        }
         vec![w, h]
     }
 
@@ -217,226 +346,53 @@ impl WebHost {
         vec![x, y]
     }
 
-    /// Route a pointer down/up through shared `WidgetRenderer` hit-testing,
-    /// focus, slider drag, and single-fire button action dispatch. Returns
-    /// `true` when the event was consumed by a widget interaction.
-    pub fn pointer(&mut self, button: i16, x: f64, y: f64, pressed: bool) -> bool {
+    /// Dispatch a pointer down/up (DOM button number, logical x/y, pressed).
+    pub fn pointer(&mut self, button: i16, x: f64, y: f64, pressed: bool) {
         use crate::dom_event_map::{dom_pointer_down, dom_pointer_up};
-        self.pointer_pos = (x, y);
-        let mut consumed = false;
-        if button == 0 {
-            if pressed {
-                let focused = self.renderer.set_focus_at(x, y);
-                if let Some((id, value)) = self.renderer.begin_slider_drag(x, y) {
-                    self.dragging_slider = true;
-                    self.notify_slider_change(id, value);
-                    consumed = true;
-                } else if self.renderer.begin_button_press(x, y).is_some() {
-                    consumed = true;
-                } else {
-                    consumed = focused;
-                }
-            } else if self.dragging_slider {
-                self.dragging_slider = false;
-                if let Some((id, value)) = self.renderer.end_slider_drag() {
-                    self.notify_slider_change(id, value);
-                }
-                consumed = true;
-            } else if let Some(id) = self.renderer.end_button_press(x, y) {
-                self.activate_control(id);
-                consumed = true;
-            }
-        }
         let event = if pressed {
             dom_pointer_down(button, x, y)
         } else {
             dom_pointer_up(button, x, y)
         };
         self.dispatch(event);
-        consumed
     }
 
-    /// Route a pointer move, updating an active slider drag when captured.
-    /// Returns `true` when consumed by an active drag.
-    pub fn pointer_move(&mut self, x: f64, y: f64) -> bool {
+    /// Dispatch a pointer move (logical x/y).
+    pub fn pointer_move(&mut self, x: f64, y: f64) {
         use crate::dom_event_map::dom_pointer_move;
-        self.pointer_pos = (x, y);
-        let mut consumed = false;
-        if self.dragging_slider {
-            if let Some((id, value)) = self.renderer.update_slider_drag(x, y) {
-                self.notify_slider_change(id, value);
-            }
-            consumed = true;
-        }
         self.dispatch(dom_pointer_move(x, y));
-        consumed
     }
 
-    /// Cancel any in-flight button press or slider drag (e.g. `pointercancel`)
-    /// and release the pointer at its last known position.
-    pub fn pointer_cancel(&mut self) -> bool {
-        let mut canceled = self.renderer.cancel_button_press();
-        if self.dragging_slider {
-            self.dragging_slider = false;
-            if let Some((id, value)) = self.renderer.cancel_slider_drag() {
-                self.notify_slider_change(id, value);
-            }
-            canceled = true;
-        }
-        let (x, y) = self.pointer_pos;
-        self.dispatch(crate::dom_event_map::dom_pointer_cancel(0, x, y));
-        canceled
-    }
-
-    /// Route wheel deltas through `WidgetRenderer::scroll_at_with_axes` at the
-    /// last pointer position. Returns `true` when a scroll container
-    /// consumed the wheel so the host page can `preventDefault()`.
-    pub fn wheel(&mut self, delta_x: f64, delta_y: f64) -> bool {
+    /// Dispatch a wheel event (logical deltas).
+    pub fn wheel(&mut self, delta_x: f64, delta_y: f64) {
         use crate::dom_event_map::dom_wheel;
-        let (x, y) = self.pointer_pos;
-        let event = dom_wheel(delta_x, delta_y);
-        let (scroll_x, scroll_y) = match event {
-            crate::event::AmeEvent::Scroll { delta_x, delta_y } => (delta_x, delta_y),
-            _ => (delta_x, -delta_y),
-        };
-        let consumed = self
-            .renderer
-            .scroll_at_with_axes(x, y, scroll_x, scroll_y, false);
-        self.dispatch(event);
-        consumed
+        self.dispatch(dom_wheel(delta_x, delta_y));
     }
 
-    /// Update IME composition pre-edit text on the focused editable control.
-    pub fn ime_preedit(
-        &mut self,
-        text: &str,
-        cursor_start: Option<u32>,
-        cursor_end: Option<u32>,
-    ) -> bool {
-        let cursor_range = match (cursor_start, cursor_end) {
-            (Some(start), Some(end)) => Some((start as usize, end as usize)),
-            _ => None,
-        };
-        let consumed = self.renderer.update_preedit(text.to_owned(), cursor_range);
-        self.dispatch(crate::dom_event_map::dom_ime_preedit(text, cursor_range));
-        consumed
+    /// Forward IME composition text from the browser.
+    pub fn ime_preedit(&mut self, text: &str) {
+        self.dispatch(crate::event::AmeEvent::ImePreedit {
+            text: text.to_owned(),
+            cursor_range: None,
+        });
     }
 
-    /// Commit IME composition text into the focused editable control.
-    pub fn ime_commit(&mut self, text: &str) -> bool {
-        let mut consumed = false;
-        if let Some((id, value)) = self.renderer.commit_preedit() {
-            self.notify_text_change(id, value);
-            consumed = true;
-        } else if !text.is_empty()
-            && let Some((id, value)) = self.renderer.insert_text(text)
-        {
-            self.notify_text_change(id, value);
-            consumed = true;
-        }
-        self.dispatch(crate::dom_event_map::dom_ime_commit(text));
-        consumed
+    /// Forward a committed IME composition string.
+    pub fn ime_commit(&mut self, text: &str) {
+        self.dispatch(crate::event::AmeEvent::ImeCommit(text.to_owned()));
     }
 
-    /// Cancel active IME pre-edit text (composition cancelled or lost).
-    pub fn ime_cancel(&mut self) -> bool {
-        self.renderer.cancel_preedit()
+    /// Cancel an active pointer gesture when the browser sends pointercancel.
+    pub fn pointer_cancel(&mut self, button: i16, x: f64, y: f64) {
+        self.dispatch(crate::dom_event_map::dom_pointer_up(button, x, y));
     }
 
-    /// Route DOM `beforeinput` text insertion directly to the focused field.
-    pub fn text_input(&mut self, text: &str) -> bool {
-        if text.is_empty() {
-            return false;
-        }
-        if let Some((id, value)) = self.renderer.insert_text(text) {
-            self.notify_text_change(id, value);
-            true
-        } else {
-            false
-        }
+    /// Notify the runtime that the canvas lost focus.
+    pub fn blur(&mut self) {
+        self.dispatch(crate::event::AmeEvent::Focused(false));
     }
 
-    /// Return selected text for a DOM `copy` event.
-    pub fn clipboard_copy(&mut self) -> Option<String> {
-        self.renderer.selected_text()
-    }
-
-    /// Return selected text for a DOM `cut` event and delete the selection.
-    pub fn clipboard_cut(&mut self) -> Option<String> {
-        let text = self.renderer.selected_text()?;
-        if let Some((id, value)) = self.renderer.delete_selection() {
-            self.notify_text_change(id, value);
-        }
-        Some(text)
-    }
-
-    /// Insert pasted text from a DOM `paste` event into the focused field.
-    pub fn clipboard_paste(&mut self, text: &str) -> bool {
-        let (kept, _) = crate::cap_policy::clamp_paste_text(text);
-        if kept.is_empty() {
-            return false;
-        }
-        if let Some((id, value)) = self.renderer.insert_text(kept) {
-            self.notify_text_change(id, value);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Release pointer/IME captures and notify focus loss for a DOM `blur`.
-    pub fn blur(&mut self) -> bool {
-        let had_preedit = self.renderer.cancel_preedit();
-        let mut released = self.renderer.cancel_button_press();
-        if self.dragging_slider {
-            self.dragging_slider = false;
-            if let Some((id, value)) = self.renderer.cancel_slider_drag() {
-                self.notify_slider_change(id, value);
-            }
-            released = true;
-        }
-        self.dispatch(crate::dom_event_map::dom_blur());
-        had_preedit || released
-    }
-
-    /// Notify focus gain for a DOM `focus`.
-    pub fn focus(&mut self) {
-        self.dispatch(crate::dom_event_map::dom_focus());
-    }
-
-    /// Track a dragged file over the canvas (DOM `dragenter`).
-    pub fn file_drag_enter(&mut self, path: &str, x: f64, y: f64) {
-        self.renderer
-            .update_external_file_drag(path.to_owned(), x, y);
-        self.dispatch(crate::dom_event_map::dom_file_drag_entered(path, x, y));
-    }
-
-    /// Clear the drag overlay when the pointer leaves the canvas.
-    pub fn file_drag_exit(&mut self) {
-        self.renderer.clear_external_file_drag();
-        self.dispatch(crate::dom_event_map::dom_file_drag_exited());
-    }
-
-    /// Dispatch a dropped file from a DOM `drop` event.
-    pub fn file_drop(&mut self, path: &str, x: f64, y: f64) {
-        self.renderer.cancel_pointer_drag();
-        self.renderer.clear_external_file_drag();
-        self.dispatch(crate::dom_event_map::dom_file_dropped(path, x, y));
-    }
-
-    /// Release any active captures before replacing or tearing down the host.
-    pub fn dispose(&mut self) {
-        let _ = self.renderer.cancel_preedit();
-        let _ = self.renderer.cancel_button_press();
-        if self.dragging_slider {
-            self.dragging_slider = false;
-            let _ = self.renderer.cancel_slider_drag();
-        }
-    }
-
-    /// Dispatch an IME-aware key event with DOM primitives, including focus
-    /// traversal, focused-button activation, and single-character text input.
-    /// Returns `true` when consumed by widget interaction semantics.
+    /// Dispatch an IME-aware key event with DOM primitives.
     #[allow(clippy::too_many_arguments)]
     pub fn key_composed(
         &mut self,
@@ -449,31 +405,8 @@ impl WebHost {
         ctrl: bool,
         alt: bool,
         meta: bool,
-    ) -> bool {
+    ) {
         use crate::dom_event_map::{ComposedKeyInput, dom_key_composed};
-        if is_composing {
-            return false;
-        }
-        let mut consumed = false;
-        if pressed && !ctrl && !alt && !meta {
-            match key {
-                "Tab" => {
-                    consumed = self.renderer.move_focus(shift);
-                }
-                "Enter" | " " => {
-                    consumed = self.renderer.press_focused_button();
-                }
-                s if s.chars().count() == 1 => {
-                    if let Some((id, value)) = self.renderer.insert_text(s) {
-                        self.notify_text_change(id, value);
-                        consumed = true;
-                    }
-                }
-                _ => {}
-            }
-        } else if !pressed && (key == "Enter" || key == " ") {
-            consumed = self.renderer.release_focused_button();
-        }
         if let Some(event) = dom_key_composed(ComposedKeyInput {
             key,
             code: code.as_deref(),
@@ -487,7 +420,6 @@ impl WebHost {
         }) {
             self.dispatch(event);
         }
-        consumed
     }
 
     /// Dispatch a key event with DOM primitives.
@@ -501,22 +433,20 @@ impl WebHost {
         ctrl: bool,
         alt: bool,
         meta: bool,
-    ) -> bool {
-        self.key_composed(key, None, false, pressed, repeat, shift, ctrl, alt, meta)
+    ) {
+        use crate::dom_event_map::dom_key;
+        self.dispatch(dom_key(key, pressed, repeat, shift, ctrl, alt, meta));
     }
 
     /// Lower the compiled runtime's view tree and run the full
     /// [`crate::widgets::WidgetRenderer::draw`] into a Vello [`vello::Scene`].
     ///
-    /// No GPU surface is presented here: the scene is recorded at the canvas'
-    /// logical pixel size so a browser host (or an E2E smoke test) can prove
-    /// the real widget paint path runs on wasm. The renderer is owned by the
-    /// host, so layout/paint caches are reused on subsequent calls.
-    ///
-    /// Returns a summary of the painted tree and scene, e.g.
-    /// `nodes=3 bounds=0,0,480x240 draws=12`.
-    pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
-        install_panic_hook();
+    /// Returns the recorded scene, the runtime background color, and a summary
+    /// of the painted tree, e.g. `nodes=3 bounds=0,0,480x240 draws=12`.
+    fn record_scene(
+        &mut self,
+        canvas: &web_sys::HtmlCanvasElement,
+    ) -> Result<(vello::Scene, vello::peniko::Color, String), JsValue> {
         let (width, height) = self
             .logical_size
             .unwrap_or_else(|| logical_canvas_size(canvas, self.dpr));
@@ -524,7 +454,7 @@ impl WebHost {
 
         let tree = self
             .runtime
-            .view_tree_arc()
+            .view_tree()
             .map_err(|d| JsValue::from_str(&format!("view tree failed: {d:?}")))?;
         let node_count = view_tree_node_count(&tree.root);
 
@@ -545,16 +475,29 @@ impl WebHost {
             )
             .map_err(|error| JsValue::from_str(&format!("widget paint failed: {error}")))?;
 
-        self.last_view_tree = Some(tree);
-        Ok(format!(
+        let summary = format!(
             "nodes={node_count} bounds=0,0,{width}x{height} draws={}",
             scene.encoding().draw_tags.len()
-        ))
+        );
+        Ok((scene, theme.background, summary))
     }
 
-    /// Acquire a WebGPU adapter + device against `canvas` and record one frame
-    /// of the loaded app. Returns a capability summary (adapter + surface), or
-    /// an error if WebGPU is unavailable. This is the WebGPU present path of
+    /// Record the loaded view tree into a Vello scene and, when WebGPU has been
+    /// initialized, present it to the canvas. Returns the paint summary, e.g.
+    /// `nodes=3 bounds=0,0,480x240 draws=12`.
+    pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
+        install_panic_hook();
+        let (scene, background, summary) = self.record_scene(canvas)?;
+        if let Some(gpu) = self.gpu.as_mut() {
+            gpu.present_scene(&scene, background)?;
+        }
+        Ok(summary)
+    }
+
+    /// Acquire a WebGPU adapter, device, surface, and Vello renderer against
+    /// `canvas`, render the loaded app's widget scene, and present one frame.
+    /// Returns a capability summary (adapter + surface + paint stats), or an
+    /// error if WebGPU is unavailable. This is the WebGPU present path of
     /// REQ-385: on a browser with WebGPU (incl. headless Chromium/SwiftShader)
     /// this exercises the real GPU device + full paint pipeline end-to-end.
     pub async fn init_webgpu(
@@ -607,44 +550,35 @@ impl WebHost {
             color_space: wgpu::SurfaceColorSpace::default(),
         };
         surface.configure(&device, &config);
-        let _ = &queue;
+        let renderer = vello::Renderer::new(
+            &device,
+            vello::RendererOptions {
+                use_cpu: false,
+                antialiasing_support: [vello::AaConfig::Area].into_iter().collect(),
+                num_init_threads: None,
+                pipeline_cache: None,
+            },
+        )
+        .map_err(|e| JsValue::from_str(&format!("vello renderer init failed: {e}")))?;
+        let blitter = wgpu::util::TextureBlitter::new(&device, format);
+        self.gpu = Some(WebGpuState::new(
+            surface, device, queue, config, renderer, blitter, surf_w, surf_h,
+        ));
 
-        // Run the full widget paint path on wasm against the loaded view tree.
-        // The compile/tree lowering inside `paint_scene` builds a real view tree
-        // in the browser; this is the residual slice that drives the same
-        // retained `WidgetRenderer` the native window uses into a Vello scene.
-        let paint = self.paint_scene(&canvas)?;
-
-        // A baseline Vello scene recorded against the acquired WebGPU device.
-        // This keeps the raw GPU-facing primitive path exercised independently
-        // of widget paint (background + accent bar), just like the native
-        // host's render-failure frame.
-        use vello::kurbo::{Affine, Rect};
-        use vello::peniko::{Color, Fill};
-        let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
-        let mut scene = vello::Scene::new();
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgb8(20, 21, 23),
-            None,
-            &Rect::new(0.0, 0.0, width, height),
-        );
-        scene.fill(
-            Fill::NonZero,
-            Affine::IDENTITY,
-            Color::from_rgb8(220, 72, 42),
-            None,
-            &Rect::new(0.0, 0.0, width, 4.0_f64.min(height)),
-        );
-        let _ = device;
-        let _ = scene;
+        // Run the full widget paint path on wasm against the loaded view tree,
+        // then rasterize it with Vello and present the swapchain frame.
+        let (scene, background, paint) = self.record_scene(&canvas)?;
+        let presented = match self.gpu.as_mut() {
+            Some(gpu) => gpu.present_scene(&scene, background)?,
+            None => false,
+        };
         Ok(format!(
-            "adapter={} backend={:?} surface={}x{} {paint}",
+            "adapter={} backend={:?} surface={}x{} presented={} {paint}",
             if info.name.is_empty() { "unknown" } else { info.name.as_str() },
             info.backend,
-            canvas.width(),
-            canvas.height()
+            surf_w,
+            surf_h,
+            u8::from(presented)
         ))
     }
 }
