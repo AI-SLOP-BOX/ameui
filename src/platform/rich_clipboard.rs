@@ -441,6 +441,56 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn stage_rtf_clipboard_files(
+    rtf: &str,
+    plain_fallback: Option<&str>,
+) -> Result<
+    (
+        crate::atomic_file::TempFileGuard,
+        Option<crate::atomic_file::TempFileGuard>,
+    ),
+    String,
+> {
+    use crate::atomic_file::{TempFileGuard, create_private_temp_file};
+    use std::io::Write as _;
+
+    let parent = std::env::temp_dir();
+    let (rtf_path, mut rtf_file) = create_private_temp_file(&parent, "ameui-rtf-", ".rtf")
+        .map_err(|error| format!("could not stage the RTF clipboard payload: {error}"))?;
+    let rtf_guard = TempFileGuard::new(rtf_path);
+    rtf_file
+        .write_all(rtf.as_bytes())
+        .map_err(|error| format!("could not stage the RTF clipboard payload: {error}"))?;
+    rtf_file
+        .sync_all()
+        .map_err(|error| format!("could not stage the RTF clipboard payload: {error}"))?;
+    drop(rtf_file);
+    let plain_guard = match plain_fallback {
+        Some(text) => {
+            let (plain_path, mut plain_file) =
+                create_private_temp_file(&parent, "ameui-rtf-", ".txt").map_err(|error| {
+                    format!("could not stage the RTF plain-text fallback: {error}")
+                })?;
+            let guard = TempFileGuard::new(plain_path);
+            plain_file
+                .write_all(text.as_bytes())
+                .map_err(|error| {
+                    format!("could not stage the RTF plain-text fallback: {error}")
+                })?;
+            plain_file
+                .sync_all()
+                .map_err(|error| {
+                    format!("could not stage the RTF plain-text fallback: {error}")
+                })?;
+            drop(plain_file);
+            Some(guard)
+        }
+        None => None,
+    };
+    Ok((rtf_guard, plain_guard))
+}
+
 /// Writes RTF (and an optional plain-text fallback) to the native desktop clipboard.
 pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -461,47 +511,31 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
     }
     #[cfg(target_os = "windows")]
     {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
-        let base = std::env::temp_dir().join(format!("ameui-rtf-{}-{stamp}", std::process::id()));
-        let rtf_path = base.with_extension("rtf");
-        let plain_path = base.with_extension("txt");
-        let write_result = (|| -> Result<(), String> {
-            std::fs::write(&rtf_path, rtf.as_bytes())
-                .map_err(|error| format!("could not stage the RTF clipboard payload: {error}"))?;
-            let rtf_path = powershell_single_quoted(&rtf_path);
-            let text_setup = match plain_fallback {
-                Some(text) => {
-                    std::fs::write(&plain_path, text.as_bytes()).map_err(|error| {
-                        format!("could not stage the RTF plain-text fallback: {error}")
-                    })?;
-                    let plain_path = powershell_single_quoted(&plain_path);
-                    format!(
-                        "$d.SetText([System.IO.File]::ReadAllText('{plain_path}', [System.Text.Encoding]::UTF8)); "
-                    )
-                }
-                None => String::new(),
-            };
-            let script = format!(
-                "Add-Type -AssemblyName System.Windows.Forms; $bytes = [System.IO.File]::ReadAllBytes('{rtf_path}'); $ms = New-Object System.IO.MemoryStream; $ms.Write($bytes, 0, $bytes.Length); $d = New-Object System.Windows.Forms.DataObject; $d.SetData('Rich Text Format', $ms); {text_setup}[System.Windows.Forms.Clipboard]::SetDataObject($d, $true)"
-            );
-            let output = super::cli_runner::powershell_command(&script)
-                .run()
-                .map_err(|error| format!("powershell could not be launched: {error}"))?;
-            if output.status.success() {
-                Ok(())
-            } else {
-                Err(format!(
-                    "Windows RTF clipboard write failed: {}",
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ))
+        let (rtf_guard, plain_guard) = stage_rtf_clipboard_files(rtf, plain_fallback)?;
+        let rtf_path = powershell_single_quoted(rtf_guard.path());
+        let text_setup = match &plain_guard {
+            Some(guard) => {
+                let plain_path = powershell_single_quoted(guard.path());
+                format!(
+                    "$d.SetText([System.IO.File]::ReadAllText('{plain_path}', [System.Text.Encoding]::UTF8)); "
+                )
             }
-        })();
-        let _ = std::fs::remove_file(&rtf_path);
-        let _ = std::fs::remove_file(&plain_path);
-        write_result
+            None => String::new(),
+        };
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $bytes = [System.IO.File]::ReadAllBytes('{rtf_path}'); $ms = New-Object System.IO.MemoryStream; $ms.Write($bytes, 0, $bytes.Length); $d = New-Object System.Windows.Forms.DataObject; $d.SetData('Rich Text Format', $ms); {text_setup}[System.Windows.Forms.Clipboard]::SetDataObject($d, $true)"
+        );
+        let output = super::cli_runner::powershell_command(&script)
+            .run()
+            .map_err(|error| format!("powershell could not be launched: {error}"))?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Windows RTF clipboard write failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ))
+        }
     }
     #[cfg(target_os = "linux")]
     {
@@ -558,6 +592,35 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stages_rtf_clipboard_files_privately_and_cleans_up() {
+        let (rtf_guard, plain_guard) =
+            stage_rtf_clipboard_files("{\\rtf1 hi}", Some("plain fallback")).unwrap();
+        let rtf_path = rtf_guard.path().to_path_buf();
+        let plain_path = plain_guard.as_ref().unwrap().path().to_path_buf();
+        assert_ne!(rtf_path, plain_path);
+        assert_eq!(
+            std::fs::read_to_string(&rtf_path).unwrap(),
+            "{\\rtf1 hi}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&plain_path).unwrap(),
+            "plain fallback"
+        );
+        let file_name = rtf_path.file_name().unwrap().to_string_lossy();
+        assert!(file_name.starts_with("ameui-rtf-"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&rtf_path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        drop(plain_guard);
+        drop(rtf_guard);
+        assert!(!rtf_path.exists());
+        assert!(!plain_path.exists());
+    }
 
     #[test]
     fn validates_payload_size_and_blank_input() {
