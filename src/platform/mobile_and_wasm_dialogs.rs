@@ -71,11 +71,13 @@ pub(crate) enum AndroidDialogKind {
 
 type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
 
-type PendingDialogEntry = (std::thread::ThreadId, PendingDialogSlot);
-static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogEntry>>> =
+static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
-static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(0x414D);
+// Activity request codes are 16-bit in Android's ActivityManager.
+const ANDROID_REQUEST_CODE_BASE: i32 = 0x414D;
+const ANDROID_REQUEST_CODE_MAX: i32 = 0x7FFF;
+static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(ANDROID_REQUEST_CODE_BASE);
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 static ANDROID_RESULT_BRIDGE_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -93,22 +95,30 @@ pub(crate) fn android_activity_result_bridge_enabled() -> bool {
 }
 
 pub(crate) fn allocate_android_request_code() -> i32 {
-    let code = NEXT_ANDROID_REQUEST_CODE.fetch_add(1, Ordering::Relaxed);
-    if code <= 0 {
-        NEXT_ANDROID_REQUEST_CODE.store(0x414E, Ordering::Relaxed);
-        0x414D
-    } else {
-        code
-    }
+    NEXT_ANDROID_REQUEST_CODE
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
+            Some(
+                if (ANDROID_REQUEST_CODE_BASE..=ANDROID_REQUEST_CODE_MAX).contains(&code) {
+                    code + 1
+                } else {
+                    ANDROID_REQUEST_CODE_BASE + 1
+                },
+            )
+        })
+        .map(|code| {
+            if (ANDROID_REQUEST_CODE_BASE..=ANDROID_REQUEST_CODE_MAX).contains(&code) {
+                code
+            } else {
+                ANDROID_REQUEST_CODE_BASE
+            }
+        })
+        .unwrap_or(ANDROID_REQUEST_CODE_BASE)
 }
 
 pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialogSlot {
     let slot = Arc::new((Mutex::new(None), Condvar::new()));
     if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
-        map.insert(
-            request_code,
-            (std::thread::current().id(), Arc::clone(&slot)),
-        );
+        map.insert(request_code, Arc::clone(&slot));
     }
     slot
 }
@@ -118,7 +128,7 @@ fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> 
         .lock()
         .ok()
         .and_then(|mut map| map.remove(&request_code));
-    let Some((_, slot)) = slot else {
+    let Some(slot) = slot else {
         return false;
     };
     let (lock, cvar) = &*slot;
@@ -158,17 +168,12 @@ pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> 
 
 /// Cancels and removes all pending Android [`NativeFileDialog`] requests on host teardown.
 pub fn cancel_all_android_file_dialogs() -> usize {
-    let current_thread = std::thread::current().id();
     let slots: Vec<PendingDialogSlot> = PENDING_ANDROID_DIALOGS
         .lock()
         .map(|mut map| {
-            let keys: Vec<i32> = map
-                .iter()
-                .filter(|(_, (owner, _))| *owner == current_thread)
-                .map(|(code, _)| *code)
-                .collect();
+            let keys: Vec<i32> = map.keys().copied().collect();
             keys.into_iter()
-                .filter_map(|code| map.remove(&code).map(|(_, slot)| slot))
+                .filter_map(|code| map.remove(&code))
                 .collect()
         })
         .unwrap_or_default();
@@ -219,82 +224,95 @@ pub(crate) mod android {
             }
         }
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let action_name = match kind {
-                AndroidDialogKind::PickFile | AndroidDialogKind::PickFiles => {
-                    "android.intent.action.OPEN_DOCUMENT"
-                }
-                AndroidDialogKind::SaveFile => "android.intent.action.CREATE_DOCUMENT",
-                AndroidDialogKind::PickFolder => "android.intent.action.OPEN_DOCUMENT_TREE",
-            };
-            let action_jstr = env.new_string(action_name)?;
-            let intent = env.new_object(
-                jni_str!("android/content/Intent"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&action_jstr)],
-            )?;
-            if kind != AndroidDialogKind::PickFolder {
-                let category = env.new_string("android.intent.category.OPENABLE")?;
-                env.call_method(
-                    &intent,
-                    jni_str!("addCategory"),
-                    jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
-                    &[JValue::Object(&category)],
-                )?;
-                let (primary_mime, extra_mimes) = android_mime_spec_for_filters(dialog.filters());
-                let mime = env.new_string(primary_mime)?;
-                env.call_method(
-                    &intent,
-                    jni_str!("setType"),
-                    jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
-                    &[JValue::Object(&mime)],
-                )?;
-                if !extra_mimes.is_empty() {
-                    let key = env.new_string("android.intent.extra.MIME_TYPES")?;
-                    let len = i32::try_from(extra_mimes.len())
-                        .map_err(|_| JniErr("too many MIME types".to_owned()))?;
-                    let arr =
-                        env.new_object_array(len, jni_str!("java/lang/String"), JObject::null())?;
-                    for (idx, m) in extra_mimes.iter().enumerate() {
-                        let s = env.new_string(*m)?;
-                        arr.set_element(env, idx, &s)?;
+            let result = (|| -> Result<(), JniErr> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let action_name = match kind {
+                    AndroidDialogKind::PickFile | AndroidDialogKind::PickFiles => {
+                        "android.intent.action.OPEN_DOCUMENT"
                     }
+                    AndroidDialogKind::SaveFile => "android.intent.action.CREATE_DOCUMENT",
+                    AndroidDialogKind::PickFolder => "android.intent.action.OPEN_DOCUMENT_TREE",
+                };
+                let action_jstr = env.new_string(action_name)?;
+                let intent = env.new_object(
+                    jni_str!("android/content/Intent"),
+                    jni_sig!("(Ljava/lang/String;)V"),
+                    &[JValue::Object(&action_jstr)],
+                )?;
+                if kind != AndroidDialogKind::PickFolder {
+                    let category = env.new_string("android.intent.category.OPENABLE")?;
+                    env.call_method(
+                        &intent,
+                        jni_str!("addCategory"),
+                        jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+                        &[JValue::Object(&category)],
+                    )?;
+                    let (primary_mime, extra_mimes) =
+                        android_mime_spec_for_filters(dialog.filters());
+                    let mime = env.new_string(primary_mime)?;
+                    env.call_method(
+                        &intent,
+                        jni_str!("setType"),
+                        jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+                        &[JValue::Object(&mime)],
+                    )?;
+                    if !extra_mimes.is_empty() {
+                        let key = env.new_string("android.intent.extra.MIME_TYPES")?;
+                        let len = i32::try_from(extra_mimes.len())
+                            .map_err(|_| JniErr("too many MIME types".to_owned()))?;
+                        let arr = env.new_object_array(
+                            len,
+                            jni_str!("java/lang/String"),
+                            JObject::null(),
+                        )?;
+                        for (idx, m) in extra_mimes.iter().enumerate() {
+                            let s = env.new_string(*m)?;
+                            arr.set_element(env, idx, &s)?;
+                        }
+                        env.call_method(
+                            &intent,
+                            jni_str!("putExtra"),
+                            jni_sig!(
+                                "(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;"
+                            ),
+                            &[JValue::Object(&key), JValue::Object(&arr)],
+                        )?;
+                    }
+                }
+                if kind == AndroidDialogKind::PickFiles {
+                    let key = env.new_string("android.intent.extra.ALLOW_MULTIPLE")?;
                     env.call_method(
                         &intent,
                         jni_str!("putExtra"),
-                        jni_sig!("(Ljava/lang/String;[Ljava/lang/String;)Landroid/content/Intent;"),
-                        &[JValue::Object(&key), JValue::Object(&arr)],
+                        jni_sig!("(Ljava/lang/String;Z)Landroid/content/Intent;"),
+                        &[JValue::Object(&key), JValue::Bool(true)],
                     )?;
                 }
-            }
-            if kind == AndroidDialogKind::PickFiles {
-                let key = env.new_string("android.intent.extra.ALLOW_MULTIPLE")?;
+                if kind == AndroidDialogKind::SaveFile
+                    && let Some(file_name) = dialog.file_name()
+                {
+                    let key = env.new_string("android.intent.extra.TITLE")?;
+                    let value = env.new_string(file_name)?;
+                    env.call_method(
+                        &intent,
+                        jni_str!("putExtra"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+                        &[JValue::Object(&key), JValue::Object(&value)],
+                    )?;
+                }
                 env.call_method(
-                    &intent,
-                    jni_str!("putExtra"),
-                    jni_sig!("(Ljava/lang/String;Z)Landroid/content/Intent;"),
-                    &[JValue::Object(&key), JValue::Bool(true)],
+                    &*activity,
+                    jni_str!("startActivityForResult"),
+                    jni_sig!("(Landroid/content/Intent;I)V"),
+                    &[JValue::Object(&intent), JValue::Int(request_code)],
                 )?;
+                Ok(())
+            })();
+            if result.is_err() {
+                // Leave no pending Java exception on the attached event-loop thread.
+                env.exception_clear();
             }
-            if kind == AndroidDialogKind::SaveFile
-                && let Some(file_name) = dialog.file_name()
-            {
-                let key = env.new_string("android.intent.extra.TITLE")?;
-                let value = env.new_string(file_name)?;
-                env.call_method(
-                    &intent,
-                    jni_str!("putExtra"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
-                    &[JValue::Object(&key), JValue::Object(&value)],
-                )?;
-            }
-            env.call_method(
-                &*activity,
-                jni_str!("startActivityForResult"),
-                jni_sig!("(Landroid/content/Intent;I)V"),
-                &[JValue::Object(&intent), JValue::Int(request_code)],
-            )?;
-            Ok(())
+            result
         })
         .map_err(|error| error.0)
     }
