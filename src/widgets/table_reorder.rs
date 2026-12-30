@@ -31,25 +31,32 @@ impl WidgetRenderer {
 
     /// Begin a reorder drag from the row under `(x, y)`.
     pub fn begin_row_reorder(&mut self, x: f32, y: f32) -> bool {
-        if !y.is_finite() {
+        if !x.is_finite() || !y.is_finite() {
             return false;
         }
-        let group = self
+        let Some(group) = self
             .selection_bounds
             .iter()
-            .find(|bounds| crate::table_reorder::row_at(y, &[(bounds.y, bounds.height)]).is_some())
-            .map(|bounds| group_hash(&bounds.group));
-        let rows = self.painted_rows(group);
+            .rev()
+            .find(|bounds| {
+                x >= bounds.x
+                    && x <= bounds.x + bounds.width
+                    && crate::table_reorder::row_at(y, &[(bounds.y, bounds.height)]).is_some()
+            })
+            .map(|bounds| group_hash(&bounds.group))
+        else {
+            return false;
+        };
+        let rows = self.painted_rows(Some(group));
         let Some(from) = crate::table_reorder::row_at(y, &rows) else {
             return false;
         };
         self.row_reorder = Some(RowReorderDrag {
             from,
             to: from,
-            group,
+            group: Some(group),
         });
         self.invalidate_paint_cache();
-        let _ = x;
         true
     }
 

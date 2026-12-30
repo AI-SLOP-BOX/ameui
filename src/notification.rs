@@ -220,19 +220,19 @@ impl ToastQueue {
         let message = message.into();
         let now = Instant::now();
         self.dismiss_expired(now);
-        // Debounce adjacent duplicates: reset the timer of a matching tone+
-        // message created within one second instead of queueing twice.
-        if let Some(tail) = self.entries.back_mut()
-            && tail.tone == tone
-            && tail.message == message
-            && tail.priority == priority
-            && tail.retry_action == retry_action
-            && tail.cancel_action == cancel_action
-            && tail.age(now) < Duration::from_millis(1_000)
-        {
-            tail.created_at = now;
-            tail.duration = duration;
-            return tail.id;
+        // Debounce duplicates: reset the timer of a matching tone+message
+        // created within one second instead of queueing twice.
+        if let Some(existing) = self.entries.iter_mut().find(|entry| {
+            entry.tone == tone
+                && entry.message == message
+                && entry.priority == priority
+                && entry.retry_action == retry_action
+                && entry.cancel_action == cancel_action
+                && entry.age(now) < Duration::from_millis(1_000)
+        }) {
+            existing.created_at = now;
+            existing.duration = duration;
+            return existing.id;
         }
         let id = self.next_id;
         self.next_id += 1;
@@ -344,6 +344,16 @@ mod tests {
         let second = queue.push("Saved", ToastTone::Success);
         assert_eq!(first, second);
         assert_eq!(queue.len(), 1);
+    }
+
+    #[test]
+    fn toast_queue_debounces_duplicate_even_when_not_at_tail() {
+        let mut queue = ToastQueue::default();
+        let first = queue.push("Saved", ToastTone::Success);
+        queue.push("Other", ToastTone::Info);
+        let duplicate = queue.push("Saved", ToastTone::Success);
+        assert_eq!(first, duplicate);
+        assert_eq!(queue.len(), 2);
     }
 
     #[test]

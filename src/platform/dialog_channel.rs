@@ -238,6 +238,9 @@ impl<T> FileDialogRegistry<T> {
 
     /// Registers a handle for lifecycle-scoped cancellation.
     pub fn register(&self, handle: &FileDialogHandle<T>) {
+        if handle.is_cancelled() || handle.is_completed() {
+            return;
+        }
         let mut guard = self
             .handles
             .lock()
@@ -574,6 +577,26 @@ mod tests {
         assert!(cancelled.is_empty());
         cancelled.push(DialogOutcome::Picked(PathBuf::from("/tmp/late.txt")));
         assert!(cancelled.is_empty());
+    }
+
+    #[test]
+    fn registry_skips_cancelled_and_completed_handles() {
+        let registry = FileDialogRegistry::<DialogOutcome>::new();
+        let cancelled = FileDialogHandle::<DialogOutcome>::new();
+        cancelled.cancel();
+        registry.register(&cancelled);
+        assert!(registry.is_empty());
+
+        let completed = FileDialogHandle::<DialogOutcome>::new();
+        completed.push(DialogOutcome::Cancelled);
+        registry.register(&completed);
+        assert!(registry.is_empty());
+
+        let pending = FileDialogHandle::<DialogOutcome>::new();
+        registry.register(&pending);
+        assert_eq!(registry.len(), 1);
+        assert_eq!(registry.cancel_all(), 1);
+        assert!(pending.is_cancelled());
     }
 
     #[test]
