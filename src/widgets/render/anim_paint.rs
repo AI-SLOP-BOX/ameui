@@ -148,7 +148,7 @@ impl WidgetRenderer {
     /// paint walk: each text leaf whose final text matches a matched cluster
     /// receives a paint-only Y shift. Layout boxes stay untouched.
     pub fn set_text_reflow(&mut self, plan: ReflowPlan, t: f32) {
-        let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 1.0 };
+        let t = if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) };
         self.text_reflow = Some((plan, t));
     }
 
@@ -441,5 +441,44 @@ mod tests {
             renderer.active_paint_override(),
             Some(PaintOverride::new(-12.0, 0.5))
         );
+    }
+}
+
+#[cfg(test)]
+mod text_reflow_time_tests {
+    use super::*;
+    use crate::fluid_reflow::{Cluster, Point, RunId, match_clusters};
+
+    #[test]
+    fn non_finite_reflow_time_uses_fluid_reflow_endpoint_rules() {
+        let key = ClusterKey::new(RunId::inline(0), 0, "animated");
+        let plan = match_clusters(
+            &[Cluster::new(key.clone(), Point::new(0.0, 96.0))],
+            &[Cluster::new(key, Point::new(0.0, 48.0))],
+        );
+        let tree = crate::view::View::Card(vec![crate::view::View::Text(
+            "animated".to_owned(),
+        )])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let text_node = &tree.root.children[0];
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_text_reflow(plan, f32::NAN);
+        assert_eq!(renderer.text_reflow_shift(text_node), 48.0);
+        renderer.set_text_reflow(
+            match_clusters(
+                &[Cluster::new(
+                    ClusterKey::new(RunId::inline(0), 0, "animated"),
+                    Point::new(0.0, 96.0),
+                )],
+                &[Cluster::new(
+                    ClusterKey::new(RunId::inline(0), 0, "animated"),
+                    Point::new(0.0, 48.0),
+                )],
+            ),
+            f32::NEG_INFINITY,
+        );
+        assert_eq!(renderer.text_reflow_shift(text_node), 48.0);
     }
 }

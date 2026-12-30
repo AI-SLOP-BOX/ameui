@@ -50,6 +50,22 @@ pub struct LayoutBox {
     pub size: Size<f32>,
 }
 
+fn non_negative_finite(value: f32) -> f32 {
+    if value.is_finite() {
+        value.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn unit_finite(value: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// Builds and computes a Flexbox tree for one frame or retained view tree.
 #[derive(Default)]
 pub struct LayoutTree {
@@ -65,6 +81,12 @@ impl LayoutTree {
     #[cfg(test)]
     pub(crate) fn style_of(&self, node: taffy::NodeId) -> Option<&taffy::style::Style> {
         self.tree.style(node).ok()
+    }
+
+    /// Clone a node's existing style so callers can update measured fields
+    /// without dropping constraints the parent already attached to the node.
+    pub(crate) fn style_clone(&self, node: taffy::NodeId) -> Option<Style> {
+        self.tree.style(node).ok().cloned()
     }
 
     pub fn new_leaf(&mut self, style: Style) -> Result<NodeId, LayoutError> {
@@ -177,20 +199,25 @@ impl LayoutTree {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         style.position = taffy::style::Position::Absolute;
         style.inset = taffy::geometry::Rect {
-            left: taffy::style::LengthPercentageAuto::length(x.max(0.0)),
-            top: taffy::style::LengthPercentageAuto::length(y.max(0.0)),
+            left: taffy::style::LengthPercentageAuto::length(non_negative_finite(x)),
+            top: taffy::style::LengthPercentageAuto::length(non_negative_finite(y)),
             right: taffy::style::LengthPercentageAuto::auto(),
             bottom: taffy::style::LengthPercentageAuto::auto(),
         };
         style.size = LayoutSize {
-            width: taffy::style::Dimension::length(width.max(0.0)),
-            height: taffy::style::Dimension::length(height.max(0.0)),
+            width: taffy::style::Dimension::length(non_negative_finite(width)),
+            height: taffy::style::Dimension::length(non_negative_finite(height)),
         };
         style.min_size = LayoutSize {
             width: length(0.0),
             height: length(0.0),
         };
+        style.max_size = LayoutSize {
+            width: taffy::style::LengthPercentageAuto::auto(),
+            height: taffy::style::LengthPercentageAuto::auto(),
+        };
         style.flex_grow = 0.0;
+        style.flex_shrink = 0.0;
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
@@ -201,7 +228,7 @@ impl LayoutTree {
         fraction: f32,
     ) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.flex_basis = taffy::style::Dimension::percent(fraction.clamp(0.0, 1.0));
+        style.flex_basis = taffy::style::Dimension::percent(unit_finite(fraction));
         style.flex_grow = 0.0;
         style.flex_shrink = 1.0;
         self.tree.set_style(node, style).map_err(Into::into)
@@ -228,11 +255,15 @@ impl LayoutTree {
         height: f32,
     ) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.size.width = taffy::style::Dimension::length(width.max(0.0));
-        style.size.height = taffy::style::Dimension::length(height.max(0.0));
+        style.size.width = taffy::style::Dimension::length(non_negative_finite(width));
+        style.size.height = taffy::style::Dimension::length(non_negative_finite(height));
         style.min_size = LayoutSize {
             width: length(0.0),
             height: length(0.0),
+        };
+        style.max_size = LayoutSize {
+            width: taffy::style::LengthPercentageAuto::auto(),
+            height: taffy::style::LengthPercentageAuto::auto(),
         };
         if style.flex_grow > 0.0 {
             style.flex_grow = 0.0;
@@ -282,8 +313,10 @@ impl LayoutTree {
         height: f32,
     ) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.max_size.width = taffy::style::LengthPercentageAuto::percent(width.clamp(0.0, 1.0));
-        style.max_size.height = taffy::style::LengthPercentageAuto::percent(height.clamp(0.0, 1.0));
+        style.max_size.width =
+            taffy::style::LengthPercentageAuto::percent(unit_finite(width));
+        style.max_size.height =
+            taffy::style::LengthPercentageAuto::percent(unit_finite(height));
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
@@ -335,6 +368,16 @@ impl LayoutTree {
             width: taffy::style::Dimension::percent(1.0),
             height: taffy::style::Dimension::percent(1.0),
         };
+        style.min_size = LayoutSize {
+            width: length(0.0),
+            height: length(0.0),
+        };
+        style.max_size = LayoutSize {
+            width: taffy::style::LengthPercentageAuto::auto(),
+            height: taffy::style::LengthPercentageAuto::auto(),
+        };
+        style.flex_grow = 0.0;
+        style.flex_shrink = 0.0;
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
@@ -367,12 +410,16 @@ impl LayoutTree {
         min_item_width: f32,
         max_item_width: Option<f32>,
     ) -> Result<bool, LayoutError> {
+        let min_item_width = non_negative_finite(min_item_width);
         let track = match max_item_width {
             Some(maximum) => taffy::prelude::minmax(
                 taffy::prelude::length(min_item_width),
-                taffy::prelude::length(maximum),
+                taffy::prelude::length(non_negative_finite(maximum)),
             ),
-            None => taffy::prelude::fr(1.0),
+            None => taffy::prelude::minmax(
+                taffy::prelude::length(min_item_width),
+                taffy::prelude::fr(1.0),
+            ),
         };
         let tracks = vec![track; count];
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
@@ -392,15 +439,18 @@ impl LayoutTree {
         node: NodeId,
         height: f32,
     ) -> Result<bool, LayoutError> {
+        let height = non_negative_finite(height);
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         let min_h = taffy::style::LengthPercentageAuto::length(height);
         if style.size.height == taffy::style::Dimension::length(height)
             && style.min_size.height == min_h
+            && style.flex_shrink == 0.0
         {
             return Ok(false);
         }
         style.size.height = taffy::style::Dimension::length(height);
         style.min_size.height = min_h;
+        style.flex_shrink = 0.0;
         self.tree
             .set_style(node, style)
             .map_err(LayoutError::from)?;
@@ -408,11 +458,13 @@ impl LayoutTree {
     }
 
     pub fn set_fixed_width(&mut self, node: NodeId, width: f32) -> Result<bool, LayoutError> {
+        let width = non_negative_finite(width);
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         let fixed = taffy::style::LengthPercentageAuto::length(width);
         if style.size.width == taffy::style::Dimension::length(width)
             && style.min_size.width == fixed
             && style.max_size.width == fixed
+            && style.flex_shrink == 0.0
         {
             return Ok(false);
         }
@@ -439,16 +491,13 @@ impl LayoutTree {
     }
 
     pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
-        let height = if height.is_finite() {
-            height.max(0.0)
-        } else {
-            0.0
-        };
+        let height = non_negative_finite(height);
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         let fixed = taffy::style::LengthPercentageAuto::length(height);
         if style.size.height == taffy::style::Dimension::length(height)
             && style.min_size.height == fixed
             && style.max_size.height == fixed
+            && style.flex_shrink == 0.0
         {
             return Ok(false);
         }
@@ -470,7 +519,7 @@ impl LayoutTree {
         horizontal: bool,
     ) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.flex_grow = weight;
+        style.flex_grow = non_negative_finite(weight);
         style.flex_shrink = 1.0;
         style.flex_basis = taffy::style::Dimension::length(0.0);
         if horizontal {
@@ -479,6 +528,26 @@ impl LayoutTree {
         } else {
             style.size.height = taffy::style::Dimension::auto();
             style.min_size.height = taffy::style::LengthPercentageAuto::length(0.0);
+        }
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    /// Makes a bounded node consume its weighted share without erasing the
+    /// explicit minimum that `LayoutLimits` contributes to the size pass.
+    pub fn set_grow_item_preserving_min(
+        &mut self,
+        node: NodeId,
+        weight: f32,
+        horizontal: bool,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.flex_grow = non_negative_finite(weight);
+        style.flex_shrink = 1.0;
+        style.flex_basis = taffy::style::Dimension::length(0.0);
+        if horizontal {
+            style.size.width = taffy::style::Dimension::auto();
+        } else {
+            style.size.height = taffy::style::Dimension::auto();
         }
         self.tree.set_style(node, style).map_err(Into::into)
     }
@@ -726,4 +795,126 @@ fn multi_grow_row_preserves_proportional_weights_in_definite_width() {
     let w1 = tree.layout(grow1).unwrap().size.width;
     assert!((w2 - 200.0).abs() < 0.5, "expected 200.0, got {w2}");
     assert!((w1 - 100.0).abs() < 0.5, "expected 100.0, got {w1}");
+}
+
+#[test]
+fn grid_min_track_width_survives_without_max_item_width() {
+    let mut tree = LayoutTree::new();
+    let child = tree
+        .new_leaf(FlexStyle {
+            size: LayoutSize {
+                width: taffy::style::Dimension::auto(),
+                height: length(20.0),
+            },
+            ..FlexStyle::default()
+        })
+        .unwrap();
+    let grid = tree
+        .new_with_children(
+            FlexStyle {
+                display: taffy::Display::Grid,
+                size: LayoutSize {
+                    width: length(100.0),
+                    height: length(100.0),
+                },
+                ..FlexStyle::default()
+            },
+            &[child],
+        )
+        .unwrap();
+    assert!(tree.set_grid_columns(grid, 1, 120.0, None).unwrap());
+    tree.compute(grid, 100.0, 100.0).unwrap();
+    let width = tree.layout(child).unwrap().size.width;
+    assert!(
+        (width - 120.0).abs() < 0.5,
+        "min_item_width is a hard floor, got {width}"
+    );
+}
+
+#[test]
+fn absolute_rect_clears_stale_max_size_constraints() {
+    let mut tree = LayoutTree::new();
+    let child = tree
+        .new_leaf(FlexStyle {
+            max_size: LayoutSize {
+                width: taffy::style::LengthPercentageAuto::length(40.0),
+                height: taffy::style::LengthPercentageAuto::length(40.0),
+            },
+            ..FlexStyle::default()
+        })
+        .unwrap();
+    let root = tree
+        .new_with_children(
+            FlexStyle {
+                size: LayoutSize {
+                    width: length(300.0),
+                    height: length(300.0),
+                },
+                ..FlexStyle::default()
+            },
+            &[child],
+        )
+        .unwrap();
+    tree.set_absolute_rect(child, 10.0, 20.0, 150.0, 90.0)
+        .unwrap();
+    tree.compute(root, 300.0, 300.0).unwrap();
+    let bounds = tree.layout(child).unwrap();
+    assert_eq!(bounds.location.x, 10.0);
+    assert_eq!(bounds.location.y, 20.0);
+    assert_eq!(bounds.size.width, 150.0);
+    assert_eq!(bounds.size.height, 90.0);
+}
+
+#[test]
+fn fixed_size_helpers_sanitize_and_clear_flex_shrink() {
+    let mut tree = LayoutTree::new();
+    let node = tree
+        .new_leaf(FlexStyle {
+            size: LayoutSize {
+                width: length(80.0),
+                height: length(50.0),
+            },
+            min_size: LayoutSize {
+                width: length(80.0),
+                height: length(50.0),
+            },
+            max_size: LayoutSize {
+                width: taffy::style::LengthPercentageAuto::length(80.0),
+                height: taffy::style::LengthPercentageAuto::length(50.0),
+            },
+            flex_shrink: 1.0,
+            ..FlexStyle::default()
+        })
+        .unwrap();
+    assert!(tree.set_fixed_width(node, f32::NAN).unwrap());
+    let style = tree.style_of(node).unwrap();
+    assert_eq!(style.size.width, length(0.0));
+    assert_eq!(style.min_size.width, length(0.0));
+    assert_eq!(style.max_size.width, length(0.0));
+    assert_eq!(style.flex_shrink, 0.0);
+    assert_eq!(tree.style_of(node).unwrap().size.height, length(50.0));
+    let height_only = tree
+        .new_leaf(FlexStyle {
+            size: LayoutSize {
+                width: length(80.0),
+                height: length(50.0),
+            },
+            min_size: LayoutSize {
+                width: length(80.0),
+                height: length(50.0),
+            },
+            max_size: LayoutSize {
+                width: taffy::style::LengthPercentageAuto::length(80.0),
+                height: taffy::style::LengthPercentageAuto::length(50.0),
+            },
+            flex_shrink: 1.0,
+            ..FlexStyle::default()
+        })
+        .unwrap();
+    assert!(tree.set_fixed_height(height_only, 50.0).unwrap());
+    assert_eq!(tree.style_of(height_only).unwrap().flex_shrink, 0.0);
+    assert!(tree.set_fixed_height(height_only, f32::INFINITY).unwrap());
+    assert_eq!(tree.style_of(height_only).unwrap().size.height, length(0.0));
+    assert!(!tree.set_fixed_width(node, 0.0).unwrap());
+    assert!(!tree.set_fixed_height(node, 50.0).unwrap());
 }
