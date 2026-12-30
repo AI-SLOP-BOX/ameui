@@ -623,7 +623,10 @@ pub(super) fn validate_pickers(
             }
             (DiffSource::Expression(old), DiffSource::Expression(new)) => {
                 for expression in [old, new] {
-                    if check_expression(expression, ctx.state_types)? == AmeType::ListRecord {
+                    if matches!(
+                        check_expression(expression, ctx.state_types)?,
+                        AmeType::ListRecord | AmeType::Record(_)
+                    ) {
                         return Err("Diff expressions must produce scalar values".to_owned());
                     }
                 }

@@ -11,6 +11,7 @@ pub(super) struct WidgetDiagnosticsCtx<'a> {
     pub(super) bindings: &'a HashSet<String>,
     pub(super) components: &'a HashMap<String, Component>,
     pub(super) records: &'a HashMap<String, HashMap<String, AmeType>>,
+    pub(super) record_ids: &'a HashMap<String, u32>,
     pub(super) collection_types: &'a HashMap<String, String>,
 }
 
@@ -28,6 +29,7 @@ impl Parser {
             bindings,
             components,
             records,
+            record_ids,
             collection_types,
         } = *ctx;
         const MAX_DIAGNOSTICS: usize = 32;
@@ -44,6 +46,7 @@ impl Parser {
                 components,
                 component_stack: &mut component_stack,
                 records,
+                record_ids,
                 collection_types,
             },
         );
@@ -71,12 +74,16 @@ impl Parser {
                 body,
                 ..
             } => {
-                if let Some(fields) = collection_types
-                    .get(collection)
-                    .and_then(|record_name| records.get(record_name))
+                if let Some(record_name) = collection_types.get(collection)
+                    && let Some(fields) = records.get(record_name)
                 {
                     let mut item_types = state_types.clone();
-                    item_types.insert(item_name.clone(), AmeType::ListRecord);
+                    let item_type = record_ids
+                        .get(record_name)
+                        .copied()
+                        .map(AmeType::Record)
+                        .unwrap_or(AmeType::ListRecord);
+                    item_types.insert(item_name.clone(), item_type);
                     for (field, ty) in fields {
                         item_types.insert(format!("{item_name}.{field}"), *ty);
                     }
@@ -90,6 +97,7 @@ impl Parser {
                             bindings,
                             components,
                             records,
+                            record_ids,
                             collection_types,
                         },
                     ));

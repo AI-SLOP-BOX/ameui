@@ -148,6 +148,7 @@ pub(super) fn validate_components_and_loops(
                     components: ctx.components,
                     component_stack: ctx.component_stack,
                     records: ctx.records,
+                    record_ids: ctx.record_ids,
                     collection_types: &scoped_collection_types,
                 },
             );
@@ -297,8 +298,14 @@ pub(super) fn validate_components_and_loops(
             if ctx.state_types.contains_key(item_name) {
                 return Err(format!("{label} item name `{item_name}` shadows app state"));
             }
+            let item_type = ctx
+                .record_ids
+                .get(record_name)
+                .copied()
+                .map(AmeType::Record)
+                .ok_or_else(|| format!("unknown record type `{record_name}`"))?;
             let mut item_types = ctx.state_types.clone();
-            item_types.insert(item_name.clone(), AmeType::ListRecord);
+            item_types.insert(item_name.clone(), item_type);
             for (field, ty) in fields {
                 let path = format!("{item_name}.{field}");
                 item_types.insert(path.clone(), *ty);
@@ -384,6 +391,7 @@ pub(super) fn validate_components_and_loops(
                     components: ctx.components,
                     component_stack: ctx.component_stack,
                     records: ctx.records,
+                    record_ids: ctx.record_ids,
                     collection_types: ctx.collection_types,
                 },
             )?;
