@@ -695,3 +695,67 @@ fn saved_searches_ledger_paint_fills_header_below_and_hits_first_row() {
         );
     }
 }
+
+#[test]
+fn accessibility_tree_skips_inactive_branches_of_switch_containers() {
+    let tree = View::VStack(vec![
+        View::KeepAlive {
+            selected: 0,
+            children: vec![
+                View::Text("keep-visible".to_owned()),
+                View::Text("keep-hidden".to_owned()),
+            ],
+        },
+        View::Responsive {
+            breakpoint: 10_000,
+            regular_breakpoint: None,
+            compact: Some(Box::new(View::Text("compact-visible".to_owned()))),
+            regular: None,
+            wide: Box::new(View::Text("wide-hidden".to_owned())),
+        },
+        View::ZoomLod {
+            min_scale: 0.5,
+            max_scale: 2.0,
+            detail: Box::new(View::Text("detail-visible".to_owned())),
+            simplified: Box::new(View::Text("simplified-hidden".to_owned())),
+        },
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_accessibility_enabled(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 320,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("accessibility paint succeeds");
+    let update = renderer.accessibility_tree_update(&tree, "Switch branches", &HashMap::new());
+    let labels = update
+        .nodes
+        .iter()
+        .filter_map(|(_, node)| node.label().map(str::to_owned))
+        .collect::<Vec<_>>();
+    for visible in ["keep-visible", "compact-visible", "detail-visible"] {
+        assert!(
+            labels.iter().any(|label| label == visible),
+            "expected visible branch label {visible:?} in {labels:?}"
+        );
+    }
+    for hidden in ["keep-hidden", "wide-hidden", "simplified-hidden"] {
+        assert!(
+            !labels.iter().any(|label| label == hidden),
+            "hidden branch label {hidden:?} leaked into the accessibility tree: {labels:?}"
+        );
+    }
+}

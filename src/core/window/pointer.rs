@@ -216,8 +216,10 @@ impl<A: App> AmeApplication<A> {
                 coalesced_samples: samples
                     .into_iter()
                     .map(|mut sample| {
-                        sample.x -= f64::from(bounds.x);
-                        sample.y -= f64::from(bounds.y);
+                        let (local_x, local_y) =
+                            self.widgets.canvas_local_point(&canvas_id, sample.x, sample.y);
+                        sample.x = local_x;
+                        sample.y = local_y;
                         sample.pressure = sample
                             .pressure
                             .filter(|value| value.is_finite())

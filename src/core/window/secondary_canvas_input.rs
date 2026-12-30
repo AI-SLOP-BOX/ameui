@@ -54,12 +54,13 @@ pub(crate) fn dispatch_key(
             .map(|(_, idx)| *idx);
         if let Some(next_idx) =
             super::canvas_a11y::step_canvas_item_focus(items.len(), current, modifiers.shift)
+            && let Some(item) = items.get(next_idx)
         {
             state.widgets.focused_canvas_item = Some((canvas_id.clone(), next_idx));
             let _ = app.on_canvas_item_action(
                 &canvas_id,
                 next_idx,
-                &items[next_idx],
+                item,
                 CanvasAccessibilityAction::Focus,
             );
             state.window.request_redraw();
