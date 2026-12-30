@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// JSON Lines host adapter for the native Ame runtime.
 ///
@@ -42,17 +47,26 @@ public final class AmeHost {
     public static let protocolVersion = 10
     public static let treeVersion = 80
 
+    private static let maxLineBytes = 8 * 1024 * 1024
+
     private let process: Process
     private let stdinHandle: FileHandle
     private let stdoutHandle: FileHandle
     private let writeLock = NSLock()
+    private let stateLock = NSLock()
     private var lineBuffer = Data()
-    public private(set) var isClosed = false
+    private var closed = false
 
-    private init(process: Process, stdinHandle: FileHandle, stdoutHandle: FileHandle) {
+    public var isClosed: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return closed
+    }
+
+    private init(process: Process, stdinPipe: Pipe, stdoutPipe: Pipe) {
         self.process = process
-        self.stdinHandle = stdinHandle
-        self.stdoutHandle = stdoutHandle
+        self.stdinHandle = stdinPipe.fileHandleForWriting
+        self.stdoutHandle = stdoutPipe.fileHandleForReading
     }
 
     /// Launch the native runtime with an initial shared tree replacement.
@@ -91,22 +105,35 @@ public final class AmeHost {
         let stdinPipe = Pipe()
         process.standardOutput = stdoutPipe
         process.standardInput = stdinPipe
-        try process.run()
-        return AmeHost(process: process, stdinHandle: stdinPipe.fileHandleForWriting, stdoutHandle: stdoutPipe.fileHandleForReading)
+        do {
+            try process.run()
+        } catch {
+            try? stdinPipe.fileHandleForReading.close()
+            try? stdinPipe.fileHandleForWriting.close()
+            try? stdoutPipe.fileHandleForReading.close()
+            try? stdoutPipe.fileHandleForWriting.close()
+            throw error
+        }
+        try? stdinPipe.fileHandleForReading.close()
+        try? stdoutPipe.fileHandleForWriting.close()
+        return AmeHost(process: process, stdinPipe: stdinPipe, stdoutPipe: stdoutPipe)
+    }
+
+    static func isExactInteger(_ value: Any?, expected: Int) -> Bool {
+        guard let value = value else { return false }
+        if value is Bool { return false }
+        guard let number = value as? NSNumber else { return false }
+        let type = String(cString: number.objCType)
+        if type == "c" || type == "B" || type == "b" { return false }
+        let double = number.doubleValue
+        return double.isFinite && double == double.rounded() && double == Double(expected)
     }
 
     private func waitReady() throws {
         let ready = try next()
-        let exactInt = { (value: Any?, expected: Int) -> Bool in
-            guard let number = value as? NSNumber else { return false }
-            let t = String(cString: number.objCType)
-            if t == "c" || t == "B" || t == "b" { return false }
-            let d = number.doubleValue
-            return d.isFinite && d == d.rounded() && d == Double(expected)
-        }
         guard ready["type"] as? String == "ready",
-              exactInt(ready["protocol_version"], AmeHost.protocolVersion),
-              exactInt(ready["tree_version"], AmeHost.treeVersion) else {
+              AmeHost.isExactInteger(ready["protocol_version"], expected: AmeHost.protocolVersion),
+              AmeHost.isExactInteger(ready["tree_version"], expected: AmeHost.treeVersion) else {
             let line = (try? JSONSerialization.data(
                 withJSONObject: ready, options: [.fragmentsAllowed]
             )).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
@@ -117,20 +144,30 @@ public final class AmeHost {
     /// Read one validated protocol event. Events must be JSON objects.
     public func next() throws -> [String: Any] {
         while true {
-            if let range = lineBuffer.firstRange(of: Data([0x0A])) {
+            stateLock.lock()
+            let newline = lineBuffer.firstRange(of: Data([0x0A]))
+            if let range = newline {
                 let line = lineBuffer.subdata(in: lineBuffer.startIndex..<range.lowerBound)
                 lineBuffer.removeSubrange(lineBuffer.startIndex..<range.upperBound)
+                stateLock.unlock()
                 return try decodeLine(line)
             }
+            stateLock.unlock()
             let chunk = stdoutHandle.availableData
             if chunk.isEmpty {
-                if lineBuffer.isEmpty {
+                stateLock.lock()
+                let empty = lineBuffer.isEmpty
+                stateLock.unlock()
+                if empty {
                     throw AmeHostError.invalidJSON("Ame host closed stdout")
                 }
                 throw AmeHostError.invalidJSON("Ame host closed stdout mid-event")
             }
+            stateLock.lock()
             lineBuffer.append(chunk)
-            if lineBuffer.count > 8 * 1024 * 1024 {
+            let exceeded = lineBuffer.count > AmeHost.maxLineBytes
+            stateLock.unlock()
+            if exceeded {
                 throw AmeHostError.invalidJSON("Ame host event exceeded 8 MiB")
             }
         }
@@ -224,7 +261,10 @@ public final class AmeHost {
         }
     }
 
-    static func validateBindingValue(_ value: Any) throws {
+    static func validateBindingValue(_ value: Any, depth: Int = 0) throws {
+        guard depth <= 128 else {
+            throw AmeHostError.invalidBindingValue("Ame host binding value is nested too deeply")
+        }
         switch value {
         case is NSNull:
             return
@@ -240,18 +280,19 @@ public final class AmeHost {
                 throw AmeHostError.invalidBindingValue("Ame host binding floats must be finite")
             }
             if double == double.rounded() {
-                guard abs(double) <= Double(maxSafeInteger) else {
+                guard double >= -Double(maxSafeInteger), double <= Double(maxSafeInteger) else {
                     throw AmeHostError.invalidBindingValue("Ame host binding integers must be cross-language safe")
                 }
-                guard abs(number.int64Value) <= maxSafeInteger else {
+                let integer = number.int64Value
+                guard integer >= -maxSafeInteger, integer <= maxSafeInteger else {
                     throw AmeHostError.invalidBindingValue("Ame host binding integers must be cross-language safe")
                 }
             }
             return
         case let array as [Any]:
-            for item in array { try validateBindingValue(item) }
+            for item in array { try validateBindingValue(item, depth: depth + 1) }
         case let dictionary as [String: Any]:
-            for item in dictionary.values { try validateBindingValue(item) }
+            for item in dictionary.values { try validateBindingValue(item, depth: depth + 1) }
         default:
             throw AmeHostError.invalidBindingValue("unsupported Ame host binding value \(type(of: value))")
         }
@@ -268,11 +309,11 @@ public final class AmeHost {
 
     static func validateTree(_ tree: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: tree, options: .fragmentsAllowed),
-              let dictionary = object as? [String: Any],
-              let version = (dictionary["version"] as? NSNumber)?.intValue else {
+              let dictionary = object as? [String: Any] else {
             throw AmeHostError.invalidTree("invalid ViewTree JSON")
         }
-        guard version == AmeHost.treeVersion else {
+        guard AmeHost.isExactInteger(dictionary["version"], expected: AmeHost.treeVersion) else {
+            let version = (dictionary["version"] as? NSNumber)?.stringValue ?? "invalid"
             throw AmeHostError.invalidTree(
                 "unsupported ViewTree version \(version) (supported \(AmeHost.treeVersion))"
             )
@@ -293,31 +334,63 @@ public final class AmeHost {
     }
 
     private func write(_ data: Data) throws {
+        var line = data
+        line.append(0x0A)
+        guard line.count <= AmeHost.maxLineBytes else {
+            throw AmeHostError.invalidJSON("Ame host message exceeded 8 MiB")
+        }
         writeLock.lock()
         defer { writeLock.unlock() }
         if isClosed { throw AmeHostError.hostClosed }
-        stdinHandle.write(data)
-        stdinHandle.write(Data([0x0A]))
+        do {
+            try stdinHandle.write(contentsOf: line)
+        } catch {
+            throw AmeHostError.hostExited("failed to write Ame host update: \(error)")
+        }
+    }
+
+    private func markClosed() -> Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        if closed { return true }
+        closed = true
+        return false
+    }
+
+    private func waitForExit(seconds: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return !process.isRunning
+    }
+
+    private func stopProcess() {
+        if !waitForExit(seconds: 2) {
+            process.terminate()
+            if !waitForExit(seconds: 2) {
+                kill(process.processIdentifier, SIGKILL)
+            }
+        }
+        process.waitUntilExit()
+    }
+
+    private func closePipes() {
+        try? stdinHandle.close()
+        try? stdoutHandle.close()
     }
 
     /// Close stdin and wait briefly for the runtime to exit, mirroring the Go adapter.
     public func close() throws {
         writeLock.lock()
-        if isClosed {
+        if markClosed() {
             writeLock.unlock()
             return
         }
-        isClosed = true
         try? stdinHandle.close()
         writeLock.unlock()
-        let deadline = Date().addingTimeInterval(2)
-        while process.isRunning && Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.01)
-        }
-        if process.isRunning {
-            process.terminate()
-        }
-        process.waitUntilExit()
+        stopProcess()
+        closePipes()
         guard process.terminationStatus == 0 else {
             throw AmeHostError.hostExited("Ame host exited with status \(process.terminationStatus)")
         }
@@ -325,14 +398,11 @@ public final class AmeHost {
 
     private func closeQuietly() {
         writeLock.lock()
-        if !isClosed {
-            isClosed = true
+        if !markClosed() {
             try? stdinHandle.close()
         }
         writeLock.unlock()
-        if process.isRunning {
-            process.terminate()
-        }
-        process.waitUntilExit()
+        stopProcess()
+        closePipes()
     }
 }
