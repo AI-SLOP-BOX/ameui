@@ -346,7 +346,7 @@ pub mod outbound_drag;
 pub mod overlay_passthrough;
 pub mod overlay_transition;
 pub use ameui_color::{color_quantize, color_wheel, hdr, oklch};
-pub use ameui_motion::{easing_curves, motion, physics_2d, spring_retarget, spring_solver};
+pub use ameui_motion::{easing_curves, motion, physics_2d, spring_retarget, spring_solver, tactile};
 pub use ameui_resident as resident_bridge;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
