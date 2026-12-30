@@ -128,17 +128,7 @@ fn quarantine_corrupt_todos(path: &Path) {
 const MAX_TODOS_BYTES: usize = 4 * 1024 * 1024;
 
 fn read_todos_bounded(path: &Path) -> std::io::Result<Vec<u8>> {
-    use std::io::Read;
-    let file = std::fs::File::open(path)?;
-    let mut bytes = Vec::new();
-    file.take(MAX_TODOS_BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > MAX_TODOS_BYTES {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "saved Ame Todo data exceeds the 4 MiB limit",
-        ));
-    }
-    Ok(bytes)
+    ame_ui::atomic_file::read_file_bounded(path, MAX_TODOS_BYTES)
 }
 
 pub(super) fn load_todos(path: &Path) -> Vec<Todo> {

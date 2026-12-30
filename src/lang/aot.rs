@@ -513,8 +513,16 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             related: Vec::new(),
         })
     };
-    let dimension = |name: &str, default: f64| -> Result<f64, Diagnostic> {
-        let value = header_field(name)?.as_f64().unwrap_or(default);
+    let dimension = |name: &str| -> Result<f64, Diagnostic> {
+        let Some(value) = header_field(name)?.as_f64() else {
+            return Err(Diagnostic {
+                source: "<amec artifact>".to_owned(),
+                line: 1,
+                column: 1,
+                message: format!(".amec header `{name}` must be a JSON number"),
+                related: Vec::new(),
+            });
+        };
         if value.is_finite() && value > 0.0 && value <= 32_768.0 {
             Ok(value)
         } else {
@@ -533,10 +541,10 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             .as_str()
             .unwrap_or_default()
             .to_owned(),
-        width: dimension("width", 280.0)?,
-        height: dimension("height", 220.0)?,
-        min_width: dimension("min_width", 200.0)?,
-        min_height: dimension("min_height", 160.0)?,
+        width: dimension("width")?,
+        height: dimension("height")?,
+        min_width: dimension("min_width")?,
+        min_height: dimension("min_height")?,
         theme: header_field("theme")?
             .as_str()
             .unwrap_or("light")
