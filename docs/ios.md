@@ -91,6 +91,9 @@ orientations it supports.
 ## Verification status
 
 CI cross-checks that the library compiles for `aarch64-apple-ios` (the same
-gate Android gets). Device and simulator runs, Metal frame capture, and
-UIKit lifecycle behavior still need on-device verification before claiming
-release readiness.
+gate Android gets) in the `mobile-cross-check` job on a GitHub-hosted
+`macos-latest` runner, and judges host readiness with
+`xcrun simctl list devices available`. That only verifies the iOS target and
+Xcode tooling; it does not boot a simulator or device. Device and simulator
+runs, Metal frame capture, and UIKit lifecycle behavior still need on-device
+verification before claiming release readiness.
