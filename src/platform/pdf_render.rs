@@ -3,6 +3,10 @@
 //! Exposes page count, page size queries, and rasterization of a page into
 //! RGBA8 pixel buffers at a target scale factor.
 
+use std::io::Write;
+
+use crate::atomic_file::{TempFileGuard, create_private_temp_dir, create_private_temp_file};
+
 /// Logical page dimensions in PDF points (1/72 inch).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PdfPageSize {
@@ -233,14 +237,15 @@ impl NativePdfRenderBackend {
                 "corrupt PDF: missing %PDF- header".to_string(),
             ));
         }
-        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "ameui-pdf-{}-{id}.pdf",
-            std::process::id()
-        ));
-        std::fs::write(&path, bytes)
+        let (path, mut file) = create_private_temp_file(&std::env::temp_dir(), "ameui-pdf-", ".pdf")
             .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
+        let mut guard = TempFileGuard::new(path.clone());
+        file.write_all(bytes)
+            .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
+        file.sync_all()
+            .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
+        drop(file);
+        guard.disarm();
         Ok(Self {
             path,
             owned_temp: true,
@@ -295,6 +300,33 @@ impl NativePdfRenderBackend {
         }
         Ok(count)
     }
+
+    fn page_size_with_count(
+        &self,
+        page_index: usize,
+        count: usize,
+    ) -> Result<PdfPageSize, PdfRenderError> {
+        if page_index >= count {
+            return Err(PdfRenderError::PageOutOfRange);
+        }
+        let page = page_index + 1;
+        let stdout = self.run_pdfinfo(&[
+            "-f".to_string(),
+            page.to_string(),
+            "-l".to_string(),
+            page.to_string(),
+        ])?;
+        parse_pdfinfo_page_size(&stdout)
+            .ok_or_else(|| PdfRenderError::Backend("pdfinfo reported no page size".to_string()))
+    }
+}
+
+struct TempDirGuard(std::path::PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 impl Drop for NativePdfRenderBackend {
@@ -312,37 +344,19 @@ impl PdfRenderBackend for NativePdfRenderBackend {
 
     fn page_size(&self, page_index: usize) -> Result<PdfPageSize, PdfRenderError> {
         let count = self.page_count_inner()?;
-        if page_index >= count {
-            return Err(PdfRenderError::PageOutOfRange);
-        }
-        let page = page_index + 1;
-        let stdout = self.run_pdfinfo(&[
-            "-f".to_string(),
-            page.to_string(),
-            "-l".to_string(),
-            page.to_string(),
-        ])?;
-        parse_pdfinfo_page_size(&stdout)
-            .ok_or_else(|| PdfRenderError::Backend("pdfinfo reported no page size".to_string()))
+        self.page_size_with_count(page_index, count)
     }
 
     fn render_page(&self, page_index: usize, scale: f32) -> Result<PdfRasterPage, PdfRenderError> {
         let count = self.page_count_inner()?;
-        if page_index >= count {
-            return Err(PdfRenderError::PageOutOfRange);
-        }
-        let size = self.page_size(page_index)?;
+        let size = self.page_size_with_count(page_index, count)?;
         let (width_px, height_px) = raster_dimensions(size, scale, &self.limits)?;
         Self::require_tool("pdftoppm")?;
         let page = page_index + 1;
-        let prefix = std::env::temp_dir().join(format!(
-            "ameui-pdf-page-{}-{page}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
+        let temp_dir = create_private_temp_dir(&std::env::temp_dir(), "ameui-pdf-page-")
+            .map_err(|e| PdfRenderError::Backend(format!("cannot create PDF temp dir: {e}")))?;
+        let _temp_dir_guard = TempDirGuard(temp_dir.clone());
+        let prefix = temp_dir.join("page");
         let output = std::process::Command::new("pdftoppm")
             .args([
                 "-f",
@@ -362,7 +376,6 @@ impl PdfRenderBackend for NativePdfRenderBackend {
             .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
         let png_path = prefix.with_extension("png");
         if !output.status.success() {
-            let _ = std::fs::remove_file(&png_path);
             return Err(PdfRenderError::Backend(format!(
                 "pdftoppm failed: {}",
                 String::from_utf8_lossy(&output.stderr).trim()
@@ -371,7 +384,6 @@ impl PdfRenderBackend for NativePdfRenderBackend {
         let decoded = image::open(&png_path)
             .map_err(|e| PdfRenderError::Backend(format!("cannot decode rendered page: {e}")))?
             .to_rgba8();
-        let _ = std::fs::remove_file(&png_path);
         let (actual_w, actual_h) = decoded.dimensions();
         self.limits.check_raster_size(actual_w, actual_h)?;
         Ok(PdfRasterPage {
@@ -536,6 +548,49 @@ mod tests {
             .unwrap(),
             (400, 200)
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn open_bytes_stages_private_temp_pdf_and_cleans_up() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let bytes = minimal_pdf();
+        let backend = NativePdfRenderBackend::open_bytes(&bytes).unwrap();
+        assert!(backend.owned_temp);
+        let path = backend.path.clone();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(
+            std::fs::metadata(&path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        drop(backend);
+        assert!(!path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn temp_dir_guard_removes_rendered_artifacts() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = create_private_temp_dir(&std::env::temp_dir(), "ameui-pdf-guard-test-").unwrap();
+        assert_eq!(
+            std::fs::metadata(&dir)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700
+        );
+        std::fs::write(dir.join("page.png"), b"png").unwrap();
+        {
+            let _guard = TempDirGuard(dir.clone());
+        }
+        assert!(!dir.exists());
     }
 
     #[test]

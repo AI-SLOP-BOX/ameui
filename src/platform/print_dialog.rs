@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::atomic_file::{TempFileGuard, create_private_temp_file};
+
 /// Document payload passed to the OS print dialog.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PrintSource {
@@ -168,13 +170,7 @@ impl PrintBackend for NativePrintBackend {
     fn print(&self, request: &PrintRequest) -> Result<(), PrintError> {
         request.validate().map_err(PrintError::Failed)?;
         let temp = match &request.source {
-            PrintSource::PdfBytes(bytes) => {
-                let path = temporary_pdf_path();
-                std::fs::write(&path, bytes).map_err(|error| {
-                    PrintError::Failed(format!("cannot stage print payload: {error}"))
-                })?;
-                Some(TempFile(path))
-            }
+            PrintSource::PdfBytes(bytes) => Some(stage_print_pdf(bytes)?),
             PrintSource::FilePath(path) => {
                 if !path.exists() {
                     return Err(PrintError::Failed(format!(
@@ -186,7 +182,7 @@ impl PrintBackend for NativePrintBackend {
             }
         };
         let path = match (&temp, &request.source) {
-            (Some(temp), _) => temp.0.as_path(),
+            (Some(temp), _) => temp.path(),
             (None, PrintSource::FilePath(path)) => path.as_path(),
             (None, PrintSource::PdfBytes(_)) => unreachable!("PDF bytes are always staged"),
         };
@@ -194,19 +190,15 @@ impl PrintBackend for NativePrintBackend {
     }
 }
 
-struct TempFile(PathBuf);
+fn stage_print_pdf(bytes: &[u8]) -> Result<TempFileGuard, PrintError> {
+    use std::io::Write;
 
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-fn temporary_pdf_path() -> PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let serial = COUNTER.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!("ameui-print-{}-{serial}.pdf", std::process::id()))
+    let (path, mut file) = create_private_temp_file(&std::env::temp_dir(), "ameui-print-", ".pdf")
+        .map_err(|error| PrintError::Failed(format!("cannot stage print payload: {error}")))?;
+    let guard = TempFileGuard::new(path);
+    file.write_all(bytes)
+        .map_err(|error| PrintError::Failed(format!("cannot stage print payload: {error}")))?;
+    Ok(guard)
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -451,5 +443,31 @@ mod tests {
             print_document(&missing),
             Err(PrintError::Failed(_))
         ));
+    }
+
+    #[test]
+    fn stages_private_temp_pdf_with_unpredictable_name_and_cleans_up() {
+        let first = stage_print_pdf(b"%PDF-1.7 payload").unwrap();
+        let second = stage_print_pdf(b"%PDF-1.7 payload").unwrap();
+        let first_path = first.path().to_path_buf();
+        let second_path = second.path().to_path_buf();
+        assert_ne!(first_path, second_path);
+        assert_eq!(std::fs::read(&first_path).unwrap(), b"%PDF-1.7 payload");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&first_path)
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
+        }
+        drop(first);
+        drop(second);
+        assert!(!first_path.exists());
+        assert!(!second_path.exists());
     }
 }
