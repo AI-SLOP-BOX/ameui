@@ -679,10 +679,9 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
             "compact" => compact_measurement_output(&output),
             _ => output,
         };
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&rendered).map_err(|error| error.to_string())?
-        );
+        let rendered =
+            serde_json::to_string_pretty(&rendered).map_err(|error| error.to_string())?;
+        super::theme_override::emit_measurement_json(rendered);
     }
     if regression_failed {
         if !failed_quality.is_empty() {
