@@ -295,11 +295,7 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     #[cfg(target_os = "macos")]
     {
         let script = applescript_color_script(initial);
-        match std::process::Command::new("osascript")
-            .arg("-e")
-            .arg(&script)
-            .output()
-        {
+        match super::cli_runner::osascript_command(&script).run() {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
                 match parse_applescript_color(&text) {
@@ -328,13 +324,8 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     }
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
         let script = powershell_color_script(initial);
-        match std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Sta", "-Command", &script])
-            .creation_flags(0x0800_0000)
-            .output()
-        {
+        match super::cli_runner::powershell_command(&script).run() {
             Ok(output) if output.status.success() => {
                 let text = String::from_utf8_lossy(&output.stdout);
                 if text.trim().eq_ignore_ascii_case("cancelled") {
@@ -363,9 +354,9 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
     }
     #[cfg(target_os = "linux")]
     {
-        let output = std::process::Command::new("zenity")
+        let output = super::cli_runner::CliCommand::new("zenity")
             .args(zenity_color_args(initial))
-            .output();
+            .run();
         match output {
             Ok(out) if out.status.success() => {
                 let text = String::from_utf8_lossy(&out.stdout);
@@ -380,13 +371,13 @@ fn pick_native_color(initial: Option<[u8; 4]>) -> ColorPickerResult {
             Ok(out) if out.status.code() == Some(1) => return ColorPickerResult::Cancelled,
             Ok(_) | Err(_) => {}
         }
-        let mut cmd = std::process::Command::new("kdialog");
+        let mut cmd = super::cli_runner::CliCommand::new("kdialog");
         if let Some(c) = initial {
             cmd.arg("--default")
                 .arg(format_rgba_hex(c)[..7].to_string());
         }
         cmd.arg("--getcolor");
-        match cmd.output() {
+        match cmd.run() {
             Ok(out) if out.status.success() => {
                 let text = String::from_utf8_lossy(&out.stdout);
                 match parse_linux_color(&text) {

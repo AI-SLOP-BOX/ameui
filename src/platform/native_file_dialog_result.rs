@@ -7,11 +7,14 @@ fn run_linux_dialog(
     zenity_args: &[String],
     kdialog_args: &[String],
 ) -> Result<std::process::Output, String> {
-    match std::process::Command::new("zenity").args(zenity_args).output() {
+    match super::cli_runner::CliCommand::new("zenity")
+        .args(zenity_args)
+        .run()
+    {
         Ok(output) => Ok(output),
-        Err(zenity_err) => std::process::Command::new("kdialog")
+        Err(zenity_err) => super::cli_runner::CliCommand::new("kdialog")
             .args(kdialog_args)
-            .output()
+            .run()
             .map_err(|kdialog_err| {
                 format!(
                     "failed to launch file dialog (`zenity`: {zenity_err}; `kdialog`: {kdialog_err})"
@@ -121,10 +124,8 @@ impl NativeFileDialog {
                 script.push_str(&format!(" of type {{{types}}}"));
             }
             script.push_str(" as «class furl»");
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(format!("POSIX path of ({script})"))
-                .output()
+            let output = super::cli_runner::osascript_command(&format!("POSIX path of ({script})"))
+                .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
@@ -157,11 +158,8 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter_str}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
                 let path_str = String::from_utf8_lossy(&output.stdout)
@@ -264,10 +262,8 @@ impl NativeFileDialog {
             let full_script = format!(
                 "set items_ to ({script})\nset out_ to \"\"\nrepeat with f_ in items_\nset out_ to out_ & POSIX path of f_ & linefeed\nend repeat\nreturn out_"
             );
-            let output = std::process::Command::new("osascript")
-                .arg("-e")
-                .arg(full_script)
-                .output()
+            let output = super::cli_runner::osascript_command(&full_script)
+                .run()
                 .map_err(|e| format!("failed to launch osascript: {e}"))?;
             if output.status.success() {
                 return Ok(String::from_utf8_lossy(&output.stdout)
@@ -302,11 +298,8 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.Filter = '{filter}';"));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { $f.FileNames | ForEach-Object { Write-Output $_ } }");
-            use std::os::windows::process::CommandExt;
-            let output = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Sta", "-Command", &script])
-                .creation_flags(0x0800_0000)
-                .output()
+            let output = super::cli_runner::powershell_command(&script)
+                .run()
                 .map_err(|e| format!("failed to launch powershell: {e}"))?;
             if output.status.success() {
                 return Ok(String::from_utf8_lossy(&output.stdout)

@@ -166,3 +166,33 @@ re-layout immediately.
 - Android forwards to host handlers registered via
   `register_host_system_bars_handler` / `register_host_orientation_handler`.
 - Desktop returns an error for explicit styles/locks and accepts `Auto`.
+
+## CLI-backed bridges and shared runner (`cli_runner.rs`, tracking #2418)
+
+External CLI bridges run through `src/platform/cli_runner.rs`:
+`CliCommand` applies `CREATE_NO_WINDOW` on Windows, bounds captured
+stdout/stderr to `DEFAULT_MAX_OUTPUT_BYTES`, supports an optional timeout that
+kills the child, inserts `--` before user-supplied positional values via
+`push_positional_args`, and maps missing binaries / non-zero exits to the
+structured `CliError` type. `powershell_command` and `osascript_command` own
+the platform flag conventions (`-NoProfile -Sta -Command`, `-e`).
+
+The following CLI-backed capabilities remain tracked for native API
+replacements; follow-up PRs should reference #2418:
+
+| Capability | Call sites | CLI tools | Native replacement target |
+| --- | --- | --- | --- |
+| Open/folder/save/multi file dialogs | `native_file_dialog_impl.rs`, `native_file_dialog_result.rs` | `osascript`, PowerShell WinForms, `zenity`, `kdialog` | `NSOpenPanel`/`NSSavePanel`, `IFileDialog`, `xdg-desktop-portal` |
+| Message dialogs | `native_dialogs_and_safe_area.rs` | `osascript`, PowerShell WinForms, `zenity`, `kdialog` | `NSAlert`, `MessageBoxW`, `xdg-desktop-portal` |
+| Color picker | `color_picker_dialog.rs` | `osascript`, PowerShell WinForms, `zenity`, `kdialog` | `NSColorPanel`, WinForms `ColorDialog`, `xdg-desktop-portal` |
+| Media picker | `media_picker.rs` | `osascript`, PowerShell WinForms, `zenity`, `kdialog` | `NSOpenPanel`, `IFileDialog`, `xdg-desktop-portal` |
+| Local notifications | `local_notification.rs` | `osascript`, PowerShell WinRT toast, `notify-send`, `dbus-send` | `UNUserNotificationCenter`, WinRT Toast, D-Bus notifications |
+| PDF metadata/rasterization | `pdf_render.rs` | `pdfinfo`, `pdftoppm` | in-process PDF renderer |
+| Printing | `print_dialog.rs` | `lp`, PowerShell print verb | `NSPrintOperation`, `ShellExecuteEx` print verb |
+| Rich/primary clipboard | `rich_clipboard.rs`, `primary_selection.rs` | `wl-paste`, `xclip`, PowerShell | `NSPasteboard`, Win32 clipboard, Wayland/X11 selection APIs |
+| Recent documents | `recent_docs.rs` | PowerShell | `SHAddToRecentDocs` |
+| Taskbar progress | `taskbar_progress.rs` | `dbus-send`, PowerShell | `ITaskbarList3`, desktop launcher D-Bus |
+| Audio playback | `audio_media.rs` | `afplay`, `ffplay` | `AVAudioPlayer`, host audio backend |
+| Share sheet | `share_sheet.rs` | `osascript` (JXA) | `NSSharingServicePicker` |
+| Idle time | `idle_time.rs` | `xprintidle` | `XScreenSaver`, ext-idle-notify |
+| File drag | `file_drag.rs` | PowerShell | `DoDragDrop` |
