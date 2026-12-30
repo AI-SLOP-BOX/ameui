@@ -298,7 +298,7 @@ app RasterStudio {
   }
 
   view {
-    HorizontalScrollView(390) {
+    HorizontalScrollView(fill) {
     Padding(8) {
       VStack(spacing: 6) {
         TopBar()

@@ -37,7 +37,7 @@ app AgentCommandCenter {
   shortcut Primary "Return" action submit_work;
 
   view {
-    HorizontalScrollView(390) {
+    HorizontalScrollView(fill) {
     HStack(spacing: 0) {
       // 1. Far Left Activity Bar (Darkest neutral strip)
       VStack(spacing: 24) {
