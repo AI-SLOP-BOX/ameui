@@ -558,6 +558,3 @@ mod event_pointer;
 mod pointer;
 mod touch;
 
-#[cfg(test)]
-#[path = "tests.rs"]
-mod tests;

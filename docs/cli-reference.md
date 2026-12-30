@@ -4,9 +4,6 @@ Practical reference for the `amec` subcommands and flags used in AmeUI's docs,
 editor setup, and verification scripts (`scripts/check_examples.sh`,
 `scripts/acceptance.sh`, `editors/README.md`).
 
-> **Note:** On `main` (`fbde5759`), `amec` build fixes are tracked in `#483` /
-> open PR `#565`.
-
 ## Building `amec`
 
 ```sh
@@ -42,7 +39,7 @@ Common flags verified in repo scripts and issues:
 | `--width <px> --height <px>` | Override viewport dimensions (e.g. `--width 400 --height 240`) |
 | `--viewport <WxH>` | Alternate viewport specification (e.g. `--viewport 640x480`) |
 | `--bindings <key=val>` | Set initial app bindings |
-| `--output json\|summary\|quiet` | Select report output format (`quiet` is implemented on `main` `fbde5759`; see `#574`) |
+| `--output json\|summary\|compact\|quiet` | Select report output format or suppress stdout |
 | `--snapshot <path.png>` | Write rendered headless snapshot |
 | `--assert-a11y-complete` | Fail if interactive controls lack accessible names |
 | `--dump-a11y` | Include `a11y_audit` in the JSON report |
@@ -58,9 +55,8 @@ Common flags verified in repo scripts and issues:
 | `--assert-text-contains <sub >` | Substring match against visible label/accessibility name (see `#570` caveat below) |
 | `--list-targets` | List interactive targets in the measured report |
 
-Known caveats on `main`:
+Known caveat:
 - `#570`: `--assert-text` / `--assert-text-contains` currently match the truncated (~48-char) `node.label` and `accessibility_name`.
-- `#573`: `CommandPalette` does not yet expose child text/a11y nodes or interactive targets.
 
 ### `amec record <file.ame> [options]`
 Capture a lossless PNG frame sequence (`frame_*.png`) from a headless render:

@@ -51,7 +51,7 @@ would make prototypes behave differently after hardening.
 Every frontend lowers to the same versioned, declarative `ViewTree`. Rust's
 `view!` macro and the `.ame` compiler are authoring frontends; other language
 hosts consume that same tree and runtime contract. The JSON representation is defined by
-[`docs/history/schemas/ame-view-tree-v59.schema.json`](../docs/history/schemas/ame-view-tree-v59.schema.json).
+[`schemas/ame-view-tree.schema.json`](../schemas/ame-view-tree.schema.json).
 Asset requests and native file drag/drop events in JSON Lines use the separate
 [`schemas/ame-host-protocol-v10.schema.json`](../schemas/ame-host-protocol-v10.schema.json)
 contract.
@@ -204,7 +204,7 @@ and cache lifecycle are the next image milestone.
 
 ## Compatibility
 
-`version` is the tree-format version, currently `19`. Versions 1 through 18 remain
+`version` is the tree-format version, currently `80`. Versions 1 through 79 remain
 available as historical schemas. A reader must reject an
 unsupported version rather than silently guess. Adding a node kind, changing a
 field's meaning, or changing identity construction requires a versioned schema
