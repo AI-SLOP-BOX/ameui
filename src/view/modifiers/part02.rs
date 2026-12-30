@@ -245,39 +245,79 @@ impl View {
 
     /// Sets the logical-pixel font size of text.
     pub fn font_size(self, size: u32) -> Self {
-        let (text, role, decoration, text_overflow, max_lines, color) = match self {
-            Self::Text(text) => (text, TextRole::Body, None, None, None, None),
-            Self::Title(text) => (text, TextRole::Title, None, None, None, None),
-            Self::Caption(text) => (text, TextRole::Caption, None, None, None, None),
+        let size = size.clamp(1, 512);
+        match self {
+            Self::Text(text) => Self::TextSized {
+                text,
+                size,
+                role: TextRole::Body,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color: None,
+            },
+            Self::Title(text) => Self::TextSized {
+                text,
+                size,
+                role: TextRole::Title,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color: None,
+            },
+            Self::Caption(text) => Self::TextSized {
+                text,
+                size,
+                role: TextRole::Caption,
+                line_height: None,
+                decoration: None,
+                text_overflow: None,
+                max_lines: None,
+                color: None,
+            },
             Self::TextSized {
                 text,
                 role,
+                line_height,
                 decoration,
                 text_overflow,
                 max_lines,
                 color,
                 ..
-            }
-            | Self::TextWeighted {
+            } => Self::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                color,
+            },
+            Self::TextWeighted {
                 text,
                 role,
+                weight,
+                line_height,
                 decoration,
                 text_overflow,
                 max_lines,
                 color,
                 ..
-            } => (text, role, decoration, text_overflow, max_lines, color),
-            other => return other,
-        };
-        Self::TextSized {
-            text,
-            size: size.clamp(1, 512),
-            role,
-            line_height: None,
-            decoration,
-            text_overflow,
-            max_lines,
-            color,
+            } => Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height,
+                decoration,
+                text_overflow,
+                max_lines,
+                color,
+            },
+            other => other,
         }
     }
 
@@ -601,14 +641,15 @@ impl View {
 
     /// Sets the font weight while preserving the text's semantic role and size.
     pub fn weight(self, weight: TextWeight) -> Self {
-        let (text, size, role, decoration, text_overflow, max_lines, color) = match self {
-            Self::Text(text) => (text, 16, TextRole::Body, None, None, None, None),
-            Self::Title(text) => (text, 28, TextRole::Title, None, None, None, None),
-            Self::Caption(text) => (text, 13, TextRole::Caption, None, None, None, None),
+        let (text, size, role, line_height, decoration, text_overflow, max_lines, color) = match self {
+            Self::Text(text) => (text, 16, TextRole::Body, None, None, None, None, None),
+            Self::Title(text) => (text, 28, TextRole::Title, None, None, None, None, None),
+            Self::Caption(text) => (text, 13, TextRole::Caption, None, None, None, None, None),
             Self::TextSized {
                 text,
                 size,
                 role,
+                line_height,
                 decoration,
                 text_overflow,
                 max_lines,
@@ -619,12 +660,13 @@ impl View {
                 text,
                 size,
                 role,
+                line_height,
                 decoration,
                 text_overflow,
                 max_lines,
                 color,
                 ..
-            } => (text, size, role, decoration, text_overflow, max_lines, color),
+            } => (text, size, role, line_height, decoration, text_overflow, max_lines, color),
             other => return other,
         };
         Self::TextWeighted {
@@ -632,7 +674,7 @@ impl View {
             size,
             role,
             weight,
-            line_height: None,
+            line_height,
             decoration,
             text_overflow,
             max_lines,
@@ -746,45 +788,85 @@ impl View {
     }
 
     pub(crate) fn with_text_role(self, role: TextRole) -> Self {
-        let (text, size, weight, decoration, text_overflow, max_lines, color) = match self {
-            Self::Text(text) => (text, 16, TextWeight::Regular, None, None, None, None),
-            Self::Title(text) => (text, 28, TextWeight::Regular, None, None, None, None),
-            Self::Caption(text) => (text, 13, TextWeight::Regular, None, None, None, None),
-            Self::TextSized {
-                text,
-                size,
-                decoration,
-                text_overflow,
-                max_lines,
-                color,
-                ..
-            } => (
-                text,
-                size,
-                TextWeight::Regular,
-                decoration,
-                text_overflow,
-                max_lines,
-                color,
-            ),
-            Self::TextWeighted {
-                text,
-                size,
-                weight,
-                decoration,
-                text_overflow,
-                max_lines,
-                color,
-                ..
-            } => (text, size, weight, decoration, text_overflow, max_lines, color),
-            other => return other,
-        };
+        let (text, size, weight, line_height, decoration, text_overflow, max_lines, color) =
+            match self {
+                Self::Text(text) => (
+                    text,
+                    16,
+                    TextWeight::Regular,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                ),
+                Self::Title(text) => (
+                    text,
+                    28,
+                    TextWeight::Regular,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                ),
+                Self::Caption(text) => (
+                    text,
+                    13,
+                    TextWeight::Regular,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                ),
+                Self::TextSized {
+                    text,
+                    size,
+                    line_height,
+                    decoration,
+                    text_overflow,
+                    max_lines,
+                    color,
+                    ..
+                } => (
+                    text,
+                    size,
+                    TextWeight::Regular,
+                    line_height,
+                    decoration,
+                    text_overflow,
+                    max_lines,
+                    color,
+                ),
+                Self::TextWeighted {
+                    text,
+                    size,
+                    weight,
+                    line_height,
+                    decoration,
+                    text_overflow,
+                    max_lines,
+                    color,
+                    ..
+                } => (
+                    text,
+                    size,
+                    weight,
+                    line_height,
+                    decoration,
+                    text_overflow,
+                    max_lines,
+                    color,
+                ),
+                other => return other,
+            };
         Self::TextWeighted {
             text,
             size,
             role,
             weight,
-            line_height: None,
+            line_height,
             decoration,
             text_overflow,
             max_lines,
