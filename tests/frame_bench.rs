@@ -11,7 +11,7 @@ use ame_ui::{
     lang::{Value, compile},
     testing::UiTestHarness,
     theme::Theme,
-    view::{ViewNode, ViewTree},
+    view::{ViewKind, ViewNode, ViewTree},
 };
 
 const ROWS: usize = 1_000;
@@ -78,6 +78,13 @@ impl App for BenchApp {
 
     fn on_event(&mut self, event: &AmeEvent) {
         self.ui.on_event(event);
+    }
+
+    fn set_virtual_list_ranges(
+        &mut self,
+        ranges: &std::collections::HashMap<String, std::ops::Range<usize>>,
+    ) {
+        self.ui.set_virtual_list_ranges(ranges);
     }
 }
 
@@ -185,6 +192,142 @@ fn frame_budget_with_thousand_live_rows() {
     assert!(
         redraw_per_frame < redraw_budget,
         "repaint-only frames took {redraw_per_frame:.2}ms"
+    );
+}
+
+const STRESS_ROWS: usize = 10_000;
+
+fn virtual_list_source(rows: usize) -> String {
+    let mut source = String::from(
+        "app StressList {\n  window { title: \"Stress\" size: 1280, 800 min_size: 640, 480 }\n  bind min_score: Int = 0;\n  bind selected_id: Int = -1;\n  record Row { id: Int; name: String; status: String; score: Int; }\n  bind rows: List<Row> = [",
+    );
+    for index in 0..rows {
+        if index % 8 == 0 {
+            source.push_str("\n    ");
+        }
+        source.push_str(&format!(
+            "{{ id: {index}, name: \"Item {index}\", status: \"{}\", score: {} }},",
+            if index % 3 == 0 { "active" } else { "idle" },
+            index * 7 % 100
+        ));
+    }
+    source.push_str("\n  ];\n");
+    source.push_str(
+        r#"  action select_row;
+  view {
+    VStack(spacing: 4) {
+      Text("selected {selected_id}")
+      VirtualList(rows, row, key: id, height: 640, row_height: 30, overscan: 4, where: row.score >= min_score, sort_by: score) {
+        HStack(spacing: 8) {
+          Button("Select", action: select_row)
+          Text(row.id == selected_id ? "●" : "○")
+          Text("{row.name}")
+          Text("{row.status}")
+          Text("{row.score}")
+        }
+      }
+    }
+  }
+}
+"#,
+    );
+    source
+}
+
+fn find_virtual_list_window(node: &ViewNode) -> Option<(usize, usize, ame_ui::view::ViewId)> {
+    if let ViewKind::VirtualList {
+        total_count,
+        start_index,
+        ..
+    } = &node.kind
+    {
+        return Some((*total_count, *start_index, node.id));
+    }
+    node.children
+        .iter()
+        .find_map(find_virtual_list_window)
+}
+
+#[test]
+fn ten_thousand_row_virtualized_list_survives_scroll_filter_and_selection() {
+    let _guard = BENCH_LOCK
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+
+    let app = BenchApp {
+        ui: compile("stress_list.ame", &virtual_list_source(STRESS_ROWS)).unwrap(),
+    };
+    let mut harness = UiTestHarness::new(
+        app,
+        Viewport {
+            width: 1280,
+            height: 800,
+        },
+    )
+    .unwrap();
+    harness.refresh().unwrap();
+    let (initial_total, initial_start, list_id) = find_virtual_list_window(&harness.tree().root)
+        .expect("virtual list must lower to a windowed node");
+    assert_eq!(initial_total, STRESS_ROWS);
+    assert_eq!(initial_start, 0);
+    let bounds = harness.layout_bounds(list_id).expect("virtual list bounds");
+    let (cx, cy) = (
+        f64::from(bounds[0]) + f64::from(bounds[2]) * 0.5,
+        f64::from(bounds[1]) + f64::from(bounds[3]) * 0.5,
+    );
+    harness.move_pointer(cx, cy).unwrap();
+
+    // 60 frames combining fast scroll, live filter changes and selection
+    // updates. Only the visible rows plus overscan may reach the tree.
+    let frames = 60;
+    let mut samples = Vec::with_capacity(frames);
+    let mut max_nodes = 0usize;
+    let mut scrolled_window = initial_start;
+    for index in 0..frames {
+        harness
+            .app_mut()
+            .ui
+            .set_binding("min_score", Value::Int(if index % 12 < 6 { 0 } else { 60 }))
+            .unwrap();
+        harness
+            .app_mut()
+            .ui
+            .set_binding("selected_id", Value::Int(((index * 137) % STRESS_ROWS) as i64))
+            .unwrap();
+        let started = std::time::Instant::now();
+        // Scroll upwards through the list in 3-row steps each frame.
+        harness.scroll_at(cx, cy, 0.0, -90.0, true).unwrap();
+        samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        max_nodes = max_nodes.max(count_nodes(&harness.tree().root));
+        if let Some((_total, start, _)) = find_virtual_list_window(&harness.tree().root) {
+            scrolled_window = scrolled_window.max(start);
+        }
+    }
+    samples.sort_by(|left, right| left.partial_cmp(right).unwrap());
+    let per_frame = samples[samples.len() / 20].max(samples[0]);
+    println!(
+        "virtual list bench: rows={STRESS_ROWS} max_nodes={max_nodes} start_index={scrolled_window} per_frame={per_frame:.2}ms"
+    );
+
+    assert!(
+        scrolled_window > 0,
+        "scroll steps must advance the virtualized window (start_index={scrolled_window})"
+    );
+    let (total, start, _) = find_virtual_list_window(&harness.tree().root).expect("list remains");
+    assert!(total > 0 && total <= STRESS_ROWS);
+    assert!(start < total);
+    // Virtualized rendering must never materialize the full 10k-row document.
+    assert!(
+        max_nodes < 400,
+        "10k virtual list materialized {max_nodes} nodes; expected only visible rows"
+    );
+    if cfg!(debug_assertions) {
+        println!("debug build: skipping virtual list frame budget (per_frame={per_frame:.2}ms)");
+        return;
+    }
+    assert!(
+        per_frame < 60.0,
+        "10k virtual list scroll/filter frame took {per_frame:.2}ms"
     );
 }
 

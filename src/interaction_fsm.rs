@@ -172,6 +172,37 @@ mod tests {
     }
 
     #[test]
+    fn focus_loss_cancels_active_ime_preedit_without_commit() {
+        let mut machines = InteractionMachines::default();
+        let e = step(
+            &mut machines,
+            InteractionEvent::ImePreedit {
+                text: "変換中".to_owned(),
+                cursor: 9,
+            },
+        );
+        assert!(e.redraw);
+        assert!(machines.ime.is_composing());
+
+        // Focus loss arrives as PointerCancel; it discards the preedit and
+        // must not produce a commit effect.
+        let e = step(&mut machines, InteractionEvent::PointerCancel);
+        assert!(e.redraw);
+        assert!(e.ime_commit.is_none());
+        assert!(!machines.ime.is_composing());
+
+        // An Escape/Enter commit after focus loss only commits explicit text.
+        let e = step(
+            &mut machines,
+            InteractionEvent::ImeCommit {
+                text: String::new(),
+            },
+        );
+        assert!(e.ime_commit.is_none());
+        assert!(!e.redraw);
+    }
+
+    #[test]
     fn pointer_cancel_aborts_drag_and_requests_redraw() {
         let mut machines = InteractionMachines::default();
         // Activate the drag by crossing the 5px threshold.

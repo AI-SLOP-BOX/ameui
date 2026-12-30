@@ -160,4 +160,68 @@ mod tests {
         assert_eq!(m.commit_and_reset(""), None);
         assert_eq!(m, ImeCompositionMachine::Idle);
     }
+
+    #[test]
+    fn multi_segment_japanese_conversion_commits_the_final_segment() {
+        let mut m = ImeCompositionMachine::default();
+        // Each candidate conversion replaces the preedit; only the accepted
+        // final segment is delivered.
+        assert!(m.update_preedit("にほん".to_owned(), 9));
+        assert!(m.update_preedit("にほんご".to_owned(), 12));
+        assert!(m.update_preedit("日本語".to_owned(), 9));
+        assert!(m.update_preedit("日本語の".to_owned(), 12));
+        assert!(m.update_preedit("日本語の確認".to_owned(), 18));
+        assert_eq!(m.active_preedit(), Some(("日本語の確認", 18)));
+        assert_eq!(m.commit(""), Some("日本語の確認".to_owned()));
+        assert_eq!(
+            m,
+            ImeCompositionMachine::Committed {
+                text: "日本語の確認".to_owned()
+            }
+        );
+        m.finish();
+        assert_eq!(m, ImeCompositionMachine::Idle);
+    }
+
+    #[test]
+    fn enter_commits_and_escape_cancels_while_composing() {
+        let mut composing_enter = ImeCompositionMachine::default();
+        assert!(composing_enter.update_preedit("へんかん".to_owned(), 12));
+        assert!(composing_enter.update_preedit("変換".to_owned(), 6));
+        // Enter: commit using the active preedit.
+        assert_eq!(composing_enter.commit(""), Some("変換".to_owned()));
+        composing_enter.finish();
+        assert_eq!(composing_enter, ImeCompositionMachine::Idle);
+
+        let mut composing_escape = ImeCompositionMachine::default();
+        assert!(composing_escape.update_preedit("破棄".to_owned(), 6));
+        // Escape: discard the preedit without committing anything.
+        assert!(composing_escape.cancel());
+        assert_eq!(composing_escape, ImeCompositionMachine::Idle);
+        assert_eq!(composing_escape.commit(""), None);
+
+        // Escape while idle must not poison a subsequent direct commit.
+        assert!(!composing_escape.cancel());
+        assert_eq!(composing_escape.commit("直接"), Some("直接".to_owned()));
+    }
+
+    #[test]
+    fn focus_loss_mid_composition_aborts_preedit_and_survives_resize() {
+        let mut m = ImeCompositionMachine::default();
+        assert!(m.update_preedit("編集中".to_owned(), 9));
+        // Focus loss (window blur / pointer cancel / focus moving to another
+        // field) clears the preedit so stale text cannot leak into the next
+        // field.
+        assert!(m.cancel());
+        assert_eq!(m, ImeCompositionMachine::Idle);
+        assert_eq!(m.active_preedit(), None);
+
+        // A window resize during composition leaves the preedit intact; the
+        // host only recomputes the candidate rectangle for the new viewport.
+        assert!(m.update_preedit("途中".to_owned(), 6));
+        assert_eq!(m.active_preedit(), Some(("途中", 6)));
+        assert_eq!(m.commit(""), Some("途中".to_owned()));
+        m.finish();
+        assert_eq!(m, ImeCompositionMachine::Idle);
+    }
 }

@@ -378,4 +378,89 @@ mod tests {
         assert_eq!(removal.len(), 2);
         assert!(removal.iter().all(|event| matches!(event, MonitorScaleEvent::Left { .. })));
     }
+
+    #[test]
+    fn dragging_across_1x_125x_150x_200x_monitors_invalidates_text_rasters() {
+        let mut tracker = MonitorScaleTracker::new();
+        let monitors = vec![
+            MonitorScaleSnapshot::new("m100", 1.0, 1920, 1080),
+            MonitorScaleSnapshot::new("m125", 1.25, 1536, 960),
+            MonitorScaleSnapshot::new("m150", 1.5, 1280, 800),
+            MonitorScaleSnapshot::new("m200", 2.0, 1440, 900),
+        ];
+        let initial = tracker.update_monitors(&monitors);
+        assert_eq!(initial.len(), 4);
+        assert!(initial.iter().all(|event| event.invalidates_text_rasters()));
+        assert!(initial.iter().all(MonitorScaleEvent::invalidates_layout));
+        let mut last_raster_generation = tracker.text_raster_generation();
+
+        for monitor in &monitors {
+            let events = tracker.enter_monitor(monitor.clone());
+            assert_eq!(tracker.active_monitor(), Some(monitor.monitor_id.as_str()));
+            assert_eq!(tracker.scale_factor(&monitor.monitor_id), Some(monitor.scale_factor));
+            if monitor.monitor_id != "m100" {
+                assert!(
+                    events.iter().any(|event| matches!(event, MonitorScaleEvent::Left { .. })),
+                    "moving to {} must leave the previous monitor: {events:?}",
+                    monitor.monitor_id
+                );
+                assert!(
+                    tracker.text_raster_generation() > last_raster_generation,
+                    "text raster cache must be invalidated when entering {}",
+                    monitor.monitor_id
+                );
+                assert!(events.iter().all(|event| event.invalidates_text_rasters()));
+                last_raster_generation = tracker.text_raster_generation();
+            }
+
+            // Physical buffers scale with each monitor while logical geometry
+            // round-trips back to the original logical size.
+            let (pw, ph) = physical_size_for_fractional_scale(800, 600, monitor.scale_factor);
+            assert_eq!(
+                (pw, ph),
+                (
+                    (800.0 * monitor.scale_factor).round() as u32,
+                    (600.0 * monitor.scale_factor).round() as u32
+                )
+            );
+            assert_eq!(
+                logical_size_for_fractional_scale(pw, ph, monitor.scale_factor),
+                (800, 600)
+            );
+        }
+    }
+
+    #[test]
+    fn ime_and_popover_coordinates_stay_aligned_and_inside_each_monitor_scale() {
+        use crate::ime_bridge::{CandidateRect, CompositionState};
+        use crate::popover::{Rect, Size, place_popover};
+
+        let state = CompositionState::default();
+        for scale in [1.0f64, 1.25, 1.5, 2.0] {
+            // Logical viewport -> physical backing surface -> logical viewport.
+            let physical = physical_size_for_fractional_scale(800, 600, scale);
+            let logical_viewport = logical_size_for_fractional_scale(physical.0, physical.1, scale);
+            assert_eq!(logical_viewport, (800, 600));
+
+            // IME candidate rectangle near the bottom-right corner stays inside
+            // the logical viewport at every scale, and converting it to
+            // physical pixels stays inside the physical surface.
+            let candidate: CandidateRect =
+                state.candidate_rect_within(770.0, 580.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+            assert!(candidate.x >= 0.0 && candidate.x + candidate.width <= 800.0 + 1e-9);
+            assert!(candidate.y >= 0.0 && candidate.y + candidate.height <= 600.0 + 1e-9);
+            let physical_right = (candidate.x + candidate.width) * scale;
+            let physical_bottom = (candidate.y + candidate.height) * scale;
+            assert!(physical_right <= f64::from(physical.0) + 1e-6);
+            assert!(physical_bottom <= f64::from(physical.1) + 1e-6);
+
+            // A popover anchored to the same caret uses logical coordinates on
+            // every monitor, so it flips/clamps identically at each scale.
+            let viewport = Rect::new(0.0, 0.0, 800.0, 600.0);
+            let anchor = Rect::new(candidate.x, candidate.y, 12.0, 18.0);
+            let placement = place_popover(anchor, Size::new(240.0, 120.0), viewport);
+            assert!(placement.fits_in(viewport), "scale {scale}: {placement:?}");
+            assert!(placement.clamped_y || placement.flipped);
+        }
+    }
 }
