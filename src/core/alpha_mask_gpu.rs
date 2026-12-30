@@ -162,17 +162,7 @@ impl AlphaMaskGpu {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        queue.write_buffer(
-            &params,
-            0,
-            &[
-                mask.width.to_le_bytes(),
-                mask.height.to_le_bytes(),
-                mask.fade.to_le_bytes(),
-                u32::from(mask.edges).to_le_bytes(),
-            ]
-            .concat(),
-        );
+        queue.write_buffer(&params, 0, &mask_params_bytes(mask));
         let bind = device.create_bind_group(&BindGroupDescriptor {
             label: Some("ame alpha mask layer"),
             layout: &self.bind_layout,
@@ -223,9 +213,138 @@ impl AlphaMaskGpu {
     }
 }
 
+/// Pack a mask into the byte layout expected by the WGSL `MaskParams` struct:
+/// `size: vec2<f32>` (width, height) followed by `fade: f32` and `edges: u32`.
+fn mask_params_bytes(mask: &crate::alpha_mask::MaskRect) -> [u8; 16] {
+    let mut bytes = [0u8; 16];
+    bytes[0..4].copy_from_slice(&(mask.width as f32).to_le_bytes());
+    bytes[4..8].copy_from_slice(&(mask.height as f32).to_le_bytes());
+    bytes[8..12].copy_from_slice(&mask.fade.to_le_bytes());
+    bytes[12..16].copy_from_slice(&u32::from(mask.edges).to_le_bytes());
+    bytes
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mask_params_pack_size_as_floats_not_integer_bits() {
+        let mask = crate::alpha_mask::MaskRect::all_edges(640, 480, 12.5);
+        let bytes = mask_params_bytes(&mask);
+        assert_eq!(bytes.len(), 16);
+        assert_eq!(f32::from_le_bytes(bytes[0..4].try_into().unwrap()), 640.0);
+        assert_eq!(f32::from_le_bytes(bytes[4..8].try_into().unwrap()), 480.0);
+        assert_eq!(f32::from_le_bytes(bytes[8..12].try_into().unwrap()), 12.5);
+        assert_eq!(
+            u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
+            u32::from(mask.edges)
+        );
+    }
+
+    #[test]
+    fn alpha_mask_gpu_pass_preserves_center_and_fades_edges() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; alpha mask GPU pin skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let (width, height) = (64u32, 8u32);
+        let source = device.create_texture(&TextureDescriptor {
+            label: Some("alpha mask test source"),
+            size: Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let opaque = [255u8, 0, 0, 255].repeat((width * height) as usize);
+        queue.write_texture(
+            source.as_image_copy(),
+            &opaque,
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let target = device.create_texture(&TextureDescriptor {
+            label: Some("alpha mask test target"),
+            size: Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let source_view = source.create_view(&TextureViewDescriptor::default());
+        let target_view = target.create_view(&TextureViewDescriptor::default());
+        let mask = crate::alpha_mask::MaskRect::horizontal(width, height, 8.0);
+        AlphaMaskGpu::new(device).apply(device, queue, &source_view, &target_view, &mask);
+
+        let readback = device.create_buffer(&BufferDescriptor {
+            label: Some("alpha mask test readback"),
+            size: u64::from(width * 4 * height),
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+            },
+            Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit(Some(encoder.finish()));
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = device.poll(PollType::wait_indefinitely());
+        rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap();
+        let alpha_at = |x: u32, y: u32| data[((y * width + x) * 4 + 3) as usize];
+        assert_eq!(
+            alpha_at(width / 2, height / 2),
+            255,
+            "center must stay fully opaque"
+        );
+        assert!(
+            alpha_at(0, height / 2) < 64,
+            "left edge must fade toward transparent"
+        );
+        drop(data);
+        readback.unmap();
+    }
 
     #[test]
     fn alpha_mask_wgsl_parses_with_naga() {

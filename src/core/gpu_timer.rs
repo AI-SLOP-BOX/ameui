@@ -95,9 +95,12 @@ impl GpuTimestampPool {
     }
 
     /// Non-blocking poll of any completed previous frame timestamp readback.
+    /// Returns only a pass completed during this call; a previously recorded
+    /// pass is kept for [`Self::timing_source`] but is not re-reported.
     pub fn poll_completed(&mut self, device: &Device, queue: &Queue) -> Option<GpuPass> {
         let _ = device.poll(PollType::Poll);
         let period = queue.get_timestamp_period();
+        let mut completed = None;
         for _ in 0..RING_SLOTS {
             let slot = &mut self.slots[self.read_cursor];
             if slot.in_flight && slot.map_pending && slot.ready.load(Ordering::Acquire) {
@@ -112,8 +115,9 @@ impl GpuTimestampPool {
                             u64::from_le_bytes(range[8..16].try_into().unwrap_or([0; 8]));
                         let start_ns = Self::ticks_to_ns(start_ticks, period);
                         let end_ns = Self::ticks_to_ns(end_ticks, period);
-                        self.last_gpu_pass =
-                            Some(GpuPass::new("surface_blit_gpu", start_ns, end_ns));
+                        let pass = GpuPass::new("surface_blit_gpu", start_ns, end_ns);
+                        self.last_gpu_pass = Some(pass.clone());
+                        completed = Some(pass);
                     }
                     slot.staging.unmap();
                 }
@@ -126,7 +130,7 @@ impl GpuTimestampPool {
                 break;
             }
         }
-        self.last_gpu_pass.clone()
+        completed
     }
 
     /// Reserves a ring slot for the current frame and writes the begin timestamp.
@@ -193,6 +197,38 @@ mod tests {
         assert_eq!(GpuTimestampPool::ticks_to_ns(1000, 0.0), 0);
         assert_eq!(GpuTimestampPool::ticks_to_ns(1000, -1.0), 0);
         assert_eq!(GpuTimestampPool::ticks_to_ns(1000, f32::NAN), 0);
+    }
+
+    #[test]
+    fn completed_timestamp_pass_is_reported_only_once() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(dev_id) = pollster::block_on(context.device(None)) else {
+            return;
+        };
+        let device = &context.devices[dev_id].device;
+        let queue = &context.devices[dev_id].queue;
+        let Some(mut pool) = GpuTimestampPool::new_if_supported(device) else {
+            return;
+        };
+        let mut encoder = device.create_command_encoder(&vello::wgpu::CommandEncoderDescriptor {
+            label: Some("gpu timer test encoder"),
+        });
+        let Some(slot) = pool.begin_encode(&mut encoder) else {
+            return;
+        };
+        pool.end_encode(&mut encoder, slot);
+        queue.submit([encoder.finish()]);
+        pool.submit_readback(slot);
+        let _ = device.poll(PollType::wait_indefinitely());
+        let first = pool.poll_completed(device, queue);
+        assert!(
+            first.is_some(),
+            "a completed timestamp readback must yield a GpuPass"
+        );
+        assert!(
+            pool.poll_completed(device, queue).is_none(),
+            "a stale timestamp pass must not be reported on later polls"
+        );
     }
 
     #[test]
