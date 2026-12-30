@@ -66,8 +66,8 @@ pub fn register_host_system_bars_handler(
 ///
 /// - iOS: calls `UIApplication.setStatusBarHidden(_:animated:)` and
 ///   `setStatusBarStyle(_:animated:)` on the main thread.
-/// - Android: forwards to the host-registered `WindowInsetsControllerCompat`
-///   handler.
+/// - Android: forwards to the host-registered handler when present, otherwise
+///   applies `WindowInsetsController.setSystemBarsAppearance` through JNI.
 /// - Desktop: `Auto` is a no-op; explicit styles return an unsupported error.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeSystemBarsBackend;
@@ -85,13 +85,203 @@ impl SystemBarsBackend for NativeSystemBarsBackend {
             {
                 return handler(style);
             }
-            if style.is_auto() {
-                Ok(())
-            } else {
-                Err("system bar styles are not supported on this platform".to_string())
+            #[cfg(target_os = "android")]
+            {
+                return android_set_style(style);
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                if style.is_auto() {
+                    Ok(())
+                } else {
+                    Err("system bar styles are not supported on this platform".to_string())
+                }
             }
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    // WindowInsetsController appearance flags (API 30+).
+    const APPEARANCE_LIGHT_STATUS_BARS: i32 = 1 << 3;
+    const APPEARANCE_LIGHT_NAVIGATION_BARS: i32 = 1 << 4;
+    const BARS_MASK: i32 = APPEARANCE_LIGHT_STATUS_BARS | APPEARANCE_LIGHT_NAVIGATION_BARS;
+    // WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars().
+    const SYSTEM_BAR_TYPES: i32 = 1 | 2;
+    // Legacy View.SYSTEM_UI_FLAG_* bits (API < 30).
+    const LEGACY_LIGHT_STATUS_BAR: i32 = 0x2000;
+    const LEGACY_LIGHT_NAVIGATION_BAR: i32 = 0x10;
+    const LEGACY_LIGHT_MASK: i32 = LEGACY_LIGHT_STATUS_BAR | LEGACY_LIGHT_NAVIGATION_BAR;
+    const LEGACY_HIDE_MASK: i32 = 0x4 | 0x2 | 0x1000;
+
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android JVM or activity pointer is null".to_string());
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    let apply = |env: &mut Env<'_>| -> Result<(), JniErr> {
+        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+        let window = env
+            .call_method(
+                &*activity,
+                jni_str!("getWindow"),
+                jni_sig!("()Landroid/view/Window;"),
+                &[],
+            )?
+            .l()?;
+        if window.is_null() {
+            return Err(JniErr("Android activity has no window".to_string()));
+        }
+        let sdk_int = env
+            .get_static_field(
+                jni_str!("android/os/Build$VERSION"),
+                jni_str!("SDK_INT"),
+                jni_sig!("I"),
+            )?
+            .i()?;
+        if sdk_int >= 30 {
+            let controller = env
+                .call_method(
+                    &window,
+                    jni_str!("getInsetsController"),
+                    jni_sig!("()Landroid/view/WindowInsetsController;"),
+                    &[],
+                )?
+                .l()?;
+            if controller.is_null() {
+                return Err(JniErr(
+                    "Android window has no WindowInsetsController".to_string(),
+                ));
+            }
+            if style.is_hidden() {
+                env.call_method(
+                    &controller,
+                    jni_str!("hide"),
+                    jni_sig!("(I)V"),
+                    &[JValue::Int(SYSTEM_BAR_TYPES)],
+                )?;
+                return Ok(());
+            }
+            env.call_method(
+                &controller,
+                jni_str!("show"),
+                jni_sig!("(I)V"),
+                &[JValue::Int(SYSTEM_BAR_TYPES)],
+            )?;
+            let appearance = if style == SystemBarStyle::DarkContent {
+                BARS_MASK
+            } else {
+                0
+            };
+            env.call_method(
+                &controller,
+                jni_str!("setSystemBarsAppearance"),
+                jni_sig!("(II)V"),
+                &[JValue::Int(appearance), JValue::Int(BARS_MASK)],
+            )?;
+            return Ok(());
+        }
+        let decor = env
+            .call_method(
+                &window,
+                jni_str!("getDecorView"),
+                jni_sig!("()Landroid/view/View;"),
+                &[],
+            )?
+            .l()?;
+        if decor.is_null() {
+            return Err(JniErr("Android window has no decor view".to_string()));
+        }
+        let current = env
+            .call_method(
+                &decor,
+                jni_str!("getSystemUiVisibility"),
+                jni_sig!("()I"),
+                &[],
+            )?
+            .i()?;
+        let mut flags = current & !LEGACY_LIGHT_MASK & !LEGACY_HIDE_MASK;
+        if style.is_hidden() {
+            flags |= LEGACY_HIDE_MASK;
+        } else if style == SystemBarStyle::DarkContent {
+            flags |= LEGACY_LIGHT_MASK;
+        }
+        env.call_method(
+            &decor,
+            jni_str!("setSystemUiVisibility"),
+            jni_sig!("(I)V"),
+            &[JValue::Int(flags)],
+        )?;
+        Ok(())
+    };
+
+    vm.attach_current_thread(|env| {
+        let result = apply(env);
+        if result.is_err() {
+            // Leave no pending Java exception on the attached event-loop thread.
+            env.exception_clear();
+        }
+        result
+    })
+    .map_err(|error| error.0)
+}
+
+/// Maps the active AmeUI theme polarity to the system bar icon polarity.
+///
+/// Light themes need dark system bar icons (`DarkContent`); dark themes need
+/// light icons (`LightContent`).
+#[must_use]
+pub const fn system_bar_style_for_theme(is_dark: bool) -> SystemBarStyle {
+    if is_dark {
+        SystemBarStyle::LightContent
+    } else {
+        SystemBarStyle::DarkContent
+    }
+}
+
+/// Returns `true` when a platform or host backend can apply system bar styles.
+pub fn system_bars_backend_available() -> bool {
+    if cfg!(target_os = "android") {
+        return true;
+    }
+    host_system_bars_slot()
+        .lock()
+        .is_ok_and(|slot| slot.is_some())
+}
+
+static THEME_SYSTEM_BARS_TRACKER: std::sync::Mutex<SystemBarsTracker> =
+    std::sync::Mutex::new(SystemBarsTracker { last_style: None });
+
+/// Applies the system bar polarity matching the active AmeUI theme mode.
+///
+/// Repeated calls with the same polarity are no-ops, and unsupported platforms
+/// return `Ok(())` without touching the backend.
+pub fn sync_theme_system_bars(is_dark: bool) -> Result<(), String> {
+    if !system_bars_backend_available() {
+        return Ok(());
+    }
+    let mut tracker = THEME_SYSTEM_BARS_TRACKER
+        .lock()
+        .map_err(|_| "system bar theme tracker is poisoned".to_string())?;
+    tracker
+        .apply(system_bar_style_for_theme(is_dark), &NativeSystemBarsBackend)
+        .map(|_| ())
 }
 
 #[cfg(target_os = "ios")]
@@ -173,6 +363,18 @@ mod tests {
             self.calls.set(self.calls.get() + 1);
             Ok(())
         }
+    }
+
+    #[test]
+    fn theme_polarity_maps_to_opposite_system_bar_content() {
+        assert_eq!(
+            system_bar_style_for_theme(false),
+            SystemBarStyle::DarkContent
+        );
+        assert_eq!(
+            system_bar_style_for_theme(true),
+            SystemBarStyle::LightContent
+        );
     }
 
     #[test]

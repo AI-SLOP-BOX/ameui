@@ -466,9 +466,19 @@ impl Parser {
                         "column_header" => crate::view::AccessibilityRole::ColumnHeader,
                         "tree" => crate::view::AccessibilityRole::Tree,
                         "tree_item" => crate::view::AccessibilityRole::TreeItem,
+                        "dialog" => crate::view::AccessibilityRole::Dialog,
+                        "alert_dialog" => crate::view::AccessibilityRole::AlertDialog,
+                        "alert" => crate::view::AccessibilityRole::Alert,
+                        "tab_list" => crate::view::AccessibilityRole::TabList,
+                        "tab" => crate::view::AccessibilityRole::Tab,
+                        "tab_panel" => crate::view::AccessibilityRole::TabPanel,
+                        "menu" => crate::view::AccessibilityRole::Menu,
+                        "menu_item" => crate::view::AccessibilityRole::MenuItem,
+                        "tooltip" => crate::view::AccessibilityRole::Tooltip,
+                        "link" => crate::view::AccessibilityRole::Link,
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown HitArea role `{other}`; use group, heading, button, checkbox, radio_group, radio_button, textfield, textarea, slider, select, image, status, table, row, cell, column_header, tree, or tree_item"
+                                "unknown HitArea role `{other}`; use group, heading, button, checkbox, radio_group, radio_button, textfield, textarea, slider, select, image, status, table, row, cell, column_header, tree, tree_item, dialog, alert_dialog, alert, tab_list, tab, tab_panel, menu, menu_item, tooltip, or link"
                             )));
                         }
                     };

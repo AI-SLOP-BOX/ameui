@@ -356,18 +356,40 @@ fn haptics_gamepad_audio_and_media_controls_validate_events() {
 fn system_bars_and_orientation_use_host_handlers_with_fallbacks() {
     #[cfg(not(target_os = "ios"))]
     {
-        if let Ok(mut slot) = std::sync::Mutex::new(()).lock() {
-            let _ = &mut *slot;
-        }
-        register_host_system_bars_handler(|style| {
-            if style == SystemBarStyle::DarkContent {
-                Ok(())
-            } else {
-                Err("unsupported".to_string())
-            }
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        register_host_system_bars_handler(move |style| {
+            sink.lock().unwrap().push(style);
+            Ok(())
         });
         assert!(set_system_bars(SystemBarStyle::DarkContent).is_ok());
-        assert!(set_system_bars(SystemBarStyle::Hidden).is_err());
+        assert!(set_system_bars(SystemBarStyle::Hidden).is_ok());
+        *seen.lock().unwrap() = Vec::new();
+
+        let light_source = r#"
+app LightBars {
+  theme { mode: light; }
+  window { title: "Light" size: 320, 200 min_size: 160, 100 }
+  view { Text("Light") }
+}
+"#;
+        let dark_source = r#"
+app DarkBars {
+  theme { mode: dark; }
+  window { title: "Dark" size: 320, 200 min_size: 160, 100 }
+  view { Text("Dark") }
+}
+"#;
+        let mut light = ame_ui::lang::compile("light_bars.ame", light_source).expect("light");
+        light.sync_environment_tokens();
+        light.sync_environment_tokens();
+        assert_eq!(*seen.lock().unwrap(), vec![SystemBarStyle::DarkContent]);
+        let mut dark = ame_ui::lang::compile("dark_bars.ame", dark_source).expect("dark");
+        dark.sync_environment_tokens();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![SystemBarStyle::DarkContent, SystemBarStyle::LightContent]
+        );
 
         register_host_orientation_handler(|orientation| {
             if orientation == ScreenOrientation::Portrait {
