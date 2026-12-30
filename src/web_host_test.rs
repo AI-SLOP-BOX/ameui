@@ -63,6 +63,77 @@ mod host_page_tests {
     /// exist as `WebHost::paint_scene` and be invoked from `init_webgpu`. A
     /// browser E2E can then assert on the returned node count / scene bounds
     /// instead of only observing adapter/device acquisition.
+    /// #2508: the rAF redraw loop, IME composition, and core browser events
+    /// must stay wired between the host page and the wasm WebHost exports.
+    #[test]
+    fn host_page_wires_raf_ime_and_core_browser_events() {
+        let page = include_str!("../web/index.html");
+        for marker in [
+            "requestAnimationFrame",
+            "scheduleRedraw",
+            "pointercancel",
+            "pointer_cancel(",
+            "compositionstart",
+            "compositionupdate",
+            "compositionend",
+            "ime_preedit(",
+            "ime_commit(",
+            "clipboard_copy(",
+            "clipboard_cut(",
+            "clipboard_paste(",
+            "dragenter",
+            "dragover",
+            "drop",
+            "blur",
+            "passive: false",
+        ] {
+            assert!(page.contains(marker), "host page lost `{marker}`");
+        }
+        let runner = include_str!("wasm_runner.rs");
+        for marker in [
+            "pub fn pointer_cancel(",
+            "pub fn ime_preedit(",
+            "pub fn ime_commit(",
+            "pub fn ime_cancel(",
+            "pub fn text_input(",
+            "pub fn clipboard_copy(",
+            "pub fn clipboard_cut(",
+            "pub fn clipboard_paste(",
+            "pub fn blur(",
+            "pub fn focus(",
+            "pub fn file_drag_enter(",
+            "pub fn file_drag_exit(",
+            "pub fn file_drop(",
+            "pub fn dispose(",
+        ] {
+            assert!(runner.contains(marker), "WebHost lost `{marker}`");
+        }
+    }
+
+    /// #2508: interactions route through the shared `WidgetRenderer` instead
+    /// of only dispatching raw events to the runtime.
+    #[test]
+    fn host_page_and_runner_share_widget_renderer_interactions() {
+        let page = include_str!("../web/index.html");
+        for marker in ["window.ameHost.pointer(", "window.ameHost.wheel("] {
+            assert!(page.contains(marker), "host page lost `{marker}`");
+        }
+        let runner = include_str!("wasm_runner.rs");
+        for marker in [
+            "set_focus_at(",
+            "begin_button_press(",
+            "end_button_press(",
+            "begin_slider_drag(",
+            "scroll_at_with_axes(",
+            "update_preedit(",
+            "commit_preedit(",
+            "selected_text(",
+            "insert_text(",
+        ] {
+            assert!(runner.contains(marker), "WebHost lost `{marker}`");
+        }
+    }
+
     #[test]
     fn full_widget_paint_is_wired_from_webgpu_init() {
         let runner = include_str!("wasm_runner.rs");

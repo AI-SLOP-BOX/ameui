@@ -46,6 +46,62 @@ pub(crate) fn dom_pointer_move(x: f64, y: f64) -> AmeEvent {
     AmeEvent::PointerMoved { x, y }
 }
 
+/// Builds a release event for a cancelled DOM pointer (`pointercancel`).
+///
+/// The browser fires `pointercancel` when it stops tracking a pointer instead
+/// of `pointerup`; releasing at the last known coordinates keeps host-side
+/// button presses and slider drags from staying stuck.
+pub(crate) fn dom_pointer_cancel(button: i16, x: f64, y: f64) -> AmeEvent {
+    dom_pointer_up(button, x, y)
+}
+
+/// Builds an IME pre-edit event from the DOM composition text and optional
+/// selection range (byte offsets).
+pub(crate) fn dom_ime_preedit(text: &str, cursor_range: Option<(usize, usize)>) -> AmeEvent {
+    AmeEvent::ImePreedit {
+        text: text.to_owned(),
+        cursor_range,
+    }
+}
+
+/// Builds an IME commit event from the DOM composition text.
+pub(crate) fn dom_ime_commit(text: &str) -> AmeEvent {
+    AmeEvent::ImeCommit(text.to_owned())
+}
+
+/// Builds the window focus-loss event delivered for a DOM `blur`.
+pub(crate) fn dom_blur() -> AmeEvent {
+    AmeEvent::Focused(false)
+}
+
+/// Builds the window focus-gain event delivered for a DOM `focus`.
+pub(crate) fn dom_focus() -> AmeEvent {
+    AmeEvent::Focused(true)
+}
+
+/// Builds a native-file drag enter event from DOM coordinates.
+pub(crate) fn dom_file_drag_entered(path: &str, x: f64, y: f64) -> AmeEvent {
+    AmeEvent::FileDragEntered {
+        path: path.to_owned(),
+        x: Some(x),
+        y: Some(y),
+    }
+}
+
+/// Builds the native-file drag exit event.
+pub(crate) fn dom_file_drag_exited() -> AmeEvent {
+    AmeEvent::FileDragExited
+}
+
+/// Builds a native-file drop event from DOM coordinates.
+pub(crate) fn dom_file_dropped(path: &str, x: f64, y: f64) -> AmeEvent {
+    AmeEvent::FileDropped {
+        path: path.to_owned(),
+        x: Some(x),
+        y: Some(y),
+    }
+}
+
 /// Builds a wheel/scroll event from DOM `deltaX`/`deltaY` (logical pixels).
 ///
 /// DOM reports positive `deltaY` for downward scrolling while AmeUI's native
@@ -231,6 +287,59 @@ mod tests {
                 delta_x: 3.0,
                 delta_y: -4.0
             }
+        ));
+        assert!(matches!(
+            dom_pointer_cancel(0, 8.0, 9.0),
+            AmeEvent::PointerUp {
+                button: PointerButton::Primary,
+                x: 8.0,
+                y: 9.0
+            }
+        ));
+    }
+
+    #[test]
+    fn ime_composition_events_carry_text_and_range() {
+        assert!(matches!(
+            dom_ime_preedit("にほ", Some((1, 3))),
+            AmeEvent::ImePreedit {
+                text,
+                cursor_range: Some((1, 3))
+            } if text == "にほ"
+        ));
+        assert!(matches!(
+            dom_ime_preedit("", None),
+            AmeEvent::ImePreedit {
+                text,
+                cursor_range: None
+            } if text.is_empty()
+        ));
+        assert!(matches!(
+            dom_ime_commit("日本"),
+            AmeEvent::ImeCommit(text) if text == "日本"
+        ));
+    }
+
+    #[test]
+    fn focus_and_file_drag_events_map_dom_lifecycle() {
+        assert!(matches!(dom_blur(), AmeEvent::Focused(false)));
+        assert!(matches!(dom_focus(), AmeEvent::Focused(true)));
+        assert!(matches!(
+            dom_file_drag_entered("photo.png", 4.0, 5.0),
+            AmeEvent::FileDragEntered {
+                path,
+                x: Some(4.0),
+                y: Some(5.0)
+            } if path == "photo.png"
+        ));
+        assert!(matches!(dom_file_drag_exited(), AmeEvent::FileDragExited));
+        assert!(matches!(
+            dom_file_dropped("photo.png", 6.0, 7.0),
+            AmeEvent::FileDropped {
+                path,
+                x: Some(6.0),
+                y: Some(7.0)
+            } if path == "photo.png"
         ));
     }
 

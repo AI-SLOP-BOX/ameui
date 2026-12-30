@@ -431,6 +431,42 @@ fn amec_new_ios_scaffolds_valid_manifest_and_plist() {
 }
 
 #[test]
+fn amec_new_web_scaffolds_static_host_page() {
+    let dir = TempDir::new("new_web");
+    let project = dir.join("E2EWeb");
+    let output = amec(&["new", "E2EWeb", "--web", "--output", path_str(&project)]);
+    assert_ok(&output, "amec new --web");
+    assert!(
+        out_text(&output).contains("Created Web project"),
+        "{}",
+        out_text(&output)
+    );
+
+    for relative in ["ame.toml", "README.md", "web/index.html", "web/main.ame"] {
+        let file = project.join(relative);
+        assert!(file.is_file(), "missing generated file: {}", file.display());
+    }
+    let html = std::fs::read_to_string(project.join("web/index.html")).expect("web/index.html");
+    for marker in [
+        "./pkg/ame_ui.js",
+        "requestAnimationFrame",
+        "pointercancel",
+        "compositionstart",
+        "compositionupdate",
+        "compositionend",
+        "clipboard_paste(",
+        "dragover",
+        "passive: false",
+    ] {
+        assert!(html.contains(marker), "host page lost `{marker}`");
+    }
+    let source = std::fs::read_to_string(project.join("web/main.ame")).expect("web/main.ame");
+    assert!(source.contains("app E2EWeb"), "{source}");
+    let readme = std::fs::read_to_string(project.join("README.md")).expect("README.md");
+    assert!(readme.contains("wasm-bindgen"), "{readme}");
+}
+
+#[test]
 fn amec_measure_accepts_app_message_flag() {
     let dir = TempDir::new("app_message");
     let source = dir.join("app.ame");
