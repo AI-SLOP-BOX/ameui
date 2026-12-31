@@ -157,7 +157,7 @@ mod tests {
     }
 }
 
-/// Name and pixel data for a host-registered custom cursor./// Name and pixel data for a host-registered custom cursor. The host has no
+/// Name and pixel data for a host-registered custom cursor. The host has no
 /// filesystem or platform image dependencies here; it is expected to supply
 /// RGBA bytes it already holds (embedded assets, generated glyphs).
 #[derive(Debug, Clone)]

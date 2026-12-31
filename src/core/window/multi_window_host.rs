@@ -208,6 +208,14 @@ impl MultiWindowHost {
         }
     }
 
+    /// True while a live modal window blocks focus on `key`. Close requests
+    /// aimed at a blocked owner are held until the modal closes.
+    pub(crate) fn key_is_blocked(&self, key: &str) -> bool {
+        self.key_to_graph
+            .get(key)
+            .is_some_and(|id| self.graph.is_blocked(*id))
+    }
+
     pub(crate) fn cross_window_dnd(&self) -> &crate::cross_window_dnd::DndBroker {
         &self.cross_window_dnd
     }
@@ -415,6 +423,9 @@ impl MultiWindowHost {
                 );
             }
             WindowCommand::Close(key) => {
+                if self.key_is_blocked(&key) {
+                    return false;
+                }
                 if key == crate::app::PRIMARY_WINDOW_KEY {
                     return true;
                 }
@@ -926,6 +937,8 @@ mod tests {
             )
             .expect("modal child creation");
         assert!(host.graph.is_blocked(host.primary_graph_id.unwrap()));
+        assert!(host.key_is_blocked(PRIMARY_WINDOW_KEY));
+        assert!(!host.key_is_blocked("settings"));
         assert_eq!(host.graph.focused(), Some(modal_id));
         assert_eq!(manager.focused_window_key().as_deref(), Some("settings"));
         assert_eq!(
