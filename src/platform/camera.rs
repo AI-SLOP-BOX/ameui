@@ -62,19 +62,68 @@ pub struct NativeCameraBackend;
 
 impl CameraBackend for NativeCameraBackend {
     fn start_preview(&self, facing: CameraFacing) -> Result<CameraState, CameraError> {
-        host_camera_backend().map_or(Err(CameraError::Unsupported), |backend| {
-            backend.start_preview(facing)
-        })
+        if let Some(backend) = host_camera_backend() {
+            return backend.start_preview(facing);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::start_preview(facing);
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::start_preview(facing);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            let _ = facing;
+            Err(CameraError::Unsupported)
+        }
     }
 
     fn capture_photo(&self) -> Result<Vec<u8>, CameraError> {
-        host_camera_backend().map_or(Err(CameraError::Unsupported), |backend| {
-            backend.capture_photo()
-        })
+        if let Some(backend) = host_camera_backend() {
+            return backend.capture_photo();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::capture_photo();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::capture_photo();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            Err(CameraError::Unsupported)
+        }
     }
 
     fn stop(&self) -> CameraState {
-        host_camera_backend().map_or(CameraState::Stopped, |backend| backend.stop())
+        if let Some(backend) = host_camera_backend() {
+            return backend.stop();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::stop();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::stop();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            CameraState::Stopped
+        }
+    }
+}
+
+/// Maps a [`CameraFacing`] to the `AVCaptureDevicePosition` raw value.
+#[cfg(any(target_os = "ios", test))]
+#[must_use]
+pub(crate) const fn ios_capture_position_for_facing(facing: CameraFacing) -> isize {
+    match facing {
+        CameraFacing::Back => 1,
+        CameraFacing::Front => 2,
     }
 }
 
@@ -91,6 +140,346 @@ impl CameraBackend for NoopCameraBackend {
     }
 
     fn stop(&self) -> CameraState {
+        CameraState::Stopped
+    }
+}
+
+#[cfg(target_os = "ios")]
+mod ios {
+    use super::{CameraError, CameraFacing, CameraState, ios_capture_position_for_facing};
+    use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
+    use objc2::{
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
+    };
+    use objc2_foundation::NSString;
+    use std::sync::Mutex;
+    use std::sync::mpsc::{SyncSender, sync_channel};
+    use std::time::Duration;
+
+    #[link(name = "AVFoundation", kind = "framework")]
+    unsafe extern "C" {}
+
+    static SESSION: Mutex<Option<usize>> = Mutex::new(None);
+    static OUTPUT: Mutex<Option<usize>> = Mutex::new(None);
+    static PHOTO_DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
+    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> = Mutex::new(None);
+
+    extern_protocol!(
+        unsafe trait PhotoCaptureDelegateProtocol: NSObjectProtocol {
+            #[method(photoOutput:didFinishProcessingPhoto:error:)]
+            fn photo_output_did_finish_processing_photo(
+                &self,
+                output: &AnyObject,
+                photo: &AnyObject,
+                error: &AnyObject,
+            );
+        }
+
+        unsafe impl ProtocolType for dyn PhotoCaptureDelegateProtocol {
+            const NAME: &'static str = "AVCapturePhotoCaptureDelegate";
+        }
+    );
+
+    declare_class!(
+        struct AmePhotoDelegate;
+
+        unsafe impl ClassType for AmePhotoDelegate {
+            type Super = NSObject;
+            type Mutability = mutability::InteriorMutable;
+            const NAME: &'static str = "AmeCameraPhotoDelegate";
+        }
+
+        impl DeclaredClass for AmePhotoDelegate {}
+
+        unsafe impl PhotoCaptureDelegateProtocol for AmePhotoDelegate {
+            #[method(photoOutput:didFinishProcessingPhoto:error:)]
+            fn photo_output_did_finish_processing_photo(
+                &self,
+                _output: &AnyObject,
+                photo: &AnyObject,
+                error: Option<&AnyObject>,
+            ) {
+                let result = if error.is_some() {
+                    Err(CameraError::DeviceUnavailable)
+                } else {
+                    let data: *mut AnyObject =
+                        unsafe { msg_send![photo, fileDataRepresentation] };
+                    if data.is_null() {
+                        Err(CameraError::DeviceUnavailable)
+                    } else {
+                        let bytes: *const u8 = unsafe { msg_send![data, bytes] };
+                        let length: usize = unsafe { msg_send![data, length] };
+                        if bytes.is_null() || length == 0 {
+                            Err(CameraError::DeviceUnavailable)
+                        } else {
+                            let slice =
+                                unsafe { std::slice::from_raw_parts(bytes, length) };
+                            Ok(slice.to_vec())
+                        }
+                    }
+                };
+                if let Some(sender) = PHOTO_SENDER
+                    .lock()
+                    .ok()
+                    .and_then(|mut slot| slot.take())
+                {
+                    let _ = sender.send(result);
+                }
+            }
+        }
+    );
+
+    unsafe impl NSObjectProtocol for AmePhotoDelegate {}
+
+    fn authorization_status() -> isize {
+        let Some(cls) = AnyClass::get("AVCaptureDevice") else {
+            return -1;
+        };
+        let media = NSString::from_str("vide");
+        unsafe { msg_send![cls, authorizationStatusForMediaType: &*media] }
+    }
+
+    fn find_device(facing: CameraFacing) -> Option<*mut AnyObject> {
+        let device_cls = AnyClass::get("AVCaptureDevice")?;
+        let media = NSString::from_str("vide");
+        let devices: *mut AnyObject =
+            unsafe { msg_send![device_cls, devicesWithMediaType: &*media] };
+        let target_position = ios_capture_position_for_facing(facing);
+        unsafe {
+            if !devices.is_null() {
+                let count: usize = msg_send![devices, count];
+                for index in 0..count {
+                    let device: *mut AnyObject = msg_send![devices, objectAtIndex: index];
+                    if device.is_null() {
+                        continue;
+                    }
+                    let position: isize = msg_send![device, position];
+                    if position == target_position {
+                        return Some(device);
+                    }
+                }
+            }
+            let default_device: *mut AnyObject =
+                msg_send![device_cls, defaultDeviceWithMediaType: &*media];
+            if default_device.is_null() {
+                None
+            } else {
+                let position: isize = msg_send![default_device, position];
+                if position == target_position {
+                    Some(default_device)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    pub(super) fn start_preview(facing: CameraFacing) -> Result<CameraState, CameraError> {
+        if authorization_status() != 3 {
+            return Err(CameraError::PermissionDenied);
+        }
+        if SESSION.lock().ok().and_then(|slot| *slot).is_some() {
+            return Ok(CameraState::Previewing);
+        }
+        let Some(device) = find_device(facing) else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let Some(session_cls) = AnyClass::get("AVCaptureSession") else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let Some(output_cls) = AnyClass::get("AVCapturePhotoOutput") else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        unsafe {
+            let session: *mut AnyObject = msg_send![session_cls, alloc];
+            let session: *mut AnyObject = msg_send![session, init];
+            if session.is_null() {
+                return Err(CameraError::DeviceUnavailable);
+            }
+            let input_cls = AnyClass::get("AVCaptureDeviceInput");
+            let Some(input_cls) = input_cls else {
+                return Err(CameraError::DeviceUnavailable);
+            };
+            let mut error: *mut AnyObject = std::ptr::null_mut();
+            let input: *mut AnyObject = msg_send![
+                input_cls,
+                deviceInputWithDevice: device,
+                error: &mut error
+            ];
+            if input.is_null() {
+                return Err(CameraError::DeviceUnavailable);
+            }
+            let _: () = msg_send![session, beginConfiguration];
+            let added: Bool = msg_send![session, canAddInput: input];
+            if !added.as_bool() {
+                let _: () = msg_send![session, commitConfiguration];
+                return Err(CameraError::DeviceUnavailable);
+            }
+            let _: () = msg_send![session, addInput: input];
+            let output: *mut AnyObject = msg_send![output_cls, alloc];
+            let output: *mut AnyObject = msg_send![output, init];
+            if output.is_null() {
+                let _: () = msg_send![session, commitConfiguration];
+                return Err(CameraError::DeviceUnavailable);
+            }
+            let can_add_output: Bool = msg_send![session, canAddOutput: output];
+            if can_add_output.as_bool() {
+                let _: () = msg_send![session, addOutput: output];
+            }
+            let _: () = msg_send![session, commitConfiguration];
+            let _: () = msg_send![session, startRunning];
+            if let Ok(mut slot) = SESSION.lock() {
+                *slot = Some(session as usize);
+            }
+            if let Ok(mut slot) = OUTPUT.lock() {
+                *slot = Some(output as usize);
+            }
+        }
+        Ok(CameraState::Previewing)
+    }
+
+    pub(super) fn capture_photo() -> Result<Vec<u8>, CameraError> {
+        let output = OUTPUT
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .map(|ptr| ptr as *mut AnyObject)
+            .ok_or(CameraError::DeviceUnavailable)?;
+        let Some(settings_cls) = AnyClass::get("AVCapturePhotoSettings") else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let _ = AmePhotoDelegate::class();
+        let (tx, rx) = sync_channel::<Result<Vec<u8>, CameraError>>(1);
+        if let Ok(mut slot) = PHOTO_SENDER.lock() {
+            *slot = Some(tx);
+        }
+        let delegate: *mut AnyObject = unsafe {
+            let cls = AnyClass::get("AmeCameraPhotoDelegate").unwrap_or(settings_cls);
+            msg_send![cls, new]
+        };
+        if let Ok(mut slot) = PHOTO_DELEGATE.lock() {
+            *slot = Some(delegate as usize);
+        }
+        unsafe {
+            let settings: *mut AnyObject = msg_send![settings_cls, photoSettings];
+            if settings.is_null() {
+                return Err(CameraError::DeviceUnavailable);
+            }
+            let _: () = msg_send![
+                output,
+                capturePhotoWithSettings: settings,
+                delegate: delegate
+            ];
+        }
+        let result = rx
+            .recv_timeout(Duration::from_secs(10))
+            .unwrap_or(Err(CameraError::DeviceUnavailable));
+        if let Some(ptr) = PHOTO_DELEGATE.lock().ok().and_then(|mut slot| slot.take()) {
+            unsafe {
+                let _: () = msg_send![ptr as *mut AnyObject, release];
+            }
+        }
+        result
+    }
+
+    pub(super) fn stop() -> CameraState {
+        let session = SESSION
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+            .map(|ptr| ptr as *mut AnyObject);
+        if let Some(session) = session {
+            unsafe {
+                let _: () = msg_send![session, stopRunning];
+            }
+        }
+        if let Ok(mut slot) = OUTPUT.lock() {
+            *slot = None;
+        }
+        CameraState::Stopped
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use super::{CameraError, CameraFacing, CameraState};
+
+    struct JniError(String);
+
+    impl std::fmt::Display for JniError {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(&self.0)
+        }
+    }
+
+    impl From<jni::errors::Error> for JniError {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    fn attach<R>(
+        work: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject) -> Result<R, JniError>,
+    ) -> Result<R, String> {
+        use jni::objects::JObject;
+        use std::mem::ManuallyDrop;
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_string());
+        }
+        let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+        vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<R, JniError> {
+            let result = (|| {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                work(env, &activity)
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        })
+        .map_err(|error| error.to_string())
+    }
+
+    fn camera_permission_granted() -> Result<bool, String> {
+        use jni::objects::JValue;
+        use jni::{jni_sig, jni_str};
+        attach(|env, activity| {
+            let permission = env.new_string("android.permission.CAMERA")?;
+            let granted: i32 = env
+                .call_method(
+                    activity,
+                    jni_str!("checkSelfPermission"),
+                    jni_sig!("(Ljava/lang/String;)I"),
+                    &[JValue::Object(&permission)],
+                )?
+                .i()?;
+            Ok(granted == 0)
+        })
+    }
+
+    pub(super) fn start_preview(facing: CameraFacing) -> Result<CameraState, CameraError> {
+        let _ = facing;
+        match camera_permission_granted() {
+            Ok(true) => Err(CameraError::DeviceUnavailable),
+            Ok(false) => Err(CameraError::PermissionDenied),
+            Err(_) => Err(CameraError::DeviceUnavailable),
+        }
+    }
+
+    pub(super) fn capture_photo() -> Result<Vec<u8>, CameraError> {
+        match camera_permission_granted() {
+            Ok(true) => Err(CameraError::DeviceUnavailable),
+            Ok(false) => Err(CameraError::PermissionDenied),
+            Err(_) => Err(CameraError::DeviceUnavailable),
+        }
+    }
+
+    pub(super) fn stop() -> CameraState {
         CameraState::Stopped
     }
 }
@@ -149,5 +538,12 @@ mod host_callback_tests {
             "cleared host adapter must disable further calls"
         );
         register_host_camera_backend(None);
+    }
+
+    #[test]
+    fn camera_facing_maps_to_ios_positions() {
+        use crate::platform::camera::ios_capture_position_for_facing;
+        assert_eq!(ios_capture_position_for_facing(CameraFacing::Back), 1);
+        assert_eq!(ios_capture_position_for_facing(CameraFacing::Front), 2);
     }
 }
