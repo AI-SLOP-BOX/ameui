@@ -8,7 +8,7 @@
 //! the overlay and resumes the reload on the next poll.
 
 use ame_ui::hot_reload::{diff_ame_sources, summarize_source_diff, SourceDiffSummary};
-use ame_ui::lang::{AmeRuntime, compile_file};
+use ame_ui::lang::{AmeRuntime, compile, compile_file};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
@@ -112,7 +112,7 @@ impl DevSession {
         if source == self.last_source {
             return DevReloadEvent::Unchanged;
         }
-        match compile_file(&self.path) {
+        match compile(self.path.clone(), source) {
             Ok(new_runtime) => {
                 let diff = summarize_source_diff(&diff_ame_sources(&self.last_source, source));
                 let old = self.runtime.take();
@@ -265,6 +265,23 @@ mod tests {
         }
         assert_eq!(session.revision(), 2);
         assert_eq!(session.overlay_text(), None);
+    }
+
+    #[test]
+    fn reload_source_compiles_explicit_source_not_disk() {
+        let path = temp_source("explicit", VALID_OLD);
+        let mut session = DevSession::new(path.to_str().unwrap()).unwrap();
+        let event = session.reload_source(VALID_NEW);
+        match event {
+            DevReloadEvent::Reloaded { revision, diff } => {
+                assert_eq!(revision, 2);
+                assert!(diff.inserted >= 1 || diff.deleted >= 1);
+            }
+            other => panic!("expected reload, got {other:?}"),
+        }
+        let failed = session.reload_source(INVALID);
+        assert!(matches!(failed, DevReloadEvent::CompileError { .. }));
+        assert_eq!(session.revision(), 2);
     }
 
     #[test]

@@ -103,17 +103,13 @@ impl MergedPluginManifest {
     #[must_use]
     pub fn render_ios_info_plist_entries(&self) -> String {
         let mut out = String::new();
-        if !self.ios.permissions.is_empty() {
-            out.push_str("  <key>NSPluginUsageDescriptions</key>\n  <dict>\n");
-            for permission in &self.ios.permissions {
-                let (key, description) = split_key_value(permission);
-                out.push_str(&format!(
-                    "    <key>{}</key>\n    <string>{}</string>\n",
-                    xml_escape(&key),
-                    xml_escape(&description.unwrap_or_default())
-                ));
-            }
-            out.push_str("  </dict>\n");
+        for permission in &self.ios.permissions {
+            let (key, description) = split_key_value(permission);
+            out.push_str(&format!(
+                "  <key>{}</key>\n  <string>{}</string>\n",
+                xml_escape(&key),
+                xml_escape(&description.unwrap_or_default())
+            ));
         }
         if !self.ios.url_schemes.is_empty() {
             out.push_str("  <key>CFBundleURLTypes</key>\n  <array>\n    <dict>\n      <key>CFBundleURLSchemes</key>\n      <array>\n");
@@ -353,6 +349,33 @@ pub fn load_manifest(path: &Path) -> Result<PluginManifest, PluginManifestError>
     Ok(manifest)
 }
 
+fn resolve_manifest_path(dir: &Path, entry: &str) -> Result<PathBuf, PluginManifestError> {
+    let relative = Path::new(entry);
+    let escapes = relative.is_absolute()
+        || relative.components().any(|component| {
+            matches!(
+                component,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        });
+    if escapes {
+        return Err(PluginManifestError::Io(format!(
+            "plugin manifest path `{entry}` must stay within the source directory"
+        )));
+    }
+    let path = dir.join(relative);
+    if let (Ok(canonical_dir), Ok(canonical_path)) = (fs::canonicalize(dir), fs::canonicalize(&path))
+        && !canonical_path.starts_with(&canonical_dir)
+    {
+        return Err(PluginManifestError::Io(format!(
+            "plugin manifest path `{entry}` escapes the source directory"
+        )));
+    }
+    Ok(path)
+}
+
 /// Discovers `<source_dir>/<file>.plugins` entries and any sibling
 /// `ameui.plugin.toml` manifests.
 ///
@@ -374,7 +397,7 @@ pub fn load_plugin_manifests_for_source(
             if entry.is_empty() {
                 continue;
             }
-            let path = dir.join(entry);
+            let path = resolve_manifest_path(dir, entry)?;
             manifests.push(load_manifest(&path)?);
         }
     } else if dir.join(MANIFEST_FILE_NAME).exists() {
@@ -540,7 +563,8 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
 
         let merged = merge_manifests(&[manifest]).unwrap();
         let plist = merged.render_ios_info_plist_entries();
-        assert!(plist.contains("NSHomeKitUsageDescription"));
+        assert!(plist.contains("<key>NSHomeKitUsageDescription</key>"));
+        assert!(!plist.contains("NSPluginUsageDescriptions"));
         assert!(plist.contains("<string>ameui-smarthome</string>"));
         assert!(plist.contains("<array>"));
         let android = merged.render_android_manifest_snippet();
@@ -558,6 +582,44 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
         assert!(parse_manifest("[plugin]\nname = \"x\"\n").is_err());
         assert!(parse_manifest("[plugin]\nname = \"x\"\nversion = \"1\"\n[bad]\n").is_err());
         assert!(parse_manifest("[plugin]\nname = unquoted\nversion = \"1\"\n").is_err());
+    }
+
+    #[test]
+    fn rejects_plugin_path_traversal_and_absolute_paths() {
+        let base = std::env::temp_dir().join(format!(
+            "ameui-plugin-manifest-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let dir = base.join("src");
+        fs::create_dir_all(&dir).unwrap();
+        let source_path = dir.join("app.ame");
+        fs::write(&source_path, "app A {}").unwrap();
+        fs::write(
+            base.join("outside.toml"),
+            "[plugin]\nname = \"outside\"\nversion = \"1.0\"\n",
+        )
+        .unwrap();
+
+        fs::write(dir.join("plugins.txt"), "../outside.toml\n").unwrap();
+        assert!(load_plugin_manifests_for_source(source_path.to_str().unwrap()).is_err());
+
+        let absolute = base.join("outside.toml");
+        fs::write(dir.join("plugins.txt"), format!("{}\n", absolute.display())).unwrap();
+        assert!(load_plugin_manifests_for_source(source_path.to_str().unwrap()).is_err());
+
+        let nested = dir.join("nested");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(
+            nested.join("ameui.plugin.toml"),
+            "[plugin]\nname = \"nested\"\nversion = \"1.0\"\n",
+        )
+        .unwrap();
+        fs::write(dir.join("plugins.txt"), "nested/ameui.plugin.toml\n").unwrap();
+        let manifests = load_plugin_manifests_for_source(source_path.to_str().unwrap()).unwrap();
+        assert_eq!(manifests.len(), 1);
+        assert_eq!(manifests[0].name, "nested");
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
