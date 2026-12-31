@@ -22,36 +22,6 @@ use crate::state::binding_invalidation::register_binding_name;
 use crate::state::binding_invalidation::with_binding_names;
 use crate::view::{ViewNode, ViewTree};
 
-/// Collects `(view id, declared binding names)` rows from a built tree.
-///
-/// Keys are the transient `ViewId.0` values; `affected_views` needs `Ord`, and
-/// the numeric id is stable for the lifetime of the snapshot being inspected.
-#[allow(dead_code)]
-pub fn view_binding_rows(tree: &ViewTree) -> Vec<(u64, Vec<String>)> {
-    fn walk(
-        node: &ViewNode,
-        registry: &std::collections::HashMap<crate::state::StateId, String>,
-        rows: &mut Vec<(u64, Vec<String>)>,
-    ) {
-        if !node.dependencies.is_empty() {
-            let declared: Vec<String> = node
-                .dependencies
-                .iter()
-                .filter_map(|id| registry.get(id).cloned())
-                .collect();
-            if !declared.is_empty() {
-                rows.push((node.id.0, declared));
-            }
-        }
-        for child in &node.children {
-            walk(child, registry, rows);
-        }
-    }
-    let mut rows = Vec::new();
-    with_binding_names(|registry| walk(&tree.root, registry, &mut rows));
-    rows
-}
-
 /// Ids of views whose declared bindings are touched by `changed`.
 ///
 /// Walks the tree under a single registry lock and matches borrowed `&str`

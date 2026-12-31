@@ -69,15 +69,6 @@ fn preset_document(name: &str) -> Option<&'static str> {
     }
 }
 
-fn literal_string(expression: &Expr) -> Option<String> {
-    match expression {
-        Expr::Literal(Value::String(text)) => Some(text.clone()),
-        // `preset: bounce` / `orientation: horizontal` parse as bare names.
-        Expr::Variable(name) | Expr::EnumCase { value: name, .. } => Some(name.clone()),
-        _ => None,
-    }
-}
-
 /// Strict string-literal check. Unlike [`literal_string`], a bare identifier is
 /// *not* a string here: `levels: meter_levels` is a binding, not the text
 /// "meter_levels".
@@ -88,21 +79,6 @@ fn string_literal(expression: &Expr) -> Option<&str> {
     }
 }
 
-fn literal_number(expression: &Expr) -> Option<f64> {
-    match expression {
-        Expr::Literal(Value::Int(value)) => Some(*value as f64),
-        Expr::Literal(Value::Float(value)) => Some(*value),
-        _ => None,
-    }
-}
-
-fn argument<'a>(arguments: &'a [(String, Expr)], name: &str) -> Option<&'a Expr> {
-    arguments
-        .iter()
-        .find(|(argument_name, _)| argument_name == name)
-        .map(|(_, expression)| expression)
-}
-
 /// Binding name carried by a plain `.ame` identifier argument. General
 /// expressions are resolved by [`numeric_value`] / [`levels_value`] but have no
 /// single name to record, so they keep the literal fallback only.
@@ -110,15 +86,6 @@ fn binding_name(expression: &Expr) -> Option<String> {
     match expression {
         Expr::Variable(name) => Some(name.clone()),
         _ => None,
-    }
-}
-
-fn number_argument(arguments: &[(String, Expr)], name: &str, default: f64) -> Result<f64, String> {
-    match argument(arguments, name) {
-        None => Ok(default),
-        Some(expression) => literal_number(expression).ok_or_else(|| {
-            format!("`{name}` must be a numeric literal, not a binding or expression")
-        }),
     }
 }
 

@@ -558,7 +558,7 @@ app TestApp {
     let err = parse("test.ame".into(), invalid_tone_src).unwrap_err();
     assert!(
         err.message.contains(
-            "button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`"
+            "button tone/variant must be `primary`, `secondary`, `outline`, `destructive`/`danger`, `ghost`, or `overlay`"
         ),
         "Expected tone diagnostic, got: {}",
         err.message
@@ -576,8 +576,9 @@ app TestApp {
 "#;
     let err = parse("test.ame".into(), invalid_option_src).unwrap_err();
     assert!(
-        err.message
-            .contains("button options are `tone`, `size`, `disabled`, `loading`, and `icon`"),
+        err.message.contains(
+            "button options are `tone`/`variant`, `size`, `disabled`, `loading`, `icon`, `radius`, `padding`, `background`, `border`, and `text_color`"
+        ),
         "Expected options diagnostic, got: {}",
         err.message
     );
