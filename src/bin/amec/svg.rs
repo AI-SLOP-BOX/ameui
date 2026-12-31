@@ -353,7 +353,7 @@ fn is_container_debug_label(label: &str) -> bool {
     )
 }
 
-fn escape_xml(input: &str) -> String {
+pub(crate) fn escape_xml(input: &str) -> String {
     let mut escaped = String::with_capacity(input.len());
     for character in input.chars() {
         match character {

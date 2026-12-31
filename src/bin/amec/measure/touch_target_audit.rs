@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 use serde_json::{Value, json};
 
 pub(crate) const INTERACTIVE_TOUCH_KINDS: &[&str] = &[
@@ -28,117 +27,9 @@ pub(crate) struct TouchTargetEntry<'a> {
     pub(crate) bounds: Option<[f32; 4]>,
 }
 
-/// Expands a `[x, y, width, height]` rectangle by `[left, top, right, bottom]` hit slop.
-pub(crate) fn expanded_hit_rect(bounds: [f32; 4], hit_slop: [f32; 4]) -> [f32; 4] {
-    let [x, y, w, h] = bounds;
-    let [left, top, right, bottom] = hit_slop;
-    let left = left.max(0.0);
-    let top = top.max(0.0);
-    let right = right.max(0.0);
-    let bottom = bottom.max(0.0);
-    [x - left, y - top, w + left + right, h + top + bottom]
-}
-
-/// Intersects `bounds` with a `clip` rectangle (`[x, y, width, height]`), returning `None` if empty.
-pub(crate) fn clip_rect(bounds: [f32; 4], clip: [f32; 4]) -> Option<[f32; 4]> {
-    let left = bounds[0].max(clip[0]);
-    let top = bounds[1].max(clip[1]);
-    let right = (bounds[0] + bounds[2]).min(clip[0] + clip[2]);
-    let bottom = (bounds[1] + bounds[3]).min(clip[1] + clip[3]);
-    let width = right - left;
-    let height = bottom - top;
-    (width > 0.0 && height > 0.0).then_some([left, top, width, height])
-}
-
 /// Returns `true` when two `[x, y, width, height]` rectangles have positive overlapping area.
 pub(crate) fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
-    clip_rect(a, b).is_some()
-}
-
-/// Expands `bounds` by `hit_slop` and optionally intersects with `clip`.
-pub(crate) fn resolve_effective_bounds(
-    bounds: [f32; 4],
-    hit_slop: [f32; 4],
-    clip: Option<[f32; 4]>,
-) -> Option<[f32; 4]> {
-    if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
-        return None;
-    }
-    let expanded = expanded_hit_rect(bounds, hit_slop);
-    match clip {
-        Some(clip) => clip_rect(expanded, clip),
-        None => Some(expanded),
-    }
-}
-
-pub(crate) struct EffectiveTouchTarget<'a> {
-    pub(crate) id: u64,
-    pub(crate) kind: &'a str,
-    pub(crate) label: Option<&'a str>,
-    pub(crate) bounds: [f32; 4],
-    pub(crate) hit_slop: [f32; 4],
-    pub(crate) clip: Option<[f32; 4]>,
-    pub(crate) state: TouchTargetState,
-}
-
-/// Audits effective hit geometry after applying hit slop and container clipping.
-pub(crate) fn evaluate_effective_touch_targets<'a>(
-    targets: impl IntoIterator<Item = EffectiveTouchTarget<'a>>,
-    min_dp: f32,
-) -> (bool, Value) {
-    let mut clipped_out_count = 0usize;
-    let mut resolved = Vec::new();
-    for target in targets {
-        if !INTERACTIVE_TOUCH_KINDS.contains(&target.kind) {
-            continue;
-        }
-        let bounds = match target.state {
-            TouchTargetState::Active => {
-                match resolve_effective_bounds(target.bounds, target.hit_slop, target.clip) {
-                    Some(rect) => Some(rect),
-                    None => {
-                        clipped_out_count += 1;
-                        continue;
-                    }
-                }
-            }
-            TouchTargetState::Hidden | TouchTargetState::Disabled => Some(target.bounds),
-        };
-        resolved.push((target.id, target.kind, target.label, bounds, target.state));
-    }
-    let active_entries: Vec<TouchTargetEntry<'_>> = resolved
-        .iter()
-        .filter(|(_, _, _, _, state)| *state == TouchTargetState::Active)
-        .map(|(id, kind, label, bounds, _)| TouchTargetEntry {
-            id: *id,
-            kind,
-            label: *label,
-            bounds: *bounds,
-        })
-        .collect();
-    let overlaps = find_overlapping_targets(&active_entries);
-    let (size_passed, mut report) = evaluate_touch_targets_with_state(
-        resolved.iter().map(
-            |(id, kind, label, bounds, state)| StatefulTouchTargetEntry {
-                entry: TouchTargetEntry {
-                    id: *id,
-                    kind,
-                    label: *label,
-                    bounds: *bounds,
-                },
-                state: *state,
-            },
-        ),
-        min_dp,
-    );
-    let passed = size_passed && overlaps.is_empty();
-    if let Some(obj) = report.as_object_mut() {
-        obj.insert("clipped_out_count".to_owned(), json!(clipped_out_count));
-        obj.insert("overlap_count".to_owned(), json!(overlaps.len()));
-        obj.insert("overlap_pairs".to_owned(), json!(overlaps));
-        obj.insert("passed".to_owned(), json!(passed));
-    }
-    (passed, report)
+    a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
 }
 
 /// Returns ID pairs of active interactive touch targets whose positive-area bounds overlap.
@@ -166,12 +57,11 @@ pub(crate) fn find_overlapping_targets(entries: &[TouchTargetEntry<'_>]) -> Vec<
     overlaps
 }
 
-/// Visibility/interactivity status for separating skipped targets in audit reports.
+/// Visibility status for separating skipped targets in audit reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TouchTargetState {
     Active,
     Hidden,
-    Disabled,
 }
 
 pub(crate) struct StatefulTouchTargetEntry<'a> {
@@ -184,7 +74,6 @@ pub(crate) fn evaluate_touch_targets_with_state<'a>(
     min_dp: f32,
 ) -> (bool, Value) {
     let mut hidden_count = 0usize;
-    let mut disabled_count = 0usize;
     let mut active = Vec::new();
     for item in entries {
         if !INTERACTIVE_TOUCH_KINDS.contains(&item.entry.kind) {
@@ -193,13 +82,11 @@ pub(crate) fn evaluate_touch_targets_with_state<'a>(
         match item.state {
             TouchTargetState::Active => active.push(item.entry),
             TouchTargetState::Hidden => hidden_count += 1,
-            TouchTargetState::Disabled => disabled_count += 1,
         }
     }
     let (passed, mut report) = evaluate_touch_targets(active, min_dp);
     if let Some(obj) = report.as_object_mut() {
         obj.insert("hidden_count".to_owned(), json!(hidden_count));
-        obj.insert("disabled_count".to_owned(), json!(disabled_count));
     }
     (passed, report)
 }
@@ -256,13 +143,6 @@ pub(crate) struct AuditTargetSummary {
     pub(crate) overlap_count: usize,
     pub(crate) clipped_out_count: usize,
     pub(crate) hidden_count: usize,
-    pub(crate) disabled_count: usize,
-}
-
-impl AuditTargetSummary {
-    pub(crate) const fn has_critical_failures(self) -> bool {
-        self.small_count > 0 || self.overlap_count > 0
-    }
 }
 
 pub(crate) fn summarize_touch_target_report(report: &Value) -> AuditTargetSummary {
@@ -273,7 +153,6 @@ pub(crate) fn summarize_touch_target_report(report: &Value) -> AuditTargetSummar
         overlap_count: read("overlap_count"),
         clipped_out_count: read("clipped_out_count"),
         hidden_count: read("hidden_count"),
-        disabled_count: read("disabled_count"),
     }
 }
 
@@ -342,14 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn computes_hit_slop_clipping_and_overlap() {
-        let expanded = expanded_hit_rect([10.0, 10.0, 24.0, 24.0], [10.0, 10.0, 10.0, 10.0]);
-        assert_eq!(expanded, [0.0, 0.0, 44.0, 44.0]);
-
-        let clipped = clip_rect(expanded, [5.0, 0.0, 30.0, 40.0]);
-        assert_eq!(clipped, Some([5.0, 0.0, 30.0, 40.0]));
-        assert_eq!(clip_rect(expanded, [50.0, 50.0, 10.0, 10.0]), None);
-
+    fn rects_overlap_requires_positive_area() {
         assert!(rects_overlap(
             [0.0, 0.0, 44.0, 44.0],
             [43.0, 0.0, 44.0, 44.0]
@@ -361,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn separates_hidden_and_disabled_targets_from_active_failures() {
+    fn separates_hidden_targets_from_active_failures() {
         let entries = [
             StatefulTouchTargetEntry {
                 entry: TouchTargetEntry {
@@ -371,15 +243,6 @@ mod tests {
                     bounds: Some([0.0, 0.0, 10.0, 10.0]),
                 },
                 state: TouchTargetState::Hidden,
-            },
-            StatefulTouchTargetEntry {
-                entry: TouchTargetEntry {
-                    id: 2,
-                    kind: "button",
-                    label: Some("Disabled Tiny"),
-                    bounds: Some([0.0, 0.0, 12.0, 12.0]),
-                },
-                state: TouchTargetState::Disabled,
             },
             StatefulTouchTargetEntry {
                 entry: TouchTargetEntry {
@@ -395,7 +258,6 @@ mod tests {
         assert!(passed);
         assert_eq!(report["checked_count"], 1);
         assert_eq!(report["hidden_count"], 1);
-        assert_eq!(report["disabled_count"], 1);
         assert_eq!(report["small_touch_targets"], 0);
     }
 
@@ -430,49 +292,12 @@ mod tests {
         assert_eq!(find_overlapping_targets(&entries), vec![(1, 2)]);
     }
 
-    #[test]
-    fn audits_effective_bounds_with_hit_slop_clipping_and_overlaps() {
-        let targets = [
-            EffectiveTouchTarget {
-                id: 1,
-                kind: "button",
-                label: Some("Slop OK"),
-                bounds: [10.0, 10.0, 24.0, 24.0],
-                hit_slop: [10.0, 10.0, 10.0, 10.0],
-                clip: None,
-                state: TouchTargetState::Active,
-            },
-            EffectiveTouchTarget {
-                id: 2,
-                kind: "tab",
-                label: Some("Clipped Out"),
-                bounds: [100.0, 0.0, 44.0, 44.0],
-                hit_slop: [0.0, 0.0, 0.0, 0.0],
-                clip: Some([0.0, 0.0, 80.0, 80.0]),
-                state: TouchTargetState::Active,
-            },
-        ];
-        let (passed, report) = evaluate_effective_touch_targets(targets, 44.0);
-        assert!(passed);
-        assert_eq!(report["checked_count"], 1);
-        assert_eq!(report["clipped_out_count"], 1);
-        assert_eq!(report["overlap_count"], 0);
-        let summary = summarize_touch_target_report(&report);
-        assert_eq!(summary.checked_count, 1);
-        assert_eq!(summary.clipped_out_count, 1);
-        assert!(!summary.has_critical_failures());
-    }
 }
 
 impl AuditTargetSummary {
     /// Total number of actionable failures (small, overlapping, or clipped-out targets).
     pub(crate) const fn total_failures(self) -> usize {
         self.small_count + self.overlap_count + self.clipped_out_count
-    }
-
-    /// Returns true when no actionable touch target failures were recorded.
-    pub(crate) const fn is_clean(self) -> bool {
-        self.total_failures() == 0
     }
 }
 
@@ -481,16 +306,14 @@ mod audit_summary_helpers_tests {
     use super::*;
 
     #[test]
-    fn audit_summary_total_failures_and_is_clean() {
+    fn audit_summary_total_failures() {
         let clean = AuditTargetSummary {
             checked_count: 3,
             small_count: 0,
             overlap_count: 0,
             clipped_out_count: 0,
             hidden_count: 1,
-            disabled_count: 1,
         };
-        assert!(clean.is_clean());
         assert_eq!(clean.total_failures(), 0);
 
         let failing = AuditTargetSummary {
@@ -498,7 +321,6 @@ mod audit_summary_helpers_tests {
             overlap_count: 2,
             ..clean
         };
-        assert!(!failing.is_clean());
         assert_eq!(failing.total_failures(), 3);
     }
 }
@@ -525,7 +347,6 @@ mod failure_rate_tests {
             overlap_count: 0,
             clipped_out_count: 0,
             hidden_count: 0,
-            disabled_count: 0,
         };
         assert_eq!(empty.failure_rate(), 0.0);
         let half = AuditTargetSummary {

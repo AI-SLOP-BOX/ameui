@@ -110,7 +110,7 @@ pub(crate) fn evaluate_probe_outcome(input: ProbeOutcomeInput) -> ProbeOutcome {
     }
 }
 
-fn snapshot_changed_pixels(a: &image::RgbaImage, b: &image::RgbaImage) -> u64 {
+pub(super) fn snapshot_changed_pixels(a: &image::RgbaImage, b: &image::RgbaImage) -> u64 {
     if a.dimensions() != b.dimensions() {
         return u64::from(a.width()).saturating_mul(u64::from(a.height()));
     }

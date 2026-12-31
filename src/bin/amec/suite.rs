@@ -7,6 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::svg::escape_xml;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
 enum SuiteManifest {
@@ -673,21 +675,6 @@ fn first_non_empty(candidates: &[&str]) -> Option<String> {
         .map(|s| s.trim())
         .find(|s| !s.is_empty())
         .map(str::to_owned)
-}
-
-fn escape_xml(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
-        }
-    }
-    out
 }
 
 pub(crate) fn format_junit_xml(report: &SuiteReport) -> String {
