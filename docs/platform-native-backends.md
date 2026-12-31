@@ -76,6 +76,17 @@ ActivityKit is Swift-only, so the runtime exposes a host-wired bridge:
 - With no registered bridge (or `None`, for example when Live Activities are
   disabled in Settings), calls return `LiveActivityError::Unsupported`.
 
+**Swift reference adapter**: `swift/Sources/AmeHost/LiveActivityAdapter.swift`
+wraps `Activity.request`, `Activity.update`, and `Activity.end` behind
+`LiveActivityAdapter` / `AnyLiveActivityAdapter`. It ships the
+`AmeLiveActivityAttributes` template for Dynamic Island and Lock Screen
+widgets (with optional `title`/`subtitle`/`progress` state fields and an
+opaque `stateJSON`), decodes the canonical `LiveActivityPayload::encode()`
+envelope (`schemas/live-activity-payload.v1.schema.json`), and returns
+`unsupported` on iOS < 16.1, when `ActivityAuthorizationInfo` reports
+activities disabled, or when the `NSSupportsLiveActivities` Info.plist key is
+missing.
+
 **Simulator verification**: in Xcode, run an iOS 16.1+ simulator with Live
 Activities enabled, have the Swift shim register the bridge, start an activity
 from the runtime, update it, wait past the TTL to observe expiry, then end it
@@ -351,3 +362,72 @@ hosts that deliberately want the fallback behavior.
 | `src/platform/picture_in_picture.rs` | Picture-in-Picture lifecycle |
 | `src/platform/splash_screen.rs` | Mobile splash-screen hold/hide |
 | `src/platform/webauthn.rs` | Platform WebAuthn / passkey hook |
+
+## Plugin contracts (`smart_home.rs`, `car_platform.rs`, `wallet_pass.rs`, `tracking_transparency.rs`, `vpn.rs`)
+
+These thin host-wired contracts follow the same process-wide registration
+pattern as `ble.rs` and `live_activity.rs`. Each exposes a `Noop*` backend
+returning `Unsupported`, a `Native*` backend that forwards to the registered
+host bridge, and set/clear/get registration hooks. Concrete SDK integration
+(HomeKit / Matter, CarPlay / Android Auto, PassKit / Google Wallet, ATT / GAID,
+NetworkExtension / Android `VpnService`) lives in the official plugin crates
+or the platform host shim.
+
+| Module | Contract | Registration hooks | No-op fallback |
+| --- | --- | --- | --- |
+| `smart_home.rs` | `SmartHomeBackend` | `set_smart_home_host_backend` / `clear_smart_home_host_backend` | `NoopSmartHomeBackend` |
+| `car_platform.rs` | `CarPlatformBackend` | `set_car_platform_host_backend` / `clear_car_platform_host_backend` | `NoopCarPlatformBackend` |
+| `wallet_pass.rs` | `WalletPassBackend` | `set_wallet_pass_host_backend` / `clear_wallet_pass_host_backend` | `NoopWalletPassBackend` |
+| `tracking_transparency.rs` | `TrackingTransparencyBackend` | `set_tracking_transparency_host_backend` / `clear_tracking_transparency_host_backend` | `NoopTrackingTransparencyBackend` |
+| `vpn.rs` | `VpnBackend` | `set_vpn_host_backend` / `clear_vpn_host_backend` | `NoopVpnBackend` |
+
+## Remote DevTools protocol (`devtools_protocol.rs`)
+
+Opt-in local diagnostic channel (WebSocket JSON frames) for inspecting a
+running app:
+
+- `DevToolsConfig::default_for_build()` enables the endpoint on
+  `127.0.0.1:9229` in debug builds only; release builds default to disabled.
+- Non-loopback bind addresses and auth tokens shorter than 16 characters are
+  rejected by `DevToolsConfig::validate`.
+- The client must send `{"type":"auth","token":"..."}` first; subsequent
+  requests expose `inspect_tree`, `layout_bounds`, `state`,
+  `rebuild_counts`, `frame_timeline`, and `export_trace`.
+- Frame samples (`layout_us` / `paint_us` / `raster_us`) export as Chrome
+  Trace complete events compatible with `amec trace`.
+
+## Mobile device APIs (`local_notification.rs`, `media_picker.rs`, `permissions.rs`, `ble.rs`, `geolocation.rs`, `camera.rs`)
+
+| Module | iOS native path | Android native path | Host override |
+| --- | --- | --- | --- |
+| `local_notification.rs` | `UNUserNotificationCenter` permission, request, `UNMutableNotificationContent` + `UNNotificationRequest` delivery, pending/delivered removal | `NotificationManager` + `NotificationChannel` (API 26+), `Notification.Builder`, `POST_NOTIFICATIONS` check on API 33+ | `set_local_notification_backend` |
+| `media_picker.rs` | `PHPickerViewController` presented on the main queue from the key window; selected item data copied into app temp storage | `MediaStore.ACTION_PICK_IMAGES` (API 33+) with `ACTION_GET_CONTENT` fallback; caller runs off the main thread and completes via `complete_android_media_picker` | `MediaPickerBackend` |
+| `permissions.rs` | `AVCaptureDevice`, `PHPhotoLibrary`, `CLLocationManager`, and `UNUserNotificationCenter` status/request APIs | `checkSelfPermission` + `Activity.requestPermissions`; complete pending prompts with `complete_android_permission_request` | `register_host_permission_backend` |
+| `ble.rs` | `CBCentralManager` state + `scanForPeripheralsWithServices:` with a `CBCentralManagerDelegate` event queue | `BluetoothManager`/`BluetoothAdapter` state with `BLUETOOTH_SCAN` (API 31+) or location permission; scanning uses a Kotlin `ScanCallback` host bridge | `set_ble_host_backend` |
+| `geolocation.rs` | `CLLocationManager` authorization, accuracy mapping, and `location` fixes validated via `GeoPosition::is_valid` | `LocationManager.getLastKnownLocation` with `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION` permission checks | `set_geolocation_host_backend` |
+| `camera.rs` | `AVCaptureSession` + `AVCapturePhotoOutput` JPEG capture with `AVCaptureDevice` authorization checks | `CAMERA` permission check; CameraX reference adapter in `kotlin/ui/ame/AmeCameraBridge.kt` wired through `register_host_camera_backend` | `register_host_camera_backend` |
+
+Required platform declarations:
+
+- **iOS `Info.plist`**: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSBluetoothAlwaysUsageDescription`.
+- **Android `AndroidManifest.xml`**: `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` (API 31+), `BLUETOOTH`/`BLUETOOTH_ADMIN` (with `maxSdkVersion="30"`), and `READ_MEDIA_IMAGES` (API 33+) or `READ_EXTERNAL_STORAGE` (with `maxSdkVersion="32"`).
+
+## Opt-in plugin contracts (#2631–#2639)
+
+These capability contracts follow the same process-wide `register_host_*`
+pattern as the Tier 3 host-wired modules. Each ships a `Native*` forwarding
+backend and a `Noop*` fallback that returns an explicit `Unsupported` (or
+fails closed on a missing permission), so hosts can wire an opt-in plugin crate
+without adding native dependencies to the core runtime.
+
+| Module | Contract | Registration hook | Native backend | Platform notes |
+| --- | --- | --- | --- | --- |
+| `text_recognition.rs` | `TextRecognitionBackend` | `register_host_text_recognition_backend` | `NativeTextRecognitionBackend` | iOS/macOS `Vision` (`VNRecognizeTextRequest`), Android ML Kit on-device |
+| `screen_recording.rs` | `ScreenRecordingBackend` | `register_host_screen_recording_backend` | `NativeScreenRecordingBackend` | iOS `ReplayKit`, Android `MediaProjection` + foreground service |
+| `image_cropper.rs` | `ImageCropperBackend` | `register_host_image_cropper_backend` | `NativeImageCropperBackend` | Native crop/rotate UI; cancellation returns `Ok(None)` |
+| `geofence.rs` | `BackgroundLocationBackend` | `register_host_background_location_backend` | `NativeBackgroundLocationBackend` | iOS `CLLocationManager` region monitoring, Android `GeofencingClient` |
+| `voip.rs` | `VoipCallBackend` | `register_host_voip_call_backend` | `NativeVoipCallBackend` | iOS `CallKit` + `PushKit`, Android `ConnectionService` |
+| `usb_serial.rs` | `UsbSerialBackend` | `register_host_usb_serial_backend` | `NativeUsbSerialBackend` | Android USB Host API, desktop `/dev/tty*` / `COM*` |
+| `wifi.rs` | `WifiControlBackend` | `register_host_wifi_control_backend` | `NativeWifiControlBackend` | Android `WifiNetworkSpecifier`; iOS scan is `Unsupported` |
+| `android_system.rs` | `OverlayWindowBackend`, `AndroidAccessibilityBackend` | `register_host_overlay_window_backend`, `register_host_android_accessibility_backend` | `NativeOverlayWindowBackend`, `NativeAndroidAccessibilityBackend` | Opt-in `ameui-android-system`: overlay, `CATEGORY_HOME` launcher template, `AccessibilityService`; fails closed without permission |
+| `sqlite.rs` | `SqliteBackend` | `register_host_sqlite_backend` | `NativeSqliteBackend` | Companion SQLite contract; databases live under `os_dirs::app_data_dir()/ameui/`, migrations/transactions/prepared statements, Web policy `Unsupported` |
