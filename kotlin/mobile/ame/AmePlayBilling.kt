@@ -54,10 +54,12 @@ class AmePlayBilling(context: Context) {
                 val purchase = purchases?.firstOrNull()
                 if (purchase == null) {
                     callback?.invoke(AmePurchaseResult.Cancelled)
-                } else if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
-                    callback?.invoke(AmePurchaseResult.Pending)
-                } else {
-                    callback?.invoke(AmePurchaseResult.Purchased(purchase.purchaseToken))
+                } else when (purchase.purchaseState) {
+                    Purchase.PurchaseState.PURCHASED ->
+                        callback?.invoke(AmePurchaseResult.Purchased(purchase.purchaseToken))
+                    Purchase.PurchaseState.PENDING ->
+                        callback?.invoke(AmePurchaseResult.Pending)
+                    else -> callback?.invoke(AmePurchaseResult.Cancelled)
                 }
             }
             BillingClient.BillingResponseCode.USER_CANCELED ->
@@ -87,11 +89,13 @@ class AmePlayBilling(context: Context) {
         productIds: List<String>,
         onResult: (List<AmeStoreProduct>) -> Unit
     ) {
-        val products = productIds.map {
-            QueryProductDetailsParams.Product.newBuilder()
-                .setProductId(it)
-                .setProductType(BillingClient.ProductType.SUBS)
-                .build()
+        val products = productIds.flatMap { id ->
+            PRODUCT_TYPES.map { type ->
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(id)
+                    .setProductType(type)
+                    .build()
+            }
         }
         val params = QueryProductDetailsParams.newBuilder().setProductList(products).build()
         client.queryProductDetailsAsync(params) { result, details ->
@@ -151,15 +155,23 @@ class AmePlayBilling(context: Context) {
 
     /** Restores owned products and their purchase tokens. */
     fun restorePurchases(onResult: (List<String>) -> Unit) {
-        val params = QueryPurchasesParams.newBuilder()
-            .setProductType(BillingClient.ProductType.SUBS)
-            .build()
-        client.queryPurchasesAsync(params) { result, purchases ->
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
-                onResult(emptyList())
-                return@queryPurchasesAsync
+        val owned = mutableListOf<String>()
+        var remaining = PRODUCT_TYPES.size
+        for (productType in PRODUCT_TYPES) {
+            val params = QueryPurchasesParams.newBuilder()
+                .setProductType(productType)
+                .build()
+            client.queryPurchasesAsync(params) { result, purchases ->
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    purchases
+                        .filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+                        .flatMapTo(owned) { it.products }
+                }
+                remaining -= 1
+                if (remaining == 0) {
+                    onResult(owned.distinct())
+                }
             }
-            onResult(purchases.flatMap { it.products })
         }
     }
 
@@ -174,8 +186,19 @@ class AmePlayBilling(context: Context) {
     }
 
     private fun ProductDetails.toProduct(): AmeStoreProduct? {
+        if (productType == BillingClient.ProductType.INAPP) {
+            val price = oneTimePurchaseOfferDetails?.formattedPrice ?: return null
+            return AmeStoreProduct(productId, name, price)
+        }
         val offer = subscriptionOfferDetails?.firstOrNull() ?: return null
         val price = offer.pricingPhases.pricingPhaseList.firstOrNull()?.formattedPrice.orEmpty()
         return AmeStoreProduct(productId, name, price)
+    }
+
+    private companion object {
+        val PRODUCT_TYPES = listOf(
+            BillingClient.ProductType.SUBS,
+            BillingClient.ProductType.INAPP
+        )
     }
 }
