@@ -108,14 +108,19 @@ pub fn linux_launcher_progress_args(
     } else {
         f64::from(clamp_progress_value(value))
     };
+    let app_uri = if app_id.starts_with("application://") {
+        app_id.to_string()
+    } else {
+        format!("application://{app_id}")
+    };
     vec![
         "--session".to_string(),
         "--type=signal".to_string(),
         "/com/canonical/Unity/LauncherEntry".to_string(),
         "com.canonical.Unity.LauncherEntry.Update".to_string(),
-        format!("string:{app_id}"),
+        format!("string:{app_uri}"),
         format!(
-            "dict:string:variant:\"progress\",double:{progress},\"progress-visible\",boolean:{visible}"
+            "dict:string:variant:progress,variant:double:{progress},progress-visible,variant:boolean:{visible}"
         ),
     ]
 }
@@ -298,14 +303,12 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
         guard.2 = items.to_vec();
         #[cfg(target_os = "windows")]
         {
-            if std::env::var_os("AMEUI_TASKBAR_HWND").is_none() {
-                return Err(TaskbarProgressError::Backend(
-                    "AMEUI_TASKBAR_HWND is required for Windows jump lists".to_string(),
-                ));
-            }
-            // Jump list updates are only applied by a host that owns the window.
+            return Err(TaskbarProgressError::Unsupported);
         }
-        Ok(())
+        #[cfg(not(target_os = "windows"))]
+        {
+            Ok(())
+        }
     }
 }
 
@@ -457,6 +460,7 @@ mod tests {
     #[test]
     fn native_taskbar_tracks_state_validates_jump_lists_and_resets() {
         reset_taskbar_progress_state();
+        #[cfg(target_os = "macos")]
         let item = JumpListItem {
             id: "new_window".to_owned(),
             label: "New Window".to_owned(),
@@ -487,11 +491,27 @@ mod tests {
         assert!(
             linux
                 .iter()
-                .any(|a| a.contains("progress-visible\",boolean:true"))
+                .any(|a| a == "string:application://app.desktop")
         );
-        assert!(linux.iter().any(|a| a.contains("double:0.5")));
+        assert!(
+            linux
+                .iter()
+                .any(|a| a.contains("progress-visible,variant:boolean:true"))
+        );
+        assert!(linux.iter().any(|a| a.contains("variant:double:0.5")));
+        assert!(!linux.iter().any(|a| a.contains('"')));
+        let prefixed = linux_launcher_progress_args(
+            "application://x.desktop",
+            TaskbarProgressState::Normal,
+            0.5,
+        );
+        assert!(
+            prefixed
+                .iter()
+                .any(|a| a == "string:application://x.desktop")
+        );
         let hidden = linux_launcher_progress_args("app.desktop", TaskbarProgressState::None, 0.5);
-        assert!(hidden.iter().any(|a| a.contains("boolean:false")));
+        assert!(hidden.iter().any(|a| a.contains("variant:boolean:false")));
         let script = windows_taskbar_progress_script(7, TaskbarProgressState::Error, 1.5);
         assert!(script.contains("SetProgressState"));
         assert!(script.contains("[IntPtr]7"));

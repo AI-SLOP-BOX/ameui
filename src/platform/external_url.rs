@@ -206,13 +206,16 @@ pub fn validate_external_url(url: &str) -> Result<(), String> {
 pub(crate) fn validate_allowed_url<'a>(
     url: &'a str,
     allowed: &[&str],
-    _label: &str,
+    label: &str,
 ) -> Result<&'a str, String> {
-    if allowed == ALLOWED_URL_SCHEMES {
-        validate_external_url(url)?;
-        return Ok(url);
-    }
     validate_external_url(url)?;
+    let scheme = url_scheme(url).ok_or_else(|| format!("{label} is missing a scheme"))?;
+    if !allowed
+        .iter()
+        .any(|candidate| candidate.eq_ignore_ascii_case(&scheme))
+    {
+        return Err(format!("{label} scheme is not allowed"));
+    }
     Ok(url)
 }
 
@@ -323,6 +326,23 @@ mod tests {
         assert!(validate_external_url("mailto:not-an-address").is_err());
         assert!(validate_external_url("mailto:a@b@c").is_err());
         assert!(validate_external_url("mailto:test@example.com?subject=hello").is_ok());
+    }
+
+    #[test]
+    fn allowed_url_rejects_schemes_outside_the_caller_slice() {
+        assert!(validate_allowed_url("https://example.com", &["https"], "portal uri").is_ok());
+        assert_eq!(
+            validate_allowed_url("http://example.com", &["https"], "portal uri").unwrap_err(),
+            "portal uri scheme is not allowed"
+        );
+        assert_eq!(
+            validate_allowed_url("mailto:test@example.com", &["https"], "portal uri").unwrap_err(),
+            "portal uri scheme is not allowed"
+        );
+        assert!(validate_allowed_url("javascript:alert(1)", &["https"], "portal uri").is_err());
+        assert!(
+            validate_allowed_url("https://example.com", ALLOWED_URL_SCHEMES, "portal uri").is_ok()
+        );
     }
 
     #[test]
