@@ -18,9 +18,13 @@ impl AppBadgeBackend for NoopAppBadgeBackend {
 /// Native app-icon badge backend.
 ///
 /// On macOS the badge is applied to the process's own `NSDockTile` through
-/// AppKit. Other desktop hosts do not expose a generic CLI badge API, so the
-/// native backend reports an explicit unsupported error and callers fall back
-/// to [`NoopAppBadgeBackend`].
+/// AppKit. On iOS it uses `UNUserNotificationCenter.setBadgeCount:` on iOS 16+
+/// and falls back to `UIApplication.setApplicationIconBadgeNumber:` on older
+/// systems; the app must have been granted `UNAuthorizationOptions.badge`
+/// authorization for the badge to appear on the home screen. Other desktop
+/// hosts do not expose a generic CLI badge API, so the native backend reports
+/// an explicit unsupported error and callers fall back to
+/// [`NoopAppBadgeBackend`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeAppBadgeBackend;
 
@@ -45,7 +49,30 @@ impl AppBadgeBackend for NativeAppBadgeBackend {
             }
             Ok(())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2::msg_send;
+            use objc2_foundation::MainThreadMarker;
+            use objc2_ui_kit::UIApplication;
+            use objc2_user_notifications::UNUserNotificationCenter;
+            let Some(mtm) = MainThreadMarker::new() else {
+                return Ok(());
+            };
+            let badge = count.filter(|n| *n > 0).map_or(0, |n| n as isize);
+            unsafe {
+                let center = UNUserNotificationCenter::currentNotificationCenter();
+                let selector = objc2::sel!(setBadgeCount:withCompletionHandler:);
+                let responds: bool = msg_send![&*center, respondsToSelector: selector];
+                if responds {
+                    center.setBadgeCount_withCompletionHandler(badge, None);
+                } else {
+                    #[allow(deprecated)]
+                    UIApplication::sharedApplication(mtm).setApplicationIconBadgeNumber(badge);
+                }
+            }
+            Ok(())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         {
             let _ = count;
             Err("native app badge is not connected on this platform".to_string())
@@ -56,18 +83,17 @@ impl AppBadgeBackend for NativeAppBadgeBackend {
 /// Returns `true` when the native OS app badge backend is compiled in.
 #[must_use]
 pub const fn app_badge_supported_for_os(os: &str) -> bool {
-    let b = os.as_bytes();
-    b.len() == 5 && b[0] == b'm' && b[1] == b'a' && b[2] == b'c' && b[3] == b'o' && b[4] == b's'
+    matches!(os.as_bytes(), b"macos" | b"ios")
 }
 
 /// Returns the default platform badge backend for the current target.
 #[must_use]
 pub fn default_app_badge_backend() -> &'static (dyn AppBadgeBackend + Sync) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         &NativeAppBadgeBackend
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         &NoopAppBadgeBackend
     }
@@ -190,8 +216,9 @@ mod tests {
     }
 
     #[test]
-    fn supports_only_macos_and_clears_on_shutdown() {
+    fn supports_only_macos_and_ios_and_clears_on_shutdown() {
         assert!(app_badge_supported_for_os("macos"));
+        assert!(app_badge_supported_for_os("ios"));
         assert!(!app_badge_supported_for_os("windows"));
         assert!(!app_badge_supported_for_os("linux"));
         assert!(!app_badge_supported_for_os(""));
