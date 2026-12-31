@@ -129,6 +129,11 @@ pub fn validate_gallery_name(name: &str) -> Result<(), GallerySaveError> {
             "name must not contain path separators or traversal".to_string(),
         ));
     }
+    if name.trim() == "." {
+        return Err(GallerySaveError::InvalidRequest(
+            "name must not be a directory reference".to_string(),
+        ));
+    }
     if name.chars().any(char::is_control) {
         return Err(GallerySaveError::InvalidRequest(
             "name must not contain control characters".to_string(),
@@ -248,8 +253,48 @@ pub fn unique_gallery_path(dir: &Path, filename: &str) -> PathBuf {
     dir.join(filename)
 }
 
+/// Atomically reserves a new file in `dir` for `filename`, appending `-1`,
+/// `-2`, … before the extension on `AlreadyExists`.
+fn create_unique_gallery_file(
+    dir: &Path,
+    filename: &str,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
+    let path = Path::new(filename);
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(filename);
+    let ext = path.extension().and_then(|s| s.to_str());
+    for index in 0..=u32::MAX {
+        let name = if index == 0 {
+            filename.to_string()
+        } else {
+            match ext {
+                Some(ext) => format!("{stem}-{index}.{ext}"),
+                None => format!("{stem}-{index}"),
+            }
+        };
+        let candidate = dir.join(name);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => return Ok((candidate, file)),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "no available gallery filename",
+    ))
+}
+
 impl GallerySaveBackend for DesktopGallerySaveBackend {
     fn save(&self, request: &GallerySaveRequest) -> Result<SavedGalleryMedia, GallerySaveError> {
+        use std::io::Write as _;
+
         request.validate()?;
         let dir = self.target_dir(request.kind, request.album.as_deref());
         std::fs::create_dir_all(&dir)
@@ -259,16 +304,26 @@ impl GallerySaveBackend for DesktopGallerySaveBackend {
             Some(name) => format!("{name}.{}", request.kind.default_extension()),
             None => format!("ameui-media.{}", request.kind.default_extension()),
         };
-        let destination = unique_gallery_path(&dir, &filename);
-        match &request.source {
-            GalleryMediaSource::Bytes(bytes) => {
-                std::fs::write(&destination, bytes)
-                    .map_err(|err| GallerySaveError::Io(err.kind().to_string()))?;
-            }
+        let (destination, mut file) = create_unique_gallery_file(&dir, &filename)
+            .map_err(|err| GallerySaveError::Io(err.kind().to_string()))?;
+        let write_result = match &request.source {
+            GalleryMediaSource::Bytes(bytes) => file.write_all(bytes).map_err(|err| err.kind()),
             GalleryMediaSource::FilePath(source) => {
-                std::fs::copy(source, &destination)
-                    .map_err(|err| GallerySaveError::Io(err.kind().to_string()))?;
+                let mut source_file = match std::fs::File::open(source) {
+                    Ok(source_file) => source_file,
+                    Err(err) => {
+                        let _ = std::fs::remove_file(&destination);
+                        return Err(GallerySaveError::Io(err.kind().to_string()));
+                    }
+                };
+                std::io::copy(&mut source_file, &mut file)
+                    .map(|_| ())
+                    .map_err(|err| err.kind())
             }
+        };
+        if let Err(kind) = write_result {
+            let _ = std::fs::remove_file(&destination);
+            return Err(GallerySaveError::Io(kind.to_string()));
         }
         Ok(SavedGalleryMedia {
             location: destination.to_string_lossy().into_owned(),
@@ -316,6 +371,8 @@ mod tests {
         assert!(validate_gallery_name("a\\b").is_err());
         assert!(validate_gallery_name("a\nb").is_err());
         assert!(validate_gallery_name("  ").is_err());
+        assert!(validate_gallery_name(".").is_err());
+        assert!(validate_gallery_name(" . ").is_err());
         assert!(
             GallerySaveRequest::from_bytes(GalleryMediaKind::Image, vec![1])
                 .with_album("../x")
@@ -370,6 +427,30 @@ mod tests {
             .unwrap();
         assert!(saved.location.ends_with("ameui-media.mp4"));
         assert_eq!(std::fs::read(&saved.location).unwrap(), b"video");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn concurrent_saves_allocate_distinct_files() {
+        let root = temp_dir("concurrent");
+        let backend = DesktopGallerySaveBackend::new(root.join("Pictures"), root.join("Videos"));
+        let request = GallerySaveRequest::from_bytes(GalleryMediaKind::Image, vec![9, 8, 7])
+            .with_filename("shot");
+        let locations: Vec<String> = std::thread::scope(|scope| {
+            (0..8)
+                .map(|_| scope.spawn(|| backend.save(&request).unwrap().location))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .map(|handle| handle.join().unwrap())
+                .collect()
+        });
+        let mut unique = locations.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), locations.len());
+        for location in &locations {
+            assert_eq!(std::fs::read(location).unwrap(), vec![9, 8, 7]);
+        }
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
