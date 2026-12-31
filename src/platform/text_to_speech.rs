@@ -238,7 +238,7 @@ fn android_with_text_to_speech<T>(
     f: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{JavaVM, jni_sig, jni_str};
     use std::mem::ManuallyDrop;
 
     let app = crate::platform::android::android_app()
@@ -263,28 +263,29 @@ fn android_with_text_to_speech<T>(
                 .lock()
                 .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))?
                 .clone();
-            let tts = if let Some(raw) = existing {
-                unsafe { JObject::from_raw(env, raw as jni::sys::jobject) }
-            } else {
-                let tts = env
-                    .new_object(
-                        jni_str!("android/speech/tts/TextToSpeech"),
-                        jni_sig!(
-                            "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"
-                        ),
-                        &[JValue::Object(&*activity), JValue::Object(&JObject::null())],
-                    )
-                    .map_err(|error| JniErr(error.to_string()))?;
-                let global = env
-                    .new_global_ref(&tts)
-                    .map_err(|error| JniErr(error.to_string()))?;
-                let raw = global.as_obj().as_raw() as usize;
-                std::mem::forget(global);
-                *slot
-                    .lock()
-                    .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))? = Some(raw);
-                tts
-            };
+            if let Some(raw) = existing {
+                let tts = ManuallyDrop::new(unsafe {
+                    JObject::from_raw(env, raw as jni::sys::jobject)
+                });
+                return f(env, &tts).map_err(JniErr);
+            }
+            let tts = env
+                .new_object(
+                    jni_str!("android/speech/tts/TextToSpeech"),
+                    jni_sig!(
+                        "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"
+                    ),
+                    &[JValue::Object(&*activity), JValue::Object(&JObject::null())],
+                )
+                .map_err(|error| JniErr(error.to_string()))?;
+            let global = env
+                .new_global_ref(&tts)
+                .map_err(|error| JniErr(error.to_string()))?;
+            let raw = global.as_obj().as_raw() as usize;
+            std::mem::forget(global);
+            *slot
+                .lock()
+                .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))? = Some(raw);
             f(env, &tts).map_err(JniErr)
         })();
         if result.is_err() {
