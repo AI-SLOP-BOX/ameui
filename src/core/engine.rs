@@ -17,7 +17,9 @@ pub use crate::color::{
 #[path = "engine_hdr.rs"]
 mod engine_hdr;
 use engine_hdr::HdrToneMap;
-pub use engine_hdr::{validate_canvas_texture, validate_canvas_texture_spec};
+pub use engine_hdr::{
+    validate_canvas_texture, validate_canvas_texture_spec, validate_overlay_texture,
+};
 
 /// Owns Vello's renderer and a scene that paints the window with Ame's starter color.
 pub struct Engine {
@@ -177,6 +179,35 @@ impl Engine {
         }
         self.last_render_passes.clear();
 
+        if !self.pending_hdr_layers.is_empty()
+            && !surface
+                .target_texture
+                .usage()
+                .contains(vello::wgpu::TextureUsages::RENDER_ATTACHMENT)
+        {
+            let usage =
+                surface.target_texture.usage() | vello::wgpu::TextureUsages::RENDER_ATTACHMENT;
+            let target_texture = device
+                .device
+                .create_texture(&vello::wgpu::TextureDescriptor {
+                    label: Some("ame-ui hdr overlay target"),
+                    size: vello::wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: vello::wgpu::TextureDimension::D2,
+                    format: surface.target_texture.format(),
+                    usage,
+                    view_formats: &[],
+                });
+            let target_view =
+                target_texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
+            surface.target_texture = target_texture;
+            surface.target_view = target_view;
+        }
         let vello_started = crate::wasm_time::Instant::now();
         self.render_to_texture(
             &device.device,
