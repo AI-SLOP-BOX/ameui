@@ -15,6 +15,37 @@ fn is_emoji_char(ch: char) -> bool {
         || (0xFE00..=0xFE0F).contains(&cp)
 }
 
+fn is_text_render_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "text"
+            | "text_sized"
+            | "text_weighted"
+            | "caption"
+            | "title"
+            | "button"
+            | "selectable_text"
+            | "markdown"
+            | "text_field"
+            | "text_area"
+    )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InkClassification {
+    blank_in_gpu: bool,
+    blank_in_cpu: bool,
+    blank_in_both: bool,
+}
+
+fn classify_ink(cpu_ink: u64, gpu_ink: u64) -> InkClassification {
+    InkClassification {
+        blank_in_gpu: cpu_ink > 0 && gpu_ink == 0,
+        blank_in_cpu: cpu_ink == 0 && gpu_ink > 0,
+        blank_in_both: cpu_ink == 0 && gpu_ink == 0,
+    }
+}
+
 fn channel_diff(a: [u8; 4], b: [u8; 4]) -> u8 {
     a[0].abs_diff(b[0])
         .max(a[1].abs_diff(b[1]))
@@ -115,6 +146,8 @@ pub(super) fn probe_render_parity(
 
     let mut nodes_checked = 0usize;
     let mut blank_in_gpu = Vec::new();
+    let mut blank_in_cpu = Vec::new();
+    let mut blank_in_both = Vec::new();
     let mut centroid_mismatches = Vec::new();
     let mut emoji_nodes_checked = 0usize;
     let mut emoji_blank = Vec::new();
@@ -123,17 +156,7 @@ pub(super) fn probe_render_parity(
         let Some(label) = node.label.as_deref().filter(|s| !s.trim().is_empty()) else {
             continue;
         };
-        if !matches!(
-            node.kind.as_str(),
-            "text"
-                | "text_sized"
-                | "text_weighted"
-                | "caption"
-                | "title"
-                | "button"
-                | "selectable_text"
-                | "markdown"
-        ) {
+        if !is_text_render_kind(node.kind.as_str()) {
             continue;
         }
         let Some(geom) = node.geometry else {
@@ -161,11 +184,26 @@ pub(super) fn probe_render_parity(
         let (cpu_ink, cpu_center) = measure_ink_in_rect(&cpu_img, bg, x0, y0, x1, y1);
         let (gpu_ink, gpu_center) = measure_ink_in_rect(&gpu_img, bg, x0, y0, x1, y1);
 
-        if cpu_ink > 0 && gpu_ink == 0 {
+        let ink = classify_ink(cpu_ink, gpu_ink);
+        if ink.blank_in_gpu {
             blank_in_gpu.push(serde_json::json!({
                 "node": node.id.0,
                 "label": label,
                 "cpu_ink": cpu_ink,
+            }));
+        }
+        if ink.blank_in_cpu {
+            blank_in_cpu.push(serde_json::json!({
+                "node": node.id.0,
+                "label": label,
+                "gpu_ink": gpu_ink,
+            }));
+        }
+        if ink.blank_in_both {
+            blank_in_both.push(serde_json::json!({
+                "node": node.id.0,
+                "label": label,
+                "kind": node.kind,
             }));
         }
         if label.chars().any(is_emoji_char) {
@@ -216,13 +254,21 @@ pub(super) fn probe_render_parity(
         0.0
     };
 
-    let passed =
-        blank_in_gpu.is_empty() && centroid_mismatches.is_empty() && emoji_blank.is_empty();
+    let passed = nodes_checked > 0
+        && blank_in_gpu.is_empty()
+        && blank_in_cpu.is_empty()
+        && blank_in_both.is_empty()
+        && centroid_mismatches.is_empty()
+        && emoji_blank.is_empty();
     serde_json::json!({
         "kind": "render_parity",
         "nodes_checked": nodes_checked,
         "blank_in_gpu_count": blank_in_gpu.len(),
         "blank_in_gpu": blank_in_gpu,
+        "blank_in_cpu_count": blank_in_cpu.len(),
+        "blank_in_cpu": blank_in_cpu,
+        "blank_in_both_count": blank_in_both.len(),
+        "blank_in_both": blank_in_both,
         "centroid_mismatch_count": centroid_mismatches.len(),
         "centroid_mismatches": centroid_mismatches,
         "emoji_nodes_checked": emoji_nodes_checked,
@@ -264,6 +310,37 @@ mod tests {
         let mut img = image::RgbaImage::from_pixel(4, 4, bg);
         img.put_pixel(3, 3, outlier);
         assert_eq!(sample_local_bg(&img, 0, 0, 4, 4), bg.0);
+    }
+
+    #[test]
+    fn classify_ink_catches_cpu_only_and_both_blank_cases() {
+        let blank_gpu = classify_ink(10, 0);
+        assert!(blank_gpu.blank_in_gpu);
+        assert!(!blank_gpu.blank_in_cpu);
+        assert!(!blank_gpu.blank_in_both);
+
+        let blank_cpu = classify_ink(0, 10);
+        assert!(!blank_cpu.blank_in_gpu);
+        assert!(blank_cpu.blank_in_cpu);
+        assert!(!blank_cpu.blank_in_both);
+
+        let both_blank = classify_ink(0, 0);
+        assert!(!both_blank.blank_in_gpu);
+        assert!(!both_blank.blank_in_cpu);
+        assert!(both_blank.blank_in_both);
+
+        let visible = classify_ink(5, 5);
+        assert!(!visible.blank_in_gpu);
+        assert!(!visible.blank_in_cpu);
+        assert!(!visible.blank_in_both);
+    }
+
+    #[test]
+    fn text_input_kinds_are_included_in_render_parity() {
+        assert!(is_text_render_kind("text_field"));
+        assert!(is_text_render_kind("text_area"));
+        assert!(is_text_render_kind("text"));
+        assert!(!is_text_render_kind("rect"));
     }
 
     #[test]

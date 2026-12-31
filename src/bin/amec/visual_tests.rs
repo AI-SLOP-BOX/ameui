@@ -79,6 +79,35 @@ fn visual_parser_accepts_expected_args() {
     assert!(!minimal.ignore_alpha);
     assert_eq!(minimal.theme, "default");
     assert_eq!(minimal.format, "json");
+    assert_eq!(minimal.scale, 1.0);
+    assert!(!minimal.allow_missing_mask);
+
+    let scaled = visual::parse_visual_args(
+        [
+            "a.png",
+            "b.png",
+            "--scale",
+            "2.0",
+            "--allow-missing-mask",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+    )
+    .expect("scale and allow-missing-mask parse");
+    assert_eq!(scaled.scale, 2.0);
+    assert!(scaled.allow_missing_mask);
+
+    for bad_scale in ["0", "-1", "NaN", "inf"] {
+        let err = visual::parse_visual_args(
+            ["a.png", "b.png", "--scale", bad_scale]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        )
+        .expect_err("invalid scale must be rejected");
+        assert!(err.contains("--scale"), "{err}");
+    }
 
     assert!(
         visual::parse_visual_args(vec!["only-one.png".to_owned()]).is_err(),
@@ -314,6 +343,7 @@ fn visual_mask_excludes_rect_diagnoses_invalid_masks_and_preserves_unmasked() {
         "rect:0,0,0,4".into(),
         "--mask".into(),
         "rect:40,40,4,4".into(),
+        "--allow-missing-mask".into(),
         "--output".into(),
         report_path.display().to_string(),
         "--report-html".into(),
@@ -375,6 +405,7 @@ app VisualMaskProbe {
         ame_path.display().to_string(),
         "--mask".into(),
         "00:00:01:12".into(),
+        "--allow-missing-mask".into(),
         "--format".into(),
         "text".into(),
     ]);
@@ -478,5 +509,102 @@ fn visual_decode_rejects_oversized_png_dimensions() {
         error.contains("limit") || error.contains("dimension") || error.contains("large"),
         "{error}"
     );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+
+#[test]
+fn visual_masked_comparison_fails_when_every_pixel_is_masked() {
+    let dir = std::env::temp_dir().join(format!(
+        "amec-visual-all-masked-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let base_path = dir.join("base.png");
+    let actual_path = dir.join("actual.png");
+    let report_path = dir.join("report.json");
+    let base = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+    base.save(&base_path).unwrap();
+    base.save(&actual_path).unwrap();
+
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--mask".into(),
+        "rect:0,0,4,4".into(),
+        "--output".into(),
+        report_path.display().to_string(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    let err = res.expect_err("fully masked comparison must not pass");
+    assert!(err.contains("no pixels compared"), "{err}");
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["status"], "FAIL");
+    assert_eq!(report["diff"]["compared_pixels"], 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn visual_missing_selector_mask_fails_unless_allowed() {
+    let dir = std::env::temp_dir().join(format!(
+        "amec-visual-missing-mask-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let base_path = dir.join("base.png");
+    let actual_path = dir.join("actual.png");
+    let ame_path = dir.join("app.ame");
+    let base = image::RgbaImage::from_pixel(16, 16, image::Rgba([10, 20, 30, 255]));
+    base.save(&base_path).unwrap();
+    base.save(&actual_path).unwrap();
+    std::fs::write(
+        &ame_path,
+        r#"
+app MaskProbe {
+  window { title: "Mask probe" size: 16, 16 min_size: 16, 16 }
+  view {
+    Text("Present")
+  }
+}
+"#,
+    )
+    .unwrap();
+
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--ame".into(),
+        ame_path.display().to_string(),
+        "--mask".into(),
+        "not present anywhere".into(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    let err = res.expect_err("missing selector mask must fail closed");
+    assert!(err.contains("mask resolution failed"), "{err}");
+    assert!(err.contains("missing_target"), "{err}");
+
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--ame".into(),
+        ame_path.display().to_string(),
+        "--mask".into(),
+        "not present anywhere".into(),
+        "--allow-missing-mask".into(),
+        "--format".into(),
+        "text".into(),
+    ]);
+    assert!(
+        res.is_ok(),
+        "explicit --allow-missing-mask must opt out: {res:?}"
+    );
+
     let _ = std::fs::remove_dir_all(&dir);
 }
