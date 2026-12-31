@@ -607,7 +607,7 @@ mod android_jni {
                 .cast_local::<JString>(text_obj)
                 .map_err(|error| error.to_string())?;
             let text = jstr.try_to_string(env).map_err(|error| error.to_string())?;
-            validate_clipboard_byte_len("text", text.len(), MAX_CLIPBOARD_TEXT_BYTES)?;
+            super::validate_clipboard_byte_len("text", text.len(), super::MAX_CLIPBOARD_TEXT_BYTES)?;
             Ok(Some(text))
         })
     }
