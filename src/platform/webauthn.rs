@@ -2,6 +2,13 @@
 //!
 //! Models macOS/iOS `ASAuthorizationController`, Android Credential Manager,
 //! and Windows WebAuthn API registration and assertion challenges.
+//!
+//! Reference mobile adapters live in `swift/Adapters/AmePasskeys.swift`
+//! (`ASAuthorizationPlatformPublicKeyCredentialProvider`, iOS 16+) and
+//! `kotlin/mobile/ame/AmePasskeys.kt` (Android Credential Manager). Required
+//! setup: Associated Domains `webcredentials:<rp_id>` on iOS and Digital Asset
+//! Links (`assetlinks.json`) on Android. [`NativeWebAuthnBackend`] rejects an
+//! invalid [`PasskeyChallenge`] before dispatching to any OS API.
 
 /// Request parameters for creating or asserting a passkey credential.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,6 +94,11 @@ pub struct NativeWebAuthnBackend;
 
 impl WebAuthnBackend for NativeWebAuthnBackend {
     fn register(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+        if !request.is_valid() {
+            return Err(PasskeyError::Backend(
+                "invalid passkey challenge".to_owned(),
+            ));
+        }
         let Ok(slot) = host_webauthn_slot().lock() else {
             return Err(PasskeyError::Unsupported);
         };
@@ -97,6 +109,11 @@ impl WebAuthnBackend for NativeWebAuthnBackend {
     }
 
     fn authenticate(&self, request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+        if !request.is_valid() {
+            return Err(PasskeyError::Backend(
+                "invalid passkey challenge".to_owned(),
+            ));
+        }
         let Ok(slot) = host_webauthn_slot().lock() else {
             return Err(PasskeyError::Unsupported);
         };
@@ -167,5 +184,60 @@ mod tests {
         assert!(!PasskeyError::Unsupported.is_cancelled());
         assert!(PasskeyError::Cancelled.is_cancelled());
         assert!(!PasskeyError::Backend("err".to_owned()).is_unsupported());
+    }
+
+    struct RecordingBackend {
+        calls: std::sync::Mutex<usize>,
+    }
+
+    impl WebAuthnBackend for RecordingBackend {
+        fn register(&self, _request: &PasskeyChallenge) -> Result<PasskeyResponse, PasskeyError> {
+            *self.calls.lock().unwrap() += 1;
+            Ok(PasskeyResponse {
+                credential_id: vec![1],
+                payload: vec![2],
+            })
+        }
+        fn authenticate(
+            &self,
+            _request: &PasskeyChallenge,
+        ) -> Result<PasskeyResponse, PasskeyError> {
+            *self.calls.lock().unwrap() += 1;
+            Ok(PasskeyResponse {
+                credential_id: vec![1],
+                payload: vec![2],
+            })
+        }
+    }
+
+    #[test]
+    fn native_backend_rejects_invalid_challenge_before_dispatch() {
+        let recording = std::sync::Arc::new(RecordingBackend {
+            calls: std::sync::Mutex::new(0),
+        });
+        register_host_webauthn_backend(Some(recording.clone() as HostWebAuthnBackend));
+        let native = NativeWebAuthnBackend;
+        let invalid = PasskeyChallenge {
+            rp_id: "  ".to_owned(),
+            challenge: Vec::new(),
+        };
+        assert!(matches!(
+            native.register(&invalid),
+            Err(PasskeyError::Backend(_))
+        ));
+        assert!(matches!(
+            native.authenticate(&invalid),
+            Err(PasskeyError::Backend(_))
+        ));
+        assert_eq!(*recording.calls.lock().unwrap(), 0);
+
+        let valid = PasskeyChallenge {
+            rp_id: "example.com".to_owned(),
+            challenge: vec![9, 9],
+        };
+        assert!(native.register(&valid).is_ok());
+        assert!(native.authenticate(&valid).is_ok());
+        assert_eq!(*recording.calls.lock().unwrap(), 2);
+        register_host_webauthn_backend(None);
     }
 }

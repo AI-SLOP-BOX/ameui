@@ -1,4 +1,10 @@
-//! StoreKit / Play Billing entitlement lifecycle (#1440).
+//! StoreKit / Play Billing entitlement lifecycle (#1440, #2602).
+//!
+//! Native adapters (`swift/Adapters/AmeStoreKitBilling.swift` for StoreKit 2,
+//! `kotlin/mobile/ame/AmePlayBilling.kt` for Play Billing) register with
+//! [`set_billing_host_backend`]. Transaction verification stays server-side:
+//! `confirm_pending` finishes/acknowledges a transaction only after receipt or
+//! JWS verification succeeds.
 
 use std::collections::BTreeMap;
 use std::path::Path;
