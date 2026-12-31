@@ -322,7 +322,7 @@ impl WidgetRenderer {
                         f64::from(clip.x + clip.width),
                         f64::from(clip.y + clip.height),
                     );
-                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    scene.push_clip_layer(Fill::NonZero, clip.paint_transform, &clip_rect);
                 }
                 if *transform == Affine::IDENTITY {
                     paint_media(scene, *bounds, &request.media);

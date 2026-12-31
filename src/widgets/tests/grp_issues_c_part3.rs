@@ -249,6 +249,7 @@ fn transformed_card_hover_action_context_menu_and_cursor_use_paint_transform() {
         width: 100.0,
         height: 40.0,
         tooltip: None,
+        clips: Vec::new(),
         paint_transform: transform,
     });
 
@@ -513,6 +514,7 @@ fn transformed_palette_geometry_and_overlay_tooltip_pointer_lock_guards() {
             identity: tip_path,
             delay_ms: Some(0),
         }),
+        clips: Vec::new(),
         paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     assert!(!renderer.pointer_lock_marker_at(20.0, 20.0));
@@ -604,6 +606,7 @@ fn named_cursor_at_respects_the_paint_transform() {
         width: 100.0,
         height: 40.0,
         tooltip: None,
+        clips: Vec::new(),
         paint_transform: transform,
     }];
     assert_eq!(

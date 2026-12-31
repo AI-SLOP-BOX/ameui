@@ -190,6 +190,7 @@ impl WidgetRenderer {
                                     identity: item_identity.clone(),
                                     delay_ms: None,
                                 }),
+                                clips: self.active_clips.clone(),
                                 paint_transform: self.paint_transform,
                             });
                         }

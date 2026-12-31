@@ -362,6 +362,8 @@ pub struct WidgetRenderer {
     modal_focus_returns: Vec<(crate::view::NodePath, Option<ModalFocusTarget>)>,
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
+    knob_specs: HashMap<crate::view::NodePath, crate::widgets::knob_interaction::KnobSpec>,
+    active_knob: Option<(crate::view::NodePath, crate::widgets::knob_interaction::KnobInteraction)>,
     /// Persistent `.transformable(...)` state, keyed by marker identity.
     transform_markers: HashMap<crate::view::NodePath, transform_drag::TransformMarkerState>,
     /// Pointer gesture currently captured by a transform handle (if any).

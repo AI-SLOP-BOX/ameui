@@ -11,7 +11,7 @@ pub(super) fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::
 /// Inverse-map the pointer into a target's local paint space and test the
 /// clipped bounds; shared by every rectangular interaction target.
 #[allow(clippy::too_many_arguments)]
-fn hit_bounds_contains(
+pub(super) fn hit_bounds_contains(
     x: f32,
     y: f32,
     width: f32,
@@ -147,9 +147,7 @@ pub(super) fn visible_interaction_center(
     if right <= left || bottom <= top {
         return None;
     }
-    let world = vello::kurbo::Point::new(left + (right - left) * 0.5, top + (bottom - top) * 0.5);
-    let local = paint_transform.inverse() * world;
-    Some((local.x, local.y))
+    Some((left + (right - left) * 0.5, top + (bottom - top) * 0.5))
 }
 
 pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
