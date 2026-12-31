@@ -358,7 +358,7 @@ fn crate_name_from_title(title: &str) -> String {
 /// Format (all integers little-endian):
 /// ```text
 /// magic:      "AMEC"                 (4 bytes)
-/// version:    u32                    (currently 1)
+/// version:    u32                    (1 = header, 2 = header + theme tokens)
 /// header_len: u32                    (byte length of the header JSON)
 /// header:     <header_len> bytes     (UTF-8 JSON: app/title/window/theme)
 /// payload:    UTF-8 JSON             (serde_json encoding of the ViewTree)
@@ -561,13 +561,6 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             message: format!("could not decode .amec payload: {error}"),
             related: Vec::new(),
         })?;
-    tree.validate().map_err(|error| Diagnostic {
-        source: "<amec artifact>".to_owned(),
-        line: 1,
-        column: 1,
-        message: format!("invalid .amec view tree: {error}"),
-        related: Vec::new(),
-    })?;
     tree.validate().map_err(|error| Diagnostic {
         source: "<amec artifact>".to_owned(),
         line: 1,

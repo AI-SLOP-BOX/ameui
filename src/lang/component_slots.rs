@@ -80,9 +80,9 @@ fn first_label(widget: &Widget, depth: usize) -> Option<String> {
 ///
 /// A plain child block supplies the default `children` slot; `slot name { ... }`
 /// blocks supply named slots in call-site order.
-pub(crate) fn slot_supplies<'a>(
-    call_children: Option<&'a Widget>,
-) -> Result<Vec<(String, &'a Widget)>, String> {
+pub(crate) fn slot_supplies(
+    call_children: Option<&Widget>,
+) -> Result<Vec<(String, &Widget)>, String> {
     let Some(widget) = call_children else {
         return Ok(Vec::new());
     };

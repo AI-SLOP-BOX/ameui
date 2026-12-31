@@ -56,7 +56,7 @@ app StyledButtons {
 
     let invalid = source.replace("tone: secondary", "tone: neon");
     let diagnostic = compile("invalid_button.ame", &invalid).unwrap_err();
-    assert!(diagnostic.message.contains("button tone must be"));
+    assert!(diagnostic.message.contains("button tone/variant must be"));
     assert_eq!(diagnostic.source, "invalid_button.ame");
 }
 
@@ -120,7 +120,7 @@ app ConditionalEnumArgs {
 
     let invalid_tone = source.replace("selected ? primary : ghost", "selected ? primary : neon");
     let err = compile("invalid_cond_tone.ame", &invalid_tone).unwrap_err();
-    assert!(err.message.contains("button tone must be"));
+    assert!(err.message.contains("button tone/variant must be"));
 
     let invalid_size = source.replace("compact ? small : large", "compact ? small : huge");
     let err = compile("invalid_cond_size.ame", &invalid_size).unwrap_err();

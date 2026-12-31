@@ -479,7 +479,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                                 };
                                 View::Padding {
                                     insets: crate::view::EdgeInsets {
-                                        left: ((*depth).max(0) as u32).saturating_mul(16),
+                                        left: (*depth as u32).saturating_mul(16),
                                         ..crate::view::EdgeInsets::default()
                                     },
                                     child: Box::new(View::HStack(vec![disclosure, cell_body])),
@@ -575,7 +575,7 @@ pub(super) fn lower_table(widget: &Widget, states: &dyn StateLookup) -> Result<V
                 if let Some((depth, has_children, expanded, _)) = fold_row.as_ref() {
                     let _ = has_children;
                     row = row
-                        .with_accessibility_level((*depth).max(0) as u32)
+                        .with_accessibility_level(*depth as u32)
                         .with_accessibility_expanded(*expanded);
                 }
                 rows.push((key, row));
