@@ -140,6 +140,8 @@ pub(crate) const fn android_permission_name(permission: Permission, sdk_int: i32
         }
         Permission::Location => "android.permission.ACCESS_FINE_LOCATION",
         Permission::Notifications => "android.permission.POST_NOTIFICATIONS",
+        Permission::Contacts => "android.permission.READ_CONTACTS",
+        Permission::Calendar => "android.permission.READ_CALENDAR",
     }
 }
 
@@ -271,6 +273,7 @@ mod ios {
             Permission::Photos => photo_status(),
             Permission::Location => location_status(),
             Permission::Notifications => notification_status(),
+            Permission::Contacts | Permission::Calendar => PermissionStatus::NotDetermined,
         }
     }
 
@@ -281,6 +284,7 @@ mod ios {
             Permission::Photos => request_photos(),
             Permission::Location => request_location(),
             Permission::Notifications => request_notifications(),
+            Permission::Contacts | Permission::Calendar => PermissionStatus::Denied,
         }
     }
 
