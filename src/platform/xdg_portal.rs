@@ -174,66 +174,100 @@ pub fn portal_open_uri_with(uri: &str, backend: &dyn XdgPortalBackend) -> Result
         .map_err(|err| sanitize_portal_error(&err, uri))
 }
 
-/// Builds `dbus-send` arguments for `org.freedesktop.portal.OpenURI.OpenURI`.
-#[must_use]
-pub fn portal_open_uri_args(uri: &str, timeout_ms: u64) -> Vec<String> {
+fn gdbus_call_args(method: &str) -> Vec<String> {
     vec![
+        "call".to_string(),
         "--session".to_string(),
-        "--print-reply".to_string(),
-        format!("--reply-timeout={timeout_ms}"),
-        "--dest=org.freedesktop.portal.Desktop".to_string(),
+        "--dest".to_string(),
+        "org.freedesktop.portal.Desktop".to_string(),
+        "--object-path".to_string(),
         "/org/freedesktop/portal/desktop".to_string(),
-        "org.freedesktop.portal.OpenURI.OpenURI".to_string(),
-        "string:".to_string(),
-        format!("string:{uri}"),
-        "dict:string:variant:handle_token,string:ameui".to_string(),
+        "--method".to_string(),
+        method.to_string(),
     ]
 }
 
-/// Builds `dbus-send` arguments for `org.freedesktop.portal.FileChooser.OpenFile`.
-#[must_use]
-pub fn portal_file_chooser_args(timeout_ms: u64) -> Vec<String> {
-    vec![
-        "--session".to_string(),
-        "--print-reply".to_string(),
-        format!("--reply-timeout={timeout_ms}"),
-        "--dest=org.freedesktop.portal.Desktop".to_string(),
-        "/org/freedesktop/portal/desktop".to_string(),
-        "org.freedesktop.portal.FileChooser.OpenFile".to_string(),
-        "string:".to_string(),
-        "string:Open File".to_string(),
-        "dict:string:variant:handle_token,string:ameui".to_string(),
-    ]
+fn gvariant_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('\'');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            ch => out.push(ch),
+        }
+    }
+    out.push('\'');
+    out
 }
 
-/// Builds `dbus-send` arguments for `org.freedesktop.portal.Screenshot.Screenshot`.
-#[must_use]
-pub fn portal_screenshot_args(timeout_ms: u64) -> Vec<String> {
-    vec![
-        "--session".to_string(),
-        "--print-reply".to_string(),
-        format!("--reply-timeout={timeout_ms}"),
-        "--dest=org.freedesktop.portal.Desktop".to_string(),
-        "/org/freedesktop/portal/desktop".to_string(),
-        "org.freedesktop.portal.Screenshot.Screenshot".to_string(),
-        "string:".to_string(),
-        "dict:string:variant:handle_token,string:ameui".to_string(),
-    ]
+fn unique_handle_token() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("ameui_{}_{}", std::process::id(), seq)
 }
 
-/// Builds `dbus-send` arguments for `org.freedesktop.portal.Settings.ReadOne`.
+fn portal_options() -> String {
+    format!(
+        "{{'handle_token': <{}>}}",
+        gvariant_string(&unique_handle_token())
+    )
+}
+
+/// Builds `gdbus call` arguments for `org.freedesktop.portal.OpenURI.OpenURI`.
 #[must_use]
-pub fn portal_settings_read_args(namespace: &str, key: &str, timeout_ms: u64) -> Vec<String> {
-    vec![
-        "--session".to_string(),
-        "--print-reply".to_string(),
-        format!("--reply-timeout={timeout_ms}"),
-        "--dest=org.freedesktop.portal.Desktop".to_string(),
-        "/org/freedesktop/portal/desktop".to_string(),
-        "org.freedesktop.portal.Settings.ReadOne".to_string(),
-        format!("string:{namespace}"),
-        format!("string:{key}"),
-    ]
+pub fn portal_open_uri_args(uri: &str, _timeout_ms: u64) -> Vec<String> {
+    let mut args = gdbus_call_args("org.freedesktop.portal.OpenURI.OpenURI");
+    args.push("''".to_string());
+    args.push(gvariant_string(uri));
+    args.push(portal_options());
+    args
+}
+
+/// Builds `gdbus call` arguments for `org.freedesktop.portal.FileChooser.OpenFile`.
+#[must_use]
+pub fn portal_file_chooser_args(_timeout_ms: u64) -> Vec<String> {
+    let mut args = gdbus_call_args("org.freedesktop.portal.FileChooser.OpenFile");
+    args.push("''".to_string());
+    args.push(gvariant_string("Open File"));
+    args.push(portal_options());
+    args
+}
+
+/// Builds `gdbus call` arguments for `org.freedesktop.portal.Screenshot.Screenshot`.
+#[must_use]
+pub fn portal_screenshot_args(_timeout_ms: u64) -> Vec<String> {
+    let mut args = gdbus_call_args("org.freedesktop.portal.Screenshot.Screenshot");
+    args.push("''".to_string());
+    args.push(portal_options());
+    args
+}
+
+/// Builds `gdbus call` arguments for `org.freedesktop.portal.Settings.ReadOne`.
+#[must_use]
+pub fn portal_settings_read_args(namespace: &str, key: &str, _timeout_ms: u64) -> Vec<String> {
+    let mut args = gdbus_call_args("org.freedesktop.portal.Settings.ReadOne");
+    args.push(gvariant_string(namespace));
+    args.push(gvariant_string(key));
+    args
+}
+
+fn parse_portal_request_path(stdout: &str) -> Option<String> {
+    const PREFIX: &str = "/org/freedesktop/portal/desktop/request/";
+    for line in stdout.lines() {
+        let Some(start) = line.find(PREFIX) else {
+            continue;
+        };
+        let tail = &line[start..];
+        let end = tail
+            .find(|c: char| c == '"' || c == '\'' || c == ',' || c == ')' || c.is_whitespace())
+            .unwrap_or(tail.len());
+        if end > PREFIX.len() {
+            return Some(tail[..end].to_string());
+        }
+    }
+    None
 }
 
 fn portal_session_bus_configured() -> bool {
@@ -258,14 +292,14 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         }
         let timeout = self.timeout_ms();
         validate_portal_timeout(timeout)?;
-        let mut command = super::cli_runner::CliCommand::new("dbus-send");
+        let mut command = super::cli_runner::CliCommand::new("gdbus");
         command
             .args(portal_open_uri_args(uri, timeout))
             .timeout(std::time::Duration::from_millis(
                 timeout.saturating_add(1000),
             ));
         command
-            .run()
+            .run_checked()
             .map(|_| ())
             .map_err(|_| "XDG Desktop Portal OpenURI request failed".to_string())
     }
@@ -276,21 +310,17 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         }
         let timeout = self.timeout_ms();
         validate_portal_timeout(timeout)?;
-        let mut command = super::cli_runner::CliCommand::new("dbus-send");
+        let mut command = super::cli_runner::CliCommand::new("gdbus");
         command
             .args(portal_file_chooser_args(timeout))
             .timeout(std::time::Duration::from_millis(
                 timeout.saturating_add(1000),
             ));
         let output = command
-            .run()
+            .run_checked()
             .map_err(|_| "XDG Desktop Portal FileChooser request failed".to_string())?;
         let stdout = String::from_utf8_lossy(&output.stdout);
-        Ok(stdout
-            .lines()
-            .map(str::trim)
-            .find(|line| line.starts_with("/org/freedesktop/portal/desktop/request/"))
-            .map(str::to_owned))
+        Ok(parse_portal_request_path(&stdout))
     }
 
     fn take_screenshot(&self) -> Result<Option<String>, String> {
@@ -299,21 +329,17 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         }
         let timeout = self.timeout_ms();
         validate_portal_timeout(timeout)?;
-        let mut command = super::cli_runner::CliCommand::new("dbus-send");
+        let mut command = super::cli_runner::CliCommand::new("gdbus");
         command
             .args(portal_screenshot_args(timeout))
             .timeout(std::time::Duration::from_millis(
                 timeout.saturating_add(1000),
             ));
         let output = command
-            .run()
+            .run_checked()
             .map_err(|_| "XDG Desktop Portal Screenshot request failed".to_string())?;
         let stdout = String::from_utf8_lossy(&output.stdout);
-        Ok(stdout
-            .lines()
-            .map(str::trim)
-            .find(|line| line.starts_with("/org/freedesktop/portal/desktop/request/"))
-            .map(str::to_owned))
+        Ok(parse_portal_request_path(&stdout))
     }
 
     fn read_setting(&self, namespace: &str, key: &str) -> Result<Option<String>, String> {
@@ -325,14 +351,14 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         }
         let timeout = self.timeout_ms();
         validate_portal_timeout(timeout)?;
-        let mut command = super::cli_runner::CliCommand::new("dbus-send");
+        let mut command = super::cli_runner::CliCommand::new("gdbus");
         command
             .args(portal_settings_read_args(namespace, key, timeout))
             .timeout(std::time::Duration::from_millis(
                 timeout.saturating_add(1000),
             ));
         let output = command
-            .run()
+            .run_checked()
             .map_err(|_| "XDG Desktop Portal Settings request failed".to_string())?;
         Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()))
     }
@@ -399,8 +425,17 @@ mod tests {
         assert!(portal_open_uri("").is_err());
         assert!(portal_open_uri_with("https://example.com", &NoopXdgPortalBackend).is_err());
         let args = portal_open_uri_args("https://example.com", DEFAULT_PORTAL_TIMEOUT_MS);
+        assert_eq!(args.first().map(String::as_str), Some("call"));
         assert!(args.iter().any(|arg| arg.contains("OpenURI.OpenURI")));
-        assert!(args.iter().any(|arg| arg == "string:https://example.com"));
+        assert!(args.iter().any(|arg| arg == "'https://example.com'"));
+        let open_again = portal_open_uri_args("https://example.com", DEFAULT_PORTAL_TIMEOUT_MS);
+        let token_of = |args: &[String]| {
+            args.iter()
+                .filter(|arg| arg.contains("handle_token"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert_ne!(token_of(&args), token_of(&open_again));
         assert!(
             portal_file_chooser_args(DEFAULT_PORTAL_TIMEOUT_MS)
                 .iter()
@@ -414,8 +449,23 @@ mod tests {
         assert!(
             portal_settings_read_args("org.freedesktop.appearance", "accent-color", 1000)
                 .iter()
-                .any(|arg| arg == "string:accent-color")
+                .any(|arg| arg == "'accent-color'")
         );
+        assert_eq!(
+            parse_portal_request_path(
+                "   object path \"/org/freedesktop/portal/desktop/request/1_42/ameui_1\"\n"
+            )
+            .as_deref(),
+            Some("/org/freedesktop/portal/desktop/request/1_42/ameui_1")
+        );
+        assert_eq!(
+            parse_portal_request_path(
+                "(objectpath '/org/freedesktop/portal/desktop/request/1_42/tok',)\n"
+            )
+            .as_deref(),
+            Some("/org/freedesktop/portal/desktop/request/1_42/tok")
+        );
+        assert_eq!(parse_portal_request_path("not a request path"), None);
 
         let backend = RecordingPortal(RefCell::new(Vec::new()));
         assert!(backend.supports(PortalInterface::OpenUri));
