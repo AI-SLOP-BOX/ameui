@@ -241,6 +241,38 @@ fn pin_secondary_after_primary_exit_reports_no_primary() {
 }
 
 #[test]
+fn panicking_primary_handler_is_restored_for_later_links() {
+    let broker = MockIpcBroker::new();
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let sink = Rc::clone(&seen);
+    let primary = SingleInstance::launch(&broker, move |event| {
+        let first = sink.borrow().is_empty();
+        sink.borrow_mut().push(event);
+        if first {
+            panic!("handler panic");
+        }
+    });
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        primary.open_url("myapp://oauth/cb?code=1")
+    }));
+    assert!(result.is_err());
+    assert_eq!(seen.borrow().len(), 1);
+
+    assert_eq!(
+        primary.open_url("myapp://oauth/cb?code=2").unwrap(),
+        Delivery::HandledLocally
+    );
+    let codes: Vec<String> = seen
+        .borrow()
+        .iter()
+        .map(|event| event.link.query_value("code").unwrap().to_owned())
+        .collect();
+    assert_eq!(codes, vec!["1", "2"]);
+    assert_eq!(broker.process_count(), 1);
+}
+
+#[test]
 fn parses_ame_scheme_and_envelope_roundtrips() {
     let link = parse_ame_deep_link("ame://oauth/callback?code=a%2Bb&state=s#done").unwrap();
     assert_eq!(link.scheme, "ame");

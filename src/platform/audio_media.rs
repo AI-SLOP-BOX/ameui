@@ -96,7 +96,9 @@ fn ffplay_args(path: &str) -> Vec<String> {
     vec![
         "-nodisp".to_string(),
         "-autoexit".to_string(),
-        "--".to_string(),
+        "-loglevel".to_string(),
+        "error".to_string(),
+        "-i".to_string(),
         path.to_string(),
     ]
 }
@@ -106,12 +108,18 @@ fn spawn_playback_command(path: &str) -> std::io::Result<std::process::Child> {
     {
         std::process::Command::new("afplay")
             .args(afplay_args(path))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .spawn()
     }
     #[cfg(not(target_os = "macos"))]
     {
         std::process::Command::new("ffplay")
             .args(ffplay_args(path))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
             .spawn()
     }
 }
@@ -209,7 +217,7 @@ mod tests {
         assert_eq!(afplay_args("-note.mp3"), vec!["--", "-note.mp3"]);
         assert_eq!(
             ffplay_args("-note.mp3"),
-            vec!["-nodisp", "-autoexit", "--", "-note.mp3"]
+            vec!["-nodisp", "-autoexit", "-loglevel", "error", "-i", "-note.mp3"]
         );
     }
 }
