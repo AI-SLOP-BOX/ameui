@@ -32,6 +32,17 @@ fn linux_backlight_dir() -> Option<std::path::PathBuf> {
     entries.flatten().map(|entry| entry.path()).next()
 }
 
+/// Maps Android `WindowManager.LayoutParams.screenBrightness` (`< 0` means
+/// the system default) to a clamped brightness.
+#[allow(dead_code)]
+fn android_brightness_value(raw: f32) -> Option<f32> {
+    if raw.is_finite() && raw >= 0.0 {
+        Some(clamp_brightness(raw))
+    } else {
+        None
+    }
+}
+
 impl ScreenBrightnessBackend for NativeScreenBrightnessBackend {
     fn get_brightness(&self) -> Option<f32> {
         #[cfg(target_os = "linux")]
@@ -52,7 +63,20 @@ impl ScreenBrightnessBackend for NativeScreenBrightnessBackend {
             }
             Some(clamp_brightness(current / max))
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::MainThreadMarker;
+            use objc2_ui_kit::UIScreen;
+            let marker = MainThreadMarker::new()?;
+            let screen = UIScreen::mainScreen(marker);
+            let brightness = unsafe { screen.brightness() };
+            Some(clamp_brightness(brightness as f32))
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_get_brightness()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
         {
             None
         }
@@ -75,12 +99,139 @@ impl ScreenBrightnessBackend for NativeScreenBrightnessBackend {
             std::fs::write(dir.join("brightness"), raw.to_string())
                 .map_err(|error| format!("cannot write brightness: {error}"))
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::MainThreadMarker;
+            use objc2_ui_kit::UIScreen;
+            let marker = MainThreadMarker::new()
+                .ok_or_else(|| "UIScreen brightness must be set on the main thread".to_string())?;
+            let screen = UIScreen::mainScreen(marker);
+            // SAFETY: UIScreen.brightness is a main-thread UIKit property.
+            unsafe { screen.setBrightness(clamp_brightness(value) as f64) };
+            Ok(())
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_set_brightness(value)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
         {
             let _ = value;
             Err("set_screen_brightness is not connected on this platform".to_string())
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn with_android_window<T>(
+    f: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject<'_>) -> Result<T, String>,
+) -> Result<T, String> {
+    use jni::objects::JObject;
+    use jni::{JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android JVM or activity pointer is null".to_string());
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+    vm.attach_current_thread(|env| -> Result<T, JniErr> {
+        let result = (|| -> Result<T, JniErr> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let window = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            if window.is_null() {
+                return Err(JniErr("Android activity has no window".to_string()));
+            }
+            f(env, &window).map_err(JniErr)
+        })();
+        if result.is_err() {
+            env.exception_clear();
+        }
+        result
+    })
+    .map_err(|error| error.0)
+}
+
+#[cfg(target_os = "android")]
+fn android_get_brightness() -> Option<f32> {
+    use jni::objects::JObject;
+    use jni::{jni_sig, jni_str};
+    with_android_window(|env, window| {
+        let lp = env
+            .call_method(
+                window,
+                jni_str!("getAttributes"),
+                jni_sig!("()Landroid/view/WindowManager$LayoutParams;"),
+                &[],
+            )
+            .map_err(|e| e.to_string())?
+            .l()
+            .map_err(|e| e.to_string())?;
+        if lp.is_null() {
+            return Ok(None);
+        }
+        let raw = env
+            .get_field(&lp, jni_str!("screenBrightness"), jni_sig!("F"))
+            .map_err(|e| e.to_string())?
+            .f()
+            .map_err(|e| e.to_string())?;
+        Ok(android_brightness_value(raw))
+    })
+    .ok()
+    .flatten()
+}
+
+#[cfg(target_os = "android")]
+fn android_set_brightness(value: f32) -> Result<(), String> {
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
+    let clamped = clamp_brightness(value);
+    with_android_window(|env, window| {
+        let lp = env
+            .call_method(
+                window,
+                jni_str!("getAttributes"),
+                jni_sig!("()Landroid/view/WindowManager$LayoutParams;"),
+                &[],
+            )
+            .map_err(|e| e.to_string())?
+            .l()
+            .map_err(|e| e.to_string())?;
+        if lp.is_null() {
+            return Err("Android window has no LayoutParams".to_string());
+        }
+        env.set_field(
+            &lp,
+            jni_str!("screenBrightness"),
+            jni_sig!("F"),
+            JValue::Float(clamped),
+        )
+        .map_err(|e| e.to_string())?;
+        env.call_method(
+            window,
+            jni_str!("setAttributes"),
+            jni_sig!("(Landroid/view/WindowManager$LayoutParams;)V"),
+            &[JValue::Object(&lp)],
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(())
+    })
 }
 
 /// Clamps brightness to `0.0..=1.0`, mapping `NaN` to `0.0`.
@@ -148,11 +299,11 @@ pub fn set_screen_brightness_with(
 
 /// Reads screen brightness using the default platform backend.
 pub fn get_screen_brightness() -> Option<f32> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "ios", target_os = "android"))]
     {
         get_screen_brightness_with(&NativeScreenBrightnessBackend)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
     {
         get_screen_brightness_with(&NoopScreenBrightnessBackend)
     }
@@ -160,11 +311,11 @@ pub fn get_screen_brightness() -> Option<f32> {
 
 /// Sets screen brightness (clamped to `0.0..=1.0`) using the default platform backend.
 pub fn set_screen_brightness(value: f32) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "ios", target_os = "android"))]
     {
         set_screen_brightness_with(value, &NativeScreenBrightnessBackend)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
     {
         set_screen_brightness_with(value, &NoopScreenBrightnessBackend)
     }
@@ -230,5 +381,13 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(1.0, &backend), Ok(true));
         assert_eq!(backend.calls.get(), 2);
+    }
+
+    #[test]
+    fn maps_android_default_brightness_to_none() {
+        assert_eq!(android_brightness_value(-1.0), None);
+        assert_eq!(android_brightness_value(f32::NAN), None);
+        assert_eq!(android_brightness_value(0.4), Some(0.4));
+        assert_eq!(android_brightness_value(2.0), Some(1.0));
     }
 }

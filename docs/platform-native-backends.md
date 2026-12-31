@@ -1,5 +1,31 @@
 # Platform native backends
 
+## Mobile native backends (#2587–#2592)
+
+- **Battery status (`battery_status.rs`)**: iOS reads `UIDevice.batteryLevel`
+  / `batteryState` on the main thread; Android queries `BatteryManager`
+  (`getIntProperty(BATTERY_PROPERTY_CAPACITY)` and `isCharging()`) via JNI.
+  Pending Java exceptions are cleared and unavailable platforms return `None`.
+- **Screen brightness (`screen_brightness.rs`)**: iOS reads/writes
+  `UIScreen.mainScreen.brightness`; Android reads/writes
+  `WindowManager.LayoutParams.screenBrightness` (`< 0` means system default
+  and maps to `None`). Both clamp to `0.0..=1.0`.
+- **Screen reader (`screen_reader_state.rs`)**: `NativeScreenReaderBackend`
+  queries `UIAccessibilityIsVoiceOverRunning` on iOS and
+  `AccessibilityManager` (`isEnabled && isTouchExplorationEnabled`) on Android.
+  `is_native_screen_reader_active()` is the convenience helper.
+- **App badge (`app_badge.rs`)**: iOS uses
+  `UNUserNotificationCenter.setBadgeCount:` on iOS 16+ with a
+  `UIApplication.setApplicationIconBadgeNumber:` fallback; the app must be
+  granted badge authorization for the badge to display.
+- **Text-to-speech (`text_to_speech.rs`)**: `NativeTextToSpeechBackend` uses
+  `AVSpeechSynthesizer` on iOS (main-thread guarded) and
+  `android.speech.tts.TextToSpeech` via JNI on Android.
+- **Biometrics (`biometric.rs`)**: iOS `LAContext` implements both capability
+  and authentication; Android queries `BiometricManager` capability natively,
+  while prompting still requires a host adapter registered via
+  `register_host_biometric_backend` (Java callback requirement).
+
 This document summarizes the native/default backends wired for the platform
 lifecycle and window contracts, including the limitations that are reported
 honestly to callers instead of being silently no-op.
