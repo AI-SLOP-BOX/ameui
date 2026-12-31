@@ -41,11 +41,7 @@ impl Mpris2Command {
             Self::Next => Some(MediaCommand::Next),
             Self::Previous => Some(MediaCommand::Previous),
             Self::Seek(offset) => {
-                let position = if offset < 0 {
-                    0
-                } else {
-                    (offset / 1000) as u64
-                };
+                let position = if offset < 0 { 0 } else { (offset / 1000) as u64 };
                 Some(MediaCommand::SeekToMs(position))
             }
             Self::Stop => None,
@@ -97,82 +93,87 @@ pub const fn mpris_playback_status(state: MediaPlaybackState) -> &'static str {
     }
 }
 
-fn dbus_escape(value: &str) -> String {
-    value
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect()
+fn gvariant_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('\'');
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            ch => out.push(ch),
+        }
+    }
+    out.push('\'');
+    out
 }
 
-/// Returns `(property, dbus-send value)` pairs for the MPRIS2 metadata dict.
+/// Returns `(property, GVariant value)` pairs for the MPRIS2 metadata dict.
 pub fn mpris_metadata_entries(metadata: &MediaMetadata) -> Vec<(&'static str, String)> {
     let mut entries = vec![
-        (
-            "xesam:title",
-            format!("string:\"{}\"", dbus_escape(&metadata.title)),
-        ),
-        (
-            "mpris:trackid",
-            "objectpath:\"/org/ameui/track/0\"".to_string(),
-        ),
+        ("xesam:title", gvariant_string(&metadata.title)),
+        ("mpris:trackid", "@o '/org/ameui/track/0'".to_string()),
     ];
     if let Some(artist) = &metadata.artist {
         entries.push((
             "xesam:artist",
-            format!("array:string:\"{}\"", dbus_escape(artist)),
+            format!("[{}]", gvariant_string(artist)),
         ));
     }
     if let Some(album) = &metadata.album {
-        entries.push(("xesam:album", format!("string:\"{}\"", dbus_escape(album))));
+        entries.push(("xesam:album", gvariant_string(album)));
     }
     if let Some(duration) = metadata.duration_ms {
         entries.push((
             "mpris:length",
-            format!("int64:{}", duration.saturating_mul(1000)),
+            format!("int64 {}", duration.saturating_mul(1000)),
         ));
     }
     if let Some(artwork) = &metadata.artwork_url {
-        entries.push((
-            "mpris:artUrl",
-            format!("string:\"{}\"", dbus_escape(artwork)),
-        ));
+        entries.push(("mpris:artUrl", gvariant_string(artwork)));
     }
     entries
 }
 
-/// Builds the `dbus-send` arguments for a `PropertiesChanged` signal.
+/// Builds the `gdbus emit` arguments for a `PropertiesChanged` signal.
 pub fn mpris_properties_changed_args(
-    _metadata: &MediaMetadata,
+    metadata: &MediaMetadata,
     state: MediaPlaybackState,
     position_ms: Option<u64>,
 ) -> Vec<String> {
-    let mut props = vec![(
-        "PlaybackStatus".to_string(),
-        format!("string:{}", mpris_playback_status(state)),
-    )];
+    let mut entries: Vec<(String, String)> = vec![
+        (
+            "PlaybackStatus".to_string(),
+            gvariant_string(mpris_playback_status(state)),
+        ),
+    ];
     if let Some(position) = position_ms {
-        props.push((
+        entries.push((
             "Position".to_string(),
-            format!("int64:{}", position.saturating_mul(1000)),
+            format!("int64 {}", position.saturating_mul(1000)),
         ));
     }
-    let mut dict = String::from("dict:string:variant:");
-    for (index, (key, value)) in props.iter().enumerate() {
-        if index > 0 {
-            dict.push(',');
-        }
-        dict.push_str(&format!("{key},{value}"));
-    }
+    let metadata_entries = mpris_metadata_entries(metadata);
+    let metadata_dict = metadata_entries
+        .iter()
+        .map(|(key, value)| format!("'{}': <{}>", key, value))
+        .collect::<Vec<_>>()
+        .join(", ");
+    entries.push(("Metadata".to_string(), format!("{{{metadata_dict}}}")));
+    let changed_properties = entries
+        .iter()
+        .map(|(key, value)| format!("'{}': <{}>", key, value))
+        .collect::<Vec<_>>()
+        .join(", ");
     vec![
+        "emit".to_string(),
         "--session".to_string(),
-        "--type=signal".to_string(),
+        "--object-path".to_string(),
         MPRIS_OBJECT_PATH.to_string(),
+        "--signal".to_string(),
         "org.freedesktop.DBus.Properties.PropertiesChanged".to_string(),
-        format!("string:{MPRIS_PLAYER_INTERFACE}"),
-        dict,
-        "array:string:".to_string(),
+        gvariant_string(MPRIS_PLAYER_INTERFACE),
+        format!("{{{changed_properties}}}"),
+        "[]".to_string(),
     ]
 }
 
@@ -212,12 +213,16 @@ impl Mpris2Adapter {
     }
 
     /// Feeds an incoming D-Bus method call into the command queue.
-    pub fn handle_method_call(&self, member: &str, seek_offset: Option<i64>) -> Result<(), String> {
+    pub fn handle_method_call(
+        &self,
+        member: &str,
+        seek_offset: Option<i64>,
+    ) -> Result<(), String> {
         let command = Mpris2Command::from_member(member, seek_offset)?;
-        if let Ok(mut queue) = self.queue.lock()
-            && queue.len() < 64
-        {
-            queue.push_back(command);
+        if let Ok(mut queue) = self.queue.lock() {
+            if queue.len() < 64 {
+                queue.push_back(command);
+            }
         }
         Ok(())
     }
@@ -230,7 +235,10 @@ impl Mpris2Adapter {
     /// Current published metadata.
     #[must_use]
     pub fn current_metadata(&self) -> MediaMetadata {
-        self.metadata.lock().map(|m| m.clone()).unwrap_or_default()
+        self.metadata
+            .lock()
+            .map(|m| m.clone())
+            .unwrap_or_default()
     }
 
     /// Current playback state and position.
@@ -247,10 +255,13 @@ impl Mpris2Adapter {
             return;
         }
         let args = mpris_properties_changed_args(metadata, state, position);
-        let _ = super::cli_runner::CliCommand::new("dbus-send")
+        if let Err(error) = super::cli_runner::CliCommand::new("gdbus")
             .args(args)
             .timeout(std::time::Duration::from_secs(5))
-            .run();
+            .run()
+        {
+            eprintln!("MPRIS2 signal emission failed: {error}");
+        }
     }
 }
 
@@ -308,10 +319,7 @@ mod tests {
             Some(MediaCommand::SeekToMs(2000))
         );
         assert_eq!(Mpris2Command::Stop.to_media_command(), None);
-        assert_eq!(
-            mpris_playback_status(MediaPlaybackState::Playing),
-            "Playing"
-        );
+        assert_eq!(mpris_playback_status(MediaPlaybackState::Playing), "Playing");
     }
 
     #[test]
@@ -325,16 +333,8 @@ mod tests {
             artwork_url: Some("https://example.com/art.png".into()),
         };
         let entries = mpris_metadata_entries(&metadata);
-        assert!(
-            entries
-                .iter()
-                .any(|(k, v)| *k == "xesam:title" && v.contains("Song \\\"One\\\""))
-        );
-        assert!(
-            entries
-                .iter()
-                .any(|(k, v)| *k == "mpris:length" && v == "int64:120000000")
-        );
+        assert!(entries.iter().any(|(k, v)| *k == "xesam:title" && v == "'Song \"One\"'"));
+        assert!(entries.iter().any(|(k, v)| *k == "mpris:length" && v == "int64 120000000"));
         assert!(entries.iter().any(|(k, _)| *k == "mpris:artUrl"));
         assert!(entries.iter().any(|(k, _)| *k == "xesam:artist"));
         assert!(entries.iter().any(|(k, _)| *k == "xesam:album"));
@@ -358,12 +358,14 @@ mod tests {
     #[test]
     fn build_properties_changed_signal() {
         let metadata = MediaMetadata::default();
-        let args = mpris_properties_changed_args(&metadata, MediaPlaybackState::Paused, Some(1000));
-        assert!(args.iter().any(|a| a.contains("string:Paused")));
-        assert!(args.iter().any(|a| a.contains("int64:1000000")));
-        assert!(
-            args.iter()
-                .any(|a| a == "org.freedesktop.DBus.Properties.PropertiesChanged")
+        let args = mpris_properties_changed_args(
+            &metadata,
+            MediaPlaybackState::Paused,
+            Some(1000),
         );
+        assert!(args.iter().any(|a| a.contains("'Paused'")));
+        assert!(args.iter().any(|a| a.contains("int64 1000000")));
+        assert!(args.iter().any(|a| a == "org.freedesktop.DBus.Properties.PropertiesChanged"));
+        assert!(args.iter().any(|a| a.contains("'Metadata': <{")));
     }
 }

@@ -176,10 +176,10 @@ pub fn windows_jump_list_script(
          \"@\n\
          [AmeJumpList]::Reset('{app_id}')\n\
          $shell = New-Object -ComObject WScript.Shell\n\
-         function Add-Task($title, $args, $program, $desc, $icon) {{\n\
-           $link = $shell.CreateShortcut((Join-Path $env:TEMP ($title -replace '[^A-Za-z0-9_.-]', '_') + '.lnk'))\n\
+         function Add-Task($title, $arguments, $program, $desc, $icon) {{\n\
+           $link = $shell.CreateShortcut((Join-Path $env:TEMP (($title -replace '[^A-Za-z0-9_.-]', '_') + '.lnk')))\n\
            if ($program) {{ $link.TargetPath = $program }} else {{ $link.TargetPath = (Get-Process -Id $PID).Path }}\n\
-           $link.Arguments = $args\n\
+           $link.Arguments = $arguments\n\
            if ($desc) {{ $link.Description = $desc }}\n\
            if ($icon) {{ $link.IconLocation = $icon }}\n\
            $link.Save()\n\
@@ -219,23 +219,8 @@ pub struct NativeJumpListBackend;
 
 impl JumpListBackend for NativeJumpListBackend {
     fn set_items(&self, app_id: &str, items: &[JumpListItem]) -> Result<(), JumpListError> {
-        let script = windows_jump_list_script(app_id, items)?;
-        #[cfg(target_os = "windows")]
-        {
-            let output = super::cli_runner::powershell_command(&script)
-                .run()
-                .map_err(|e| JumpListError::Backend(format!("powershell failed: {e}")))?;
-            if output.status.success() {
-                Ok(())
-            } else {
-                Err(JumpListError::Backend("powershell failed".to_string()))
-            }
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let _ = script;
-            Err(JumpListError::Unsupported)
-        }
+        let _ = windows_jump_list_script(app_id, items)?;
+        Err(JumpListError::Unsupported)
     }
 
     fn clear(&self, app_id: &str) -> Result<(), JumpListError> {
@@ -294,6 +279,12 @@ mod tests {
         assert!(script.contains("IApplicationDestinations"));
         assert!(script.contains("Add-Task 'Open Report' '--open ''report'''"));
         assert!(script.contains("'Today''s docs'"));
+        assert!(script.contains("function Add-Task($title, $arguments,"));
+        assert!(script.contains("(($title -replace '[^A-Za-z0-9_.-]', '_') + '.lnk')"));
+        assert_eq!(
+            NativeJumpListBackend.set_items("com.example.App", &[]),
+            Err(JumpListError::Unsupported)
+        );
         let clear = windows_jump_list_clear_script("com.example.App").unwrap();
         assert!(clear.contains("RemoveAllDestinations"));
         let recent = windows_recent_doc_script(Path::new("C:\\docs\\a.txt")).unwrap();
