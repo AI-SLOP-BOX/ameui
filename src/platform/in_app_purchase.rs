@@ -2,6 +2,23 @@
 //!
 //! Models StoreKit 2 (iOS/macOS) and Google Play Billing (Android) product
 //! fetch, purchase flow, restore purchases, and entitlement queries.
+//!
+//! Reference native adapters:
+//! - iOS: `swift/Adapters/AmeStoreKitBilling.swift` (`Product.products(for:)`,
+//!   `product.purchase()`, `Transaction.currentEntitlements`,
+//!   `transaction.finish()`).
+//! - Android: `kotlin/mobile/ame/AmePlayBilling.kt` (`BillingClient`,
+//!   `queryProductDetailsAsync`, `launchBillingFlow`, `acknowledgePurchase`,
+//!   `queryPurchasesAsync`).
+//!
+//! Both adapters keep Play Billing / StoreKit out of the Rust dependency graph
+//! and are registered via [`set_in_app_purchase_host_plugin`] and
+//! [`crate::platform::set_billing_host_backend`].
+//!
+//! `confirm_pending(transaction_id)` must only succeed after server-side
+//! receipt / JWS verification in production; `PurchaseResult::Pending` covers
+//! deferred Play Billing purchases and `.pending` StoreKit transactions that
+//! later need confirmation.
 
 use std::sync::{Arc, RwLock};
 
@@ -503,5 +520,62 @@ mod tests {
                 ))
         );
         clear_in_app_purchase_host_plugin();
+    }
+
+    #[test]
+    fn store_adapter_contract_parity_matches_entitlement_ledger() {
+        let store = MockStore::new(vec![
+            Ok(PurchaseResult::Purchased {
+                transaction_id: "storekit-tx-1".to_owned(),
+            }),
+            Ok(PurchaseResult::Pending),
+            Ok(PurchaseResult::Cancelled),
+        ]);
+        let mut manager = PurchaseManager::new();
+
+        let products = manager
+            .fetch_products(&store, &["pro_monthly".to_owned(), "coins_100".to_owned()])
+            .unwrap();
+        assert_eq!(products.len(), 2);
+        assert_eq!(products[0].display_name, "Pro Monthly");
+        assert_eq!(products[1].formatted_price, "$0.99");
+
+        manager.purchase(&store, "pro_monthly", 1).unwrap();
+        assert_eq!(
+            manager.ledger().state("pro_monthly"),
+            EntitlementState::Active {
+                product_id: "pro_monthly".to_owned()
+            }
+        );
+
+        manager.purchase(&store, "coins_100", 2).unwrap();
+        assert_eq!(
+            manager.ledger().state("coins_100"),
+            EntitlementState::Pending
+        );
+        assert_eq!(
+            manager
+                .confirm_pending(&store, "coins_100", "play-tx-2", 3)
+                .unwrap(),
+            EntitlementState::Active {
+                product_id: "coins_100".to_owned()
+            }
+        );
+
+        manager.purchase(&store, "coins_100", 4).unwrap();
+        assert_eq!(
+            manager.ledger().state("coins_100"),
+            EntitlementState::Active {
+                product_id: "coins_100".to_owned()
+            },
+            "cancelling a new purchase keeps the previous entitlement"
+        );
+
+        let restored = manager.restore(&store, 5).unwrap();
+        assert_eq!(restored, vec!["coins_100".to_owned()]);
+        assert_eq!(
+            manager.active_entitlements(),
+            vec!["coins_100".to_owned(), "pro_monthly".to_owned()]
+        );
     }
 }

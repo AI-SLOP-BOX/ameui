@@ -169,3 +169,33 @@ gate Android gets) in the `mobile-cross-check` job on a GitHub-hosted
 Xcode tooling; it does not boot a simulator or device. Device and simulator
 runs, Metal frame capture, and UIKit lifecycle behavior still need on-device
 verification before claiming release readiness.
+
+## Native mobile framework adapters
+
+The platform modules in `src/platform/` link iOS frameworks directly for
+capabilities that have no host bridge:
+
+- `device_sensors.rs` (`#2599`): `CoreMotion` (`CMMotionManager`) for
+  accelerometer, gyroscope, and magnetometer. `AmbientLight` reports
+  `SensorError::Unsupported` because iOS exposes no public lux API. Pause on
+  background and resume on foreground through `SensorSubscriptionManager`.
+- `speech_recognition.rs` (`#2600`): `SFSpeechRecognizer` + `AVAudioEngine`
+  streaming (`PartialTranscript` / `FinalTranscript` / `Error`). Add
+  `NSSpeechRecognitionUsageDescription` and `NSMicrophoneUsageDescription` to
+  `Info.plist`.
+- `in_app_review.rs` (`#2601`): `StoreKit` `SKStoreReviewController` on the
+  main thread (`requestReviewInScene:` on iOS 14+, `requestReview` fallback).
+- `billing.rs` / `in_app_purchase.rs` (`#2602`): Swift reference adapter in
+  `swift/Adapters/AmeStoreKitBilling.swift` using StoreKit 2 (`Product.products(for:)`,
+  `product.purchase()`, `Transaction.currentEntitlements`, `transaction.finish()`).
+  Verify transactions server-side before `confirm_pending(transaction_id:)`.
+- `webauthn.rs` (`#2603`): Swift reference adapter in
+  `swift/Adapters/AmePasskeys.swift` using `ASAuthorizationController` and
+  `ASAuthorizationPlatformPublicKeyCredentialProvider` (iOS 16+). Requires the
+  Associated Domains entitlement `webcredentials:<rp_id>`.
+- `video_player.rs` (`#2604`): Swift reference adapter in
+  `swift/Adapters/AmeVideoPlayer.swift` using `AVPlayer` / `AVPlayerLayer`
+  with HLS (`.m3u8`), MP4, audio/subtitle media selection groups, and a
+  `VideoSurfaceHandle` overlay rect for PiP layout.
+
+See `swift/Adapters/` for the full Swift reference host adapters.
