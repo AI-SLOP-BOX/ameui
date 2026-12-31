@@ -1,4 +1,10 @@
 //! Foldable device posture and hinge/occlusion rect contract (`FoldingFeature`) (#878).
+//!
+//! Android Jetpack WindowManager `FoldingFeature` updates are forwarded to
+//! [`set_foldable_state`] by `kotlin/android/AmeFoldable.kt`. iOS and desktop
+//! hosts keep [`DevicePosture::Unknown`] with no occlusion rects.
+
+use std::sync::RwLock;
 
 /// Posture reported by foldable devices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,6 +21,93 @@ pub struct FoldableState {
     pub posture: DevicePosture,
     /// Occluded hinge rects `[x, y, width, height]` in logical pixels.
     pub occlusion_rects: Vec<[f32; 4]>,
+}
+
+static FOLDABLE_STATE: RwLock<FoldableState> = RwLock::new(FoldableState {
+    posture: DevicePosture::Unknown,
+    occlusion_rects: Vec::new(),
+});
+
+/// Returns a snapshot of the current foldable posture and occlusion rects.
+#[must_use]
+pub fn foldable_state() -> FoldableState {
+    FOLDABLE_STATE
+        .read()
+        .map(|guard| guard.clone())
+        .unwrap_or_default()
+}
+
+/// Updates the process-wide foldable state.
+///
+/// Returns `true` when the state changed and triggers viewport/layout
+/// invalidation so split-pane layouts can reflow around the hinge.
+pub fn set_foldable_state(state: FoldableState) -> bool {
+    let changed = if let Ok(mut guard) = FOLDABLE_STATE.write() {
+        let changed = *guard != state;
+        if changed {
+            *guard = state;
+        }
+        changed
+    } else {
+        false
+    };
+    if changed {
+        super::safe_area_events::notify_viewport_insets_changed();
+    }
+    changed
+}
+
+/// Converts Android physical-pixel bounds into logical-pixel
+/// `[x, y, width, height]` rects for the given display density.
+#[must_use]
+pub fn android_bounds_to_logical(bounds: [f32; 4], density: f32) -> [f32; 4] {
+    let density = if density.is_finite() && density > 0.0 {
+        density
+    } else {
+        1.0
+    };
+    let mut out = [0.0; 4];
+    for (index, value) in bounds.iter().enumerate() {
+        let scaled = if value.is_finite() {
+            *value / density
+        } else {
+            0.0
+        };
+        out[index] = scaled;
+    }
+    out
+}
+
+/// Maps Android `FoldingFeature.State` (`HALF_OPENED` / `FLAT`) to posture.
+#[must_use]
+pub const fn posture_from_android_state(half_opened: bool, flat: bool) -> DevicePosture {
+    if half_opened {
+        DevicePosture::HalfOpened
+    } else if flat {
+        DevicePosture::Flat
+    } else {
+        DevicePosture::Unknown
+    }
+}
+
+/// C-ABI bridge used by the Android `FoldingFeature` observer: reports posture
+/// (0 = unknown, 1 = flat, 2 = half-opened) and one logical-pixel hinge rect.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_foldable_report(posture: i32, x: f32, y: f32, width: f32, height: f32) {
+    let posture = match posture {
+        1 => DevicePosture::Flat,
+        2 => DevicePosture::HalfOpened,
+        _ => DevicePosture::Unknown,
+    };
+    let occlusion_rects = if width > 0.0 && height > 0.0 {
+        vec![[x, y, width, height]]
+    } else {
+        Vec::new()
+    };
+    let _ = set_foldable_state(FoldableState {
+        posture,
+        occlusion_rects,
+    });
 }
 
 /// Returns `true` when two `[x, y, width, height]` rectangles are finite,
@@ -84,5 +177,45 @@ mod tests {
             [390.0, 0.0, 20.0, 800.0],
             [f32::NAN, 0.0, 10.0, 10.0]
         ));
+    }
+}
+
+#[cfg(test)]
+mod global_state_tests {
+    use super::*;
+
+    #[test]
+    fn global_foldable_state_updates_and_invalidates() {
+        let _ = set_foldable_state(FoldableState::default());
+        let half_open = FoldableState {
+            posture: DevicePosture::HalfOpened,
+            occlusion_rects: vec![[390.0, 0.0, 20.0, 800.0]],
+        };
+        assert!(set_foldable_state(half_open.clone()));
+        assert!(!set_foldable_state(half_open.clone()));
+        assert_eq!(foldable_state(), half_open);
+        assert!(set_foldable_state(FoldableState::default()));
+        assert_eq!(foldable_state().posture, DevicePosture::Unknown);
+    }
+
+    #[test]
+    fn android_bounds_are_scaled_and_posture_mapped() {
+        assert_eq!(
+            android_bounds_to_logical([100.0, 0.0, 40.0, 800.0], 2.0),
+            [50.0, 0.0, 20.0, 400.0]
+        );
+        assert_eq!(
+            android_bounds_to_logical([10.0, 20.0, 30.0, 40.0], 0.0),
+            [10.0, 20.0, 30.0, 40.0]
+        );
+        assert_eq!(
+            posture_from_android_state(true, false),
+            DevicePosture::HalfOpened
+        );
+        assert_eq!(posture_from_android_state(false, true), DevicePosture::Flat);
+        assert_eq!(
+            posture_from_android_state(false, false),
+            DevicePosture::Unknown
+        );
     }
 }
