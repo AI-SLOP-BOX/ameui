@@ -85,12 +85,26 @@ pub fn register_host_haptic_handler(handler: impl Fn(HapticStyle) + Send + Sync 
     }
 }
 
+/// Maps a haptic style to the Android `HapticFeedbackConstants` field name.
+#[cfg(any(target_os = "android", test))]
+const fn android_haptic_feedback_field(style: HapticStyle) -> &'static str {
+    match style {
+        HapticStyle::Light | HapticStyle::Selection => "CLOCK_TICK",
+        HapticStyle::Medium => "CONTEXT_CLICK",
+        HapticStyle::Heavy => "LONG_PRESS",
+        HapticStyle::Success => "CONFIRM",
+        HapticStyle::Warning => "REJECT",
+    }
+}
+
 /// Native haptic backend.
 ///
 /// - iOS: `UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator` /
 ///   `UISelectionFeedbackGenerator`.
 /// - macOS: `NSHapticFeedbackManager` (trackpad feedback).
-/// - Android/other: forwards to a host-registered handler when present;
+/// - Android: `View.performHapticFeedback` with `HapticFeedbackConstants`
+///   (`FLAG_IGNORE_VIEW_SETTING`, no extra manifest permission).
+/// - Other: forwards to a host-registered handler when present;
 ///   otherwise no-op (haptics are a best-effort hint).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeHapticBackend;
@@ -109,10 +123,104 @@ impl HapticBackend for NativeHapticBackend {
                 return;
             }
         }
+        #[cfg(target_os = "android")]
+        {
+            if android_trigger(style) {
+                return;
+            }
+        }
         if let Some(handler) = host_haptic_handler() {
             handler(style);
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_trigger(style: HapticStyle) -> bool {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let Some(app) = crate::platform::android::android_app() else {
+        return false;
+    };
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return false;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    let field = match style {
+        HapticStyle::Light | HapticStyle::Selection => jni_str!("CLOCK_TICK"),
+        HapticStyle::Medium => jni_str!("CONTEXT_CLICK"),
+        HapticStyle::Heavy => jni_str!("LONG_PRESS"),
+        HapticStyle::Success => jni_str!("CONFIRM"),
+        HapticStyle::Warning => jni_str!("REJECT"),
+    };
+    let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, JniErr> {
+        let outcome = (|| -> Result<bool, JniErr> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let window = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            if window.is_null() {
+                return Ok(false);
+            }
+            let decor = env
+                .call_method(
+                    &window,
+                    jni_str!("getDecorView"),
+                    jni_sig!("()Landroid/view/View;"),
+                    &[],
+                )?
+                .l()?;
+            if decor.is_null() {
+                return Ok(false);
+            }
+            let constant = env
+                .get_static_field(
+                    jni_str!("android/view/HapticFeedbackConstants"),
+                    field,
+                    jni_sig!("I"),
+                )?
+                .i()?;
+            let flags = env
+                .get_static_field(
+                    jni_str!("android/view/HapticFeedbackConstants"),
+                    jni_str!("FLAG_IGNORE_VIEW_SETTING"),
+                    jni_sig!("I"),
+                )
+                .ok()
+                .and_then(|value| value.i().ok())
+                .unwrap_or(2);
+            let performed = env
+                .call_method(
+                    &decor,
+                    jni_str!("performHapticFeedback"),
+                    jni_sig!("(II)Z"),
+                    &[JValue::Int(constant), JValue::Int(flags)],
+                )?
+                .z()?;
+            Ok(performed)
+        })();
+        if outcome.is_err() {
+            // Leave no pending Java exception on the attached event-loop thread.
+            env.exception_clear();
+        }
+        outcome
+    });
+    result.unwrap_or(false)
 }
 
 #[cfg(target_os = "ios")]
@@ -219,6 +327,34 @@ mod tests {
         assert!(!HapticStyle::Selection.is_impact());
         assert!(HapticStyle::Success.is_notification());
         assert_eq!(HapticStyle::Warning.as_str(), "warning");
+    }
+
+    #[test]
+    fn android_haptic_constants_cover_every_style() {
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Light),
+            "CLOCK_TICK"
+        );
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Medium),
+            "CONTEXT_CLICK"
+        );
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Heavy),
+            "LONG_PRESS"
+        );
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Selection),
+            "CLOCK_TICK"
+        );
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Success),
+            "CONFIRM"
+        );
+        assert_eq!(
+            android_haptic_feedback_field(HapticStyle::Warning),
+            "REJECT"
+        );
     }
 
     #[test]
