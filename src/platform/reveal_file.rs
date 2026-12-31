@@ -120,7 +120,7 @@ impl RevealFileBackend for NativeRevealFileBackend {
                 let mut command = super::cli_runner::CliCommand::new("dbus-send");
                 command.args(file_manager_show_items_args(&uri));
                 command.timeout(std::time::Duration::from_secs(3));
-                if command.run().is_ok() {
+                if command.run_checked().is_ok() {
                     return Ok(());
                 }
             }
@@ -128,7 +128,7 @@ impl RevealFileBackend for NativeRevealFileBackend {
         let mut command = super::cli_runner::CliCommand::new(program);
         command.args(args);
         command
-            .run()
+            .run_checked()
             .map(|_| ())
             .map_err(|_| "could not reveal the path in the file manager".to_string())
     }

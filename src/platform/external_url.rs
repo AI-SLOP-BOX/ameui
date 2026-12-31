@@ -267,7 +267,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
     let mut command = super::cli_runner::CliCommand::new("xdg-open");
     command.arg(url);
     command
-        .run()
+        .run_checked()
         .map(|_| ())
         .map_err(|_| "could not launch the default URL handler".to_string())
 }
@@ -277,7 +277,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
     let mut command = super::cli_runner::CliCommand::new("/usr/bin/open");
     command.arg("--").arg(url);
     command
-        .run()
+        .run_checked()
         .map(|_| ())
         .map_err(|_| "could not launch the default URL handler".to_string())
 }

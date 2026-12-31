@@ -48,8 +48,16 @@ impl WebViewOptions {
             }
         }
         for host in &self.allowed_hosts {
+            let wildcard_ok = !host.contains('*')
+                || host.strip_prefix("*.").is_some_and(|rest| {
+                    !rest.is_empty()
+                        && !rest.contains('*')
+                        && !rest.starts_with('.')
+                        && !rest.ends_with('.')
+                });
             if host.trim().is_empty()
                 || host.len() > 253
+                || !wildcard_ok
                 || !host
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '*' | ':'))
@@ -76,7 +84,11 @@ impl WebViewOptions {
             .rsplit_once('@')
             .map(|(_, h)| h)
             .unwrap_or(authority);
-        let host = host.split_once(':').map(|(h, _)| h).unwrap_or(host);
+        let host = if let Some(rest) = host.strip_prefix('[') {
+            rest.split_once(']').map_or(rest, |(h, _)| h)
+        } else {
+            host.split_once(':').map_or(host, |(h, _)| h)
+        };
         let host_lower = host.to_ascii_lowercase();
         let allowed = self.allowed_hosts.iter().any(|pattern| {
             let pattern = pattern.to_ascii_lowercase();
@@ -142,14 +154,24 @@ impl WebViewCookie {
                 "cookie value is too long or contains forbidden characters".to_string(),
             ));
         }
-        if self.domain.trim().is_empty() || self.domain.chars().any(char::is_control) {
+        if self.domain.trim().is_empty()
+            || self
+                .domain
+                .chars()
+                .any(|c| c.is_control() || c == ';' || c.is_whitespace())
+        {
             return Err(WebViewError::InvalidCookie(
-                "cookie domain is required".to_string(),
+                "cookie domain is required and must not contain separators".to_string(),
             ));
         }
-        if !self.path.starts_with('/') || self.path.chars().any(char::is_control) {
+        if !self.path.starts_with('/')
+            || self
+                .path
+                .chars()
+                .any(|c| c.is_control() || c == ';' || c.is_whitespace())
+        {
             return Err(WebViewError::InvalidCookie(
-                "cookie path must begin with '/'".to_string(),
+                "cookie path must begin with '/' and must not contain separators".to_string(),
             ));
         }
         Ok(())
@@ -390,6 +412,38 @@ mod tests {
             ..WebViewOptions::default()
         };
         assert!(bad_host.validate().is_err());
+        for invalid in ["*", "foo*bar", "*.", "*..example.com", "a.*.test"] {
+            let options = WebViewOptions {
+                allowed_hosts: vec![invalid.into()],
+                ..WebViewOptions::default()
+            };
+            assert!(
+                options.validate().is_err(),
+                "wildcard host `{invalid}` must be rejected"
+            );
+        }
+        let ipv6 = WebViewOptions {
+            allowed_hosts: vec!["::1".into()],
+            ..WebViewOptions::default()
+        };
+        assert!(ipv6.validate().is_ok());
+        assert!(ipv6.is_navigation_allowed("http://[::1]:8080/app").is_ok());
+        assert_eq!(
+            ipv6.is_navigation_allowed("http://[::2]:8080/app"),
+            Err(WebViewError::NavigationBlocked)
+        );
+        assert!(
+            options_only_host("example.com")
+                .is_navigation_allowed("https://example.com:443/a")
+                .is_ok()
+        );
+    }
+
+    fn options_only_host(host: &str) -> WebViewOptions {
+        WebViewOptions {
+            allowed_hosts: vec![host.into()],
+            ..WebViewOptions::default()
+        }
     }
 
     #[test]
@@ -419,6 +473,28 @@ mod tests {
             .validate()
             .is_err()
         );
+        for domain in ["example.com; Path=/evil", "exa mple.com", " example.com"] {
+            assert!(
+                WebViewCookie {
+                    domain: domain.into(),
+                    ..cookie.clone()
+                }
+                .validate()
+                .is_err(),
+                "invalid cookie domain `{domain}` must be rejected"
+            );
+        }
+        for path in ["/a;b", "/a b", "/\tx"] {
+            assert!(
+                WebViewCookie {
+                    path: path.into(),
+                    ..cookie.clone()
+                }
+                .validate()
+                .is_err(),
+                "invalid cookie path `{path}` must be rejected"
+            );
+        }
         assert!(
             WebViewCookie {
                 path: "relative".into(),

@@ -95,7 +95,7 @@ impl TaskbarProgressBackend for NoopTaskbarProgressBackend {
     }
 }
 
-/// Builds the Linux Unity LauncherEntry `dbus-send` signal arguments.
+/// Builds the Linux Unity LauncherEntry `gdbus emit` signal arguments.
 #[must_use]
 pub fn linux_launcher_progress_args(
     app_id: &str,
@@ -113,15 +113,16 @@ pub fn linux_launcher_progress_args(
     } else {
         format!("application://{app_id}")
     };
+    let escaped_uri = app_uri.replace('\\', "\\\\").replace('\'', "\\'");
     vec![
+        "emit".to_string(),
         "--session".to_string(),
-        "--type=signal".to_string(),
+        "--object-path".to_string(),
         "/com/canonical/Unity/LauncherEntry".to_string(),
+        "--signal".to_string(),
         "com.canonical.Unity.LauncherEntry.Update".to_string(),
-        format!("string:{app_uri}"),
-        format!(
-            "dict:string:variant:progress,variant:double:{progress},progress-visible,variant:boolean:{visible}"
-        ),
+        format!("'{escaped_uri}'"),
+        format!("{{'progress': <{progress}>, 'progress-visible': <{visible}>}}"),
     ]
 }
 
@@ -236,21 +237,12 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 state,
                 clamped,
             );
-            let output = super::cli_runner::CliCommand::new("dbus-send")
+            super::cli_runner::CliCommand::new("gdbus")
                 .args(&args)
                 .timeout(std::time::Duration::from_secs(10))
-                .run()
-                .map_err(|e| {
-                    TaskbarProgressError::Backend(format!("dbus-send unavailable: {e}"))
-                })?;
-            if output.status.success() {
-                Ok(())
-            } else {
-                Err(TaskbarProgressError::Backend(format!(
-                    "dbus-send failed: {}",
-                    String::from_utf8_lossy(&output.stderr).trim()
-                )))
-            }
+                .run_checked()
+                .map(|_| ())
+                .map_err(|e| TaskbarProgressError::Backend(format!("gdbus failed: {e}")))
         }
         #[cfg(target_os = "windows")]
         {
@@ -488,30 +480,32 @@ mod tests {
         assert!(items.is_empty());
 
         let linux = linux_launcher_progress_args("app.desktop", TaskbarProgressState::Normal, 0.5);
+        assert_eq!(linux.first().map(String::as_str), Some("emit"));
         assert!(
             linux
                 .iter()
-                .any(|a| a == "string:application://app.desktop")
+                .any(|a| a == "com.canonical.Unity.LauncherEntry.Update")
         );
+        assert!(linux.iter().any(|a| a == "'application://app.desktop'"));
         assert!(
             linux
                 .iter()
-                .any(|a| a.contains("progress-visible,variant:boolean:true"))
+                .any(|a| a == "{'progress': <0.5>, 'progress-visible': <true>}")
         );
-        assert!(linux.iter().any(|a| a.contains("variant:double:0.5")));
-        assert!(!linux.iter().any(|a| a.contains('"')));
+        assert!(!linux.iter().any(|a| a.contains("dict:")));
+        assert!(!linux.iter().any(|a| a.contains("variant:")));
         let prefixed = linux_launcher_progress_args(
             "application://x.desktop",
             TaskbarProgressState::Normal,
             0.5,
         );
-        assert!(
-            prefixed
-                .iter()
-                .any(|a| a == "string:application://x.desktop")
-        );
+        assert!(prefixed.iter().any(|a| a == "'application://x.desktop'"));
         let hidden = linux_launcher_progress_args("app.desktop", TaskbarProgressState::None, 0.5);
-        assert!(hidden.iter().any(|a| a.contains("variant:boolean:false")));
+        assert!(
+            hidden
+                .iter()
+                .any(|a| a == "{'progress': <0.5>, 'progress-visible': <false>}")
+        );
         let script = windows_taskbar_progress_script(7, TaskbarProgressState::Error, 1.5);
         assert!(script.contains("SetProgressState"));
         assert!(script.contains("[IntPtr]7"));
