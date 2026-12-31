@@ -165,6 +165,9 @@ pub fn linux_secret_tool_clear_args(service: &str, key: &str) -> Vec<String> {
 
 #[cfg(target_os = "linux")]
 mod linux_secret_service {
+    use super::{
+        linux_secret_tool_clear_args, linux_secret_tool_lookup_args, linux_secret_tool_store_args,
+    };
 
     fn run(args: Vec<String>, stdin: Option<&str>) -> Result<std::process::Output, String> {
         let mut command = super::super::cli_runner::CliCommand::new("secret-tool");
