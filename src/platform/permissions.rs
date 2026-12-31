@@ -7,6 +7,8 @@ pub enum Permission {
     Photos,
     Location,
     Notifications,
+    Contacts,
+    Calendar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

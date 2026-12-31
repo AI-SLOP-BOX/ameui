@@ -126,25 +126,144 @@ impl StateRestorationBackend for FileStateRestorationBackend {
     }
 }
 
-/// Native restoration backend; on desktop it uses the file configured via
-/// [`STATE_RESTORATION_PATH_ENV`]. Mobile lifecycle bridges (Android
-/// `onSaveInstanceState` / iOS state restoration coding) register state through
-/// the same backend contract.
+/// Default application data subdirectory used for desktop state restoration.
+pub const STATE_RESTORATION_DIR_NAME: &str = "ameui";
+/// Default restoration state filename under the application data directory.
+pub const STATE_RESTORATION_FILE_NAME: &str = "state_restoration.bin";
+
+/// Resolves the restoration state file path from the environment override or
+/// the application data directory.
+pub fn default_state_restoration_path(
+    env_override: Option<std::path::PathBuf>,
+    data_dir: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    if let Some(path) = env_override {
+        return Some(path);
+    }
+    data_dir.map(|dir| {
+        dir.join(STATE_RESTORATION_DIR_NAME)
+            .join(STATE_RESTORATION_FILE_NAME)
+    })
+}
+
+/// Resolves the default desktop restoration state path for this process.
+#[must_use]
+pub fn native_state_restoration_path() -> Option<std::path::PathBuf> {
+    default_state_restoration_path(
+        FileStateRestorationBackend::from_env().map(|backend| backend.path().to_path_buf()),
+        super::os_dirs::app_data_dir(),
+    )
+}
+
+type HostStateRestorationBackend = std::sync::Arc<dyn StateRestorationBackend>;
+
+static HOST_STATE_RESTORATION_BACKEND: std::sync::OnceLock<
+    std::sync::Mutex<Option<HostStateRestorationBackend>>,
+> = std::sync::OnceLock::new();
+
+fn host_state_restoration_slot() -> &'static std::sync::Mutex<Option<HostStateRestorationBackend>> {
+    HOST_STATE_RESTORATION_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+/// Registers the process-wide host restoration backend used by mobile
+/// lifecycles (Android `onSaveInstanceState` / Bundle and iOS `UIScene`
+/// restoration bridges). Registering `None` clears the host backend.
+pub fn register_host_state_restoration_backend(
+    backend: Option<std::sync::Arc<dyn StateRestorationBackend>>,
+) {
+    if let Ok(mut slot) = host_state_restoration_slot().lock() {
+        *slot = backend;
+    }
+}
+
+fn host_state_restoration_backend() -> Option<HostStateRestorationBackend> {
+    host_state_restoration_slot()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+}
+
+/// Native restoration backend; on desktop it persists atomically to the
+/// application data directory (or [`STATE_RESTORATION_PATH_ENV`]). On Web it
+/// uses `sessionStorage`. Mobile lifecycle bridges (Android `onSaveInstanceState`
+/// / iOS `UIScene` state restoration coding) register state through
+/// [`register_host_state_restoration_backend`].
 #[derive(Clone, Debug, Default)]
 pub struct NativeStateRestorationBackend;
 
+#[cfg(target_arch = "wasm32")]
+fn web_save_state(bytes: &[u8]) -> Result<(), String> {
+    use base64::Engine as _;
+    let window = web_sys::window().ok_or_else(|| "browser Window is unavailable".to_string())?;
+    let storage = window
+        .session_storage()
+        .map_err(|_| "browser sessionStorage is unavailable".to_string())?
+        .ok_or_else(|| "browser sessionStorage is unavailable".to_string())?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    storage
+        .set_item("ameui.state_restoration", &encoded)
+        .map_err(|_| "could not persist state to sessionStorage".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn web_load_state() -> Result<Option<Vec<u8>>, String> {
+    use base64::Engine as _;
+    let Some(window) = web_sys::window() else {
+        return Ok(None);
+    };
+    let storage = window
+        .session_storage()
+        .map_err(|_| "browser sessionStorage is unavailable".to_string())?
+        .ok_or_else(|| "browser sessionStorage is unavailable".to_string())?;
+    let stored = storage
+        .get_item("ameui.state_restoration")
+        .map_err(|_| "could not read state from sessionStorage".to_string())?;
+    let Some(encoded) = stored else {
+        return Ok(None);
+    };
+    base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map(Some)
+        .map_err(|_| "stored restoration state is not valid base64".to_string())
+}
+
 impl StateRestorationBackend for NativeStateRestorationBackend {
     fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
-        match FileStateRestorationBackend::from_env() {
-            Some(backend) => backend.save_state(bytes),
-            None => Err(format!(
-                "no restoration backend is configured (set {STATE_RESTORATION_PATH_ENV})"
-            )),
+        validate_restoration_payload(bytes)?;
+        if let Some(backend) = host_state_restoration_backend() {
+            return backend.save_state(bytes);
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_save_state(bytes)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path = native_state_restoration_path()
+                .ok_or_else(|| "no restoration backend is configured (app data dir is unavailable)".to_string())?;
+            FileStateRestorationBackend::new(path).save_state(bytes)
         }
     }
 
     fn load_state(&self) -> Option<Vec<u8>> {
-        FileStateRestorationBackend::from_env()?.load_state()
+        self.load_state_checked().ok().flatten()
+    }
+
+    fn load_state_checked(&self) -> Result<Option<Vec<u8>>, String> {
+        if let Some(backend) = host_state_restoration_backend() {
+            return backend.load_state_checked();
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            web_load_state()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(path) = native_state_restoration_path() else {
+                return Ok(None);
+            };
+            FileStateRestorationBackend::new(path).load_state_checked()
+        }
     }
 }
 
@@ -197,6 +316,44 @@ mod tests {
                 .as_deref(),
             Some(b"tab=2".as_slice())
         );
+    }
+
+    #[test]
+    fn host_bridge_backend_takes_precedence() {
+        struct Stub(RefCell<Option<Vec<u8>>>);
+        impl StateRestorationBackend for Stub {
+            fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
+                *self.0.borrow_mut() = Some(bytes.to_vec());
+                Ok(())
+            }
+            fn load_state(&self) -> Option<Vec<u8>> {
+                self.0.borrow().clone()
+            }
+        }
+        register_host_state_restoration_backend(Some(std::sync::Arc::new(Stub(
+            RefCell::new(None),
+        ))));
+        save_restoration_state(b"tabs=3").unwrap();
+        assert_eq!(load_restoration_state().as_deref(), Some(b"tabs=3".as_slice()));
+        register_host_state_restoration_backend(None);
+    }
+
+    #[test]
+    fn resolves_default_state_path_from_env_or_data_dir() {
+        let env_path = std::path::PathBuf::from("/tmp/custom-state.bin");
+        assert_eq!(
+            default_state_restoration_path(Some(env_path.clone()), Some("/data".into())),
+            Some(env_path)
+        );
+        assert_eq!(
+            default_state_restoration_path(None, Some("/data".into())),
+            Some(
+                std::path::PathBuf::from("/data")
+                    .join(STATE_RESTORATION_DIR_NAME)
+                    .join(STATE_RESTORATION_FILE_NAME)
+            )
+        );
+        assert_eq!(default_state_restoration_path(None, None), None);
     }
 
     #[test]

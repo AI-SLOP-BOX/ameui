@@ -286,6 +286,112 @@ impl From<GradientPickerView> for View {
     }
 }
 
+/// Parsed background gradient specification accepted in `.ame` `background:`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum BackgroundGradient {
+    Linear {
+        angle_degrees: f32,
+        stops: Vec<GradientStop>,
+    },
+    Radial {
+        stops: Vec<GradientStop>,
+    },
+}
+
+fn parse_hex_stop_color(text: &str) -> Option<String> {
+    let color = text.trim();
+    if color.starts_with('#')
+        && matches!(color.len(), 7 | 9)
+        && color.bytes().skip(1).all(|byte| byte.is_ascii_hexdigit())
+    {
+        Some(color.to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+fn parse_gradient_stop_list(parts: &[&str]) -> Option<Vec<GradientStop>> {
+    if parts.is_empty() {
+        return None;
+    }
+    let mut stops = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let part = part.trim();
+        if part.is_empty() {
+            return None;
+        }
+        let mut tokens = part.split_whitespace();
+        let first = tokens.next()?;
+        let (color, explicit_position) = if first.starts_with('#') {
+            (
+                parse_hex_stop_color(first)?,
+                tokens.next().map(|pos| pos.trim_end_matches('%').to_owned()),
+            )
+        } else {
+            let position = first.trim_end_matches('%').to_owned();
+            let color = parse_hex_stop_color(tokens.next()?)?;
+            (color, Some(position))
+        };
+        if tokens.next().is_some() {
+            return None;
+        }
+        let position = match explicit_position {
+            Some(value) => value.parse::<f32>().ok().filter(|v| v.is_finite())?,
+            None => {
+                if parts.len() == 1 {
+                    0.0
+                } else {
+                    (index as f32) * 100.0 / ((parts.len() - 1) as f32)
+                }
+            }
+        };
+        stops.push(GradientStop::new(position, color));
+    }
+    (stops.len() >= 2).then_some(stops)
+}
+
+/// Parses `.ame` `background:` gradient values in either
+/// `linear_gradient(<angle>, #hex, ...)` / `radial_gradient(#hex, ...)` form
+/// or the CSS `linear-gradient(...)` / `radial-gradient(...)` spelling.
+#[must_use]
+pub fn parse_background_gradient_css(css: &str) -> Option<BackgroundGradient> {
+    let trimmed = css.trim();
+    let (kind, inner) = if let Some(inner) = trimmed
+        .strip_prefix("linear_gradient(")
+        .or_else(|| trimmed.strip_prefix("linear-gradient("))
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        ("linear", inner)
+    } else if let Some(inner) = trimmed
+        .strip_prefix("radial_gradient(")
+        .or_else(|| trimmed.strip_prefix("radial-gradient("))
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        ("radial", inner)
+    } else {
+        return None;
+    };
+    let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+    if kind == "linear" {
+        if parts.len() < 3 {
+            return None;
+        }
+        let angle_text = parts[0].trim_end_matches("deg");
+        let angle = angle_text.parse::<f32>().ok().filter(|v| v.is_finite())?;
+        let stops = parse_gradient_stop_list(&parts[1..])?;
+        Some(BackgroundGradient::Linear {
+            angle_degrees: angle,
+            stops,
+        })
+    } else {
+        if parts.len() < 2 {
+            return None;
+        }
+        let stops = parse_gradient_stop_list(&parts)?;
+        Some(BackgroundGradient::Radial { stops })
+    }
+}
+
 /// Parses the canonical `linear-gradient(<angle>deg, <pos>% #hex, ...)`
 /// strings emitted by [`format_gradient_css`]; used by the DSL lowering so
 /// host-written CSS round-trips into a rebuilt tree.

@@ -185,6 +185,8 @@ pub(crate) enum Widget {
         border: Option<bool>,
         border_width: Option<f32>,
         on_tap: Option<String>,
+        backdrop_blur: Option<u32>,
+        on_swipe_down: Option<String>,
     },
     Overlay {
         children: Vec<Widget>,

@@ -91,6 +91,8 @@ impl Parser {
                     corner_radii,
                     border,
                     border_width,
+                    backdrop_blur,
+                    on_swipe_down,
                     on_tap,
                 ) = if self.at_symbol('(') {
                     self.expect_symbol('(')?;
@@ -110,6 +112,8 @@ impl Parser {
                     let mut corner_radii_seen = 0u8;
                     let mut border = None;
                     let mut border_width = None;
+                    let mut backdrop_blur = None;
+                    let mut on_swipe_down = None;
                     let mut on_tap = None;
                     while !self.at_symbol(')') {
                         let property = self.take_ident("Card property")?;
@@ -212,9 +216,12 @@ impl Parser {
                                 let value = self.take_string("#RRGGBB surface color")?;
                                 if !(value.contains('{') && value.contains('}'))
                                     && parse_theme_color(&value).is_none()
+                                    && !(property == "background"
+                                        && crate::view::parse_background_gradient_css(&value)
+                                            .is_some())
                                 {
                                     return Err(self.error_here(format!(
-                                        "Card {property} must be a #RRGGBB string"
+                                        "Card {property} must be a #RRGGBB string or gradient"
                                     )));
                                 }
                                 let slot = if property == "background" {
@@ -267,6 +274,32 @@ impl Parser {
                                     return Err(self.error_here(format!(
                                         "Card property `{property}` is repeated"
                                     )));
+                                }
+                            }
+                            "backdrop_blur" => {
+                                let value = self.take_u32("surface backdrop blur")?;
+                                if value == 0 || value > 128 {
+                                    return Err(self.error_here(
+                                        "Card backdrop_blur must be in 1..=128 pixels",
+                                    ));
+                                }
+                                if backdrop_blur.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `backdrop_blur` is repeated",
+                                    ));
+                                }
+                            }
+                            "on_swipe_down" => {
+                                let action = self.take_ident("surface swipe-down action")?;
+                                if action.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                                    return Err(self.error_here(
+                                        "action IDs with the `__ame_binding_update_` prefix are reserved",
+                                    ));
+                                }
+                                if on_swipe_down.replace(action).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `on_swipe_down` is repeated",
+                                    ));
                                 }
                             }
                             "border" => {
@@ -341,12 +374,14 @@ impl Parser {
                         corner_radii,
                         border,
                         border_width,
+                        backdrop_blur,
+                        on_swipe_down,
                         on_tap,
                     )
                 } else {
                     (
                         None, None, None, None, None, None, None, None, None, None, None, None,
-                        None, None, None, None,
+                        None, None, None, None, None, None,
                     )
                 };
                 let children = self.parse_widget_block_children()?;
@@ -373,6 +408,8 @@ impl Parser {
                         border,
                         border_width,
                         on_tap,
+                        backdrop_blur,
+                        on_swipe_down,
                     })
                 } else if padding.is_some()
                     || spacing.is_some()
@@ -407,6 +444,30 @@ impl Parser {
                         border,
                         border_width,
                         on_tap,
+                        backdrop_blur,
+                        on_swipe_down,
+                    })
+                } else if backdrop_blur.is_some() || on_swipe_down.is_some() {
+                    Ok(Widget::CardStyled {
+                        children,
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        corner_radii,
+                        border,
+                        border_width,
+                        on_tap,
+                        backdrop_blur,
+                        on_swipe_down,
                     })
                 } else {
                     Ok(Widget::Card(children))

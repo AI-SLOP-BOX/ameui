@@ -345,6 +345,7 @@ pub(crate) struct MeasurementOutputRequest<'a> {
     pub(crate) paint_clip_assertion_failed: bool,
     pub(crate) text_clip_budget_failed: bool,
     pub(crate) visual_center_failed: bool,
+    pub(crate) visual_changed_failed: bool,
     pub(crate) headless_frame_budget_passed: bool,
 }
 
@@ -408,8 +409,12 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
         paint_clip_assertion_failed,
         text_clip_budget_failed,
         visual_center_failed,
+        visual_changed_failed,
         headless_frame_budget_passed,
     } = req;
+    let scenario_passed = scenario_report.as_ref().is_none_or(|report| {
+        report.get("passed").and_then(serde_json::Value::as_bool) != Some(false)
+    });
     let mut frame_budget = serde_json::json!({
         "budget_ms": max_headless_frame_ms,
         "max_ms": headless_frame_max_ms,
@@ -432,6 +437,8 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
             "window_constraints": { "min_size": minimum_window_size },
             "viewport_within_minimum_window_size": report["within_minimum_window_size"],
             "visual_center_assertions_passed": !visual_center_failed,
+            "visual_changed_passed": !visual_changed_failed,
+            "scenario_passed": scenario_passed,
             "bounds_assertions_passed": !bounds_failed,
             "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
@@ -513,6 +520,8 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
             "compile_ms": compile_ms_total,
             "window_constraints": { "min_size": minimum_window_size },
             "visual_center_assertions_passed": !visual_center_failed,
+            "visual_changed_passed": !visual_changed_failed,
+            "scenario_passed": scenario_passed,
             "bounds_assertions_passed": !bounds_failed,
             "region_color_assertions_passed": !region_color_failed,
             "text_assertions_passed": !text_assertion_failed,
@@ -616,6 +625,8 @@ pub(crate) fn build_measurement_output(req: MeasurementOutputRequest<'_>) -> Res
         }
     }
     let overall_passed = !regression_failed
+        && scenario_passed
+        && !visual_changed_failed
         && !focus_order_failed
         && !centering_failed
         && !bounds_failed

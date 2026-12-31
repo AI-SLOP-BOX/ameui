@@ -220,6 +220,8 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "region_color_assertions": metadata["region_color_assertions"].as_array().cloned().unwrap_or_default(),
             "text_assertions": metadata["text_assertions"].as_array().cloned().unwrap_or_default(),
             "focus_assertions": metadata["focus_assertions"].as_array().cloned().unwrap_or_default(),
+            "focus_order_probe": metadata["focus_order_probe"],
+            "target_state_assertions": metadata["target_state_assertions"].as_array().cloned().unwrap_or_default(),
             "state_assertions": metadata["state_assertions"].as_array().cloned().unwrap_or_default(),
             "size_range_assertions": metadata["size_range_assertions"].as_array().cloned().unwrap_or_default(),
             "alignment_assertions": metadata["alignment_assertions"].as_array().cloned().unwrap_or_default(),
@@ -229,7 +231,6 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "ink_center_assertions": metadata["ink_center_assertions"].as_array().cloned().unwrap_or_default(),
             "ink_layout_center_assertions": metadata["ink_layout_center_assertions"].as_array().cloned().unwrap_or_default(),
             "visual_center_assertions": metadata["visual_center_assertions"].as_array().cloned().unwrap_or_default(),
-            "overflow_assertions": metadata["overflow_assertions"].as_array().cloned().unwrap_or_default(),
             "paint_clip_assertions": metadata["paint_clip_assertions"].as_array().cloned().unwrap_or_default(),
             "stationary_assertions": metadata["stationary_assertions"].as_array().cloned().unwrap_or_default(),
             "motion_assertions": metadata["motion_assertions"].as_array().cloned().unwrap_or_default(),
@@ -362,11 +363,14 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             })
         };
         let regression_passed = viewport["visual_regression"]["matches"] != false;
+        let focus_order_passed = viewport["focus_order_probe"]["passed"].as_bool() != Some(false);
         assertions_passed("center_assertions")
             && assertions_passed("bounds_assertions")
             && assertions_passed("region_color_assertions")
             && assertions_passed("text_assertions")
             && assertions_passed("focus_assertions")
+            && focus_order_passed
+            && assertions_passed("target_state_assertions")
             && assertions_passed("state_assertions")
             && assertions_passed("size_range_assertions")
             && assertions_passed("alignment_assertions")
@@ -419,7 +423,11 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             && output["region_color_assertions_passed"].as_bool().unwrap_or(true)
             && output["text_assertions_passed"].as_bool().unwrap_or(true)
             && output["focus_assertions_passed"].as_bool().unwrap_or(true)
+            && output["focus_order_assertions_passed"].as_bool().unwrap_or(true)
+            && output["target_state_assertions_passed"].as_bool().unwrap_or(true)
             && output["state_assertions_passed"].as_bool().unwrap_or(true)
+            && output["scenario_passed"].as_bool().unwrap_or(true)
+            && output["visual_changed_passed"].as_bool().unwrap_or(true)
             && output["gap_assertions_passed"] == true
             && output["text_clip_budget_passed"] == true
             && output["click_dispatch_budget_passed"] == true
@@ -456,6 +464,8 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
         "file_drops": output["file_drops"],
         "ime_input_assertions": output["ime_input_assertions"],
         "ime_input_assertions_passed": output["ime_input_assertions_passed"],
+        "scenario_passed": output["scenario_passed"],
+        "visual_changed_passed": output["visual_changed_passed"],
         "window_title_assertions": output["window_title_assertions"],
         "window_title_assertions_passed": output["window_title_assertions_passed"],
         "viewports": viewports,
@@ -686,5 +696,66 @@ mod tests {
         assert_eq!(issues[0]["location"], "app.ame");
         assert_eq!(issues[1]["kind"], "clipped_text");
         assert_eq!(issues[2]["kind"], "missing_glyphs");
+    }
+
+    fn base_output() -> serde_json::Value {
+        serde_json::json!({
+            "overflow_budget_passed": true,
+            "overflow_assertions_passed": true,
+            "paint_clip_assertions_passed": true,
+            "overlap_assertions_passed": true,
+            "gap_assertions_passed": true,
+            "text_clip_budget_passed": true,
+            "click_dispatch_budget_passed": true,
+            "headless_frame_budget_passed": true,
+            "reports": []
+        })
+    }
+
+    #[test]
+    fn failing_focus_order_probe_fails_summary_and_compact() {
+        let mut output = base_output();
+        output["reports"] = serde_json::json!([{
+            "viewport": { "width": 800, "height": 600 },
+            "scale_factor": 1.0,
+            "report": { "nodes": [], "overflows": [], "text_rasters": [] },
+            "focus_order_probe": { "passed": false, "forward_labels": [] }
+        }]);
+        let summary = summarize_measurement_output(&output);
+        assert_eq!(summary["passed"], false);
+        assert_eq!(summary["viewports"][0]["focus_order_probe"]["passed"], false);
+        let compact = compact_measurement_output(&output);
+        assert_eq!(compact["passed"], false);
+    }
+
+    #[test]
+    fn failing_target_state_assertions_fail_summary_and_compact() {
+        let mut output = base_output();
+        output["reports"] = serde_json::json!([{
+            "viewport": { "width": 800, "height": 600 },
+            "scale_factor": 1.0,
+            "report": { "nodes": [], "overflows": [], "text_rasters": [] },
+            "target_state_assertions": [{ "label": "Save", "kind": "focusable", "passed": false }]
+        }]);
+        let summary = summarize_measurement_output(&output);
+        assert_eq!(summary["passed"], false);
+        assert_eq!(summary["viewports"][0]["target_state_assertions"][0]["passed"], false);
+        let compact = compact_measurement_output(&output);
+        assert_eq!(compact["passed"], false);
+    }
+
+    #[test]
+    fn failing_scenario_and_visual_changed_fail_summary_and_compact() {
+        let mut output = base_output();
+        output["scenario_passed"] = serde_json::json!(false);
+        let summary = summarize_measurement_output(&output);
+        assert_eq!(summary["passed"], false);
+        assert_eq!(compact_measurement_output(&output)["passed"], false);
+
+        let mut output = base_output();
+        output["visual_changed_passed"] = serde_json::json!(false);
+        let summary = summarize_measurement_output(&output);
+        assert_eq!(summary["passed"], false);
+        assert_eq!(compact_measurement_output(&output)["passed"], false);
     }
 }
