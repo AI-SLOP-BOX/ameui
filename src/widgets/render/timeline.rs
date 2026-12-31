@@ -132,9 +132,10 @@ impl WidgetRenderer {
                 denominator,
             } => {
                 let sec_per_beat = 60.0 / bpm.max(1.0);
-                let beats_per_measure = *numerator as f64;
-                let sec_per_measure =
-                    sec_per_beat * beats_per_measure * (4.0 / *denominator as f64);
+                let beats_per_measure = f64::from((*numerator).max(1));
+                let sec_per_measure = sec_per_beat
+                    * beats_per_measure
+                    * (4.0 / f64::from((*denominator).max(1)));
                 let px_per_measure = sec_per_measure * f64::from(zoom);
 
                 // Adaptive measure subdivision: whole measures if enough room, or N measures
@@ -150,6 +151,9 @@ impl WidgetRenderer {
                     major_step_sec
                 };
 
+                if !beat_step_sec.is_finite() || beat_step_sec <= 0.0 {
+                    return;
+                }
                 let mut tick_time = (offset / beat_step_sec).floor() * beat_step_sec;
                 while tick_time <= offset + f64::from(timeline_w) / f64::from(zoom) {
                     if tick_time >= 0.0 && tick_time <= *duration {
@@ -201,9 +205,13 @@ impl WidgetRenderer {
                 // a host canvas that grids in musical position.
                 let visible_end = offset + f64::from(timeline_w) / f64::from(zoom);
                 if time_signature_changes.is_empty() {
-                    let beats_per_measure = f64::from(*numerator) * (4.0 / f64::from(*denominator));
+                    let beats_per_measure = f64::from((*numerator).max(1))
+                        * (4.0 / f64::from((*denominator).max(1)));
                     let (major_step, minor_step) =
                         timeline_beat_domain_steps(zoom, min_major_px, *numerator, *denominator);
+                    if !minor_step.is_finite() || minor_step <= 0.0 {
+                        return;
+                    }
                     let mut tick_beat = (offset / minor_step).floor() * minor_step;
                     while tick_beat <= visible_end {
                         if tick_beat >= 0.0 && tick_beat <= *duration {
@@ -301,9 +309,8 @@ impl WidgetRenderer {
                     if tick_time >= 0.0 && tick_time <= *duration {
                         let tick_x = time_to_x(tick_time);
                         if tick_x >= x + indent_f {
-                            let is_major = (tick_time / step - (tick_time / step).round()).abs()
-                                < 1e-9
-                                && (tick_time / step).round() * step == tick_time;
+                            let is_major =
+                                (tick_time / step - (tick_time / step).round()).abs() < 1e-9;
                             let tick_top = if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
                             scene.stroke(
                                 &vello::kurbo::Stroke::new(1.0),

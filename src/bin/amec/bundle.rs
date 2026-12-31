@@ -1,21 +1,40 @@
-//! `amec bundle` — a minimal, deterministic single-platform distribution
-//! slice (REQ-223). It validates a `.ame` source by compiling it and writes a
-//! self-contained bundle directory holding the source, a manifest, and a
-//! one-line run instruction. Real installers / code signing / platform
-//! packaging are deliberately out of scope for this slice.
+//! `amec bundle` — deterministic distribution bundle plus multi-platform
+//! packaging and code-signing plans (#2660).
+//!
+//! It validates a `.ame` source by compiling it, writes a self-contained
+//! bundle directory holding the source, manifest, and run instruction, and
+//! generates per-platform packaging manifests and command plans for macOS
+//! (`.app`/`.dmg`/codesign/notarytool), Windows (`.msi`/`.msix`/signtool),
+//! Linux (AppImage/deb/Flatpak), Android (`.apk`/`.aab`) and iOS
+//! (`.ipa`/Xcode archive). `--dry-run` writes and validates the generated
+//! manifests/plans without invoking host tools.
 
 use ame_ui::atomic_file::atomic_write;
 use ame_ui::lang::{ExternalTranslationSources, compile_file};
+use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-/// This slice targets the desktop host only. Deterministic by design.
+use super::bundle_plan::{build_packaging_plan, sanitize_identifier, write_platform_manifests};
+pub use super::bundle_plan::{BundleOptions, BundlePlatform};
+use super::plugin_manifest;
+
+/// Desktop target kept for backwards compatibility with earlier bundles.
 const TARGET_PLATFORM: &str = "desktop";
 
 /// Compile (and thereby validate) `source_path`, then write a bundle into
 /// `out_dir` containing `app.ame`, `manifest.json`, and `README.txt`.
 pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
+    run_with_options(source_path, out_dir, &BundleOptions::default())
+}
+
+/// Compile, bundle, and write a platform packaging plan/manifests.
+pub fn run_with_options(
+    source_path: &str,
+    out_dir: &str,
+    options: &BundleOptions,
+) -> Result<(), String> {
     let source =
         fs::read_to_string(source_path).map_err(|error| format!("{source_path}: {error}"))?;
     // Validation happens through the full compile pipeline, which expands
@@ -44,12 +63,58 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
         &mut copied_imports,
     )?;
 
+    let platform = options.platform;
+    let platform_label = if platform == BundlePlatform::Desktop {
+        TARGET_PLATFORM
+    } else {
+        platform.as_str()
+    };
+    let version = if options.version.trim().is_empty() {
+        env!("CARGO_PKG_VERSION")
+    } else {
+        options.version.trim()
+    };
+    let app_slug = sanitize_identifier(&runtime.app_name);
+    let bundle_id = options
+        .bundle_id
+        .clone()
+        .unwrap_or_else(|| format!("dev.ameui.{app_slug}"));
+
+    // 1b. Merge any plugin manifests declared beside the source (#2664).
+    let plugin_manifests = plugin_manifest::load_plugin_manifests_for_source(source_path)
+        .map_err(|error| error.to_string())?;
+    let merged_plugins = if plugin_manifests.is_empty() {
+        None
+    } else {
+        let merged = plugin_manifest::merge_manifests(&plugin_manifests)
+            .map_err(|error| error.to_string())?;
+        let plugin_json = merged.to_json()?;
+        let plugin_text =
+            serde_json::to_string_pretty(&plugin_json).map_err(|error| error.to_string())?;
+        atomic_write(&out.join("plugin-manifest.json"), format!("{plugin_text}\n").as_bytes())
+            .map_err(|error| format!("plugin-manifest.json: {error}"))?;
+        atomic_write(
+            &out.join("plugin-ios-Info.plist.entries"),
+            merged.render_ios_info_plist_entries().as_bytes(),
+        )
+        .map_err(|error| format!("plugin-ios-Info.plist.entries: {error}"))?;
+        atomic_write(
+            &out.join("plugin-android-manifest.xml.entries"),
+            merged.render_android_manifest_snippet().as_bytes(),
+        )
+        .map_err(|error| format!("plugin-android-manifest.xml.entries: {error}"))?;
+        Some(merged)
+    };
+
     // 2. Deterministic manifest: sorted, de-duplicated imported module paths.
     let manifest = serde_json::json!({
         "app_name": runtime.app_name,
         "window_title": runtime.rendered_window_title(),
-        "target_platform": TARGET_PLATFORM,
+        "target_platform": platform_label,
+        "version": version,
+        "bundle_id": bundle_id,
         "imports": copied_imports.into_iter().collect::<Vec<_>>(),
+        "plugin_count": merged_plugins.as_ref().map_or(0, |m| m.plugins.len()),
     });
     let manifest_text =
         serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
@@ -57,14 +122,50 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     atomic_write(&manifest_dest, format!("{manifest_text}\n").as_bytes())
         .map_err(|error| format!("{}: {error}", manifest_dest.display()))?;
 
-    // 3. One-line run instruction.
+    // 3. Platform packaging manifests and command plan (#2660).
+    let generated = write_platform_manifests(
+        out,
+        platform,
+        &runtime.app_name,
+        &bundle_id,
+        version,
+    )?;
+    let plan = build_packaging_plan(
+        platform,
+        &runtime.app_name,
+        version,
+        out_dir,
+        options.sign_identity.as_deref(),
+    );
+    let plan_text = serde_json::to_string_pretty(&plan.to_json())
+        .map_err(|error| error.to_string())?;
+    atomic_write(&out.join("packaging-plan.json"), format!("{plan_text}\n").as_bytes())
+        .map_err(|error| format!("packaging-plan.json: {error}"))?;
+
+    // 4. One-line run instruction plus the generated packaging summary.
+    let mut readme = String::from("Run with: amec run app.ame\n");
+    if !generated.is_empty() {
+        readme.push_str(&format!("Packaging platform: {}\n", platform.as_str()));
+        readme.push_str("Generated manifests: ");
+        readme.push_str(&generated.join(", "));
+        readme.push('\n');
+        readme.push_str("Packaging commands: see packaging-plan.json\n");
+    }
+    if options.dry_run {
+        readme.push_str("Mode: dry-run (no host packaging tools executed)\n");
+    }
     let readme_dest = out.join("README.txt");
-    atomic_write(&readme_dest, b"Run with: amec run app.ame\n")
+    atomic_write(&readme_dest, readme.as_bytes())
         .map_err(|error| format!("{}: {error}", readme_dest.display()))?;
 
-    eprintln!("wrote bundle to {}", out.display());
+    if options.dry_run {
+        eprintln!("dry-run packaging plan for {} written to {}", platform.as_str(), out.display());
+    } else {
+        eprintln!("wrote bundle to {}", out.display());
+    }
     Ok(())
 }
+
 
 /// Extract the set of imported module *file names* from `import "…";` lines.
 /// `compile_file` above is the authoritative import resolver; this only records
@@ -290,5 +391,45 @@ mod tests {
             let name = name.to_string_lossy();
             name.contains("tmp-") || (entry.path().is_dir() && has_temp_artifact(&entry.path()))
         })
+    }
+
+    #[test]
+    fn dry_run_bundle_writes_platform_manifests_plan_and_plugin_outputs() {
+        let base = std::env::temp_dir().join(format!("ameui-bundle-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&base).unwrap();
+        let source = base.join("app.ame");
+        fs::write(
+            &source,
+            "app BundleDemo {\n  window { title: \"Bundle\" size: 640, 480 min_size: 400, 300 }\n  view { Text(\"hi\") }\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            base.join("ameui.plugin.toml"),
+            "[plugin]\nname = \"ameui-smarthome\"\nversion = \"0.1.0\"\n[ios]\nentitlements = [\"com.apple.developer.homekit=true\"]\n",
+        )
+        .unwrap();
+        let out = base.join("out");
+        let mut options = BundleOptions::new(BundlePlatform::Macos);
+        options.dry_run = true;
+        options.bundle_id = Some("dev.ameui.demo".into());
+        run_with_options(source.to_str().unwrap(), out.to_str().unwrap(), &options).unwrap();
+
+        assert!(out.join("manifest.json").exists());
+        assert!(out.join("packaging-plan.json").exists());
+        assert!(out.join("plugin-manifest.json").exists());
+        assert!(out.join("BundleDemo.app/Contents/Info.plist").exists());
+        assert!(out.join("ExportOptions.plist").exists() == false);
+        let plan: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(out.join("packaging-plan.json")).unwrap())
+                .unwrap();
+        assert_eq!(plan["platform"], "macos");
+        let plugin: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(out.join("plugin-manifest.json")).unwrap())
+                .unwrap();
+        assert_eq!(plugin["plugins"][0]["name"], "ameui-smarthome");
+        let info = fs::read_to_string(out.join("BundleDemo.app/Contents/Info.plist")).unwrap();
+        assert!(info.contains("dev.ameui.demo"));
+        let _ = fs::remove_dir_all(&base);
     }
 }

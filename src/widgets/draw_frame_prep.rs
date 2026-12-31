@@ -163,6 +163,7 @@ impl WidgetRenderer {
         self.selection_hit_index.invalidate();
         self.overlay_dismiss_bounds.clear();
         self.slider_bounds.clear();
+        self.knob_specs.clear();
         self.select_bounds.clear();
         self.context_menu_bounds.clear();
         self.palette_bounds.clear();

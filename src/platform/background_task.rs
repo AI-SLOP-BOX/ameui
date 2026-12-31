@@ -29,6 +29,11 @@ fn host_background_task_slot() -> &'static std::sync::Mutex<Option<HostBackgroun
     HOST_BACKGROUND_TASK_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_background_task_backend() -> Option<HostBackgroundTaskBackend> {
+    let slot = host_background_task_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host background task backend (for example an iOS
 /// `UIApplication.beginBackgroundTask` or Android `WorkManager` shim).
 /// Registering `None` clears the host backend, causing
@@ -51,18 +56,14 @@ pub struct NativeBackgroundTaskBackend;
 
 impl BackgroundTaskBackend for NativeBackgroundTaskBackend {
     fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
-        if let Ok(slot) = host_background_task_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_background_task_backend() {
             return backend.begin_task(name);
         }
         platform_begin_task(name)
     }
 
     fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
-        if let Ok(slot) = host_background_task_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_background_task_backend() {
             return backend.end_task(handle);
         }
         platform_end_task(handle)
@@ -164,7 +165,9 @@ fn ios_end_task(handle: &BackgroundTaskHandle) -> Result<(), String> {
 
 #[cfg(target_os = "android")]
 static ANDROID_LEASES: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<u64, jni::objects::GlobalRef>>,
+    std::sync::Mutex<
+        std::collections::HashMap<u64, jni::refs::Global<jni::objects::JObject<'static>>>,
+    >,
 > = std::sync::OnceLock::new();
 #[cfg(target_os = "android")]
 static NEXT_ANDROID_LEASE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -173,6 +176,7 @@ static NEXT_ANDROID_LEASE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::
 fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
     use jni::objects::{JObject, JValue};
     use jni::{JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
@@ -185,16 +189,18 @@ fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
     let tag = format!("ame-ui:{name}");
     let lease = vm
         .attach_current_thread(
-            |env| -> Result<jni::objects::GlobalRef, jni::errors::Error> {
-                let activity = JObject::from_raw(&*env, act_ptr);
+            |env| -> Result<jni::refs::Global<jni::objects::JObject<'static>>, jni::errors::Error> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let power: JObject = env.new_string("power")?.into();
                 let pm = env
                     .call_method(
-                        &activity,
+                        &*activity,
                         jni_str!("getSystemService"),
                         jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                        &[JValue::Object(&env.new_string("power")?)],
+                        &[JValue::Object(&power)],
                     )?
                     .l()?;
+                let tag_obj: JObject = env.new_string(&tag)?.into();
                 let wake_lock = env
                     .call_method(
                         &pm,
@@ -202,7 +208,7 @@ fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
                         jni_sig!("(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;"),
                         &[
                             JValue::Int(1), // PowerManager.PARTIAL_WAKE_LOCK
-                            JValue::Object(&env.new_string(&tag)?),
+                            JValue::Object(&tag_obj),
                         ],
                     )?
                     .l()?;
@@ -210,7 +216,7 @@ fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
                     &wake_lock,
                     jni_str!("acquire"),
                     jni_sig!("(J)V"),
-                    &[JValue::Long(i64::from(MAX_BACKGROUND_TASK_SECONDS))],
+                    &[JValue::Long(i64::from(MAX_BACKGROUND_TASK_SECONDS) * 1000)],
                 )?;
                 env.new_global_ref(&wake_lock)
             },
@@ -230,7 +236,7 @@ fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
 
 #[cfg(target_os = "android")]
 fn android_end_task(handle: &BackgroundTaskHandle) -> Result<(), String> {
-    use jni::{JavaVM, jni_str};
+    use jni::{JavaVM, jni_sig, jni_str};
 
     let lease = {
         let mut guard = ANDROID_LEASES
@@ -252,11 +258,11 @@ fn android_end_task(handle: &BackgroundTaskHandle) -> Result<(), String> {
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let lock = lease.as_obj();
         let is_held = env
-            .call_method(lock, jni_str!("isHeld"), jni_str!("()Z"), &[])?
+            .call_method(lock, jni_str!("isHeld"), jni_sig!("()Z"), &[])?
             .z()
             .unwrap_or(false);
         if is_held {
-            env.call_method(lock, jni_str!("release"), jni_str!("()V"), &[])?;
+            env.call_method(lock, jni_str!("release"), jni_sig!("()V"), &[])?;
         }
         Ok(())
     })
@@ -428,5 +434,30 @@ mod native_lease_tests {
     #[test]
     fn timeout_cap_is_bounded() {
         assert!(MAX_BACKGROUND_TASK_SECONDS > 0 && MAX_BACKGROUND_TASK_SECONDS <= 30_000);
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_callbacks_without_deadlock() {
+        struct Reentrant;
+        impl BackgroundTaskBackend for Reentrant {
+            fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
+                register_host_background_task_backend(None);
+                Ok(BackgroundTaskHandle {
+                    id: 7,
+                    name: name.to_string(),
+                })
+            }
+            fn end_task(&self, _handle: &BackgroundTaskHandle) -> Result<(), String> {
+                register_host_background_task_backend(None);
+                Ok(())
+            }
+        }
+        let native = NativeBackgroundTaskBackend;
+        register_host_background_task_backend(Some(Arc::new(Reentrant)));
+        let handle = native.begin_task("sync").unwrap();
+        assert_eq!(handle.id, 7);
+        register_host_background_task_backend(Some(Arc::new(Reentrant)));
+        native.end_task(&handle).unwrap();
+        register_host_background_task_backend(None);
     }
 }

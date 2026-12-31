@@ -138,7 +138,9 @@ impl CalendarStoreBackend for NativeCalendarStoreBackend {
     }
     fn create_event(&self, draft: &CalendarEventDraft) -> Result<String, String> {
         if !draft.is_valid() {
-            return Err("calendar event title must be non-empty and end must follow start".to_string());
+            return Err(
+                "calendar event title must be non-empty and end must follow start".to_string(),
+            );
         }
         native_create_event(draft)
     }
@@ -171,8 +173,7 @@ mod apple {
         let Some(cls) = AnyClass::get("EKEventStore") else {
             return CalendarAccessStatus::NotDetermined;
         };
-        let raw: isize =
-            unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
+        let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         calendar_status_from_raw(raw)
     }
 
@@ -312,8 +313,7 @@ mod apple {
         let count: usize = unsafe { objc2::msg_send![events, count] };
         let mut result = Vec::new();
         for index in 0..count.min(limit) {
-            let event: *mut AnyObject =
-                unsafe { objc2::msg_send![events, objectAtIndex: index] };
+            let event: *mut AnyObject = unsafe { objc2::msg_send![events, objectAtIndex: index] };
             if event.is_null() {
                 continue;
             }
@@ -552,7 +552,8 @@ mod android {
                     &[JValue::Object(&uri_text)],
                 )?
                 .l()?;
-            let projection = env.new_object_array(4, jni_str!("java/lang/String"), JObject::null())?;
+            let projection =
+                env.new_object_array(4, jni_str!("java/lang/String"), JObject::null())?;
             for (index, column) in ["title", "dtstart", "dtend", "allDay"].iter().enumerate() {
                 let text = env.new_string(column)?;
                 projection.set_element(env, index, &text)?;
@@ -743,10 +744,19 @@ mod tests {
 
     #[test]
     fn maps_calendar_status_and_reports_unsupported_fallbacks() {
-        assert_eq!(calendar_status_from_raw(0), CalendarAccessStatus::NotDetermined);
-        assert_eq!(calendar_status_from_raw(1), CalendarAccessStatus::Restricted);
+        assert_eq!(
+            calendar_status_from_raw(0),
+            CalendarAccessStatus::NotDetermined
+        );
+        assert_eq!(
+            calendar_status_from_raw(1),
+            CalendarAccessStatus::Restricted
+        );
         assert_eq!(calendar_status_from_raw(2), CalendarAccessStatus::Denied);
-        assert_eq!(calendar_status_from_raw(3), CalendarAccessStatus::Authorized);
+        assert_eq!(
+            calendar_status_from_raw(3),
+            CalendarAccessStatus::Authorized
+        );
         assert_eq!(calendar_status_from_raw(4), CalendarAccessStatus::WriteOnly);
 
         let draft = CalendarEventDraft {
@@ -767,9 +777,11 @@ mod tests {
             all_day: false,
         };
         assert!(NativeCalendarStoreBackend.create_event(&invalid).is_err());
-        assert!(NativeCalendarStoreBackend
-            .list_events(2_000, 1_000, 10)
-            .is_err());
+        assert!(
+            NativeCalendarStoreBackend
+                .list_events(2_000, 1_000, 10)
+                .is_err()
+        );
         #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
         assert!(NativeCalendarStoreBackend.create_event(&draft).is_err());
     }

@@ -2,7 +2,7 @@ use super::{Diagnostic, StaticViewEmitter, diag, opt_bool, opt_f32, opt_string, 
 
 fn opt_corner_radii(value: Option<[f32; 4]>) -> String {
     match value {
-        Some(r) => format!("Some([{}, {}, {}, {}])", r[0], r[1], r[2], r[3]),
+        Some(r) => format!("Some([{:?}, {:?}, {:?}, {:?}])", r[0], r[1], r[2], r[3]),
         None => "None".to_owned(),
     }
 }
@@ -507,4 +507,22 @@ fn opt_adaptive_grid(grid: Option<&crate::view::AdaptiveGridSpec>) -> String {
         g.max_columns,
         g.spacing
     )
+}
+
+#[cfg(test)]
+mod corner_radii_tests {
+    use super::opt_corner_radii;
+
+    #[test]
+    fn opt_corner_radii_emits_valid_f32_literals() {
+        assert_eq!(
+            opt_corner_radii(Some([8.0, 8.0, 0.0, 0.0])),
+            "Some([8.0, 8.0, 0.0, 0.0])"
+        );
+        assert_eq!(
+            opt_corner_radii(Some([1.5, 2.25, 0.0, 4.0])),
+            "Some([1.5, 2.25, 0.0, 4.0])"
+        );
+        assert_eq!(opt_corner_radii(None), "None");
+    }
 }

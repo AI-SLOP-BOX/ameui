@@ -261,7 +261,9 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         let mut command = super::cli_runner::CliCommand::new("dbus-send");
         command
             .args(portal_open_uri_args(uri, timeout))
-            .timeout(std::time::Duration::from_millis(timeout.saturating_add(1000)));
+            .timeout(std::time::Duration::from_millis(
+                timeout.saturating_add(1000),
+            ));
         command
             .run()
             .map(|_| ())
@@ -277,7 +279,9 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         let mut command = super::cli_runner::CliCommand::new("dbus-send");
         command
             .args(portal_file_chooser_args(timeout))
-            .timeout(std::time::Duration::from_millis(timeout.saturating_add(1000)));
+            .timeout(std::time::Duration::from_millis(
+                timeout.saturating_add(1000),
+            ));
         let output = command
             .run()
             .map_err(|_| "XDG Desktop Portal FileChooser request failed".to_string())?;
@@ -298,7 +302,9 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         let mut command = super::cli_runner::CliCommand::new("dbus-send");
         command
             .args(portal_screenshot_args(timeout))
-            .timeout(std::time::Duration::from_millis(timeout.saturating_add(1000)));
+            .timeout(std::time::Duration::from_millis(
+                timeout.saturating_add(1000),
+            ));
         let output = command
             .run()
             .map_err(|_| "XDG Desktop Portal Screenshot request failed".to_string())?;
@@ -322,7 +328,9 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         let mut command = super::cli_runner::CliCommand::new("dbus-send");
         command
             .args(portal_settings_read_args(namespace, key, timeout))
-            .timeout(std::time::Duration::from_millis(timeout.saturating_add(1000)));
+            .timeout(std::time::Duration::from_millis(
+                timeout.saturating_add(1000),
+            ));
         let output = command
             .run()
             .map_err(|_| "XDG Desktop Portal Settings request failed".to_string())?;
@@ -389,21 +397,25 @@ mod tests {
         );
 
         assert!(portal_open_uri("").is_err());
-        assert!(
-            portal_open_uri_with("https://example.com", &NoopXdgPortalBackend).is_err()
-        );
+        assert!(portal_open_uri_with("https://example.com", &NoopXdgPortalBackend).is_err());
         let args = portal_open_uri_args("https://example.com", DEFAULT_PORTAL_TIMEOUT_MS);
         assert!(args.iter().any(|arg| arg.contains("OpenURI.OpenURI")));
         assert!(args.iter().any(|arg| arg == "string:https://example.com"));
-        assert!(portal_file_chooser_args(DEFAULT_PORTAL_TIMEOUT_MS)
-            .iter()
-            .any(|arg| arg.contains("FileChooser.OpenFile")));
-        assert!(portal_screenshot_args(DEFAULT_PORTAL_TIMEOUT_MS)
-            .iter()
-            .any(|arg| arg.contains("Screenshot.Screenshot")));
-        assert!(portal_settings_read_args("org.freedesktop.appearance", "accent-color", 1000)
-            .iter()
-            .any(|arg| arg == "string:accent-color"));
+        assert!(
+            portal_file_chooser_args(DEFAULT_PORTAL_TIMEOUT_MS)
+                .iter()
+                .any(|arg| arg.contains("FileChooser.OpenFile"))
+        );
+        assert!(
+            portal_screenshot_args(DEFAULT_PORTAL_TIMEOUT_MS)
+                .iter()
+                .any(|arg| arg.contains("Screenshot.Screenshot"))
+        );
+        assert!(
+            portal_settings_read_args("org.freedesktop.appearance", "accent-color", 1000)
+                .iter()
+                .any(|arg| arg == "string:accent-color")
+        );
 
         let backend = RecordingPortal(RefCell::new(Vec::new()));
         assert!(backend.supports(PortalInterface::OpenUri));

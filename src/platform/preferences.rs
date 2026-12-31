@@ -70,6 +70,7 @@ impl PreferencesValue {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PreferencesError {
     InvalidKey(String),
+    InvalidValue(String),
     Unsupported,
     Io(String),
     Corrupt(String),
@@ -79,6 +80,7 @@ impl std::fmt::Display for PreferencesError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::InvalidKey(reason) => write!(f, "invalid preference key: {reason}"),
+            Self::InvalidValue(reason) => write!(f, "invalid preference value: {reason}"),
             Self::Unsupported => f.write_str("preferences backend is unsupported on this host"),
             Self::Io(reason) => write!(f, "preferences storage error: {reason}"),
             Self::Corrupt(reason) => write!(f, "preferences store is corrupt: {reason}"),
@@ -87,6 +89,21 @@ impl std::fmt::Display for PreferencesError {
 }
 
 impl std::error::Error for PreferencesError {}
+
+/// Validates a preference value that a serializing backend must be able to
+/// round-trip. JSON has no representation for NaN or infinity, so accepting
+/// them would silently write `null` (corrupting the whole preferences file on
+/// the next load).
+pub(crate) fn validate_preferences_value(value: &PreferencesValue) -> Result<(), PreferencesError> {
+    if let PreferencesValue::F64(v) = value
+        && !v.is_finite()
+    {
+        return Err(PreferencesError::InvalidValue(
+            "float must be finite".to_string(),
+        ));
+    }
+    Ok(())
+}
 
 /// Validates a preference key: non-empty, bounded, and free of control chars.
 pub fn validate_preferences_key(key: &str) -> Result<(), PreferencesError> {
@@ -168,11 +185,11 @@ impl MemoryPreferencesBackend {
 impl PreferencesBackend for MemoryPreferencesBackend {
     fn get(&self, key: &str) -> Result<Option<PreferencesValue>, PreferencesError> {
         validate_preferences_key(key)?;
-        Ok(self
+        let map = self
             .values
             .lock()
-            .ok()
-            .and_then(|map| map.get(key).cloned()))
+            .map_err(|_| PreferencesError::Io("preferences lock poisoned".to_string()))?;
+        Ok(map.get(key).cloned())
     }
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
@@ -272,18 +289,22 @@ impl FilePreferencesBackend {
     }
 
     fn read_map(&self) -> Result<BTreeMap<String, PreferencesValue>, PreferencesError> {
-        let metadata = match std::fs::metadata(&self.path) {
-            Ok(metadata) => metadata,
+        let bytes = match crate::atomic_file::read_file_bounded(
+            &self.path,
+            MAX_PREFERENCES_FILE_BYTES as usize,
+        ) {
+            Ok(bytes) => bytes,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+            Err(err) if err.kind() == std::io::ErrorKind::InvalidData => {
+                return Err(PreferencesError::Corrupt(
+                    "preferences file exceeds size limit".to_string(),
+                ));
+            }
             Err(err) => return Err(PreferencesError::Io(err.kind().to_string())),
         };
-        if metadata.len() > MAX_PREFERENCES_FILE_BYTES {
-            return Err(PreferencesError::Corrupt(
-                "preferences file exceeds size limit".to_string(),
-            ));
-        }
-        let text = std::fs::read_to_string(&self.path)
-            .map_err(|err| PreferencesError::Io(err.kind().to_string()))?;
+        let text = String::from_utf8(bytes).map_err(|_| {
+            PreferencesError::Corrupt("preferences file is not valid UTF-8".to_string())
+        })?;
         let root: serde_json::Value = serde_json::from_str(&text)
             .map_err(|_| PreferencesError::Corrupt("invalid JSON".to_string()))?;
         let Some(object) = root.as_object() else {
@@ -304,6 +325,7 @@ impl FilePreferencesBackend {
     fn write_map(&self, map: &BTreeMap<String, PreferencesValue>) -> Result<(), PreferencesError> {
         let mut object = serde_json::Map::new();
         for (key, value) in map {
+            validate_preferences_value(value)?;
             object.insert(key.clone(), value_to_json(value));
         }
         let text = serde_json::to_string_pretty(&serde_json::Value::Object(object))
@@ -316,11 +338,7 @@ impl FilePreferencesBackend {
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
         std::fs::create_dir_all(parent)
             .map_err(|err| PreferencesError::Io(err.kind().to_string()))?;
-        let temp = self
-            .path
-            .with_extension(format!("json.tmp-{}", std::process::id()));
-        std::fs::write(&temp, text).map_err(|err| PreferencesError::Io(err.kind().to_string()))?;
-        std::fs::rename(&temp, &self.path)
+        crate::atomic_file::write_file_atomic(&self.path, text.as_bytes())
             .map_err(|err| PreferencesError::Io(err.kind().to_string()))
     }
 }
@@ -333,6 +351,7 @@ impl PreferencesBackend for FilePreferencesBackend {
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
         validate_preferences_key(key)?;
+        validate_preferences_value(&value)?;
         let mut map = self.read_map()?;
         map.insert(key.to_string(), value);
         self.write_map(&map)
@@ -493,5 +512,85 @@ mod tests {
             Err(PreferencesError::Corrupt(_))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn file_backend_rejects_non_finite_float_without_corrupting_store() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-preferences-nonfinite-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = dir.join("prefs.json");
+        let backend = FilePreferencesBackend::new(&path);
+        backend
+            .set("theme", PreferencesValue::String("dark".into()))
+            .unwrap();
+
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f32::NAN as f64] {
+            assert!(matches!(
+                backend.set("scale", PreferencesValue::F64(bad)),
+                Err(PreferencesError::InvalidValue(_))
+            ));
+        }
+        // The rejected write left the store intact and readable.
+        backend.set("scale", PreferencesValue::F64(1.25)).unwrap();
+        let reopened = FilePreferencesBackend::new(&path);
+        assert_eq!(
+            reopened.get("theme").unwrap(),
+            Some(PreferencesValue::String("dark".into()))
+        );
+        assert_eq!(
+            reopened.get("scale").unwrap(),
+            Some(PreferencesValue::F64(1.25))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_backend_rejects_oversized_file_and_symlink() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-preferences-bounds-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("prefs.json");
+        std::fs::write(&path, vec![b' '; MAX_PREFERENCES_FILE_BYTES as usize + 1]).unwrap();
+        let backend = FilePreferencesBackend::new(&path);
+        assert!(matches!(
+            backend.get("k"),
+            Err(PreferencesError::Corrupt(_))
+        ));
+
+        #[cfg(unix)]
+        {
+            let real = dir.join("real.json");
+            std::fs::write(&real, r#"{"k":{"t":"b","v":true}}"#).unwrap();
+            let link = dir.join("link.json");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let symlinked = FilePreferencesBackend::new(&link);
+            assert!(symlinked.get("k").is_err());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn memory_get_reports_poisoned_lock_as_io_error() {
+        let backend = MemoryPreferencesBackend::new();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = backend.values.lock().unwrap();
+            panic!("poison preferences lock");
+        }));
+        assert!(matches!(
+            backend.get("theme"),
+            Err(PreferencesError::Io(_))
+        ));
     }
 }

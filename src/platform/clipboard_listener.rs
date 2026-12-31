@@ -121,64 +121,71 @@ fn platform_clipboard_change_count() -> Option<u64> {
     }
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
     let text = vm
-        .attach_current_thread(|env: &mut jni::Env<'_>| -> Result<String, jni::errors::Error> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let service = env.new_string("clipboard")?;
-            let manager = env
-                .call_method(
-                    &activity,
-                    jni_str!("getSystemService"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                    &[JValue::Object(&service)],
-                )?
-                .l()?;
-            if manager.is_null() {
-                return Ok(String::new());
-            }
-            let clip = env
-                .call_method(
-                    &manager,
-                    jni_str!("getPrimaryClip"),
-                    jni_sig!("()Landroid/content/ClipData;"),
-                    &[],
-                )?
-                .l()?;
-            if clip.is_null() {
-                return Ok(String::new());
-            }
-            let count: i32 = env
-                .call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])?
-                .i()?;
-            if count <= 0 {
-                return Ok(String::new());
-            }
-            let item = env
-                .call_method(
-                    &clip,
-                    jni_str!("getItemAt"),
-                    jni_sig!("(I)Landroid/content/ClipData$Item;"),
-                    &[JValue::Int(0)],
-                )?
-                .l()?;
-            let sequence = env
-                .call_method(
-                    &item,
-                    jni_str!("coerceToText"),
-                    jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
-                    &[JValue::Object(&activity)],
-                )?
-                .l()?;
-            if sequence.is_null() {
-                return Ok(String::new());
-            }
-            let text: JObject = env
-                .call_method(&sequence, jni_str!("toString"), jni_sig!("()Ljava/lang/String;"), &[])?
-                .l()?;
-            if text.is_null() {
-                return Ok(String::new());
-            }
-            Ok(env.get_string(text.as_ref())?.into())
-        })
+        .attach_current_thread(
+            |env: &mut jni::Env<'_>| -> Result<String, jni::errors::Error> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let service = env.new_string("clipboard")?;
+                let manager = env
+                    .call_method(
+                        &activity,
+                        jni_str!("getSystemService"),
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&service)],
+                    )?
+                    .l()?;
+                if manager.is_null() {
+                    return Ok(String::new());
+                }
+                let clip = env
+                    .call_method(
+                        &manager,
+                        jni_str!("getPrimaryClip"),
+                        jni_sig!("()Landroid/content/ClipData;"),
+                        &[],
+                    )?
+                    .l()?;
+                if clip.is_null() {
+                    return Ok(String::new());
+                }
+                let count: i32 = env
+                    .call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])?
+                    .i()?;
+                if count <= 0 {
+                    return Ok(String::new());
+                }
+                let item = env
+                    .call_method(
+                        &clip,
+                        jni_str!("getItemAt"),
+                        jni_sig!("(I)Landroid/content/ClipData$Item;"),
+                        &[JValue::Int(0)],
+                    )?
+                    .l()?;
+                let sequence = env
+                    .call_method(
+                        &item,
+                        jni_str!("coerceToText"),
+                        jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
+                        &[JValue::Object(&activity)],
+                    )?
+                    .l()?;
+                if sequence.is_null() {
+                    return Ok(String::new());
+                }
+                let text: JObject = env
+                    .call_method(
+                        &sequence,
+                        jni_str!("toString"),
+                        jni_sig!("()Ljava/lang/String;"),
+                        &[],
+                    )?
+                    .l()?;
+                if text.is_null() {
+                    return Ok(String::new());
+                }
+                Ok(env.get_string(text.as_ref())?.into())
+            },
+        )
         .ok()?;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     text.hash(&mut hasher);

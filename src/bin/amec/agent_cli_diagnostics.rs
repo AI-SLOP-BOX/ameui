@@ -63,7 +63,7 @@ fn classify(message: &str, source: &str) -> (&'static str, String, Vec<String>) 
         let icons: Vec<&str> = ame_ui::icons::names().collect();
         let hint = match closest(message, &icons) {
             Some(name) => format!("hint: did you mean `{name}`?"),
-            None => "hint: check the icon name against `amec catalog`".to_owned(),
+            None => "hint: check the icon name against `amec schema`".to_owned(),
         };
         return (
             "unknown_icon",
@@ -184,6 +184,8 @@ mod tests {
         assert_eq!(code, "unknown_icon");
         assert!(hint.contains("search"), "unexpected hint: {hint}");
         assert!(options.iter().any(|name| name == "search"));
+        let (_, hint, _) = classify("unknown Ame icon `zzzzzzzz`", "");
+        assert!(hint.contains("amec schema"), "unexpected fallback hint: {hint}");
     }
 
     #[test]

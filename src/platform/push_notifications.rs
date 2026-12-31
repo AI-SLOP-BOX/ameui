@@ -146,7 +146,6 @@ pub fn reported_push_token() -> Option<String> {
     PUSH_TOKEN.read().ok().and_then(|guard| guard.clone())
 }
 
-/// Records a token registration failure reported by the OS adapter.
 /// Clears native push state (used by tests and host teardown).
 pub fn reset_native_push_state() {
     report_push_permission(PushPermission::NotDetermined);
@@ -161,6 +160,7 @@ pub fn reset_native_push_state() {
     }
 }
 
+/// Records a token registration failure reported by the OS adapter.
 pub fn report_push_registration_failed(reason: &str) {
     if let Ok(mut guard) = PUSH_ERROR.write() {
         *guard = Some(reason.to_string());
@@ -201,17 +201,17 @@ unsafe extern "C" {
 
 #[cfg(target_os = "android")]
 fn android_push_bridge(method: &str) -> Option<i32> {
-    use jni::{Env, JavaVM};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
     let app = crate::platform::android::android_app()?;
     let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
     if vm_ptr.is_null() {
         return None;
     }
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
-    let method = method.to_string();
+    let method = jni::strings::JNIString::from(method);
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<i32, jni::errors::Error> {
-        let class = env.find_class("ui/ame/AmePushNotifications")?;
-        env.call_static_method(&class, method.as_str(), "()I", &[])?
+        let class = env.find_class(jni_str!("ui/ame/AmePushNotifications"))?;
+        env.call_static_method(&class, &method, jni_sig!("()I"), &[])?
             .i()
     })
     .ok()

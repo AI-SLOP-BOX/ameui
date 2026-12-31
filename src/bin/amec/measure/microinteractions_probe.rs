@@ -38,6 +38,24 @@ fn max_layout_jitter(
     max_delta
 }
 
+fn record_result<T, E: std::fmt::Display>(
+    result: Result<T, E>,
+    context: &str,
+    errors: &mut Vec<String>,
+) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(error) => {
+            errors.push(format!("{context}: {error}"));
+            None
+        }
+    }
+}
+
+fn probe_passed(errors: &[String], jitter_violations: usize, targets_checked: usize) -> bool {
+    errors.is_empty() && jitter_violations == 0 && targets_checked > 0
+}
+
 pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
     harness: &mut UiTestHarness<A>,
     report: &HeadlessMeasurementReport,
@@ -70,8 +88,17 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
 
     let baseline_bounds = layout_bounds_by_id(report);
     let saved_focus = harness.snapshot_focus_state();
-    let _ = harness.move_pointer(-1000.0, -1000.0);
-    let baseline_snapshot = harness.capture_snapshot().ok();
+    let mut errors = Vec::new();
+    record_result(
+        harness.move_pointer(-1000.0, -1000.0),
+        "baseline move_pointer",
+        &mut errors,
+    );
+    let baseline_snapshot = record_result(
+        harness.capture_snapshot(),
+        "baseline capture_snapshot",
+        &mut errors,
+    );
 
     let mut details = Vec::with_capacity(targets.len());
     let mut jitter_violations = 0usize;
@@ -84,69 +111,123 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         let cy = f64::from(center[1]);
 
         // 1. Hover probe (advance past the 110ms control hover tween)
-        let _ = harness.move_pointer(cx, cy);
-        let _ = harness.advance_time_by(std::time::Duration::from_millis(120));
-        let hover_snapshot = harness.capture_snapshot().ok();
+        record_result(harness.move_pointer(cx, cy), "hover move_pointer", &mut errors);
+        record_result(
+            harness.advance_time_by(std::time::Duration::from_millis(120)),
+            "hover advance_time_by",
+            &mut errors,
+        );
+        let hover_snapshot = record_result(
+            harness.capture_snapshot(),
+            "hover capture_snapshot",
+            &mut errors,
+        );
         let hover_changed_pixels = match (&baseline_snapshot, &hover_snapshot) {
-            (Some(base), Some(cur)) => snapshot_changed_pixels(base, cur),
-            _ => 0,
+            (Some(base), Some(cur)) => Some(snapshot_changed_pixels(base, cur)),
+            _ => None,
         };
-        if hover_changed_pixels > 0 {
+        if hover_changed_pixels.is_some_and(|pixels| pixels > 0) {
             hover_feedback_count += 1;
         }
-        let hover_bounds = harness
-            .measurement_report()
-            .ok()
-            .map(|r| layout_bounds_by_id(&r))
-            .unwrap_or_default();
-        let hover_jitter_px = max_layout_jitter(&baseline_bounds, &hover_bounds);
+        let hover_jitter_px = record_result(
+            harness.measurement_report(),
+            "hover measurement_report",
+            &mut errors,
+        )
+        .map(|r| max_layout_jitter(&baseline_bounds, &layout_bounds_by_id(&r)));
 
         // 2. pointer_down probe (advance past the 75ms control press tween)
-        let _ = harness.pointer_down(cx, cy);
-        let _ = harness.advance_time_by(std::time::Duration::from_millis(90));
-        let press_snapshot = harness.capture_snapshot().ok();
+        record_result(
+            harness.pointer_down(cx, cy),
+            "press pointer_down",
+            &mut errors,
+        );
+        record_result(
+            harness.advance_time_by(std::time::Duration::from_millis(90)),
+            "press advance_time_by",
+            &mut errors,
+        );
+        let press_snapshot = record_result(
+            harness.capture_snapshot(),
+            "press capture_snapshot",
+            &mut errors,
+        );
         let press_changed_pixels = match (&hover_snapshot, &press_snapshot) {
-            (Some(hov), Some(cur)) => snapshot_changed_pixels(hov, cur),
-            _ => 0,
+            (Some(hov), Some(cur)) => Some(snapshot_changed_pixels(hov, cur)),
+            _ => None,
         };
-        if press_changed_pixels > 0 {
+        if press_changed_pixels.is_some_and(|pixels| pixels > 0) {
             press_feedback_count += 1;
         }
-        let press_bounds = harness
-            .measurement_report()
-            .ok()
-            .map(|r| layout_bounds_by_id(&r))
-            .unwrap_or_default();
-        let press_jitter_px = max_layout_jitter(&baseline_bounds, &press_bounds);
-        let _ = harness.pointer_up(cx, cy);
+        let press_jitter_px = record_result(
+            harness.measurement_report(),
+            "press measurement_report",
+            &mut errors,
+        )
+        .map(|r| max_layout_jitter(&baseline_bounds, &layout_bounds_by_id(&r)));
+        record_result(
+            harness.pointer_up(cx, cy),
+            "press pointer_up",
+            &mut errors,
+        );
 
         // 3. Focus probe (reset hover and let hover tween settle so focus feedback is isolated)
-        let _ = harness.move_pointer(-1000.0, -1000.0);
-        let _ = harness.advance_time_by(std::time::Duration::from_millis(120));
+        record_result(
+            harness.move_pointer(-1000.0, -1000.0),
+            "focus reset move_pointer",
+            &mut errors,
+        );
+        record_result(
+            harness.advance_time_by(std::time::Duration::from_millis(120)),
+            "focus settle advance_time_by",
+            &mut errors,
+        );
         let _ = harness.focus_at(cx, cy);
         let focused = harness.focused_node_identity().as_ref() == Some(identity);
-        let focus_snapshot = harness.capture_snapshot().ok();
+        let focus_snapshot = record_result(
+            harness.capture_snapshot(),
+            "focus capture_snapshot",
+            &mut errors,
+        );
         let focus_changed_pixels = match (&baseline_snapshot, &focus_snapshot) {
-            (Some(base), Some(cur)) if focused => snapshot_changed_pixels(base, cur),
-            _ => 0,
+            (Some(base), Some(cur)) if focused => Some(snapshot_changed_pixels(base, cur)),
+            (Some(_), Some(_)) => Some(0),
+            _ => None,
         };
-        if focus_changed_pixels > 0 {
+        if focus_changed_pixels.is_some_and(|pixels| pixels > 0) {
             focus_feedback_count += 1;
         }
-        let focus_bounds = harness
-            .measurement_report()
-            .ok()
-            .map(|r| layout_bounds_by_id(&r))
-            .unwrap_or_default();
+        let focus_measurement = record_result(
+            harness.measurement_report(),
+            "focus measurement_report",
+            &mut errors,
+        );
         let focus_jitter_px = if focused {
-            max_layout_jitter(&baseline_bounds, &focus_bounds)
+            focus_measurement
+                .as_ref()
+                .map(|r| max_layout_jitter(&baseline_bounds, &layout_bounds_by_id(r)))
         } else {
-            0.0
+            Some(0.0)
         };
-        let _ = harness.restore_focus_state(saved_focus.clone());
+        record_result(
+            harness.restore_focus_state(saved_focus.clone()),
+            "restore_focus_state",
+            &mut errors,
+        );
 
-        let jitter_px = hover_jitter_px.max(press_jitter_px).max(focus_jitter_px);
-        let jitter_ok = jitter_px <= JITTER_TOLERANCE_PX;
+        let jitter_measured = hover_jitter_px.is_some()
+            && press_jitter_px.is_some()
+            && focus_jitter_px.is_some();
+        let measured_jitter = [
+            hover_jitter_px,
+            press_jitter_px,
+            focus_jitter_px,
+        ]
+        .into_iter()
+        .flatten()
+        .fold(0.0f32, f32::max);
+        let jitter_px = jitter_measured.then_some(measured_jitter);
+        let jitter_ok = jitter_px.is_some_and(|jitter| jitter <= JITTER_TOLERANCE_PX);
         if !jitter_ok {
             jitter_violations += 1;
         }
@@ -157,14 +238,14 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             "label": label,
             "bounds": bounds,
             "hover_changed_pixels": hover_changed_pixels,
-            "has_hover_feedback": hover_changed_pixels > 0,
+            "has_hover_feedback": hover_changed_pixels.is_some_and(|pixels| pixels > 0),
             "hover_layout_jitter_px": hover_jitter_px,
             "press_changed_pixels": press_changed_pixels,
-            "has_press_feedback": press_changed_pixels > 0,
+            "has_press_feedback": press_changed_pixels.is_some_and(|pixels| pixels > 0),
             "press_layout_jitter_px": press_jitter_px,
             "focused": focused,
             "focus_changed_pixels": focus_changed_pixels,
-            "has_focus_feedback": focus_changed_pixels > 0,
+            "has_focus_feedback": focus_changed_pixels.is_some_and(|pixels| pixels > 0),
             "focus_layout_jitter_px": focus_jitter_px,
             "max_layout_jitter_px": jitter_px,
             "jitter_ok": jitter_ok,
@@ -172,9 +253,14 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
     }
 
     // Reset pointer off-screen so downstream audits start from a neutral state.
-    let _ = harness.move_pointer(-1000.0, -1000.0);
+    record_result(
+        harness.move_pointer(-1000.0, -1000.0),
+        "final move_pointer",
+        &mut errors,
+    );
 
-    let passed = jitter_violations == 0;
+    let capture_ok = errors.is_empty();
+    let passed = probe_passed(&errors, jitter_violations, targets.len());
     serde_json::json!({
         "kind": "microinteractions_probe",
         "targets_checked": targets.len(),
@@ -183,7 +269,30 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         "focus_feedback_count": focus_feedback_count,
         "layout_jitter_violations": jitter_violations,
         "jitter_tolerance_px": JITTER_TOLERANCE_PX,
+        "capture_ok": capture_ok,
+        "errors": errors,
         "details": details,
         "passed": passed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_fails_closed_on_harness_errors_and_empty_targets() {
+        assert!(!probe_passed(&["hover measurement_report: boom".to_owned()], 0, 1));
+        assert!(!probe_passed(&[], 1, 1));
+        assert!(!probe_passed(&[], 0, 0));
+        assert!(probe_passed(&[], 0, 1));
+    }
+
+    #[test]
+    fn record_result_collects_error_messages() {
+        let mut errors = Vec::new();
+        let value = record_result(Err::<bool, _>("boom"), "scroll_at", &mut errors);
+        assert_eq!(value, None);
+        assert_eq!(errors, vec!["scroll_at: boom".to_owned()]);
+    }
 }

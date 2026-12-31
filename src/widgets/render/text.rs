@@ -412,13 +412,17 @@ impl WidgetRenderer {
             .as_ref()
             .map(|profile| font_profile_spans(spans, profile));
         let spans = profiled_spans.as_deref().unwrap_or(spans);
-        let signature = text_spans::build_text_cache_signature(
+        let mut signature = text_spans::build_text_cache_signature(
             spans,
             self.font_family.as_deref(),
             theme,
             ellipsize,
             paint,
         );
+        if let Some(line_height) = line_height {
+            use std::fmt::Write as _;
+            let _ = write!(signature, "|lh:{}", line_height.to_bits());
+        }
         let scale_factor = self.scale_factor;
         // Text is rasterized into a physical-pixel image before being placed
         // in the vector scene. Keep its origin on the same physical pixel
@@ -719,3 +723,47 @@ impl WidgetRenderer {
 mod text_layout;
 use text_layout::build_parley_entry;
 pub(crate) use text_layout::snap_to_physical_pixel;
+
+#[cfg(test)]
+mod line_height_cache_tests {
+    use super::*;
+
+    #[test]
+    fn changing_line_height_splits_text_layout_and_image_cache_keys() {
+        let mut renderer = WidgetRenderer::new();
+        let theme = Theme::default();
+        let mut scene = Scene::new();
+        renderer.draw_text_with_line_height(TextDrawRequest {
+            scene: &mut scene,
+            text: "line height cache probe",
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 60.0,
+            font_size: 14.0,
+            color: theme.text,
+            wrap: Wrap::None,
+            line_height: Some(20.0),
+            paint: None,
+        });
+        let first_buffers = renderer.text_buffers.len();
+        let first_images = renderer.text_images.len();
+        renderer.draw_text_with_line_height(TextDrawRequest {
+            scene: &mut scene,
+            text: "line height cache probe",
+            x: 0.0,
+            y: 0.0,
+            width: 300.0,
+            height: 60.0,
+            font_size: 14.0,
+            color: theme.text,
+            wrap: Wrap::None,
+            line_height: Some(40.0),
+            paint: None,
+        });
+        assert!(
+            renderer.text_buffers.len() > first_buffers || renderer.text_images.len() > first_images,
+            "a changed line height reused the previous layout/image cache entry"
+        );
+    }
+}

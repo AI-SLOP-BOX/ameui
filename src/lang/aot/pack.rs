@@ -16,10 +16,43 @@ fn collect_ame_imports(
     visited: &mut std::collections::BTreeSet<std::path::PathBuf>,
     out: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<(), String> {
+    const MAX_PACK_IMPORT_DEPTH: usize = 32;
+    const MAX_PACK_FILES: usize = 256;
+    collect_ame_imports_at(
+        root_dir,
+        file_path,
+        visited,
+        out,
+        0,
+        MAX_PACK_IMPORT_DEPTH,
+        MAX_PACK_FILES,
+    )
+}
+
+fn collect_ame_imports_at(
+    root_dir: &std::path::Path,
+    file_path: &std::path::Path,
+    visited: &mut std::collections::BTreeSet<std::path::PathBuf>,
+    out: &mut Vec<(String, Vec<u8>)>,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+) -> Result<(), String> {
+    if depth > max_depth {
+        return Err(format!(
+            "{}: import nesting exceeds {max_depth} files",
+            file_path.display()
+        ));
+    }
     let canonical =
         std::fs::canonicalize(file_path).map_err(|e| format!("{}: {e}", file_path.display()))?;
     if !visited.insert(canonical.clone()) {
         return Ok(());
+    }
+    if visited.len() > max_files {
+        return Err(format!(
+            "import graph exceeds the {max_files}-file limit"
+        ));
     }
     const MAX_PACK_FILE_BYTES: u64 = 16 * 1024 * 1024;
     if std::fs::metadata(&canonical)
@@ -47,19 +80,25 @@ fn collect_ame_imports(
     let text = String::from_utf8_lossy(&bytes);
     let parent = canonical.parent().unwrap_or(root_dir);
     for line in text.lines() {
-        let no_comment = line.split("//").next().unwrap_or("");
-        let trimmed = no_comment.trim();
-        if let Some(rest) = trimmed.strip_prefix("import")
-            && rest.starts_with(char::is_whitespace)
-            && let Some(start) = rest.find('"')
-            && let Some(end) = rest[start + 1..].find('"')
-        {
-            let import_rel = &rest[start + 1..start + 1 + end];
-            let target = parent.join(import_rel);
-            if target.exists() {
-                collect_ame_imports(root_dir, &target, visited, out)?;
-            }
+        let Some(import_rel) = crate::lang::compile::parse_import_line(line.trim()) else {
+            continue;
+        };
+        let target = parent.join(import_rel);
+        if !target.is_file() {
+            return Err(format!(
+                "{}: imported module {import_rel} does not exist",
+                canonical.display()
+            ));
         }
+        collect_ame_imports_at(
+            root_dir,
+            &target,
+            visited,
+            out,
+            depth + 1,
+            max_depth,
+            max_files,
+        )?;
     }
     out.push((rel, bytes));
     Ok(())
@@ -359,6 +398,41 @@ mod pack_tests {
         let decoded = decode_packed_amec(&blob).expect("decodes");
         assert_eq!(decoded.entry_rel, "main.ame");
         assert_eq!(decoded.files.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn packed_amec_errors_on_missing_import() {
+        let dir = std::env::temp_dir().join(format!("amep_missing_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("main.ame"),
+            "app Main {\n  import \"missing.ame\";\n  view { }\n}\n",
+        )
+        .unwrap();
+        let err = emit_packed_amec(&dir.join("main.ame")).expect_err("missing import fails");
+        assert!(err.contains("missing.ame"), "{err}");
+        assert!(err.contains("does not exist"), "{err}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn packed_amec_bounds_deep_import_nesting() {
+        let dir = std::env::temp_dir().join(format!("amep_deep_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for index in 0..40 {
+            let next = if index == 39 {
+                "component Leaf() { Text(\"ok\") }\n".to_owned()
+            } else {
+                format!("import \"m{}.ame\";\n", index + 1)
+            };
+            std::fs::write(dir.join(format!("m{index}.ame")), next).unwrap();
+        }
+        let err = emit_packed_amec(&dir.join("m0.ame")).expect_err("deep import chain fails");
+        assert!(err.contains("import nesting exceeds 32 files"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
