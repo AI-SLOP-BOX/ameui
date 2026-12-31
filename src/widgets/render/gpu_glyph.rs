@@ -131,6 +131,9 @@ pub(crate) fn paint(args: GpuGlyphPaintArgs<'_>) -> bool {
     } else {
         1.0
     };
+    if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() {
+        return false;
+    }
     let transform = Affine::translate((f64::from(x), f64::from(y)))
         * Affine::scale(1.0 / f64::from(scale_factor));
     let mut ops: Vec<DrawOp> = Vec::new();
@@ -307,11 +310,13 @@ fn face_offset(data: &[u8], face_index: u32) -> Option<usize> {
     }
     if &data[0..4] == b"ttcf" {
         let count = u32::from_be_bytes([data[8], data[9], data[10], data[11]]) as usize;
-        if face_index as usize >= count {
+        let face_index = usize::try_from(face_index).ok()?;
+        if face_index >= count {
             return None;
         }
-        let entry = 12 + face_index as usize * 4;
-        let offset = data.get(entry..entry + 4)?;
+        let entry = face_index.checked_mul(4)?.checked_add(12)?;
+        let end = entry.checked_add(4)?;
+        let offset = data.get(entry..end)?;
         Some(u32::from_be_bytes([offset[0], offset[1], offset[2], offset[3]]) as usize)
     } else {
         Some(0)
@@ -389,6 +394,8 @@ mod tests {
         assert!(!outline_capable(&data, 1));
         // Out-of-range face index must not be treated as paintable.
         assert!(!outline_capable(&data, 2));
+        assert!(!outline_capable(&data, u32::MAX));
+        assert_eq!(face_offset(&data, u32::MAX), None);
     }
 
     #[test]

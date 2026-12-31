@@ -28,47 +28,85 @@ fn crop_rgba(
     if right <= left || bottom <= top {
         return (Vec::new(), 0, 0);
     }
-    let out_width = right - left;
-    let mut out = vec![0u8; out_width as usize * (bottom - top) as usize * 4];
-    for row in 0..(bottom - top) {
-        let source_row = ((top + row) * width * 4) as usize;
-        let destination_row = row as usize * out_width as usize * 4;
-        let span = out_width as usize * 4;
-        out[destination_row..destination_row + span].copy_from_slice(
-            &pixels[source_row + left as usize * 4..source_row + right as usize * 4],
-        );
+    let width_usize = width as usize;
+    let stride = match width_usize.checked_mul(4) {
+        Some(stride) => stride,
+        None => return (Vec::new(), 0, 0),
+    };
+    let needed = match (height as usize).checked_mul(stride) {
+        Some(needed) => needed,
+        None => return (Vec::new(), 0, 0),
+    };
+    if pixels.len() < needed {
+        return (Vec::new(), 0, 0);
     }
-    (out, out_width, bottom - top)
+    let out_width = (right - left) as usize;
+    let out_height = (bottom - top) as usize;
+    let span = out_width * 4;
+    let out_len = match out_height.checked_mul(span) {
+        Some(len) => len,
+        None => return (Vec::new(), 0, 0),
+    };
+    let mut out = vec![0u8; out_len];
+    for row in 0..out_height {
+        let source_row = (top as usize + row) * stride;
+        let destination_row = row * span;
+        let source_start = source_row + left as usize * 4;
+        out[destination_row..destination_row + span]
+            .copy_from_slice(&pixels[source_start..source_start + span]);
+    }
+    (out, right - left, bottom - top)
 }
 
 /// Averages `src` down by a factor of `factor` (nearest integer ≥ 1),
 /// returning `(downsampled, downsampled_width, downsampled_height)`.
 fn downsample_rgba(src: &[u8], width: u32, height: u32, factor: u32) -> (Vec<u8>, u32, u32) {
     let factor = factor.max(1);
+    let width_usize = width as usize;
+    let height_usize = height as usize;
+    let stride = match width_usize.checked_mul(4) {
+        Some(stride) => stride,
+        None => return (Vec::new(), 0, 0),
+    };
+    let needed = match height_usize.checked_mul(stride) {
+        Some(needed) => needed,
+        None => return (Vec::new(), 0, 0),
+    };
+    if src.len() < needed {
+        return (Vec::new(), 0, 0);
+    }
     if factor == 1 {
         return (src.to_vec(), width, height);
     }
     let out_width = width.div_ceil(factor).max(1);
     let out_height = height.div_ceil(factor).max(1);
-    let mut out = vec![0u8; out_width as usize * out_height as usize * 4];
+    let out_len = match (out_width as usize)
+        .checked_mul(out_height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+    {
+        Some(len) => len,
+        None => return (Vec::new(), 0, 0),
+    };
+    let mut out = vec![0u8; out_len];
     for out_y in 0..out_height {
         for out_x in 0..out_width {
             let mut sum = [0u64; 4];
             let mut count = 0u64;
-            let y0 = out_y * factor;
-            let y1 = (y0 + factor).min(height);
-            let x0 = out_x * factor;
-            let x1 = (x0 + factor).min(width);
+            let y0 = out_y.saturating_mul(factor);
+            let y1 = y0.saturating_add(factor).min(height);
+            let x0 = out_x.saturating_mul(factor);
+            let x1 = x0.saturating_add(factor).min(width);
             for y in y0..y1 {
+                let row = y as usize * stride;
                 for x in x0..x1 {
-                    let index = (y * width + x) as usize * 4;
+                    let index = row + x as usize * 4;
                     for channel in 0..4 {
                         sum[channel] += u64::from(src[index + channel]);
                     }
                     count += 1;
                 }
             }
-            let out_index = (out_y * out_width + out_x) as usize * 4;
+            let out_index = (out_y as usize * out_width as usize + out_x as usize) * 4;
             for channel in 0..4 {
                 out[out_index + channel] = (sum[channel] / count.max(1)) as u8;
             }
@@ -170,7 +208,16 @@ pub(crate) fn blur_panel_regions(
     {
         return Vec::new();
     }
+    let needed = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4));
+    if needed.is_none_or(|needed| pixels.len() < needed) {
+        return Vec::new();
+    }
     let mut images = Vec::with_capacity(panels.len());
+    let scale64 = f64::from(scale);
+    let max_w = f64::from(width);
+    let max_h = f64::from(height);
     for panel in panels {
         if !panel.x.is_finite()
             || !panel.y.is_finite()
@@ -181,10 +228,14 @@ pub(crate) fn blur_panel_regions(
         {
             continue;
         }
-        let left = (panel.x * scale).floor().max(0.0) as u32;
-        let top = (panel.y * scale).floor().max(0.0) as u32;
-        let right = ((panel.x + panel.width) * scale).ceil().min(width as f32) as u32;
-        let bottom = ((panel.y + panel.height) * scale).ceil().min(height as f32) as u32;
+        let left = (f64::from(panel.x) * scale64).floor().clamp(0.0, max_w) as u32;
+        let top = (f64::from(panel.y) * scale64).floor().clamp(0.0, max_h) as u32;
+        let right = ((f64::from(panel.x) + f64::from(panel.width)) * scale64)
+            .ceil()
+            .clamp(0.0, max_w) as u32;
+        let bottom = ((f64::from(panel.y) + f64::from(panel.height)) * scale64)
+            .ceil()
+            .clamp(0.0, max_h) as u32;
         let (crop, crop_width, crop_height) =
             crop_rgba(pixels, width, height, (left, top, right, bottom));
         if crop.is_empty() {
@@ -303,5 +354,44 @@ mod safety_tests {
             radius: 4,
         };
         assert!(blur_panel_regions(&[0; 16], 2, 2, &[panel], 1.0).is_empty());
+    }
+
+    #[test]
+    fn crop_and_downsample_reject_short_buffers_without_panicking() {
+        assert_eq!(crop_rgba(&[0; 8], 4, 4, (0, 0, 4, 4)), (Vec::new(), 0, 0));
+        assert_eq!(downsample_rgba(&[0; 8], 4, 4, 2), (Vec::new(), 0, 0));
+        assert_eq!(crop_rgba(&[0; 64], 4, 4, (2, 2, 4, 4)).1, 2);
+    }
+
+    #[test]
+    fn blur_panel_regions_rejects_short_frame_and_clamps_out_of_bounds_panels() {
+        let panel = crate::widgets::BackdropBlurBounds {
+            id: crate::view::ViewId(1),
+            x: 0.0,
+            y: 0.0,
+            width: 4.0,
+            height: 4.0,
+            radius: 4,
+        };
+        // 4x4 RGBA needs 64 bytes; a short frame must produce no panics or images.
+        assert!(blur_panel_regions(&[0; 16], 4, 4, &[panel.clone()], 1.0).is_empty());
+
+        // A panel far outside the frame clamps to an empty crop.
+        let far = crate::widgets::BackdropBlurBounds {
+            id: crate::view::ViewId(2),
+            x: 1.0e30,
+            y: 1.0e30,
+            width: 4.0,
+            height: 4.0,
+            radius: 4,
+        };
+        let frame = vec![255u8; 4 * 4 * 4];
+        assert!(blur_panel_regions(&frame, 4, 4, &[far], 1.0).is_empty());
+
+        // A fully in-bounds panel still produces one image.
+        let images = blur_panel_regions(&frame, 4, 4, &[panel], 1.0);
+        assert_eq!(images.len(), 1);
+        let (_, image) = &images[0];
+        assert!(image.width > 0 && image.height > 0);
     }
 }

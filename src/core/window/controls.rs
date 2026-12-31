@@ -434,6 +434,9 @@ impl<A: App> AmeApplication<A> {
         } = ctx;
         widgets.invalidate_paint_cache();
         let mut scratch = vello::Scene::new();
+        // Layers queued for the main frame must not be consumed (and lost) by
+        // the auxiliary offscreen capture render below.
+        let saved_hdr_layers = engine.take_pending_hdr_layers();
         widgets.set_backdrop_skip_pass(true);
         let mut capture_record_ms = 0.0;
         let capture_result = {
@@ -460,6 +463,7 @@ impl<A: App> AmeApplication<A> {
             )
         };
         widgets.set_backdrop_skip_pass(false);
+        let capture_layers = engine.take_pending_hdr_layers();
         let blur_bounds = widgets.take_backdrop_blur_bounds();
         let glass_bounds = widgets.collect_liquid_glass_bounds(tree);
         if capture_result.is_ok() && (!blur_bounds.is_empty() || !glass_bounds.is_empty()) {
@@ -469,7 +473,10 @@ impl<A: App> AmeApplication<A> {
             crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);
             let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
             let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
-            if let Ok(image) = crate::widgets::render_scene_offscreen(
+            let mut capture_all = saved_hdr_layers.clone();
+            capture_all.extend(capture_layers);
+            engine.restore_pending_hdr_layers(capture_all);
+            let captured = crate::widgets::render_scene_offscreen(
                 device,
                 queue,
                 engine,
@@ -477,7 +484,9 @@ impl<A: App> AmeApplication<A> {
                 physical_w,
                 physical_h,
                 theme.background,
-            ) {
+            );
+            engine.restore_pending_hdr_layers(saved_hdr_layers.clone());
+            if let Ok(image) = captured {
                 if !blur_bounds.is_empty() {
                     let images = crate::widgets::backdrop_blur::blur_panel_regions(
                         image.as_raw(),
@@ -500,6 +509,7 @@ impl<A: App> AmeApplication<A> {
                 }
             }
         }
+        engine.restore_pending_hdr_layers(saved_hdr_layers);
         widgets.invalidate_paint_cache();
     }
 

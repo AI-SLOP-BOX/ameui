@@ -392,6 +392,7 @@ impl Engine {
         } else {
             scene
         };
+        let layers = std::mem::take(&mut self.pending_hdr_layers);
         self.renderer.render_to_texture(
             device,
             queue,
@@ -404,7 +405,6 @@ impl Engine {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
-        let layers = std::mem::take(&mut self.pending_hdr_layers);
         if !layers.is_empty() {
             let overlay = self
                 .hdr_overlay
@@ -436,6 +436,22 @@ impl Engine {
     /// atlas: a GPU pass tone-maps it straight onto the render target.
     pub fn queue_hdr_layer(&mut self, layer: crate::core::hdr_overlay::HdrOverlayLayer) {
         self.pending_hdr_layers.push(layer);
+    }
+
+    /// Removes the queued HDR layers without rendering them. Used by passes
+    /// that render an auxiliary offscreen scene and must leave the main
+    /// frame's queued layers untouched.
+    pub fn take_pending_hdr_layers(&mut self) -> Vec<crate::core::hdr_overlay::HdrOverlayLayer> {
+        std::mem::take(&mut self.pending_hdr_layers)
+    }
+
+    /// Puts back layers previously removed by [`Self::take_pending_hdr_layers`],
+    /// replacing whatever a nested render may have left queued.
+    pub fn restore_pending_hdr_layers(
+        &mut self,
+        layers: Vec<crate::core::hdr_overlay::HdrOverlayLayer>,
+    ) {
+        self.pending_hdr_layers = layers;
     }
 
     /// Registers a host-rendered texture as a Vello image resource.

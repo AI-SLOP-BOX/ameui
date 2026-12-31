@@ -12,6 +12,13 @@ pub fn render_scene_offscreen(
     if width == 0 || height == 0 {
         return Err("offscreen render dimensions must be non-zero".to_owned());
     }
+    let limits = device.limits();
+    if width > limits.max_texture_dimension_2d || height > limits.max_texture_dimension_2d {
+        return Err(format!(
+            "offscreen render dimensions {width}x{height} exceed the device limit {}",
+            limits.max_texture_dimension_2d
+        ));
+    }
     let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
         label: Some("ame-ui backdrop blur capture"),
         size: vello::wgpu::Extent3d {
@@ -57,9 +64,18 @@ fn read_snapshot_texture_to_vec(
     let total_bytes = (row_bytes as usize)
         .checked_mul(height as usize)
         .ok_or_else(|| "offscreen readback byte size overflow".to_owned())?;
+    let buffer_size = u64::from(padded)
+        .checked_mul(u64::from(height))
+        .ok_or_else(|| "offscreen readback buffer size overflow".to_owned())?;
+    if buffer_size > device.limits().max_buffer_size {
+        return Err(format!(
+            "offscreen readback buffer of {buffer_size} bytes exceeds the device limit {}",
+            device.limits().max_buffer_size
+        ));
+    }
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("ame-ui backdrop blur readback"),
-        size: u64::from(padded) * u64::from(height),
+        size: buffer_size,
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
@@ -103,6 +119,15 @@ fn read_snapshot_texture_to_vec(
     let data = slice
         .get_mapped_range()
         .map_err(|error| format!("capture map failed: {error}"))?;
+    let expected_mapped = (padded as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(|| "offscreen readback mapped size overflow".to_owned())?;
+    if data.len() < expected_mapped {
+        return Err(format!(
+            "offscreen readback mapped {} bytes, expected at least {expected_mapped}",
+            data.len()
+        ));
+    }
     let mut out = Vec::with_capacity(total_bytes);
     for row in 0..height as usize {
         let start = row * padded as usize;
@@ -185,8 +210,13 @@ where
         &inner_scene,
         Some(vello::kurbo::Affine::scale(f64::from(scale_factor))),
     );
-    let phys_w = ((width as f32) * scale_factor).round().max(1.0) as u32;
-    let phys_h = ((height as f32) * scale_factor).round().max(1.0) as u32;
+    let phys_w_f = f64::from(width) * f64::from(scale_factor);
+    let phys_h_f = f64::from(height) * f64::from(scale_factor);
+    if phys_w_f > f64::from(u32::MAX) || phys_h_f > f64::from(u32::MAX) {
+        return Err("offscreen canvas physical dimensions overflow u32".to_owned());
+    }
+    let phys_w = phys_w_f.round().max(1.0) as u32;
+    let phys_h = phys_h_f.round().max(1.0) as u32;
     render_scene_offscreen(
         device,
         queue,
@@ -213,6 +243,32 @@ mod tests {
         save_png_rgba(2, 2, &pixels, &out).expect("writes 2x2 PNG");
         assert!(out.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn render_scene_offscreen_rejects_dimensions_over_the_device_limit() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let mut engine = crate::core::engine::Engine::new(device).expect("engine builds");
+        let limit = device.limits().max_texture_dimension_2d;
+        let too_wide = limit.saturating_add(1);
+        let result = render_scene_offscreen(
+            device,
+            queue,
+            &mut engine,
+            &vello::Scene::new(),
+            too_wide,
+            1,
+            vello::peniko::Color::BLACK,
+        );
+        assert!(
+            result.is_err(),
+            "oversized capture must return Err, not panic"
+        );
     }
 
     #[test]
