@@ -1,7 +1,7 @@
 //! Content-selection state machine (REQ-384 phase 2d).
 //!
 //! Explains the historical selection semantics that are currently spread
-//! across `TextField`/`TextArea` (`src/widgets/text_edit/selection.rs`) and
+//! across `TextField`/`TextArea` (`src/widgets/text_edit/part04.rs`) and
 //! table/list selection dispatch:
 //!
 //! - `Idle` — no selection in progress (or committed/cancelled).
