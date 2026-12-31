@@ -76,16 +76,23 @@ fn word_selection_range(value: &str, cursor: usize) -> std::ops::Range<usize> {
         cursor
     };
     let mut fallback = None;
+    let mut word_ending_at_probe = None;
     for (start, segment) in value.split_word_bound_indices() {
         let end = start + segment.len();
-        if probe < start || probe >= end {
-            continue;
+        let is_word = segment.chars().any(char::is_alphanumeric);
+        if probe >= start && probe < end {
+            if is_word {
+                return start..end;
+            }
+            fallback = Some(start..end);
+            break;
         }
-        if segment.chars().any(char::is_alphanumeric) {
-            return start..end;
+        if is_word && end == probe {
+            word_ending_at_probe = Some(start..end);
         }
-        fallback = Some(start..end);
-        break;
+    }
+    if let Some(range) = word_ending_at_probe {
+        return range;
     }
     fallback.unwrap_or_else(|| {
         value
@@ -104,4 +111,24 @@ fn line_selection_range(value: &str, cursor: usize) -> std::ops::Range<usize> {
         .find('\n')
         .map_or(value.len(), |index| cursor + index + 1);
     start..end
+}
+
+#[cfg(test)]
+mod word_selection_tests {
+    use super::*;
+
+    #[test]
+    fn word_selection_at_word_end_selects_the_preceding_word() {
+        assert_eq!(word_selection_range("alpha beta", 5), 0..5);
+        assert_eq!(word_selection_range("alpha beta", 4), 0..5);
+        assert_eq!(word_selection_range("alpha beta", 6), 6..10);
+    }
+
+    #[test]
+    fn word_selection_keeps_combining_clusters_whole() {
+        let text = "e\u{301}clair";
+        let end = "e\u{301}clair".len();
+        assert_eq!(word_selection_range(text, "e\u{301}".len()), 0..end);
+        assert_eq!(word_selection_range(text, end), 0..end);
+    }
 }

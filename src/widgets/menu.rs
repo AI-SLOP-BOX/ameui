@@ -106,9 +106,13 @@ impl WidgetRenderer {
         let mut next = state.get();
         next.query = filtered;
         next.selected = 0;
+        let query_changed = next != state.get();
+        let cleared_preedit = !self.palette_preedit.is_empty();
         self.palette_preedit.clear();
-        if next != state.get() {
+        if query_changed {
             state.set(next);
+        }
+        if cleared_preedit || query_changed {
             self.invalidate_paint_cache();
         }
         true

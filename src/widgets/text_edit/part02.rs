@@ -319,6 +319,9 @@ impl WidgetRenderer {
     /// The focused field's identity path, for focus-change transition checks.
     /// Focus a text field by structural identity (used by hosts and tests).
     pub fn set_focused_text_field(&mut self, identity: Option<crate::view::NodePath>) {
+        if self.focused_text_field != identity {
+            self.blur_focused_text_field_for(identity.as_ref());
+        }
         self.focused_text_field = identity;
     }
 

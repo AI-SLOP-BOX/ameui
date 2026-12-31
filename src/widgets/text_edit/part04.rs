@@ -43,6 +43,9 @@ impl WidgetRenderer {
                     false
                 }
             });
+            if text.is_empty() {
+                return None;
+            }
             if !ranges.is_empty() {
                 let cursor = ranges[0].start + text.len();
                 field.editor.update(|editor| {
@@ -199,17 +202,33 @@ impl WidgetRenderer {
             return None;
         }
         if let Some(ranges) = field.editor.get().block_selection {
-            let rows = ranges
-                .iter()
+            let mut ranges = ranges
+                .into_iter()
                 .filter(|range| {
-                    range.start < range.end
+                    range.start <= range.end
                         && range.end <= field.value.len()
                         && field.value.is_char_boundary(range.start)
                         && field.value.is_char_boundary(range.end)
                 })
+                .collect::<Vec<_>>();
+            ranges.sort_by_key(|range| (range.start, range.end));
+            let mut prev_end = 0usize;
+            ranges.retain(|range| {
+                if range.start >= prev_end {
+                    prev_end = range.end;
+                    true
+                } else {
+                    false
+                }
+            });
+            if !ranges.iter().any(|range| range.start < range.end) {
+                return None;
+            }
+            let rows = ranges
+                .iter()
                 .map(|range| field.value[range.clone()].to_owned())
                 .collect::<Vec<_>>();
-            return (!rows.is_empty()).then(|| rows.join("\n"));
+            return Some(rows.join("\n"));
         }
         let (start, end) = selection_range(&field.editor.get(), &field.value);
         (start != end).then(|| field.value[start..end].to_owned())
@@ -227,6 +246,7 @@ impl WidgetRenderer {
         field.editor.update(|editor| {
             if let Some(ranges) = editor.block_selection.take() {
                 editor.block_selection_anchor = None;
+                editor.preferred_x = None;
                 let mut ranges = ranges
                     .into_iter()
                     .filter(|range| {
@@ -295,6 +315,9 @@ impl WidgetRenderer {
             next_value.replace_range(start..end, "");
             editor.cursor = start;
             editor.anchor = start;
+            editor.preferred_x = None;
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.preedit.clear();
             editor.preedit_cursor = None;
             editor.last_insert = None;
