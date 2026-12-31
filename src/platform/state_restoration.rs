@@ -200,9 +200,19 @@ fn web_save_state(bytes: &[u8]) -> Result<(), String> {
         .map_err(|_| "could not persist state to sessionStorage".to_string())
 }
 
+fn decode_web_restoration_state(encoded: &str) -> Result<Vec<u8>, String> {
+    use base64::Engine as _;
+    let max_encoded = (MAX_STATE_RESTORATION_BYTES / 3 + 1) * 4;
+    if encoded.len() > max_encoded {
+        return Err("stored restoration state exceeds size limit".to_string());
+    }
+    base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|_| "stored restoration state is not valid base64".to_string())
+}
+
 #[cfg(target_arch = "wasm32")]
 fn web_load_state() -> Result<Option<Vec<u8>>, String> {
-    use base64::Engine as _;
     let Some(window) = web_sys::window() else {
         return Ok(None);
     };
@@ -216,10 +226,7 @@ fn web_load_state() -> Result<Option<Vec<u8>>, String> {
     let Some(encoded) = stored else {
         return Ok(None);
     };
-    base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .map(Some)
-        .map_err(|_| "stored restoration state is not valid base64".to_string())
+    decode_web_restoration_state(&encoded).map(Some)
 }
 
 impl StateRestorationBackend for NativeStateRestorationBackend {
