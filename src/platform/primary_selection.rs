@@ -231,7 +231,9 @@ pub(crate) fn selection_failure_is_empty(stderr: &str) -> bool {
         "no display",
     ];
     let lower = stderr.to_ascii_lowercase();
-    !ENVIRONMENT_ERRORS.iter().any(|needle| lower.contains(needle))
+    !ENVIRONMENT_ERRORS
+        .iter()
+        .any(|needle| lower.contains(needle))
 }
 
 #[cfg(test)]

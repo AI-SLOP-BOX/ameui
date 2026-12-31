@@ -121,7 +121,12 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
             } else {
                 jni_str!("clearFlags")
             };
-            env.call_method(&window, method, jni_sig!("(I)V"), &[JValue::Int(FLAG_SECURE)])?;
+            env.call_method(
+                &window,
+                method,
+                jni_sig!("(I)V"),
+                &[JValue::Int(FLAG_SECURE)],
+            )?;
             Ok(())
         })();
         if result.is_err() {
@@ -171,7 +176,8 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         let _: () = unsafe { msg_send![window, addSubview: view] };
         Ok(())
     } else {
-        let view: *mut AnyObject = unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
+        let view: *mut AnyObject =
+            unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
         if !view.is_null() {
             let _: () = unsafe { msg_send![view, removeFromSuperview] };
         }
@@ -179,7 +185,12 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "ios",
+    target_os = "android"
+)))]
 fn native_set_content_protected(_protected: bool) -> Result<(), String> {
     Err("content protection is not supported on this platform".to_string())
 }
