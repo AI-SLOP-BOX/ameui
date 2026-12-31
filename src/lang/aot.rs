@@ -437,10 +437,17 @@ pub fn emit_bytecode_amec(runtime: &AmeRuntime) -> Result<Vec<u8>, Diagnostic> {
         message: format!("could not serialize .amec payload: {error}"),
         related: Vec::new(),
     })?;
+    let header_len = u32::try_from(header_json.len()).map_err(|_| Diagnostic {
+        source: "<ame build --target bytecode>".to_owned(),
+        line: 1,
+        column: 1,
+        message: "could not serialize .amec header: header exceeds 4 GiB".to_owned(),
+        related: Vec::new(),
+    })?;
     let mut out = Vec::with_capacity(4 + 4 + 4 + header_json.len() + tree_json.len());
     out.extend_from_slice(AMEC_MAGIC);
     out.extend_from_slice(&AMEC_VERSION.to_le_bytes());
-    out.extend_from_slice(&(header_json.len() as u32).to_le_bytes());
+    out.extend_from_slice(&header_len.to_le_bytes());
     out.extend_from_slice(&header_json);
     out.extend_from_slice(&tree_json);
     Ok(out)
@@ -535,20 +542,36 @@ pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
             })
         }
     };
-    let header = AmecHeader {
-        app: header_field("app")?.as_str().unwrap_or_default().to_owned(),
-        title: header_field("title")?
+    let string_field = |name: &str| -> Result<String, Diagnostic> {
+        header_field(name)?
             .as_str()
-            .unwrap_or_default()
-            .to_owned(),
+            .map(str::to_owned)
+            .ok_or_else(|| Diagnostic {
+                source: "<amec artifact>".to_owned(),
+                line: 1,
+                column: 1,
+                message: format!(".amec header `{name}` must be a JSON string"),
+                related: Vec::new(),
+            })
+    };
+    let theme = string_field("theme")?;
+    if theme != "light" && theme != "dark" {
+        return Err(Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!(".amec header `theme` must be `light` or `dark`, got `{theme}`"),
+            related: Vec::new(),
+        });
+    }
+    let header = AmecHeader {
+        app: string_field("app")?,
+        title: string_field("title")?,
         width: dimension("width")?,
         height: dimension("height")?,
         min_width: dimension("min_width")?,
         min_height: dimension("min_height")?,
-        theme: header_field("theme")?
-            .as_str()
-            .unwrap_or("light")
-            .to_owned(),
+        theme,
         theme_tokens: header
             .get("theme_tokens")
             .and_then(crate::theme::Theme::from_json),

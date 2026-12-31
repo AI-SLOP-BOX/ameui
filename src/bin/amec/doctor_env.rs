@@ -185,6 +185,17 @@ pub(super) fn run_env(args: &[String]) -> Result<(), String> {
         }
     }
 
+    const KNOWN_TARGET_FILTERS: &[&str] =
+        &["all", "android", "ios", "macos", "linux", "windows", "web"];
+    if let Some(unknown) = enabled_targets
+        .iter()
+        .find(|target| !KNOWN_TARGET_FILTERS.contains(&target.as_str()))
+    {
+        return Err(format!(
+            "unknown doctor --env target `{unknown}`; use all, android, ios, macos, linux, windows, or web"
+        ));
+    }
+
     let checks = evaluate_checks(&|program, args| probe_version(program, args));
     let checks: Vec<Value> = checks
         .into_iter()
@@ -265,5 +276,12 @@ mod tests {
     fn rejects_unknown_flags() {
         assert!(run_env(&["--bogus".to_string()]).is_err());
         assert!(run_env(&["--format".to_string()]).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_target_filter() {
+        let err = run_env(&["--target".to_string(), "bogus".to_string()]).unwrap_err();
+        assert!(err.contains("unknown doctor --env target `bogus`"), "{err}");
+        assert!(run_env(&["--target".to_string(), "android".to_string()]).is_ok());
     }
 }
