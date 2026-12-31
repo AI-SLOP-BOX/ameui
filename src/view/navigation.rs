@@ -392,7 +392,7 @@ pub fn TreeView(
         let depth = item.depth;
         let has_children = item.has_children;
         let expanded = item.expanded;
-        let indent_width = (item.depth as u32) * 16;
+        let indent_width = (item.depth.max(0) as u32).saturating_mul(16);
 
         let mut row_items = Vec::new();
         if indent_width > 0 {
