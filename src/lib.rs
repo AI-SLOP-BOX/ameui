@@ -227,7 +227,9 @@ pub mod inspect_hud;
 // `AmeRuntime::reload_preserving_state` swap API (bindings carry active tabs,
 // scroll offsets and in-progress text across a recompile). The pure policy and
 // the method are pinned here; no host file-watch path calls the method yet.
+pub mod devtools_protocol;
 pub mod hot_reload;
+pub mod web_host_bridge;
 pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;

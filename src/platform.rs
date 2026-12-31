@@ -561,3 +561,16 @@ mod secure_store_native;
 pub use secure_store_native::*;
 mod webrtc;
 pub use webrtc::*;
+
+mod preferences;
+pub use preferences::*;
+mod smart_home;
+pub use smart_home::*;
+mod car_platform;
+pub use car_platform::*;
+mod wallet_pass;
+pub use wallet_pass::*;
+mod tracking_transparency;
+pub use tracking_transparency::*;
+mod vpn;
+pub use vpn::*;

@@ -19,7 +19,10 @@ pub(super) fn usage() -> &'static str {
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--env") {
-        let remaining: Vec<String> = args.into_iter().filter(|arg| arg != "--env").collect();
+        let remaining: Vec<String> = args
+            .into_iter()
+            .filter(|arg| arg != "--env")
+            .collect();
         return crate::doctor_env::run_env(&remaining);
     }
     let mut format = "text".to_owned();
@@ -62,6 +65,25 @@ pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     files.dedup();
     if files.is_empty() {
         return Err("no .ame files found".to_owned());
+    }
+
+    // #2664: validate plugin manifests declared beside the checked sources.
+    let mut checked_plugin_dirs = std::collections::BTreeSet::new();
+    for file in &files {
+        let Some(dir) = file.parent() else {
+            continue;
+        };
+        if !checked_plugin_dirs.insert(dir.to_path_buf()) {
+            continue;
+        }
+        let manifests = super::plugin_manifest::load_plugin_manifests_for_source(
+            file.to_string_lossy().as_ref(),
+        )
+        .map_err(|error| error.to_string())?;
+        if !manifests.is_empty() {
+            super::plugin_manifest::merge_manifests(&manifests)
+                .map_err(|error| error.to_string())?;
+        }
     }
 
     let started = Instant::now();
