@@ -522,3 +522,71 @@ fn canvas_blit_rgba_region_crops_scales_and_validates() {
         ame_canvas_free(canvas);
     }
 }
+
+#[test]
+fn canvas_submit_commands_rejects_misaligned_and_oversized_pointer_ranges() {
+    unsafe {
+        let canvas = ame_canvas_new(4, 4);
+        assert!(!canvas.is_null());
+        let backing = [
+            AmeDrawCmd {
+                kind: AME_DRAW_RECT,
+                color_rgba: 0xFF00_00FF,
+                p: [0.0, 0.0, 4.0, 4.0, 0.0, 0.0],
+            },
+            AmeDrawCmd {
+                kind: AME_DRAW_RECT,
+                color_rgba: 0x00FF_00FF,
+                p: [0.0, 0.0, 4.0, 4.0, 0.0, 0.0],
+            },
+        ];
+        let misaligned = (backing.as_ptr() as *const u8).add(1).cast::<AmeDrawCmd>();
+        assert_eq!(ame_canvas_submit_commands(canvas, misaligned, 1), 0);
+        assert_eq!(
+            ame_canvas_submit_commands(canvas, backing.as_ptr(), usize::MAX),
+            0
+        );
+        assert_eq!(ame_canvas_submit_commands(canvas, backing.as_ptr(), 1), 1);
+        assert_eq!(ame_canvas_command_count(canvas), 1);
+        ame_canvas_free(canvas);
+    }
+}
+
+#[test]
+fn canvas_pathological_dash_and_dot_spans_terminate_and_clip() {
+    unsafe {
+        let canvas = ame_canvas_new(32, 8);
+        assert!(!canvas.is_null());
+        assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+        let cmds = [
+            AmeDrawCmd {
+                kind: AME_DRAW_DASHED_LINE,
+                color_rgba: 0xFFFF_FFFF,
+                p: [-1.0e30, 2.5, 1.0e30, 2.5, 1.0, 1.0],
+            },
+            AmeDrawCmd {
+                kind: AME_DRAW_DOTTED_LINE,
+                color_rgba: 0xFFFF_FFFF,
+                p: [-1.0e30, 6.5, 1.0e30, 6.5, 1.0, 2.0],
+            },
+        ];
+        assert_eq!(
+            ame_canvas_submit_commands(canvas, cmds.as_ptr(), cmds.len()),
+            1
+        );
+        assert_eq!(ame_canvas_command_count(canvas), 2);
+
+        let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+        let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+        let buf = std::slice::from_raw_parts(ptr, len);
+        let row_painted = |row: usize| {
+            (0..32).any(|x| {
+                let i = (row * 32 + x) * 4;
+                buf[i..i + 4] == [255, 255, 255, 255]
+            })
+        };
+        assert!(row_painted(2));
+        assert!(row_painted(6));
+        ame_canvas_free(canvas);
+    }
+}
