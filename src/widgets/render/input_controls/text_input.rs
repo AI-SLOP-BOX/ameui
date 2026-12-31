@@ -89,7 +89,7 @@ impl WidgetRenderer {
             f64::from(y + bounds.size.height),
             theme.input_radius,
         );
-        if focused {
+        if focused && !borderless {
             let ring = RoundedRect::new(
                 f64::from(x - 2.0),
                 f64::from(y - 2.0),
