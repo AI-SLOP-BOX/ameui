@@ -10,6 +10,7 @@
 
 use crate::platform::{
     PreferencesBackend, PreferencesError, PreferencesValue, validate_preferences_key,
+    validate_preferences_value,
 };
 use std::collections::BTreeMap;
 
@@ -195,6 +196,7 @@ impl<S: WebKeyValueStore> PreferencesBackend for WebPreferencesBackend<S> {
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
         validate_preferences_key(key)?;
+        validate_preferences_value(&value)?;
         self.store.set_item(key, &encode_web_preference(&value))
     }
 
@@ -546,6 +548,20 @@ mod tests {
         backend.clear().unwrap();
         assert!(backend.keys().unwrap().is_empty());
         assert!(backend.get("bad\u{7}key").is_err());
+    }
+
+    #[test]
+    fn web_preferences_rejects_non_finite_floats() {
+        let backend = WebPreferencesBackend::new(MemoryWebStore::new());
+        backend.set("ok", PreferencesValue::F64(1.5)).unwrap();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(matches!(
+                backend.set("bad", PreferencesValue::F64(bad)),
+                Err(PreferencesError::InvalidValue(_))
+            ));
+        }
+        assert_eq!(backend.get("ok").unwrap(), Some(PreferencesValue::F64(1.5)));
+        assert_eq!(backend.get("bad").unwrap(), None);
     }
 
     #[test]
