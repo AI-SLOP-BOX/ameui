@@ -329,9 +329,17 @@ impl WidgetRenderer {
         let font_family = family_override
             .map(str::to_owned)
             .or_else(|| self.font_family.clone());
-        let mut builder =
-            self.parley_layout_cx
-                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        let shaped_text = if max_width.is_some() {
+            super::kinsoku::kinsoku_bind(text)
+        } else {
+            std::borrow::Cow::Borrowed(text)
+        };
+        let mut builder = self.parley_layout_cx.ranged_builder(
+            &mut self.parley_font_cx,
+            shaped_text.as_ref(),
+            1.0,
+            true,
+        );
         builder.push_default(parley::style::FontFamily::named(
             font_family.as_deref().unwrap_or(DEFAULT_UI_FONT_FAMILY),
         ));
@@ -345,7 +353,7 @@ impl WidgetRenderer {
                 parley::style::OverflowWrap::BreakWord,
             ));
         }
-        let mut layout = builder.build(text);
+        let mut layout = builder.build(shaped_text.as_ref());
         layout.break_all_lines(max_width.map(|w| w.max(1.0)));
         (
             layout.width().max(1.0),
