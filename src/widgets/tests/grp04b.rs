@@ -520,6 +520,36 @@ fn japanese_kinsoku_glues_prohibited_line_starts() {
     // Text without prohibited chars is left untouched (borrowed, no copy).
     let plain = "日本語の折り返しテスト";
     assert!(matches!(kinsoku_bind(plain), Cow::Borrowed(_)));
+
+    // Wrapped measurements with tracking or a family override must bind
+    // kinsoku exactly like the paint path: with a one-glyph-wide box, "あ。"
+    // stays on one line instead of leaving the punctuation alone on line two.
+    let mut renderer = WidgetRenderer::new();
+    let bound = kinsoku_bind("あ。");
+    let (_, expected) = renderer.measure_text_spaced(bound.as_ref(), 16.0, 0.5, None, Some(18.0));
+    let (_, tracked) = renderer.measure_text_spaced("あ。", 16.0, 0.5, None, Some(18.0));
+    assert!(
+        (tracked - expected).abs() < 0.5,
+        "tracked wrapped measurement must bind kinsoku: {tracked} vs {expected}"
+    );
+    let (_, expected_override) = renderer.measure_text_spaced(
+        bound.as_ref(),
+        16.0,
+        0.0,
+        Some(crate::widgets::DEFAULT_UI_FONT_FAMILY),
+        Some(18.0),
+    );
+    let (_, overridden) = renderer.measure_text_spaced(
+        "あ。",
+        16.0,
+        0.0,
+        Some(crate::widgets::DEFAULT_UI_FONT_FAMILY),
+        Some(18.0),
+    );
+    assert!(
+        (overridden - expected_override).abs() < 0.5,
+        "family-override wrapped measurement must bind kinsoku: {overridden} vs {expected_override}"
+    );
 }
 
 #[test]

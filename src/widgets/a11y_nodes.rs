@@ -45,7 +45,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             _ => Role::GenericContainer,
         },
         |role| match role {
-            AccessibilityRole::Group => Role::GenericContainer,
+            AccessibilityRole::Group => Role::Group,
             AccessibilityRole::Heading => Role::Heading,
             AccessibilityRole::Button => Role::Button,
             AccessibilityRole::Checkbox => Role::CheckBox,

@@ -88,7 +88,12 @@ impl<T> LocaleCatalogs<T> {
     /// `None` clears the preference and restores the default catalog.
     pub fn select(&mut self, raw: Option<&str>) -> Option<Locale> {
         if raw.is_none() {
-            self.configured = false;
+            if self.configured {
+                self.configured = false;
+                if self.inner.active_locale() != self.inner.default_locale() {
+                    let _ = self.inner.switch(&[]);
+                }
+            }
             return None;
         }
         let outcome = self.inner.switch(&preferred_locales(raw));
@@ -233,6 +238,32 @@ mod tests {
         assert_eq!(selection.select(None), None);
         assert!(!selection.is_configured());
         assert_eq!(selection.generation(), 2);
+    }
+
+    #[test]
+    fn clearing_host_preference_restores_the_default_catalog() {
+        let mut selection = LocaleCatalogs::new(
+            vec![
+                catalog("en", &[("greeting", "Hello")]),
+                catalog("ja-JP", &[("greeting", "こんにちは")]),
+            ],
+            locale("en"),
+        );
+        assert_eq!(selection.select(Some("ja")), Some(locale("ja-JP")));
+        assert_eq!(
+            selection.resolve("greeting").map(String::as_str),
+            Some("こんにちは")
+        );
+        assert_eq!(selection.select(None), None);
+        assert!(!selection.is_configured());
+        assert_eq!(selection.active_locale(), &locale("en"));
+        assert_eq!(
+            selection.resolve("greeting").map(String::as_str),
+            Some("Hello")
+        );
+        let generation = selection.generation();
+        assert_eq!(selection.select(None), None);
+        assert_eq!(selection.generation(), generation);
     }
 
     #[test]
