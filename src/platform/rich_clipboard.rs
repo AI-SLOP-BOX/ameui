@@ -121,7 +121,10 @@ pub fn rtf_to_plain_text(rtf: &str) -> String {
                             }
                         }
                         if i < bytes.len() && !matches!(bytes[i], b'\\' | b'{' | b'}') {
-                            i += 1;
+                            i += rtf
+                                .get(i..)
+                                .and_then(|tail| tail.chars().next())
+                                .map_or(1, char::len_utf8);
                         }
                     }
                     b'\n' | b'\r' => {
@@ -240,6 +243,7 @@ fn strip_tags_preserving_blocks(html: &str) -> String {
     while let Some(start) = rest.find('<') {
         out.push_str(&rest[..start]);
         let Some(end_rel) = rest[start..].find('>') else {
+            out.push_str(&rest[start..]);
             return out;
         };
         let tag = &rest[start + 1..start + end_rel];
@@ -273,12 +277,19 @@ fn strip_tags_preserving_blocks(html: &str) -> String {
 }
 
 fn decode_html_entities(text: &str) -> String {
+    const MAX_ENTITY_BODY_BYTES: usize = 32;
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(idx) = rest.find('&') {
         out.push_str(&rest[..idx]);
         let after = &rest[idx..];
-        if let Some(semi) = after.find(';') {
+        let body = &after[1..];
+        let scan_len = body.len().min(MAX_ENTITY_BODY_BYTES + 1);
+        let semi = body.as_bytes()[..scan_len]
+            .iter()
+            .position(|&byte| byte == b';')
+            .map(|end| end + 1);
+        if let Some(semi) = semi {
             let entity = &after[1..semi];
             let decoded = match entity {
                 "amp" => Some('&'),
@@ -345,6 +356,18 @@ fn powershell_single_quoted(path: &std::path::Path) -> String {
 
 /// Reads RTF from the native desktop clipboard (`Ok(None)` when no RTF is present).
 pub fn read_native_rtf() -> Result<Option<String>, String> {
+    let rtf = read_native_rtf_unbounded()?;
+    if let Some(payload) = &rtf {
+        validate_rich_payload_len(
+            RichClipboardKind::Rtf,
+            payload.len(),
+            MAX_RICH_CLIPBOARD_BYTES,
+        )?;
+    }
+    Ok(rtf)
+}
+
+fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSPasteboard, NSPasteboardTypeRTF};
@@ -694,6 +717,19 @@ mod tests {
             rtf_to_plain_text("{\\rtf1 \\'93quoted\\'94 \\'96 \\'80}"),
             "“quoted” – €"
         );
+    }
+
+    #[test]
+    fn plain_text_fallback_keeps_lone_less_than_and_bounds_entity_scans() {
+        assert_eq!(html_to_plain_text("2 < 3 & 4"), "2 < 3 & 4");
+        assert_eq!(html_to_plain_text("<p>a &amp; b</p>"), "a & b");
+        let many_ampersands = "&".repeat(4096);
+        assert_eq!(html_to_plain_text(&many_ampersands), many_ampersands);
+    }
+
+    #[test]
+    fn rtf_unicode_fallback_skips_a_whole_multibyte_character() {
+        assert_eq!(rtf_to_plain_text(r"{\rtf1 \u65あrest}"), "Arest");
     }
 
     #[test]

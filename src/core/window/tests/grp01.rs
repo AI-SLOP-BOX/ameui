@@ -424,3 +424,59 @@ fn copy_cut_and_paste_operate_on_the_focused_text_selection() {
         "Ame UI".to_owned(),
     )));
 }
+
+#[test]
+fn read_only_text_area_copies_through_the_clipboard_shortcut() {
+    let context = StateContext::default();
+    let built = View::TextArea(
+        crate::view::TextAreaView::new("read only selection", "Log").read_only(true),
+    )
+    .build()
+    .expect("view builds");
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(built.tree.clone()));
+    app.actions = built.actions;
+    app.widgets
+        .set_focused_text_field(Some(built.tree.root.identity.clone()));
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 360,
+                height: 160,
+            },
+            &mut context.view_state_store(),
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("field draws");
+    let primary =
+        if crate::platform::DesktopPlatform::current() == crate::platform::DesktopPlatform::MacOs {
+            KeyModifiers {
+                super_key: true,
+                ..Default::default()
+            }
+        } else {
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        };
+    assert_eq!(app.widgets.edit_key("a", primary), None);
+    app.clipboard = Some(Box::new(MemoryClipboard::default()));
+    assert!(app.handle_clipboard_shortcut("c", primary));
+    assert_eq!(
+        app.clipboard
+            .as_mut()
+            .unwrap()
+            .get_text()
+            .unwrap()
+            .as_deref(),
+        Some("read only selection")
+    );
+}
