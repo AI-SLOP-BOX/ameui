@@ -185,7 +185,10 @@ mod tests {
         assert!(hint.contains("search"), "unexpected hint: {hint}");
         assert!(options.iter().any(|name| name == "search"));
         let (_, hint, _) = classify("unknown Ame icon `zzzzzzzz`", "");
-        assert!(hint.contains("amec schema"), "unexpected fallback hint: {hint}");
+        assert!(
+            hint.contains("amec schema"),
+            "unexpected fallback hint: {hint}"
+        );
     }
 
     #[test]

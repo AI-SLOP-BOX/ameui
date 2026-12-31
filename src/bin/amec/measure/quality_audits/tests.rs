@@ -584,8 +584,7 @@ app QualityAuditProbe {
         width: 200,
         height: 120,
     };
-    let harness =
-        UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+    let harness = UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
     (harness, viewport)
 }
 
@@ -636,8 +635,7 @@ fn annotate_without_snapshot_returns_error() {
 fn no_jitter_reports_measurement_error_as_failure() {
     let (mut harness, _viewport) = simple_harness();
     let report = harness.measurement_report().unwrap();
-    let (assertion, passed) =
-        no_jitter_assertion(&report, Err("measurement failed".to_owned()));
+    let (assertion, passed) = no_jitter_assertion(&report, Err("measurement failed".to_owned()));
     assert!(!passed);
     assert_eq!(assertion["passed"], false);
     assert_eq!(assertion["error"], "measurement failed");

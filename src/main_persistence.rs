@@ -1,6 +1,6 @@
 use super::Todo;
 use std::{
-    fs::{self, OpenOptions},
+    fs,
     io::Write,
     path::{Path, PathBuf},
     sync::{
@@ -168,44 +168,8 @@ fn save_todos(path: &Path, todos: &[Todo]) {
     }
 }
 
-fn write_atomically(path: &Path, directory: &Path, data: &[u8]) -> std::io::Result<()> {
-    let file_name = path.file_name().unwrap_or_default().to_string_lossy();
-    let mut last_collision = None;
-    for _ in 0..16 {
-        let id = NEXT_SAVE_TEMP_ID.fetch_add(1, Ordering::Relaxed);
-        let temporary = directory.join(format!(".{file_name}.{}.{}.tmp", std::process::id(), id));
-        let file = match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-        {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                last_collision = Some(error);
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-
-        let result = (|| {
-            let mut file = file;
-            file.write_all(data)?;
-            file.sync_all()?;
-            replace_file(&temporary, path)?;
-            sync_directory(directory)?;
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-        return result;
-    }
-    Err(last_collision.unwrap_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "could not allocate a temporary save file",
-        )
-    }))
+fn write_atomically(path: &Path, _directory: &Path, data: &[u8]) -> std::io::Result<()> {
+    ame_ui::atomic_file::atomic_write(path, data)
 }
 
 #[cfg(not(windows))]

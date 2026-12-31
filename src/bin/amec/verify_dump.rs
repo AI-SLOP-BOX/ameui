@@ -92,7 +92,9 @@ fn evaluate_report(report: VerifyDumpReport) -> (serde_json::Value, Result<(), S
         failure_reasons.push(format!("{missing_glyphs} missing glyph(s)"));
     }
     if default_gap_count > 0 {
-        failure_reasons.push(format!("{default_gap_count} over-constrained default gap(s)"));
+        failure_reasons.push(format!(
+            "{default_gap_count} over-constrained default gap(s)"
+        ));
     }
     let passed = failure_reasons.is_empty();
     let summary = serde_json::json!({

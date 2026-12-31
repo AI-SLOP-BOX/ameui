@@ -723,7 +723,10 @@ mod tests {
         }]);
         let summary = summarize_measurement_output(&output);
         assert_eq!(summary["passed"], false);
-        assert_eq!(summary["viewports"][0]["focus_order_probe"]["passed"], false);
+        assert_eq!(
+            summary["viewports"][0]["focus_order_probe"]["passed"],
+            false
+        );
         let compact = compact_measurement_output(&output);
         assert_eq!(compact["passed"], false);
     }
@@ -739,7 +742,10 @@ mod tests {
         }]);
         let summary = summarize_measurement_output(&output);
         assert_eq!(summary["passed"], false);
-        assert_eq!(summary["viewports"][0]["target_state_assertions"][0]["passed"], false);
+        assert_eq!(
+            summary["viewports"][0]["target_state_assertions"][0]["passed"],
+            false
+        );
         let compact = compact_measurement_output(&output);
         assert_eq!(compact["passed"], false);
     }

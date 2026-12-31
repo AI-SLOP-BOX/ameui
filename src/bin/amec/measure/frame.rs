@@ -580,7 +580,10 @@ mod tests {
             region_color_failed: true,
             ..Default::default()
         };
-        assert_eq!(failures.failed_names(), vec!["assert_region_color".to_owned()]);
+        assert_eq!(
+            failures.failed_names(),
+            vec!["assert_region_color".to_owned()]
+        );
     }
 
     #[test]
