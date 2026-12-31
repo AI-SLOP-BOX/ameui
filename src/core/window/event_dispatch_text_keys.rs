@@ -337,4 +337,48 @@ impl<A: App> AmeApplication<A> {
             }
         }
     }
+
+    /// Replays a soft-keyboard backspace from a host text-input overlay.
+    ///
+    /// winit has no IME event for deletion, so the Android overlay bridge
+    /// forwards the key through the same text-edit path as a hardware
+    /// `Backspace` key press.
+    pub(crate) fn dispatch_platform_backspace(&mut self, event_loop: Option<&ActiveEventLoop>) {
+        let modifiers = KeyModifiers::default();
+        self.dispatch_text_and_overlay_key_event(
+            event_loop,
+            &AmeEvent::Key {
+                key: "Named(Backspace)".to_owned(),
+                pressed: true,
+                repeat: false,
+                modifiers,
+            },
+        );
+        if self.ime_composing {
+            return;
+        }
+        let host_undo = self.app.integrates_text_edit_undo();
+        self.widgets.set_host_text_undo_enabled(host_undo);
+        if let Some((id, value)) = self.widgets.edit_key("Named(Backspace)", modifiers) {
+            self.dispatch_text_change_immediate(id, value);
+            if let Some(window) = self.window.clone() {
+                self.widgets.reset_caret_blink();
+                self.caret_blink_due = Some(
+                    Instant::now()
+                        + Duration::from_millis(
+                            crate::caret_scroll::CaretBlink::DEFAULT.period_ms() / 2,
+                        ),
+                );
+                self.sync_ime_cursor_area(&window);
+                window.request_redraw();
+            }
+        }
+        for (view_id, undo_action) in self.widgets.take_text_undo_requests() {
+            if self.app.on_text_edit_undo_request(view_id, undo_action)
+                && let Some(window) = &self.window
+            {
+                window.request_redraw();
+            }
+        }
+    }
 }

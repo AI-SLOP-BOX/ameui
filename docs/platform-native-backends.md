@@ -101,6 +101,26 @@ behind the shared `Arc` slot; `GamepadNavQueue` uses an internal mutex for its
 command buffer. Each hook accepts `Option<Arc<dyn ...>>`; registering `None`
 clears the adapter and restores the fallback above.
 
+## Android text-input overlay (`android_ime.rs`)
+
+`android-native-activity` has no `InputConnection` for the soft keyboard, so
+`android_ime.rs` bridges a host overlay view into the runtime instead of
+migrating to GameActivity:
+
+- Runtime to overlay: `report_platform_ime_allowed` and
+  `report_platform_ime_cursor_area` mirror the focused field's IME demand into
+  the `AndroidImeBridge` registered with `register_host_android_ime_bridge`.
+- Overlay to runtime: `push_android_ime_event` replays `Enabled`, `Disabled`,
+  `Preedit`, `Commit`, and `Backspace` through the event listener installed by
+  the event loop, reusing the desktop IME pipeline.
+- `ime_utf16_range_to_utf8` converts Android's UTF-16 composition cursors to the
+  UTF-8 byte ranges Ame's preedit state expects.
+
+The reference Kotlin overlay is in the Android starter
+(`AmeImeOverlay.kt`); the smoke checklist is `docs/mobile-smoke-tests.md`.
+With no bridge registered the module is inert and the unregistered behavior is
+unchanged.
+
 ## State restoration (`state_restoration.rs`)
 
 - Desktop apps configure `FileStateRestorationBackend` through
