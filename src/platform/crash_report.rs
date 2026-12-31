@@ -57,7 +57,7 @@ pub fn write_crash_report_to_path(
     path: impl AsRef<Path>,
     report: &NativeCrashReport,
 ) -> std::io::Result<()> {
-    std::fs::write(path, report.format_plain_text())
+    crate::atomic_file::write_file_atomic(path.as_ref(), report.format_plain_text().as_bytes())
 }
 
 static CRASH_HOOK_INSTALLED: OnceLock<()> = OnceLock::new();

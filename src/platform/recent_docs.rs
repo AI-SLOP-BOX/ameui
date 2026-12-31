@@ -3,7 +3,6 @@
 //! Covers Windows Jump List Recent (`SHAddToRecentDocs`), macOS Open Recent
 //! (`NSDocumentController`), and Linux `recently-used.xbel`.
 
-use std::io::Read as _;
 use std::path::{Component, Path};
 
 const MAX_RECENT_STORE_BYTES: u64 = 2 * 1024 * 1024;
@@ -191,8 +190,11 @@ impl XbelRecentStore {
     }
 
     fn read_hrefs(&self) -> Result<Vec<String>, RecentDocsError> {
-        let file = match std::fs::File::open(&self.path) {
-            Ok(file) => file,
+        let bytes = match crate::atomic_file::read_file_bounded(
+            &self.path,
+            MAX_RECENT_STORE_BYTES as usize,
+        ) {
+            Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => {
                 return Err(RecentDocsError::Backend(format!(
@@ -200,15 +202,6 @@ impl XbelRecentStore {
                 )));
             }
         };
-        let mut bytes = Vec::new();
-        file.take(MAX_RECENT_STORE_BYTES.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(|e| RecentDocsError::Backend(format!("cannot read recent-docs store: {e}")))?;
-        if bytes.len() as u64 > MAX_RECENT_STORE_BYTES {
-            return Err(RecentDocsError::Backend(
-                "recent-docs store exceeds size limit".to_string(),
-            ));
-        }
         let xml = String::from_utf8(bytes).map_err(|_| {
             RecentDocsError::Backend("recent-docs store is not valid UTF-8".to_string())
         })?;

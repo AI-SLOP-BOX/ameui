@@ -115,9 +115,7 @@ impl Drop for ProbeClient {
 fn text_assertion_passed(texts: &[String], request: &TextRequest) -> bool {
     match request.match_mode {
         TextMatchMode::Exact => texts.iter().any(|text| text == &request.expected),
-        TextMatchMode::Contains => texts
-            .iter()
-            .any(|text| text.contains(&request.expected)),
+        TextMatchMode::Contains => texts.iter().any(|text| text.contains(&request.expected)),
     }
 }
 
@@ -513,8 +511,8 @@ mod tests {
             "unsupported",
             "while read line; do echo '{\"ok\":true,\"data\":{}}'; done",
         );
-        let err = run_host_app_probe(script.clone(), vec!["--tab".into(), "next".into()])
-            .unwrap_err();
+        let err =
+            run_host_app_probe(script.clone(), vec!["--tab".into(), "next".into()]).unwrap_err();
         assert!(err.contains("does not support"), "unexpected error: {err}");
         let _ = std::fs::remove_file(script);
     }

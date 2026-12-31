@@ -366,7 +366,8 @@ fn resolve_manifest_path(dir: &Path, entry: &str) -> Result<PathBuf, PluginManif
         )));
     }
     let path = dir.join(relative);
-    if let (Ok(canonical_dir), Ok(canonical_path)) = (fs::canonicalize(dir), fs::canonicalize(&path))
+    if let (Ok(canonical_dir), Ok(canonical_path)) =
+        (fs::canonicalize(dir), fs::canonicalize(&path))
         && !canonical_path.starts_with(&canonical_dir)
     {
         return Err(PluginManifestError::Io(format!(
@@ -422,7 +423,9 @@ pub fn merge_manifests(
             }
         } else {
             plugin_versions.insert(manifest.name.clone(), manifest.version.clone());
-            merged.plugins.push((manifest.name.clone(), manifest.version.clone()));
+            merged
+                .plugins
+                .push((manifest.name.clone(), manifest.version.clone()));
         }
         merge_list(
             &format!("{}.ios.permissions", manifest.name),
@@ -558,8 +561,14 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
         assert_eq!(manifest.name, "ameui-smarthome");
         assert_eq!(manifest.version, "0.1.0");
         assert_eq!(manifest.ios.permissions.len(), 1);
-        assert_eq!(manifest.ios.entitlements[0], "com.apple.developer.homekit=true");
-        assert_eq!(manifest.android.manifest_components[0], "service:com.example.SmartHomeService");
+        assert_eq!(
+            manifest.ios.entitlements[0],
+            "com.apple.developer.homekit=true"
+        );
+        assert_eq!(
+            manifest.android.manifest_components[0],
+            "service:com.example.SmartHomeService"
+        );
 
         let merged = merge_manifests(&[manifest]).unwrap();
         let plist = merged.render_ios_info_plist_entries();
@@ -576,8 +585,9 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
 
     #[test]
     fn rejects_malformed_manifest() {
-        let err = parse_manifest("[plugin]\nname = \"x\"\nversion = \"1\"\n[ios]\nunknown = [\"a\"]\n")
-            .unwrap_err();
+        let err =
+            parse_manifest("[plugin]\nname = \"x\"\nversion = \"1\"\n[ios]\nunknown = [\"a\"]\n")
+                .unwrap_err();
         assert!(matches!(err, PluginManifestError::Parse { .. }));
         assert!(parse_manifest("[plugin]\nname = \"x\"\n").is_err());
         assert!(parse_manifest("[plugin]\nname = \"x\"\nversion = \"1\"\n[bad]\n").is_err());
@@ -586,10 +596,8 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
 
     #[test]
     fn rejects_plugin_path_traversal_and_absolute_paths() {
-        let base = std::env::temp_dir().join(format!(
-            "ameui-plugin-manifest-test-{}",
-            std::process::id()
-        ));
+        let base =
+            std::env::temp_dir().join(format!("ameui-plugin-manifest-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let dir = base.join("src");
         fs::create_dir_all(&dir).unwrap();
@@ -643,9 +651,13 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
         let err = merge_manifests(&[a, conflicting]).unwrap_err();
         assert!(matches!(err, PluginManifestError::Conflict(_)));
 
-        let different_version = parse_manifest("[plugin]\nname = \"a\"\nversion = \"2.0\"\n").unwrap();
+        let different_version =
+            parse_manifest("[plugin]\nname = \"a\"\nversion = \"2.0\"\n").unwrap();
         assert!(matches!(
-            merge_manifests(&[parse_manifest("[plugin]\nname = \"a\"\nversion = \"1.0\"\n").unwrap(), different_version]),
+            merge_manifests(&[
+                parse_manifest("[plugin]\nname = \"a\"\nversion = \"1.0\"\n").unwrap(),
+                different_version
+            ]),
             Err(PluginManifestError::Conflict(_))
         ));
     }

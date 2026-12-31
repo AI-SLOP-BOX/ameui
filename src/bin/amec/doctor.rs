@@ -19,10 +19,7 @@ pub(super) fn usage() -> &'static str {
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {
     if args.iter().any(|arg| arg == "--env") {
-        let remaining: Vec<String> = args
-            .into_iter()
-            .filter(|arg| arg != "--env")
-            .collect();
+        let remaining: Vec<String> = args.into_iter().filter(|arg| arg != "--env").collect();
         return crate::doctor_env::run_env(&remaining);
     }
     let mut format = "text".to_owned();

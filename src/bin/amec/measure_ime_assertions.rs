@@ -905,12 +905,18 @@ mod tests {
         assert!(is_host_action_bound_node(&host));
 
         let mut bound = host.clone();
-        if let ViewKind::TextField { change_action_id, .. } = &mut bound.kind {
+        if let ViewKind::TextField {
+            change_action_id, ..
+        } = &mut bound.kind
+        {
             *change_action_id = Some("__ame_binding_update_query".to_owned());
         }
         assert!(!is_host_action_bound_node(&bound));
 
-        if let ViewKind::TextField { change_action_id, .. } = &mut bound.kind {
+        if let ViewKind::TextField {
+            change_action_id, ..
+        } = &mut bound.kind
+        {
             *change_action_id = None;
         }
         assert!(!is_host_action_bound_node(&bound));
@@ -921,11 +927,15 @@ mod tests {
         assert!(!round_trip_verdict(
             false, true, true, false, false, false, false, false, false
         ));
-        assert!(!round_trip_verdict(true, false, true, false, false, false, false, false, false));
+        assert!(!round_trip_verdict(
+            true, false, true, false, false, false, false, false, false
+        ));
         assert!(round_trip_verdict(
             false, true, true, true, true, true, true, true, true
         ));
-        assert!(round_trip_verdict(true, true, true, false, false, false, false, false, false));
+        assert!(round_trip_verdict(
+            true, true, true, false, false, false, false, false, false
+        ));
     }
 
     #[test]
@@ -950,5 +960,4 @@ mod tests {
             true, true, true, true, true, true, true, true, true
         ));
     }
-
 }

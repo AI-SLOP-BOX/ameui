@@ -111,7 +111,11 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
         let cy = f64::from(center[1]);
 
         // 1. Hover probe (advance past the 110ms control hover tween)
-        record_result(harness.move_pointer(cx, cy), "hover move_pointer", &mut errors);
+        record_result(
+            harness.move_pointer(cx, cy),
+            "hover move_pointer",
+            &mut errors,
+        );
         record_result(
             harness.advance_time_by(std::time::Duration::from_millis(120)),
             "hover advance_time_by",
@@ -165,11 +169,7 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             &mut errors,
         )
         .map(|r| max_layout_jitter(&baseline_bounds, &layout_bounds_by_id(&r)));
-        record_result(
-            harness.pointer_up(cx, cy),
-            "press pointer_up",
-            &mut errors,
-        );
+        record_result(harness.pointer_up(cx, cy), "press pointer_up", &mut errors);
 
         // 3. Focus probe (reset hover and let hover tween settle so focus feedback is isolated)
         record_result(
@@ -215,17 +215,12 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             &mut errors,
         );
 
-        let jitter_measured = hover_jitter_px.is_some()
-            && press_jitter_px.is_some()
-            && focus_jitter_px.is_some();
-        let measured_jitter = [
-            hover_jitter_px,
-            press_jitter_px,
-            focus_jitter_px,
-        ]
-        .into_iter()
-        .flatten()
-        .fold(0.0f32, f32::max);
+        let jitter_measured =
+            hover_jitter_px.is_some() && press_jitter_px.is_some() && focus_jitter_px.is_some();
+        let measured_jitter = [hover_jitter_px, press_jitter_px, focus_jitter_px]
+            .into_iter()
+            .flatten()
+            .fold(0.0f32, f32::max);
         let jitter_px = jitter_measured.then_some(measured_jitter);
         let jitter_ok = jitter_px.is_some_and(|jitter| jitter <= JITTER_TOLERANCE_PX);
         if !jitter_ok {
@@ -282,7 +277,11 @@ mod tests {
 
     #[test]
     fn probe_fails_closed_on_harness_errors_and_empty_targets() {
-        assert!(!probe_passed(&["hover measurement_report: boom".to_owned()], 0, 1));
+        assert!(!probe_passed(
+            &["hover measurement_report: boom".to_owned()],
+            0,
+            1
+        ));
         assert!(!probe_passed(&[], 1, 1));
         assert!(!probe_passed(&[], 0, 0));
         assert!(probe_passed(&[], 0, 1));

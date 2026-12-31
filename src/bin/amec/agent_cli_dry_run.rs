@@ -49,10 +49,8 @@ fn evaluate_dry_run_steps(
                         .iter()
                         .filter(|candidate| {
                             selector.matches_target(candidate)
-                                && (op != "type"
-                                    || candidate["typable"].as_bool() == Some(true))
-                                && (op != "click"
-                                    || candidate["clickable"].as_bool() == Some(true))
+                                && (op != "type" || candidate["typable"].as_bool() == Some(true))
+                                && (op != "click" || candidate["clickable"].as_bool() == Some(true))
                         })
                         .count();
                     match matched {

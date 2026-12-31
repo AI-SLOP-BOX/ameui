@@ -447,7 +447,10 @@ mod tests {
             "camera".to_owned(),
         ])
         .unwrap_err();
-        assert!(err.contains("--capability is only supported for --android"), "{err}");
+        assert!(
+            err.contains("--capability is only supported for --android"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -526,19 +529,21 @@ mod tests {
             let path = project
                 .join("app/src/main/java/dev/ameui/my_app")
                 .join(name);
-            assert!(path.is_file(), "missing scaffolded Kotlin source {}", path.display());
+            assert!(
+                path.is_file(),
+                "missing scaffolded Kotlin source {}",
+                path.display()
+            );
         }
         let main = std::fs::read_to_string(project.join("rust/src/main.ame")).unwrap();
         assert!(main.contains("app my_app {"), "{main}");
-        ame_ui::lang::compile("scaffold_main.ame", &main)
-            .expect("scaffolded main.ame must parse");
+        ame_ui::lang::compile("scaffold_main.ame", &main).expect("scaffolded main.ame must parse");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn new_android_project_custom_package_moves_kotlin_and_jni_paths() {
-        let dir =
-            std::env::temp_dir().join(format!("amec_new_package_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("amec_new_package_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let project = dir.join("PkgDemo");
         super::new_project(vec![
@@ -553,9 +558,15 @@ mod tests {
         let main = project.join("app/src/main/java/com/example/demo/MainActivity.kt");
         assert!(main.is_file(), "missing custom-package Kotlin source");
         let main_text = std::fs::read_to_string(&main).unwrap();
-        assert!(main_text.contains("package com.example.demo"), "{main_text}");
+        assert!(
+            main_text.contains("package com.example.demo"),
+            "{main_text}"
+        );
         let lib = std::fs::read_to_string(project.join("rust/src/lib.rs")).unwrap();
-        assert!(lib.contains("Java_com_example_demo_AmeHostBridge_"), "{lib}");
+        assert!(
+            lib.contains("Java_com_example_demo_AmeHostBridge_"),
+            "{lib}"
+        );
         assert!(lib.contains("com/example/demo/AmeHostBridge"), "{lib}");
         let _ = std::fs::remove_dir_all(&dir);
     }
