@@ -218,7 +218,7 @@ pub fn build_packaging_plan(
                         "makeappx",
                         "pack",
                         "/d",
-                        out_dir,
+                        &format!("{out_dir}/msix-stage"),
                         "/p",
                         &format!("{out_dir}/{app}.msix"),
                     ],
@@ -383,6 +383,48 @@ fn quoted(value: &str) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
 }
 
+fn kotlin_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '$' => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if ch.is_control() => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Deterministic UUID (version 5 layout) derived from a bundle identifier.
+fn upgrade_code(bundle_id: &str) -> String {
+    const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+    let fold = |seed: u64, bytes: &mut dyn Iterator<Item = u8>| {
+        bytes.fold(seed, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+        })
+    };
+    let mut forward = bundle_id.bytes();
+    let first = fold(FNV_OFFSET, &mut forward);
+    let mut reverse = bundle_id.bytes().rev();
+    let second = fold(FNV_OFFSET ^ 0x9e37_79b9_7f4a_7c15, &mut reverse);
+    let mut bytes = [0u8; 16];
+    bytes[..8].copy_from_slice(&first.to_be_bytes());
+    bytes[8..].copy_from_slice(&second.to_be_bytes());
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+    )
+}
+
 pub(super) fn write_platform_manifests(
     out: &Path,
     platform: BundlePlatform,
@@ -409,7 +451,8 @@ pub(super) fn write_platform_manifests(
         }
         BundlePlatform::Windows => {
             let wxs = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">\n  <Package Name=\"{app_name_xml}\" Manufacturer=\"AmeUI\" Version=\"{version_xml}\" UpgradeCode=\"00000000-0000-0000-0000-000000000000\">\n    <MajorUpgrade DowngradeErrorMessage=\"A newer version is already installed.\" />\n  </Package>\n</Wix>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">\n  <Package Name=\"{app_name_xml}\" Manufacturer=\"AmeUI\" Version=\"{version_xml}\" UpgradeCode=\"{}\">\n    <MajorUpgrade DowngradeErrorMessage=\"A newer version is already installed.\" />\n  </Package>\n</Wix>\n",
+                upgrade_code(bundle_id)
             );
             write_relative(out, &format!("{app}.wxs"), wxs.as_bytes())?;
             let manifest = format!(
@@ -436,10 +479,10 @@ pub(super) fn write_platform_manifests(
         }
         BundlePlatform::Android => {
             let gradle = format!(
-                "android {{\n    namespace = {}\n    defaultConfig {{\n        applicationId = {}\n        versionName = {}\n    }}\n}}\n",
-                quoted(bundle_id),
-                quoted(bundle_id),
-                quoted(version)
+                "android {{\n    namespace = \"{}\"\n    defaultConfig {{\n        applicationId = \"{}\"\n        versionName = \"{}\"\n    }}\n}}\n",
+                kotlin_escape(bundle_id),
+                kotlin_escape(bundle_id),
+                kotlin_escape(version)
             );
             write_relative(out, "build.gradle.kts", gradle.as_bytes())?;
             written.push("build.gradle.kts".to_string());
@@ -516,6 +559,47 @@ mod tests {
         assert!(gradle.contains("namespace = \"x\\\"<&\""), "{gradle}");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&mac);
+    }
+
+    #[test]
+    fn windows_upgrade_code_is_unique_and_kotlin_escapes_dollar() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_bundle_plan_windows_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_platform_manifests(&dir, BundlePlatform::Windows, "App", "com.example.one", "1.0")
+            .unwrap();
+        let one = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
+        write_platform_manifests(&dir, BundlePlatform::Windows, "App", "com.example.two", "1.0")
+            .unwrap();
+        let two = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
+        assert!(!one.contains("00000000-0000-0000-0000-000000000000"));
+        assert_ne!(one, two);
+        let upgrade_one = one
+            .split("UpgradeCode=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap();
+        assert_eq!(upgrade_one, upgrade_code("com.example.one"));
+        assert_eq!(upgrade_one, upgrade_code("com.example.one"));
+        assert_eq!(upgrade_one.len(), 36);
+        assert_eq!(&upgrade_one[14..15], "5");
+
+        write_platform_manifests(&dir, BundlePlatform::Android, "App", "com.example.$id", "1.0")
+            .unwrap();
+        let gradle = std::fs::read_to_string(dir.join("build.gradle.kts")).unwrap();
+        assert!(gradle.contains("\"com.example.\\$id\""), "{gradle}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn msix_pack_uses_separate_staging_directory() {
+        let win = build_packaging_plan(BundlePlatform::Windows, "My App", "1.0.0", "out", None);
+        let msix = win.steps.iter().find(|s| s.name == "build-msix").unwrap();
+        assert_eq!(msix.command[3], "out/msix-stage");
+        assert_ne!(msix.command[3], "out");
     }
 
     #[test]
