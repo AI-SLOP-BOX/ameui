@@ -110,6 +110,7 @@ fn android_biometric_capability_from_status(status: i32) -> BiometricCapability 
 #[cfg(target_os = "ios")]
 fn ios_biometric_capability() -> BiometricCapability {
     use objc2::msg_send;
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::NSInteger;
     #[link(name = "LocalAuthentication", kind = "framework")]
@@ -119,12 +120,11 @@ fn ios_biometric_capability() -> BiometricCapability {
     };
     // SAFETY: LAContext canEvaluatePolicy is safe to call from any thread.
     unsafe {
-        let ctx: *mut AnyObject = msg_send![cls, new];
-        if ctx.is_null() {
+        let Some(ctx) = Retained::<AnyObject>::from_raw(msg_send![cls, new]) else {
             return BiometricCapability::Unavailable;
-        }
+        };
         let mut error: *mut AnyObject = std::ptr::null_mut();
-        let ok: Bool = msg_send![ctx, canEvaluatePolicy: 1isize, error: &mut error];
+        let ok: Bool = msg_send![&*ctx, canEvaluatePolicy: 1isize, error: &mut error];
         let code: NSInteger = if error.is_null() {
             0
         } else {
@@ -137,6 +137,7 @@ fn ios_biometric_capability() -> BiometricCapability {
 #[cfg(target_os = "ios")]
 fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
     use objc2::msg_send;
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::{MainThreadMarker, NSInteger, NSString};
     #[link(name = "LocalAuthentication", kind = "framework")]
@@ -163,28 +164,21 @@ fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
         let _ = tx.send(ios_biometric_outcome(success.as_bool(), code as i64));
     });
     // SAFETY: LAContext evaluatePolicy invokes the reply block on a system queue.
+    let Some(ctx) = (unsafe { Retained::<AnyObject>::from_raw(msg_send![cls, new]) }) else {
+        return BiometricOutcome::Unavailable;
+    };
     let invoked = unsafe {
-        let ctx: *mut AnyObject = msg_send![cls, new];
-        if ctx.is_null() {
-            return BiometricOutcome::Unavailable;
-        }
         let ns_reason = NSString::from_str(reason);
-        let mut error: *mut AnyObject = std::ptr::null_mut();
         let invoked: Bool = msg_send![
-            ctx,
+            &*ctx,
             evaluatePolicy: 1isize,
             localizedReason: &*ns_reason,
             reply: &*reply
         ];
-        let code: NSInteger = if error.is_null() {
-            0
-        } else {
-            msg_send![error, code]
-        };
-        (invoked.as_bool(), code as i64)
+        invoked.as_bool()
     };
-    if !invoked.0 {
-        return ios_biometric_outcome(false, invoked.1);
+    if !invoked {
+        return ios_biometric_outcome(false, 0);
     }
     match rx.recv_timeout(std::time::Duration::from_secs(120)) {
         Ok(outcome) => outcome,
