@@ -6,7 +6,7 @@
         android:label="Ame UI"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="dev.ameui.starter.MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true"

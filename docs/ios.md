@@ -30,16 +30,68 @@ The Ame library already publishes the crate types an iOS app needs:
 - `cdylib` — for tooling that loads the library dynamically.
 - `rlib` — for a Rust binary shipped inside the bundle.
 
-A plain `main` entry point works on iOS; winit binds the UIApplication
-lifecycle when the event loop is built on the main thread:
+A static library has no `main`; export a C-ABI entry point with
+`#[unsafe(no_mangle)] pub extern "C"` and call it from Swift. The call must run
+on the main thread, where winit binds the `UIApplication` lifecycle:
 
 ```rust,ignore
-fn main() {
-    let program = ame_ui::lang::compile("embedded.ame", include_str!("embedded.ame"))
-        .expect("embedded Ame program should compile");
-    program.run().expect("Ame iOS runtime failed");
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_ios_main() -> i32 {
+    std::panic::catch_unwind(|| {
+        let program = ame_ui::lang::compile("embedded.ame", include_str!("embedded.ame"))
+            .expect("embedded Ame program should compile");
+        program.run().expect("Ame iOS runtime failed");
+    })
+    .map(|_| 0)
+    .unwrap_or(1)
 }
 ```
+
+```swift
+@_silgen_name("ame_ios_main")
+private func ameLaunch(_: Void) -> Int32
+
+@main
+struct AmeApp: App {
+    var body: some Scene {
+        WindowGroup {
+            AmeHostView().onAppear { _ = ameLaunch(()) }
+        }
+    }
+}
+```
+
+[`examples/ios_app/rust/src/lib.rs`](../examples/ios_app/rust/src/lib.rs) shows
+the full starter entry plus the C ABI (`ame_ios_set_scene_phase`,
+`ame_ios_set_permission_status`, and the Swift-provided
+`ame_ios_request_permission`, `ame_ios_begin_background_task`,
+`ame_ios_end_background_task`, `ame_ios_accessibility_announce`) that the
+reference Swift bridge in [`examples/ios_app/swift`](../examples/ios_app/swift)
+implements.
+
+### Minimal Xcode wiring
+
+1. Create an iOS app target. Add `examples/ios_app/swift/AmeHostBridge.swift`
+   (and optionally `AmeOptionalStarters.swift`) to the target, plus a copied
+   `rust/Cargo.toml` from `Cargo.toml.template`.
+2. Add a Run Script build phase that builds the static library for the target
+   architecture:
+   `cargo build --manifest-path "$SRCROOT/rust/Cargo.toml" --target aarch64-apple-ios --release`
+   and link the produced `libame_ios_starter.a` (plus `libame_ui.a`'s
+   transitive frameworks: `Metal`, `UIKit`, `CoreVideo`, `QuartzCore`).
+3. Add `Info.plist` keys:
+   - `UILaunchScreen` — a launch screen dictionary (required by iOS 14+).
+   - `UIApplicationSceneManifest` with `AmeSceneDelegate` as the scene
+     delegate so `UIScene` phase changes reach `ame_ios_set_scene_phase`.
+   - `UIViewControllerBasedStatusBarAppearance` = `YES`, with
+     `AmeRootViewController` as the window's root view controller and its
+     `preferredStatusBarStyle` / `prefersStatusBarHidden` driving the bar.
+   - `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`,
+     `NSPhotoLibraryUsageDescription`, `NSLocationWhenInUseUsageDescription`
+     for any permission the app requests.
+4. In the app's Swift entry (`@main` `App` or `AppDelegate`), call
+   `AmeHostBridge.shared.runStarter()` on the main thread once the window
+   exists.
 
 The recommended project scaffolding is [`cargo-mobile2`](https://github.com/taiki-e/cargo-mobile2)
 (`cargo mobile init` with the `ios` platform), which generates the Xcode
@@ -54,8 +106,22 @@ orientations it supports.
 [`examples/ios_app`](../examples/ios_app) is a minimal iOS starter mirroring
 the Android NativeActivity example. It embeds an Ame program, registers the
 `register_host_*` hooks an iOS app typically needs (scene lifecycle, splash
-screen, permissions, background tasks), and documents how Ame already handles
-safe areas and the software keyboard inset.
+screen, permissions, background tasks, VoiceOver announcements), and documents
+how Ame already handles safe areas and the software keyboard inset. The
+dependency-free Swift reference bridge in
+[`examples/ios_app/swift/AmeHostBridge.swift`](../examples/ios_app/swift/AmeHostBridge.swift)
+implements the UIKit side (scene phases, status bar, `AVCaptureDevice` /
+`PHPhotoLibrary` / `CLLocationManager` / `UNUserNotificationCenter`
+permissions, `UIApplication.beginBackgroundTask`, and
+`UIAccessibility.post(.announcement)`); `AmeOptionalStarters.swift` carries
+minimal StoreKit, CoreBluetooth, CoreLocation, and AuthenticationServices
+references for the optional contracts. Type-check both files against the iOS
+simulator SDK with:
+
+```sh
+swiftc -typecheck -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  -target arm64-apple-ios17.0-simulator examples/ios_app/swift/*.swift
+```
 
 ## Input contract
 

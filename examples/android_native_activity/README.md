@@ -11,11 +11,23 @@ Rust targets `aarch64-linux-android` and `x86_64-linux-android`, and
 `cargo-ndk`. The checked-in Gradle Wrapper downloads the pinned Gradle release
 on first use. Open this directory in Android Studio and run the `app`
 configuration on an arm64 device or x86_64 emulator. The Gradle `preBuild` task
-builds both Rust ABIs into `jniLibs` before packaging. The app is a
-NativeActivity, so no Kotlin activity or Java-to-Rust surface bridge is
-required. Play signing and AAB publishing are not included yet.
+builds both Rust ABIs into `jniLibs` before packaging. `MainActivity.kt`
+extends `NativeActivity` only to add the transparent soft-keyboard overlay and
+forward permission results; the rendering surface is still owned by winit.
+Play signing and AAB publishing are not included yet.
 
 To build from a terminal after SDK setup, run `./gradlew :app:assembleDebug`.
+
+The Kotlin sources under `app/src/main/java/dev/ameui/starter/` are the
+reference host bridges: `MainActivity.kt` (NativeActivity subclass that adds
+the soft-keyboard overlay and forwards permission results), `AmeHostBridge.kt`
+(runtime permissions, TalkBack announcements, background-task leases),
+`AmeImeOverlay.kt` (text-input overlay with a custom `InputConnection` for
+CJK/soft-keyboard composition), and `AmeOptionalStarters.kt` (in-app purchase,
+BLE, geolocation, and WebAuthn starting points). The Rust crate registers the
+matching `register_host_*` adapters and exports the JNI callbacks they use. The
+device/emulator smoke checklist is in
+[`docs/mobile-smoke-tests.md`](../../docs/mobile-smoke-tests.md).
 
 The checked-in Rust manifest is stored as `rust/Cargo.toml.template` because
 the Ame UI crate excludes nested package roots when it is published. Gradle

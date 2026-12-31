@@ -46,3 +46,48 @@ another machine. Play signing, AAB publishing, Gradle sync, and device launch
 still need Android SDK/device verification. The Wrapper JAR is from the
 official Gradle 9.6.1 source release and its SHA-256 is checked against Gradle's
 published checksum; the wrapper pins the matching 9.6.1 distribution.
+
+## Reference Kotlin host bridges
+
+`examples/android_native_activity/app/src/main/java/dev/ameui/starter/` holds
+the reference Kotlin shims for the `register_host_*` contracts (#2566):
+
+- `MainActivity.kt` — a `NativeActivity` subclass that adds the IME overlay on
+  top of the native surface and forwards `onRequestPermissionsResult`.
+- `AmeHostBridge.kt` — runtime permissions (`requestPermissions`), TalkBack
+  announcements (`AccessibilityEvent.TYPE_ANNOUNCEMENT`), and a bounded
+  background-task lease. The Rust starter registers adapters that call these
+  static methods through JNI and exports the `nativePermissionResult` callback.
+- `AmeOptionalStarters.kt` — framework-only starting points for the optional
+  in-app purchase, BLE, geolocation, and WebAuthn contracts.
+
+The starter Rust crate (`examples/android_native_activity/rust/src/lib.rs`)
+wires `register_host_permission_backend`, `register_host_talkback_bridge`,
+`register_host_background_task_backend`, and
+`register_host_android_ime_bridge` before running the embedded program.
+
+## Soft-keyboard IME overlay (CJK text input)
+
+winit's `android-native-activity` backend shows the system keyboard through
+`ANativeActivity_showSoftInput`, but a `NativeActivity` owns no `View`, so the
+keyboard has no `InputConnection` and no preedit/commit text ever reaches
+winit's `WindowEvent::Ime` stream. Ame therefore ships a lightweight overlay
+bridge instead of switching to GameActivity:
+
+- `src/platform/android_ime.rs` mirrors the focused text field's IME demand
+  (`report_platform_ime_allowed`, `report_platform_ime_cursor_area`) into the
+  registered `AndroidImeBridge`, and replays overlay events
+  (`push_android_ime_event`) as `WindowEvent::Ime` / backspace through the
+  existing text-editing pipeline.
+- `AmeImeOverlay.kt` is a 1x1 transparent view with a custom
+  `InputConnection` that forwards `setComposingText`, `commitText`,
+  `finishComposingText`, `setComposingRegion`, `deleteSurroundingText`, and
+  backspace to Rust (UTF-16 cursors are converted to UTF-8 byte offsets before
+  reaching preedit state).
+- `AmeImeBridge.onRequestChanged` shows/hides the keyboard and anchors the
+  overlay at the caret.
+
+`WindowInsets.Type.ime()` inset polling is unchanged and already feeds
+`soft_keyboard_inset`. The Android emulator/device smoke checklist, including
+CJK composition, rotation, file-picker, and background/resume checks, lives in
+[`docs/mobile-smoke-tests.md`](mobile-smoke-tests.md).
