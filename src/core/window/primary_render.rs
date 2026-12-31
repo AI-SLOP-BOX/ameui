@@ -664,7 +664,7 @@ impl<A: App> AmeApplication<A> {
                     }
                     return true;
                 }
-                if self.widgets.focused_text_editable() && self.handle_clipboard_event(event) {
+                if self.widgets.has_clipboard_target() && self.handle_clipboard_event(event) {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

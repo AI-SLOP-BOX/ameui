@@ -112,19 +112,27 @@ impl SavedSearchRegistry {
 
     /// Rename a saved query.
     pub fn rename(&mut self, id: u64, label: impl Into<String>) -> bool {
+        let label = label.into();
+        if label.trim().is_empty() {
+            return false;
+        }
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
             return false;
         };
-        entry.label = label.into();
+        entry.label = label;
         true
     }
 
     /// Rewrite a saved query's text (keeping usage and id).
     pub fn requery(&mut self, id: u64, query: impl Into<String>) -> bool {
+        let query = query.into();
+        if query.trim().is_empty() {
+            return false;
+        }
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
             return false;
         };
-        entry.query = query.into();
+        entry.query = query;
         true
     }
 
@@ -230,6 +238,17 @@ mod tests {
         assert!(registry.remove(id));
         assert!(!registry.remove(id));
         assert!(registry.is_empty());
+    }
+
+    #[test]
+    fn rename_and_requery_reject_blank_text() {
+        let mut registry = SavedSearchRegistry::default();
+        let id = registry.save("Label", "status:open", "builds");
+        assert!(!registry.rename(id, "   "));
+        assert!(!registry.requery(id, "\t"));
+        let entries = registry.searches();
+        assert_eq!(entries[0].label, "Label");
+        assert_eq!(entries[0].query, "status:open");
     }
 
     #[test]

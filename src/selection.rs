@@ -165,7 +165,11 @@ impl SelectionModel {
             return false;
         }
         self.selected = next;
-        self.anchor = Some(current.to_owned());
+        self.anchor = Some(if ordered_keys.contains(&anchor) {
+            anchor.to_owned()
+        } else {
+            current.to_owned()
+        });
         changed
     }
 
@@ -277,6 +281,14 @@ mod tests {
         model.apply(ROWS, SelectionMode::Replace, "b");
         assert!(!model.apply(ROWS, SelectionMode::Extend, "zz"));
         assert_eq!(model.selected().collect::<Vec<_>>(), ["b"]);
+    }
+
+    #[test]
+    fn shift_range_keeps_the_range_origin_as_anchor() {
+        let mut model = SelectionModel::new();
+        model.apply(ROWS, SelectionMode::Replace, "b");
+        assert!(model.apply_shift_range(ROWS, "b", "d"));
+        assert_eq!(model.anchor(), Some("b"));
     }
 
     fn selection_value(key: &str, mode: SelectionMode, anchor: Option<&str>) -> ActionValue {
