@@ -91,7 +91,95 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(target_os = "android")]
+fn native_set_content_protected(protected: bool) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+    const FLAG_SECURE: i32 = 0x0000_2000;
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android JVM or activity pointer is null".to_string());
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), String> {
+        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+        let result = (|| -> Result<(), jni::errors::Error> {
+            let window = env
+                .call_method(
+                    &activity,
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            let method = if protected {
+                jni_str!("addFlags")
+            } else {
+                jni_str!("clearFlags")
+            };
+            env.call_method(&window, method, jni_sig!("(I)V"), &[JValue::Int(FLAG_SECURE)])?;
+            Ok(())
+        })();
+        if result.is_err() {
+            env.exception_clear();
+            return Err("could not update FLAG_SECURE".to_string());
+        }
+        Ok(())
+    })
+    .map_err(|_| "could not update FLAG_SECURE".to_string())
+}
+
+/// Tag applied to the iOS app-switcher privacy overlay view.
+pub const IOS_PRIVACY_OVERLAY_TAG: isize = 0xA3E01;
+
+#[cfg(target_os = "ios")]
+fn native_set_content_protected(protected: bool) -> Result<(), String> {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::{CGRect, MainThreadMarker};
+    use objc2_ui_kit::UIApplication;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err("content protection must be applied from the main thread".to_string());
+    };
+    let app = UIApplication::sharedApplication(mtm);
+    let window: *mut AnyObject = unsafe { msg_send![&*app, keyWindow] };
+    if window.is_null() {
+        return Err("no active iOS key window is available".to_string());
+    }
+    if protected {
+        let Some(view_class) = AnyClass::get("UIView") else {
+            return Err("UIView is unavailable".to_string());
+        };
+        let bounds: CGRect = unsafe { msg_send![window, bounds] };
+        let view: *mut AnyObject = unsafe { msg_send![view_class, alloc] };
+        let view: *mut AnyObject = unsafe { msg_send![view, initWithFrame: bounds] };
+        if view.is_null() {
+            return Err("could not create iOS privacy overlay".to_string());
+        }
+        if let Some(color_class) = AnyClass::get("UIColor") {
+            let black: *mut AnyObject = unsafe { msg_send![color_class, blackColor] };
+            if !black.is_null() {
+                let _: () = unsafe { msg_send![view, setBackgroundColor: black] };
+            }
+        }
+        let _: () = unsafe { msg_send![view, setTag: IOS_PRIVACY_OVERLAY_TAG] };
+        let _: () = unsafe { msg_send![window, addSubview: view] };
+        Ok(())
+    } else {
+        let view: *mut AnyObject = unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
+        if !view.is_null() {
+            let _: () = unsafe { msg_send![view, removeFromSuperview] };
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_os = "android")))]
 fn native_set_content_protected(_protected: bool) -> Result<(), String> {
     Err("content protection is not supported on this platform".to_string())
 }
@@ -177,6 +265,7 @@ mod tests {
         if cfg!(not(any(target_os = "macos", target_os = "windows"))) {
             assert!(native_result.is_err());
         }
+        assert_eq!(IOS_PRIVACY_OVERLAY_TAG, 0xA3E01);
         let backend = FlagBackend {
             protected: Cell::new(false),
             calls: Cell::new(0),

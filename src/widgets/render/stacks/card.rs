@@ -103,6 +103,24 @@ impl WidgetRenderer {
                     3.0,
                 ),
             };
+            let background_gradient = match &node.kind {
+                ViewKind::CardStyled {
+                    background_color: Some(value),
+                    ..
+                } => crate::view::parse_background_gradient_css(value),
+                _ => None,
+            };
+            if let Some(gradient) = &background_gradient {
+                let first_color = match gradient {
+                    crate::view::BackgroundGradient::Linear { stops, .. }
+                    | crate::view::BackgroundGradient::Radial { stops } => {
+                        stops.first().map(|stop| stop.color.as_str())
+                    }
+                };
+                if let Some(color) = card_hover_color(first_color) {
+                    background = color;
+                }
+            }
             if let Some(crate::design_tokens::PropertyValue::Color(color)) = self
                 .sample_property_transition(
                     &node.identity,
@@ -310,7 +328,48 @@ impl WidgetRenderer {
                 rim.extend(card.elements().iter().copied());
                 scene.fill(Fill::EvenOdd, Affine::IDENTITY, border_color, None, &rim);
             }
-            scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+            if let Some(gradient) = &background_gradient {
+                let paint_gradient = |stops: &[crate::view::GradientStop]| {
+                    stops
+                        .iter()
+                        .map(|stop| {
+                            let color = card_hover_color(Some(&stop.color))
+                                .unwrap_or_else(|| Color::from_rgba8(0, 0, 0, 255));
+                            ((stop.position.clamp(0.0, 100.0) / 100.0) as f32, color)
+                        })
+                        .collect::<Vec<(f32, Color)>>()
+                };
+                match gradient {
+                    crate::view::BackgroundGradient::Linear {
+                        angle_degrees,
+                        stops,
+                    } => {
+                        let radians = f64::from(*angle_degrees).to_radians();
+                        let (dir_x, dir_y) = (radians.sin(), -radians.cos());
+                        let cx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
+                        let cy = f64::from(y) + f64::from(bounds.size.height) * 0.5;
+                        let half = (f64::from(bounds.size.width) * dir_x.abs()
+                            + f64::from(bounds.size.height) * dir_y.abs())
+                            * 0.5;
+                        let gradient = vello::peniko::Gradient::new_linear(
+                            (cx - dir_x * half, cy - dir_y * half),
+                            (cx + dir_x * half, cy + dir_y * half),
+                        )
+                        .with_stops(paint_gradient(stops).as_slice());
+                        scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &card);
+                    }
+                    crate::view::BackgroundGradient::Radial { stops } => {
+                        let cx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
+                        let cy = f64::from(y) + f64::from(bounds.size.height) * 0.5;
+                        let radius = bounds.size.width.max(bounds.size.height) * 0.5;
+                        let gradient = vello::peniko::Gradient::new_radial((cx, cy), radius)
+                            .with_stops(paint_gradient(stops).as_slice());
+                        scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &card);
+                    }
+                }
+            } else {
+                scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+            }
             // Pointer-following radial specular highlight on translucent frosted/glass
             // CardStyled surfaces (such as `View::frosted`), matching the
             // backdrop/glass specular treatment while staying quiet on opaque cards.

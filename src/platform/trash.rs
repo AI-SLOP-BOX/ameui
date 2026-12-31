@@ -184,13 +184,224 @@ pub fn move_to_trash_all_with(
     ))
 }
 
+/// Native OS Trash backend.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeTrashBackend;
+
+impl TrashBackend for NativeTrashBackend {
+    fn move_to_trash(&self, path: &Path) -> Result<(), String> {
+        native_move_to_trash(path)
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    pub(super) fn trash_root_from_env() -> Option<PathBuf> {
+        if let Some(data_home) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(data_home).join("Trash"));
+        }
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(|home| PathBuf::from(home).join(".local/share/Trash"))
+    }
+
+    fn percent_encode_path(path: &Path) -> String {
+        use std::os::unix::ffi::OsStrExt;
+        let mut out = String::new();
+        for &byte in path.as_os_str().as_bytes() {
+            let keep = byte.is_ascii_alphanumeric()
+                || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
+            if keep {
+                out.push(char::from(byte));
+            } else {
+                out.push_str(&format!("%{byte:02X}"));
+            }
+        }
+        out
+    }
+
+    fn deletion_date_now() -> String {
+        let seconds = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let days = (seconds / 86_400) as i64;
+        let time_of_day = seconds % 86_400;
+        let (year, month, day) = civil_from_days(days);
+        format!(
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
+            time_of_day / 3600,
+            (time_of_day % 3600) / 60,
+            time_of_day % 60
+        )
+    }
+
+    fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
+        let z = days_since_epoch + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        (if m <= 2 { y + 1 } else { y }, m, d)
+    }
+
+    fn unique_destination(files_dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
+        let first = files_dir.join(name);
+        if !first.exists() {
+            return first;
+        }
+        let base = name.to_string_lossy();
+        for suffix in 2..10_000u32 {
+            let candidate = files_dir.join(format!("{base}.{suffix}"));
+            if !candidate.exists() {
+                return candidate;
+            }
+        }
+        files_dir.join(format!("{base}.{}", std::process::id()))
+    }
+
+    pub(super) fn move_to_trash_in(trash_root: &Path, path: &Path) -> Result<(), String> {
+        let metadata = std::fs::symlink_metadata(path)
+            .map_err(|_| "cannot move path to trash: path is unavailable".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("path must not be a symbolic link".to_string());
+        }
+        let files_dir = trash_root.join("files");
+        let info_dir = trash_root.join("info");
+        std::fs::create_dir_all(&files_dir)
+            .map_err(|_| "cannot create trash files directory".to_string())?;
+        std::fs::create_dir_all(&info_dir)
+            .map_err(|_| "cannot create trash info directory".to_string())?;
+
+        let Some(file_name) = path.file_name() else {
+            return Err("path must target a file or directory".to_string());
+        };
+        let destination = unique_destination(&files_dir, file_name);
+        let Some(dest_name) = destination.file_name() else {
+            return Err("cannot allocate trash destination".to_string());
+        };
+        let info_path = info_dir.join(format!("{}.trashinfo", dest_name.to_string_lossy()));
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            std::env::current_dir()
+                .map_err(|_| "cannot resolve current directory".to_string())?
+                .join(path)
+        };
+        let info = format!(
+            "[Trash Info]\nPath={}\nDeletionDate={}\n",
+            percent_encode_path(&absolute),
+            deletion_date_now()
+        );
+        std::fs::write(&info_path, info)
+            .map_err(|_| "cannot write trash info entry".to_string())?;
+        if std::fs::rename(path, &destination).is_err() {
+            let _ = std::fs::remove_file(&info_path);
+            return Err("cannot move path to trash".to_string());
+        }
+        Ok(())
+    }
+
+    pub(super) fn move_to_trash(path: &Path) -> Result<(), String> {
+        let root = trash_root_from_env()
+            .ok_or_else(|| "trash directory is unavailable (HOME is not set)".to_string())?;
+        move_to_trash_in(&root, path)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn native_move_to_trash(path: &Path) -> Result<(), String> {
+    use objc2::rc::Retained;
+    use objc2_foundation::{NSFileManager, NSError, NSString, NSURL};
+    use std::ptr;
+
+    let path_text = NSString::from_str(&path.to_string_lossy());
+    let url = unsafe { NSURL::fileURLWithPath(&path_text) };
+    let manager = unsafe { NSFileManager::defaultManager() };
+    let mut error: *mut NSError = ptr::null_mut();
+    let ok: bool = unsafe {
+        objc2::msg_send![
+            &*manager,
+            trashItemAtURL: &*url,
+            resultingItemURL: ptr::null_mut::<*mut objc2::runtime::AnyObject>(),
+            error: &mut error
+        ]
+    };
+    if ok {
+        Ok(())
+    } else {
+        let _ = Retained::from_raw(error);
+        Err("cannot move path to trash".to_string())
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn native_move_to_trash(path: &Path) -> Result<(), String> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    #[repr(C)]
+    struct ShFileOpStructW {
+        hwnd: *mut c_void,
+        w_func: u32,
+        p_from: *const u16,
+        p_to: *const u16,
+        f_flags: u16,
+        f_any_operations_aborted: i32,
+        h_name_mappings: *mut c_void,
+        lpsz_progress_title: *const u16,
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHFileOperationW(operation: *mut ShFileOpStructW) -> i32;
+    }
+    const FO_DELETE: u32 = 0x0003;
+    const FOF_SILENT: u16 = 0x0004;
+    const FOF_NOCONFIRMATION: u16 = 0x0010;
+    const FOF_ALLOWUNDO: u16 = 0x0040;
+    const FOF_NOERRORUI: u16 = 0x0400;
+
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    wide.push(0);
+    wide.push(0);
+    let mut operation = ShFileOpStructW {
+        hwnd: std::ptr::null_mut(),
+        w_func: FO_DELETE,
+        p_from: wide.as_ptr(),
+        p_to: std::ptr::null(),
+        f_flags: FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+        f_any_operations_aborted: 0,
+        h_name_mappings: std::ptr::null_mut(),
+        lpsz_progress_title: std::ptr::null(),
+    };
+    // SAFETY: `wide` is double-NUL terminated and outlives the call.
+    let result = unsafe { SHFileOperationW(&mut operation) };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err("cannot move path to trash".to_string())
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn native_move_to_trash(_path: &Path) -> Result<(), String> {
+    Err("move_to_trash is not connected on this platform".to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn native_move_to_trash(path: &Path) -> Result<(), String> {
+    linux::move_to_trash(path)
+}
+
 /// Moves `path` to the OS Trash using the default platform backend.
-///
-/// Currently returns an error until native macOS (`NSWorkspace.recycleURLs`),
-/// Windows (`SHFileOperationW` / `IFileOperation`), and Linux (FreeDesktop Trash)
-/// backends are linked.
 pub fn move_to_trash(path: &Path) -> Result<(), String> {
-    move_to_trash_with(path, &NoopTrashBackend)
+    move_to_trash_with(path, &NativeTrashBackend)
 }
 
 #[cfg(test)]
@@ -226,11 +437,49 @@ mod tests {
     #[test]
     fn rejects_empty_and_forwards_valid_path() {
         assert!(move_to_trash(Path::new("")).is_err());
-        assert!(move_to_trash(Path::new("/tmp/doc.txt")).is_err());
 
         let backend = RecordingTrashBackend(RefCell::new(Vec::new()));
         move_to_trash_with(Path::new("/tmp/doc.txt"), &backend).unwrap();
         assert_eq!(backend.0.borrow().as_slice(), &["/tmp/doc.txt".to_string()]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_trash_moves_file_and_writes_trashinfo() {
+        let base = std::env::temp_dir().join(format!("ameui-trash-linux-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let trash_root = base.join("Trash");
+        let source_dir = base.join("src");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        let file = source_dir.join("a b.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        crate::platform::trash::linux::move_to_trash_in(&trash_root, &file).unwrap();
+        assert!(!file.exists());
+        assert_eq!(
+            std::fs::read(trash_root.join("files").join("a b.txt")).unwrap(),
+            b"hello"
+        );
+        let info = std::fs::read_to_string(
+            trash_root.join("info").join("a b.txt.trashinfo"),
+        )
+        .unwrap();
+        assert!(info.contains("[Trash Info]"));
+        assert!(info.contains("Path="));
+        assert!(info.contains("a%20b.txt"));
+        assert!(info.contains("DeletionDate="));
+
+        let second = source_dir.join("a b.txt");
+        std::fs::write(&second, b"second").unwrap();
+        crate::platform::trash::linux::move_to_trash_in(&trash_root, &second).unwrap();
+        assert!(trash_root.join("files").join("a b.txt.2").exists());
+
+        let missing = source_dir.join("missing.txt");
+        let err = crate::platform::trash::linux::move_to_trash_in(&trash_root, &missing)
+            .unwrap_err();
+        assert!(!err.contains("missing.txt"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

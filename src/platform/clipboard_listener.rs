@@ -65,29 +65,140 @@ pub struct NativeClipboardListenerBackend;
 
 impl ClipboardListenerBackend for NativeClipboardListenerBackend {
     fn change_count(&self) -> Option<u64> {
-        #[cfg(all(feature = "clipboard", target_os = "macos"))]
-        {
-            use objc2_app_kit::NSPasteboard;
-            let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
-            Some(unsafe { pasteboard.changeCount() } as u64)
-        }
-        #[cfg(all(feature = "clipboard", any(target_os = "windows", target_os = "linux")))]
-        {
-            use std::hash::{Hash, Hasher};
-            let mut clipboard = arboard::Clipboard::new().ok()?;
-            let text = clipboard.get_text().ok()?;
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            text.hash(&mut hasher);
-            Some(hasher.finish())
-        }
-        #[cfg(not(all(
-            feature = "clipboard",
-            any(target_os = "macos", target_os = "windows", target_os = "linux")
-        )))]
-        {
-            None
-        }
+        platform_clipboard_change_count()
     }
+}
+
+#[cfg(target_os = "macos")]
+fn platform_clipboard_change_count() -> Option<u64> {
+    use objc2_app_kit::NSPasteboard;
+    let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
+    Some(unsafe { pasteboard.changeCount() } as u64)
+}
+
+#[cfg(target_os = "windows")]
+fn platform_clipboard_change_count() -> Option<u64> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetClipboardSequenceNumber() -> u32;
+    }
+    // SAFETY: no preconditions; returns 0 when the clipboard is unavailable.
+    let sequence = unsafe { GetClipboardSequenceNumber() };
+    (sequence != 0).then_some(u64::from(sequence))
+}
+
+#[cfg(target_os = "ios")]
+fn platform_clipboard_change_count() -> Option<u64> {
+    use objc2::msg_send;
+    use objc2_ui_kit::UIPasteboard;
+    let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+    // SAFETY: `changeCount` is a read-only NSInteger property on UIPasteboard.
+    let count: isize = unsafe { msg_send![&*pasteboard, changeCount] };
+    Some(count.max(0) as u64)
+}
+
+#[cfg(all(target_os = "linux", feature = "clipboard"))]
+fn platform_clipboard_change_count() -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    let text = clipboard.get_text().ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    Some(hasher.finish())
+}
+
+#[cfg(target_os = "android")]
+fn platform_clipboard_change_count() -> Option<u64> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    use std::hash::{Hash, Hasher};
+    use std::mem::ManuallyDrop;
+    let app = crate::platform::android::android_app()?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let text = vm
+        .attach_current_thread(|env: &mut jni::Env<'_>| -> Result<String, jni::errors::Error> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let service = env.new_string("clipboard")?;
+            let manager = env
+                .call_method(
+                    &activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&service)],
+                )?
+                .l()?;
+            if manager.is_null() {
+                return Ok(String::new());
+            }
+            let clip = env
+                .call_method(
+                    &manager,
+                    jni_str!("getPrimaryClip"),
+                    jni_sig!("()Landroid/content/ClipData;"),
+                    &[],
+                )?
+                .l()?;
+            if clip.is_null() {
+                return Ok(String::new());
+            }
+            let count: i32 = env
+                .call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])?
+                .i()?;
+            if count <= 0 {
+                return Ok(String::new());
+            }
+            let item = env
+                .call_method(
+                    &clip,
+                    jni_str!("getItemAt"),
+                    jni_sig!("(I)Landroid/content/ClipData$Item;"),
+                    &[JValue::Int(0)],
+                )?
+                .l()?;
+            let sequence = env
+                .call_method(
+                    &item,
+                    jni_str!("coerceToText"),
+                    jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
+                    &[JValue::Object(&activity)],
+                )?
+                .l()?;
+            if sequence.is_null() {
+                return Ok(String::new());
+            }
+            let text: JObject = env
+                .call_method(&sequence, jni_str!("toString"), jni_sig!("()Ljava/lang/String;"), &[])?
+                .l()?;
+            if text.is_null() {
+                return Ok(String::new());
+            }
+            Ok(env.get_string(text.as_ref())?.into())
+        })
+        .ok()?;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    Some(hasher.finish())
+}
+
+#[cfg(any(
+    all(target_os = "linux", not(feature = "clipboard")),
+    target_arch = "wasm32",
+    not(any(
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux",
+        target_os = "ios",
+        target_os = "android",
+        target_arch = "wasm32"
+    ))
+))]
+fn platform_clipboard_change_count() -> Option<u64> {
+    None
 }
 
 /// Polls the native clipboard listener backend.
@@ -116,6 +227,13 @@ mod tests {
         fn change_count(&self) -> Option<u64> {
             self.0.get()
         }
+    }
+
+    #[test]
+    fn native_backend_returns_optional_sequence_without_panicking() {
+        let _ = NativeClipboardListenerBackend.change_count();
+        let mut tracker = ClipboardChangeTracker::new(0);
+        let _ = tracker.poll_native();
     }
 
     #[test]
