@@ -39,6 +39,39 @@ pub fn validate_canvas_texture_spec(
     Ok(())
 }
 
+/// Validates a texture used by the direct overlay compositor, which samples
+/// the source with a `TextureView` in a render pass rather than copying it
+/// into Vello's image atlas.
+pub fn validate_overlay_texture_spec(
+    format: vello::wgpu::TextureFormat,
+    width: u32,
+    height: u32,
+    usage: vello::wgpu::TextureUsages,
+) -> Result<(), String> {
+    if width == 0 || height == 0 {
+        return Err("overlay texture dimensions must be non-zero".to_owned());
+    }
+    if !canvas_format_is_supported(format) {
+        return Err(format!(
+            "overlay texture format {format:?} is not supported; expected Rgba8Unorm (SDR) or Rgba16Float (HDR)"
+        ));
+    }
+    if !usage.contains(vello::wgpu::TextureUsages::TEXTURE_BINDING) {
+        return Err("overlay texture usage must include TEXTURE_BINDING".to_owned());
+    }
+    Ok(())
+}
+
+/// Validates a real wgpu texture for direct overlay compositing.
+pub fn validate_overlay_texture(texture: &vello::wgpu::Texture) -> Result<(), String> {
+    validate_overlay_texture_spec(
+        texture.format(),
+        texture.width(),
+        texture.height(),
+        texture.usage(),
+    )
+}
+
 /// Validates a real wgpu texture before it is registered as a Canvas image.
 pub fn validate_canvas_texture(
     texture: &vello::wgpu::Texture,

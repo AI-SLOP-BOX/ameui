@@ -62,7 +62,7 @@ impl<'a> CanvasContext<'a> {
         texture: &vello::wgpu::Texture,
         rect: [f32; 4],
     ) -> Result<(), String> {
-        if let Err(err) = crate::core::engine::validate_canvas_texture(texture, None) {
+        if let Err(err) = crate::core::engine::validate_overlay_texture(texture) {
             return self.record_error(Err(err));
         }
         if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
@@ -91,7 +91,7 @@ impl<'a> CanvasContext<'a> {
         texture: &vello::wgpu::Texture,
         bounds: CanvasBounds,
     ) -> Result<(), String> {
-        if let Err(err) = crate::core::engine::validate_canvas_texture(texture, None) {
+        if let Err(err) = crate::core::engine::validate_overlay_texture(texture) {
             return self.record_error(Err(err));
         }
         let scale = if bounds.scale_factor.is_finite() && bounds.scale_factor > 0.0 {
