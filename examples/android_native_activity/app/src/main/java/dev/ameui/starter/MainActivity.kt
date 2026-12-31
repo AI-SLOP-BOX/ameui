@@ -23,7 +23,10 @@ class MainActivity : NativeActivity() {
     }
 
     override fun onDestroy() {
-        overlay?.releaseIme()
+        overlay?.let { view ->
+            AmeImeBridge.detach(view)
+            view.releaseIme()
+        }
         overlay = null
         super.onDestroy()
     }

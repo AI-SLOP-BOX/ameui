@@ -212,6 +212,72 @@ fn android_kotlin_bridges_match_the_rust_jni_symbols() {
 }
 
 #[test]
+fn android_host_bridge_leases_are_thread_safe() {
+    let host = read(
+        "examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt",
+    );
+    contains_all(
+        &host,
+        &[
+            "ConcurrentHashMap<Int, Runnable>",
+            "AtomicInteger(1)",
+            "nextLease.getAndIncrement()",
+        ],
+        "AmeHostBridge.kt",
+    );
+    assert!(
+        !host.contains("mutableMapOf<Int, Runnable>"),
+        "background-task leases must not use an unsynchronized mutableMapOf"
+    );
+    assert!(
+        !host.contains("nextLease++"),
+        "background-task lease ids must be allocated atomically"
+    );
+}
+
+#[test]
+fn android_ime_bridge_posts_view_mutation_to_the_ui_thread() {
+    let ime = read(
+        "examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt",
+    );
+    contains_all(
+        &ime,
+        &[
+            "@Volatile",
+            "Looper.myLooper() == Looper.getMainLooper()",
+            "view.post(",
+        ],
+        "AmeImeOverlay.kt",
+    );
+}
+
+#[test]
+fn android_optional_starters_use_callbacks_and_modern_location_api() {
+    let optional = read(
+        "examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt",
+    );
+    contains_all(
+        &optional,
+        &[
+            "ScanCallback",
+            "BLUETOOTH_SCAN",
+            "ScanFilter.Builder()",
+            "isProviderEnabled(",
+            "getCurrentLocation(",
+        ],
+        "AmeOptionalStarters.kt",
+    );
+    assert!(
+        !optional.contains("startScan(null)"),
+        "BluetoothLeScanner.startScan rejects a null ScanCallback"
+    );
+    assert!(
+        !optional.contains("stopScan(null)"),
+        "BluetoothLeScanner.stopScan rejects a null ScanCallback"
+    );
+}
+
+#[test]
 fn cargo_packaging_includes_the_mobile_starters() {
     let cargo = read("Cargo.toml");
     let include_section = cargo
