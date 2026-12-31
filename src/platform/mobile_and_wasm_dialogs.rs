@@ -6,6 +6,7 @@ use std::sync::{Arc, RwLock};
 use std::sync::{Condvar, Mutex};
 
 use super::DialogOutcome;
+#[cfg(any(target_arch = "wasm32", test))]
 use super::FileDialogFilter;
 use super::{NativeFileDialog, NativeMessageDialog};
 
@@ -69,14 +70,19 @@ pub(crate) enum AndroidDialogKind {
     SaveFile,
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
     std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // Activity request codes are 16-bit in Android's ActivityManager.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 const ANDROID_REQUEST_CODE_BASE: i32 = 0x414D;
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 const ANDROID_REQUEST_CODE_MAX: i32 = 0x7FFF;
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 static NEXT_ANDROID_REQUEST_CODE: AtomicI32 = AtomicI32::new(ANDROID_REQUEST_CODE_BASE);
 
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -94,6 +100,7 @@ pub(crate) fn android_activity_result_bridge_enabled() -> bool {
     ANDROID_RESULT_BRIDGE_ENABLED.load(Ordering::Acquire)
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub(crate) fn allocate_android_request_code() -> i32 {
     NEXT_ANDROID_REQUEST_CODE
         .try_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
@@ -115,6 +122,7 @@ pub(crate) fn allocate_android_request_code() -> i32 {
         .unwrap_or(ANDROID_REQUEST_CODE_BASE)
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialogSlot {
     let slot = Arc::new((Mutex::new(None), Condvar::new()));
     if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
@@ -123,6 +131,7 @@ pub(crate) fn register_pending_android_dialog(request_code: i32) -> PendingDialo
     slot
 }
 
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> bool {
     let slot = PENDING_ANDROID_DIALOGS
         .lock()
@@ -144,6 +153,7 @@ fn resolve_pending_android_dialog(request_code: i32, outcome: DialogOutcome) -> 
 /// Delivers selected file/folder paths from Android's `Activity.onActivityResult`
 /// to a pending [`NativeFileDialog`] request. Returns `true` if a matching
 /// pending request was found.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> bool {
     let outcome = match paths.len() {
         0 => DialogOutcome::Cancelled,
@@ -157,16 +167,19 @@ pub fn complete_android_file_dialog(request_code: i32, paths: Vec<PathBuf>) -> b
 }
 
 /// Cancels a pending Android [`NativeFileDialog`] request from `onActivityResult`.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub fn cancel_android_file_dialog(request_code: i32) -> bool {
     resolve_pending_android_dialog(request_code, DialogOutcome::Cancelled)
 }
 
 /// Fails a pending Android [`NativeFileDialog`] request with an error message.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub fn fail_android_file_dialog(request_code: i32, error: impl Into<String>) -> bool {
     resolve_pending_android_dialog(request_code, DialogOutcome::Error(error.into()))
 }
 
 /// Cancels and removes all pending Android [`NativeFileDialog`] requests on host teardown.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub fn cancel_all_android_file_dialogs() -> usize {
     let slots: Vec<PendingDialogSlot> = PENDING_ANDROID_DIALOGS
         .lock()
@@ -187,8 +200,10 @@ pub fn cancel_all_android_file_dialogs() -> usize {
     count
 }
 
+#[cfg(any(target_os = "android", test))]
 #[path = "mobile_dialog_mime.rs"]
 mod mobile_dialog_mime;
+#[cfg(any(target_os = "android", test))]
 pub(crate) use mobile_dialog_mime::*;
 
 #[cfg(target_os = "android")]
