@@ -63,7 +63,11 @@ impl WidgetRenderer {
     /// decode completion, or invalidation must still reach the GPU even when
     /// the layout dirty region is empty.
     pub fn should_skip_gpu_presentation(&self) -> bool {
-        self.last_frame_reused_scene && !self.has_active_animations()
+        self.last_frame_reused_scene
+            && !self.has_active_animations()
+            && !self.has_text_focus()
+            && !self.palette_focused()
+            && !self.searchable_select_open()
     }
 
     /// Number of unchanged subtrees skipped via `dirty_region` culling in the last paint.

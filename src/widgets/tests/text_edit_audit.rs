@@ -193,36 +193,3 @@ fn palette_set_query_repaints_when_it_only_clears_preedit() {
     assert_eq!(state.get().selected, 0);
 }
 
-#[test]
-fn repro_2586_borderless_autofocus() {
-    let tree = View::TextField(
-        TextFieldView::new("", "検索または URL を入力")
-            .autofocus(true)
-            .borderless(true),
-    )
-    .build()
-    .expect("tree builds")
-    .tree;
-    let context = StateContext::default();
-    let mut states = context.view_state_store();
-    let theme = Theme::light();
-    let viewport = Viewport { width: 320, height: 120 };
-    let mut renderer = WidgetRenderer::new();
-    let mut s1 = vello::Scene::new();
-    renderer.draw(&mut s1, &tree, viewport, &mut states, &theme, 1.0).expect("draw1");
-    eprintln!("after frame1 focused={:?} caret_visible={} overlay={:?} followup={}",
-        renderer.focused_text_field.is_some(), renderer.caret_visible,
-        renderer.last_focused_caret_overlay.is_some(), renderer.followup_redraw_requested);
-    let mut s2 = vello::Scene::new();
-    renderer.draw(&mut s2, &tree, viewport, &mut states, &theme, 1.0).expect("draw2");
-    eprintln!("after frame2 focused={:?} caret_visible={} overlay={:?} tags1={} tags2={}",
-        renderer.focused_text_field.is_some(), renderer.caret_visible,
-        renderer.last_focused_caret_overlay.is_some(),
-        s1.encoding().draw_tags.len(), s2.encoding().draw_tags.len());
-    if let Some(o) = &renderer.last_focused_caret_overlay {
-        eprintln!("overlay caret_rect={:?} clip_rect={:?} covering={:?}", o.caret_rect, o.clip_rect, renderer.active_text_covering_rects);
-    }
-    if let Some(b) = renderer.text_field_bounds.first() {
-        eprintln!("field bounds x={} y={} w={} h={}", b.x, b.y, b.width, b.height);
-    }
-}
