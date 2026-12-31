@@ -58,22 +58,32 @@ fn is_token_char(byte: u8) -> bool {
 }
 
 fn replace_color_token(source: &str, token: &str, color: &str) -> String {
+    if token.is_empty() {
+        return source.to_owned();
+    }
     let mut out = String::with_capacity(source.len());
     let mut rest = source;
+    let mut carried_token_char = false;
     while let Some(index) = rest.find(token) {
         let end = index + token.len();
-        let starts_token = rest.as_bytes()[..index]
-            .last()
-            .is_some_and(|byte| is_token_char(*byte));
+        let starts_token = if index == 0 {
+            carried_token_char
+        } else {
+            rest.as_bytes()[..index]
+                .last()
+                .is_some_and(|byte| is_token_char(*byte))
+        };
         let ends_token = rest.as_bytes()[end..]
             .first()
             .is_some_and(|byte| is_token_char(*byte));
         if starts_token || ends_token {
             // Part of a longer identifier: keep the original bytes.
             out.push_str(&rest[..end]);
+            carried_token_char = true;
         } else {
             out.push_str(&rest[..index]);
             out.push_str(color);
+            carried_token_char = false;
         }
         rest = &rest[end..];
     }
@@ -289,9 +299,11 @@ impl SvgRasterizer {
         {
             return Err("SVG render dimensions overflow u32".to_owned());
         }
-        let pixel_width = (scaled_w as u32).max(1);
-        let pixel_height = (scaled_h as u32).max(1);
-        crate::cap_policy::validate_svg_dimensions(pixel_width, pixel_height)?;
+        let (pixel_width, pixel_height) = crate::memory_budget::capped_decode_size(
+            ((scaled_w as u32).max(1), (scaled_h as u32).max(1)),
+            crate::cap_policy::MAX_SVG_DIMENSION,
+            crate::cap_policy::MAX_SVG_PIXELS,
+        );
 
         let vkey = (
             crate::image::source_fingerprint(&bound),
@@ -482,6 +494,50 @@ mod tests {
             bind_svg_colors(MARKUP, Some("red"), Some("#GGHHII")),
             MARKUP
         );
+    }
+
+    /// A longer identifier that happens to contain two adjacent token copies
+    /// (`xcurrentColorcurrentColor`) must stay untouched: the second token is
+    /// still part of the same identifier, not a standalone token.
+    #[test]
+    fn bind_svg_colors_keeps_concatenated_token_identifiers_intact() {
+        const MARKUP: &str =
+            r##"<svg data-a="xcurrentColorcurrentColor" data-b="secondaryColorsecondaryColor"/>"##;
+        assert_eq!(
+            bind_svg_colors(MARKUP, Some("#123456"), Some("#abcdef")),
+            MARKUP
+        );
+        let standalone = r##"<svg fill="currentColor currentColor"/>"##;
+        assert_eq!(
+            bind_svg_colors(standalone, Some("#123456"), None),
+            r##"<svg fill="#123456 #123456"/>"##
+        );
+        let mixed = r##"<svg fill="xcurrentColor currentColor"/>"##;
+        assert_eq!(
+            bind_svg_colors(mixed, Some("#123456"), None),
+            r##"<svg fill="xcurrentColor #123456"/>"##
+        );
+    }
+
+    /// A raster fallback whose display box exceeds the SVG raster caps must be
+    /// clamped to a legal raster size instead of failing the whole paint.
+    #[test]
+    fn oversized_raster_fallback_is_clamped_instead_of_failing() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        let rendered = rasterizer
+            .render_vector_or_raster(svg, 5000.0, 10.0, 2.0, ImageFit::Fill, None, None)
+            .expect("oversized raster fallback must render at a capped size");
+        let SvgVectorOrRaster::Raster(image) = rendered else {
+            panic!("gradient SVG must take the raster fallback");
+        };
+        assert!(image.width <= crate::cap_policy::MAX_SVG_DIMENSION);
+        assert!(image.height <= crate::cap_policy::MAX_SVG_DIMENSION);
+        assert!(
+            u64::from(image.width) * u64::from(image.height)
+                <= crate::cap_policy::MAX_SVG_PIXELS
+        );
+        assert_eq!(image.data.len(), (image.width * image.height * 4) as usize);
     }
 
     /// REQ-458 pin: changing `primary` must repaint the rasterized SVG fill.

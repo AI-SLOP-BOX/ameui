@@ -545,9 +545,13 @@ impl WidgetRenderer {
                                 );
                             }
                             Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
+                                let logical = f64::from(logical_icon_size);
                                 let transform = body_transform
                                     * Affine::translate((ix, iy))
-                                    * Affine::scale(1.0 / f64::from(scale));
+                                    * Affine::scale_non_uniform(
+                                        logical / f64::from(image.width),
+                                        logical / f64::from(image.height),
+                                    );
                                 scene.draw_image(
                                     &ImageBrush::new(image)
                                         .with_quality(vello::peniko::ImageQuality::Medium),
