@@ -452,17 +452,16 @@ impl WidgetRenderer {
         if !(self.inspector_enabled || self.accessibility_enabled) {
             return;
         }
-        let (clip_left, clip_top, clip_right, clip_bottom) = self.active_clips.iter().fold(
-            (x, y, x + bounds.size.width, y + bounds.size.height),
-            |rect, clip| {
-                (
-                    rect.0.max(clip.x),
-                    rect.1.max(clip.y),
-                    rect.2.min(clip.x + clip.width),
-                    rect.3.min(clip.y + clip.height),
-                )
-            },
-        );
+        let clipped = self.intersect_with_active_clips(Rect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + bounds.size.width),
+            f64::from(y + bounds.size.height),
+        ));
+        let clip_left = clipped.x0 as f32;
+        let clip_top = clipped.y0 as f32;
+        let clip_right = clipped.x1 as f32;
+        let clip_bottom = clipped.y1 as f32;
         let clip_width = (clip_right - clip_left).max(0.0);
         let clip_height = (clip_bottom - clip_top).max(0.0);
         let corners = [
