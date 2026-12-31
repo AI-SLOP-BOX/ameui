@@ -170,6 +170,12 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
             if state.widgets.context_menu_open() {
                 state.widgets.jump_context_menu_by_prefix(text);
             } else if !state.ime_composing
+                && state.widgets.searchable_select_open()
+            {
+                if state.widgets.select_search_append(text) {
+                    state.widgets.reset_caret_blink();
+                }
+            } else if !state.ime_composing
                 && super::super::secondary_interactions::handle_secondary_palette_text(
                     state, view_state, text,
                 )
@@ -180,6 +186,8 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
             {
                 notify_secondary_text_change(state, app, id, value);
             }
+            state.widgets.invalidate_paint_cache();
+            state.window.request_redraw();
         }
         AmeEvent::Key {
             key: key_name,

@@ -132,7 +132,7 @@ impl MultiWindowHost {
         }
         match &event {
             WindowEvent::CloseRequested => {
-                if app.on_window_close_requested(&key) {
+                if !self.key_is_blocked(&key) && app.on_window_close_requested(&key) {
                     self.close_by_key(&key, primary_window);
                 }
                 return true;

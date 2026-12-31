@@ -613,6 +613,12 @@ impl<A: App> AmeApplication<A> {
     }
 
     pub(crate) fn handle_primary_close_requested(&mut self, event_loop: Option<&ActiveEventLoop>) {
+        if self
+            .multi_window
+            .key_is_blocked(crate::app::PRIMARY_WINDOW_KEY)
+        {
+            return;
+        }
         #[cfg(all(
             feature = "tray",
             any(target_os = "macos", target_os = "windows", target_os = "linux")

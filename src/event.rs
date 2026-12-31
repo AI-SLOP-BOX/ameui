@@ -222,9 +222,11 @@ impl Shortcut {
                 "alt" | "option" | "opt" => modifiers.alt = true,
                 "cmd" | "command" | "super" | "win" => modifiers.super_key = true,
                 "primary" | "ctrlorcmd" | "cmdorctrl" => {
-                    if crate::platform::DesktopPlatform::current()
-                        == crate::platform::DesktopPlatform::MacOs
-                    {
+                    let super_only = KeyModifiers {
+                        super_key: true,
+                        ..KeyModifiers::default()
+                    };
+                    if crate::platform::DesktopPlatform::current().is_primary_modifier(super_only) {
                         modifiers.super_key = true;
                     } else {
                         modifiers.control = true;
