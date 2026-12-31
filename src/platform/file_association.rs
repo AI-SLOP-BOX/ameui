@@ -137,7 +137,7 @@ pub fn linux_scheme_desktop_entry(
         return Err("exec line must be a single line".to_string());
     }
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName={handler_id}\nExec={exec_line}\nNoDisplay=true\nMimeType=x-scheme-handler/{scheme};\n"
+        "[Desktop Entry]\nType=Application\nName={handler_id}\nExec={exec_line}\nNoDisplay=true\nMimeType=x-scheme-handler/{scheme};\nX-AmeUI-Managed=true\n"
     ))
 }
 
@@ -155,7 +155,7 @@ pub fn linux_file_type_desktop_entry(
         return Err("exec line must be a single line".to_string());
     }
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName={handler_id}\nExec={exec_line}\nNoDisplay=true\nMimeType={mime_type};\n"
+        "[Desktop Entry]\nType=Application\nName={handler_id}\nExec={exec_line}\nNoDisplay=true\nMimeType={mime_type};\nX-AmeUI-Managed=true\n"
     ))
 }
 
@@ -175,7 +175,6 @@ pub fn scheme_mime_type(scheme: &str) -> String {
     format!("x-scheme-handler/{scheme}")
 }
 
-#[cfg(target_os = "linux")]
 fn applications_dir() -> Result<std::path::PathBuf, String> {
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(std::path::PathBuf::from)
@@ -186,7 +185,6 @@ fn applications_dir() -> Result<std::path::PathBuf, String> {
     Ok(data_home.join("applications"))
 }
 
-#[cfg(target_os = "linux")]
 fn linux_write_desktop(desktop_id: &str, content: &str) -> Result<(), String> {
     let dir = applications_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create applications dir: {e}"))?;
@@ -194,7 +192,6 @@ fn linux_write_desktop(desktop_id: &str, content: &str) -> Result<(), String> {
         .map_err(|e| format!("cannot write desktop entry: {e}"))
 }
 
-#[cfg(target_os = "linux")]
 fn linux_xdg_mime(args: &[String]) -> Result<String, String> {
     let output = super::cli_runner::CliCommand::new("xdg-mime")
         .args(args)
@@ -211,14 +208,13 @@ fn linux_xdg_mime(args: &[String]) -> Result<String, String> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeFileAssociationBackend;
 
-#[cfg(target_os = "linux")]
 fn default_exec_line() -> Result<String, String> {
     let exe =
         std::env::current_exe().map_err(|_| "cannot resolve current executable".to_string())?;
     let exe = exe
         .to_str()
         .ok_or_else(|| "executable path is not UTF-8".to_string())?;
-    Ok(format!("\"{}\" %u", exe.replace('"', "\\\"")))
+    Ok(format!("{} %u", super::autostart::desktop_exec_quote(exe)))
 }
 
 impl FileAssociationBackend for NativeFileAssociationBackend {
@@ -250,6 +246,15 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
                     "/ve".into(),
                     "/d".into(),
                     format!("URL:{scheme}"),
+                    "/f".into(),
+                ],
+                vec![
+                    "add".to_string(),
+                    key.clone(),
+                    "/v".into(),
+                    "URL Protocol".into(),
+                    "/d".into(),
+                    String::new(),
                     "/f".into(),
                 ],
                 vec![
@@ -287,7 +292,7 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
         validate_scheme(scheme)?;
         #[cfg(target_os = "linux")]
         {
-            let _ = apps_remove_by_mime(&scheme_mime_type(scheme));
+            let _ = apps_remove_by_mime(&scheme_mime_type(scheme))?;
             Ok(())
         }
         #[cfg(target_os = "windows")]
@@ -327,11 +332,22 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
         #[cfg(target_os = "windows")]
         {
             let _ = handler_id;
+            let key = windows_scheme_registry_key(scheme);
+            let command_key = format!("{key}\\shell\\open\\command");
             let output = super::cli_runner::CliCommand::new("reg")
-                .args(["query", &windows_scheme_registry_key(scheme), "/ve"])
+                .args(["query", &command_key, "/ve"])
                 .run()
                 .map_err(|e| format!("reg query failed: {e}"))?;
-            Ok(output.status.success())
+            if !output.status.success() {
+                return Ok(false);
+            }
+            let exe = std::env::current_exe()
+                .map_err(|_| "cannot resolve current executable".to_string())?
+                .to_string_lossy()
+                .into_owned();
+            let expected = format!("\"{exe}\" \"%1\"");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            Ok(stdout.contains(&expected))
         }
         #[cfg(target_os = "macos")]
         {
@@ -438,12 +454,12 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
 }
 
 #[cfg(target_os = "linux")]
-fn apps_remove_by_mime(mime_type: &str) -> bool {
-    let Ok(dir) = applications_dir() else {
-        return false;
-    };
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return false;
+fn apps_remove_by_mime(mime_type: &str) -> Result<bool, String> {
+    let dir = applications_dir()?;
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(format!("cannot read applications dir: {error}")),
     };
     let needle = format!("MimeType={mime_type};");
     let mut removed = false;
@@ -455,11 +471,16 @@ fn apps_remove_by_mime(mime_type: &str) -> bool {
         let Ok(content) = std::fs::read_to_string(&path) else {
             continue;
         };
-        if content.contains(&needle) {
-            removed |= std::fs::remove_file(&path).is_ok();
+        let managed = content
+            .lines()
+            .any(|line| line.trim() == "X-AmeUI-Managed=true");
+        let exact_mime = content.lines().any(|line| line.trim() == needle);
+        if managed && exact_mime {
+            std::fs::remove_file(&path).map_err(|e| format!("cannot remove desktop entry: {e}"))?;
+            removed = true;
         }
     }
-    removed
+    Ok(removed)
 }
 
 #[cfg(test)]

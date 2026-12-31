@@ -316,11 +316,7 @@ impl FilePreferencesBackend {
         let parent = self.path.parent().unwrap_or_else(|| Path::new("."));
         std::fs::create_dir_all(parent)
             .map_err(|err| PreferencesError::Io(err.kind().to_string()))?;
-        let temp = self
-            .path
-            .with_extension(format!("json.tmp-{}", std::process::id()));
-        std::fs::write(&temp, text).map_err(|err| PreferencesError::Io(err.kind().to_string()))?;
-        std::fs::rename(&temp, &self.path)
+        crate::atomic_file::write_file_atomic(&self.path, text.as_bytes())
             .map_err(|err| PreferencesError::Io(err.kind().to_string()))
     }
 }

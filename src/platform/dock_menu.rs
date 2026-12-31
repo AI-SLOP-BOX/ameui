@@ -146,17 +146,19 @@ pub fn dispatch_dock_menu_action(action_id: &str) -> bool {
 /// returning a static menu for `menu`. Must run on the main thread.
 pub fn macos_dock_menu_jxa_script(menu: &AppSubmenu) -> Result<String, DockMenuError> {
     validate_dock_menu(menu)?;
-    fn emit(items: &[AppMenuItem], out: &mut String, counter: &mut usize) {
+    fn emit(items: &[AppMenuItem], out: &mut String, counter: &mut usize, target: &str) {
         for item in items {
             match item {
-                AppMenuItem::Separator => out.push_str("m.addItem($.NSMenuItem.separatorItem); "),
+                AppMenuItem::Separator => {
+                    out.push_str(&format!("{target}.addItem($.NSMenuItem.separatorItem); "))
+                }
                 AppMenuItem::Action {
                     id, label, enabled, ..
                 } => {
                     let tag = *counter;
                     *counter += 1;
                     out.push_str(&format!(
-                        "var i{tag} = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent({}, null, ''); i{tag}.representedObject = '{}'; i{tag}.enabled = {}; m.addItem(i{tag}); ",
+                        "var i{tag} = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent({}, null, ''); i{tag}.representedObject = {}; i{tag}.enabled = {}; {target}.addItem(i{tag}); ",
                         jxa_string(label),
                         jxa_string(id),
                         if *enabled { "true" } else { "false" }
@@ -166,18 +168,18 @@ pub fn macos_dock_menu_jxa_script(menu: &AppSubmenu) -> Result<String, DockMenuE
                     let tag = *counter;
                     *counter += 1;
                     out.push_str(&format!(
-                        "var s{tag} = $.NSMenu.alloc.init; s{tag}.setTitle({}); ",
+                        "var s{tag} = $.NSMenu.alloc.init; s{tag}.setTitle({}); var mi{tag} = $.NSMenuItem.alloc.init; mi{tag}.setSubmenu(s{tag}); ",
                         jxa_string(&submenu.title)
                     ));
-                    emit(&submenu.items, out, counter);
-                    out.push_str(&format!("s{tag}.addItem(m); "));
+                    emit(&submenu.items, out, counter, &format!("s{tag}"));
+                    out.push_str(&format!("{target}.addItem(mi{tag}); "));
                 }
             }
         }
     }
     let mut body = String::new();
     let mut counter = 0usize;
-    emit(&menu.items, &mut body, &mut counter);
+    emit(&menu.items, &mut body, &mut counter, "m");
     Ok(format!(
         "ObjC.import('AppKit'); if (!$.NSThread.isMainThread) {{ throw new Error('Dock menu must be configured on the main thread'); }} var m = $.NSMenu.alloc.init; {body}"
     ))
@@ -312,12 +314,36 @@ mod tests {
         assert!(script.contains("isMainThread"));
         assert!(script.contains("New Window"));
         assert!(script.contains("It\\'s \"quoted\""));
+        assert!(script.contains("representedObject = 'new_window';"));
+        assert!(!script.contains("''new_window''"));
         set_dock_menu_action_handler(|id| {
             ACTIONS.lock().unwrap().push(id.to_string());
         });
         assert!(dispatch_dock_menu_action("new_window"));
         assert_eq!(ACTIONS.lock().unwrap().as_slice(), &["new_window"]);
         assert!(NoopDockMenuBackend.set_menu(&sample_menu()).is_err());
+    }
+
+    #[test]
+    fn builds_nested_submenu_script_against_the_submenu() {
+        let menu = AppSubmenu {
+            title: "Dock".into(),
+            items: vec![AppMenuItem::Submenu(AppSubmenu {
+                title: "Export".into(),
+                items: vec![AppMenuItem::Action {
+                    id: "pdf".into(),
+                    label: "PDF".into(),
+                    accelerator: None,
+                    enabled: true,
+                    checked: None,
+                }],
+            })],
+        };
+        let script = macos_dock_menu_jxa_script(&menu).unwrap();
+        assert!(script.contains("s0.addItem(i1);"));
+        assert!(script.contains("m.addItem(mi0);"));
+        assert!(script.contains("mi0.setSubmenu(s0);"));
+        assert!(!script.contains("s0.addItem(m);"));
     }
 
     static ACTIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());

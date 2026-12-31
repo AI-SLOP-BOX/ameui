@@ -96,6 +96,11 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn should_request_portal_inhibitor(active_handle: Option<&str>) -> bool {
+    active_handle.is_none()
+}
+
 #[cfg(target_os = "linux")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     use std::sync::Mutex;
@@ -119,6 +124,12 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
         return Err("keep-awake is unavailable: D-Bus session bus is not configured".to_string());
     }
+    let mut slot = HANDLE
+        .lock()
+        .map_err(|_| "keep-awake lock poisoned".to_string())?;
+    if !should_request_portal_inhibitor(slot.as_deref()) {
+        return Ok(());
+    }
     let mut request = super::cli_runner::CliCommand::new("dbus-send");
     request
         .args(portal_inhibit_screen_awake_args())
@@ -132,9 +143,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         .map(str::trim)
         .find(|line| line.starts_with("/org/freedesktop/portal/desktop/request/"))
         .map(str::to_owned);
-    if let Some(handle) = handle
-        && let Ok(mut slot) = HANDLE.lock()
-    {
+    if let Some(handle) = handle {
         *slot = Some(handle);
     }
     Ok(())
@@ -352,6 +361,14 @@ mod tests {
                 .iter()
                 .any(|arg| arg.contains("Inhibit.Inhibit"))
         );
+    }
+
+    #[test]
+    fn portal_inhibitor_is_requested_only_when_no_handle_is_active() {
+        assert!(should_request_portal_inhibitor(None));
+        assert!(!should_request_portal_inhibitor(Some(
+            "/org/freedesktop/portal/desktop/request/1_1/ameui"
+        )));
     }
 
     #[test]
