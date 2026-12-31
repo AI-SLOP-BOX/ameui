@@ -305,6 +305,12 @@ pub unsafe extern "C" fn ame_canvas_submit_commands(
         if count > 0 && cmds.is_null() {
             return 0;
         }
+        let Some(byte_len) = count.checked_mul(std::mem::size_of::<AmeDrawCmd>()) else {
+            return 0;
+        };
+        if byte_len > isize::MAX as usize || (count > 0 && !cmds.is_aligned()) {
+            return 0;
+        }
         let canvas = unsafe { &mut *canvas };
         let slice = if count == 0 {
             &[]

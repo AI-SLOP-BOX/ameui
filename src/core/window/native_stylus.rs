@@ -129,7 +129,7 @@ fn pointer_phase(
         0 => PointerButton::Primary,
         1 => PointerButton::Secondary,
         2 => PointerButton::Middle,
-        number if number >= 0 => PointerButton::Other(number as u16),
+        number if number >= 0 => PointerButton::Other(u16::try_from(number).unwrap_or(u16::MAX)),
         _ => PointerButton::Primary,
     };
     match event_type {
@@ -181,6 +181,18 @@ mod tests {
     #[test]
     fn unrelated_appkit_events_are_not_mapped() {
         assert_eq!(pointer_phase(NSEventType::KeyDown, 0), None);
+    }
+
+    #[test]
+    fn oversized_button_numbers_saturate_instead_of_wrapping() {
+        use crate::event::PointerButton;
+        assert_eq!(
+            pointer_phase(NSEventType::OtherMouseDown, 70_000),
+            Some((
+                crate::event::StylusPointerPhase::Down,
+                Some(PointerButton::Other(u16::MAX))
+            ))
+        );
     }
 
     #[test]
