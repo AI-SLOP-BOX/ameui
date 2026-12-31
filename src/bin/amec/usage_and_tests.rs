@@ -12,7 +12,7 @@ pub(super) fn usage() -> String {
   amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR] [--minimal] [--platform native|wasm32] [--manifest FILE.json]  (static view tree transpile; --minimal resolves an opt-level=z + LTO + strip + unused-asset-exclusion profile, with wasm-opt -Oz on wasm32, recorded in the manifest)
   amec build FILE.ame --target bytecode -o OUT.amec [--minimal] [--manifest FILE.json]  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)
-  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec pack FILE.ame [-o OUT.amec]\n  amec verify-dump DUMP.json  (validate a Rust-host layout dump and report quality gates)\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]\n  amec run FILE.ame\n  amec --help"
+  amec bundle FILE.ame --out DIR [--platform desktop|macos|windows|linux|android|ios] [--dry-run] [--version V] [--bundle-id ID] [--sign-identity ID]  (distribution bundle + packaging/signing plan + plugin manifest merge)\n  amec dev FILE.ame [--once] [--interval-ms N] [--debounce-ms N] [--iterations N]  (file-watching live reload loop preserving binding state)\n  amec export-assets FILE.ame [--output DIR]\n  amec pack FILE.ame [-o OUT.amec]\n  amec verify-dump DUMP.json  (validate a Rust-host layout dump and report quality gates)\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion] [--smoke FLOW.json] [--output json|text] [--timeout-ms N]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 
