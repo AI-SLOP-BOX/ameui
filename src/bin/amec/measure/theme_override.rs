@@ -42,7 +42,6 @@ fn parse_theme_value(value: &str) -> Result<ThemeOverride, String> {
     }
 }
 
-
 thread_local! {
     static THEME_JSON_CAPTURE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }

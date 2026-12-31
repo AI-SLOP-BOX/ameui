@@ -269,8 +269,7 @@ impl Theme {
                 ((value + 0.055) / 1.055).powf(2.4)
             }
         };
-        let luminance =
-            0.2126 * linear(rgba.r) + 0.7152 * linear(rgba.g) + 0.0722 * linear(rgba.b);
+        let luminance = 0.2126 * linear(rgba.r) + 0.7152 * linear(rgba.g) + 0.0722 * linear(rgba.b);
         let contrast_with_white = 1.05 / (luminance + 0.05);
         let contrast_with_black = (luminance + 0.05) / 0.05;
         let dark_text = contrast_with_black >= contrast_with_white;

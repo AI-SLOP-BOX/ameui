@@ -45,7 +45,9 @@ pub(super) fn build_leaves(
             dismiss_action,
             child,
         } => (
-            ViewKind::BottomSheetPanel { dismiss_action_id: dismiss_action },
+            ViewKind::BottomSheetPanel {
+                dismiss_action_id: dismiss_action,
+            },
             vec![build_node(
                 *child,
                 next_id,
@@ -62,10 +64,7 @@ pub(super) fn build_leaves(
                 &identity.child_slot(0),
             )?],
         ),
-        View::Spin {
-            duration_ms,
-            child,
-        } => {
+        View::Spin { duration_ms, child } => {
             if !(100..=60_000).contains(&duration_ms) {
                 return Err(ViewBuildError::InvalidTree(
                     "spin duration_ms must be between 100 and 60000".to_owned(),

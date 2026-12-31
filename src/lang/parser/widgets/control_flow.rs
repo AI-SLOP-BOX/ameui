@@ -296,8 +296,8 @@ impl Parser {
                     }
                 }
                 self.expect_symbol('}')?;
-                let base = base
-                    .ok_or_else(|| self.error_here("BottomSheet requires `base: <Widget>`"))?;
+                let base =
+                    base.ok_or_else(|| self.error_here("BottomSheet requires `base: <Widget>`"))?;
                 let content = content
                     .ok_or_else(|| self.error_here("BottomSheet requires `content: <Widget>`"))?;
                 Ok(Widget::BottomSheet {

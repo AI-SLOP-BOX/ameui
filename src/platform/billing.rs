@@ -40,10 +40,7 @@ pub trait BillingBackend: Send + Sync {
     fn entitlement(&self, product_id: &str) -> Result<EntitlementState, BillingError>;
 
     /// Refreshes the entitlement from the store and returns the current state.
-    fn refresh_entitlement(
-        &self,
-        product_id: &str,
-    ) -> Result<EntitlementState, BillingError> {
+    fn refresh_entitlement(&self, product_id: &str) -> Result<EntitlementState, BillingError> {
         self.entitlement(product_id)
     }
 
@@ -116,10 +113,7 @@ impl BillingBackend for NativeBillingBackend {
         }
     }
 
-    fn refresh_entitlement(
-        &self,
-        product_id: &str,
-    ) -> Result<EntitlementState, BillingError> {
+    fn refresh_entitlement(&self, product_id: &str) -> Result<EntitlementState, BillingError> {
         match billing_host_backend() {
             Some(host) => host.refresh_entitlement(product_id),
             None => Err(BillingError::Unsupported),
@@ -168,9 +162,7 @@ impl EntitlementLedger {
     pub fn state(&self, product_id: &str) -> EntitlementState {
         self.entries
             .get(product_id)
-            .map_or(EntitlementState::Inactive, |record| {
-                record.state.clone()
-            })
+            .map_or(EntitlementState::Inactive, |record| record.state.clone())
     }
 
     /// Returns the stored record for `product_id`, if present.
@@ -375,7 +367,10 @@ mod tests {
             Ok(vec![self.state.clone()])
         }
         fn confirm_pending(&self, transaction_id: &str) -> Result<(), BillingError> {
-            self.confirmed.lock().unwrap().push(transaction_id.to_owned());
+            self.confirmed
+                .lock()
+                .unwrap()
+                .push(transaction_id.to_owned());
             Ok(())
         }
     }
@@ -392,7 +387,12 @@ mod tests {
             },
             10,
         );
-        assert_eq!(active, EntitlementState::Active { product_id: "pro".to_owned() });
+        assert_eq!(
+            active,
+            EntitlementState::Active {
+                product_id: "pro".to_owned()
+            }
+        );
         assert_eq!(ledger.active_product_ids(), vec!["pro".to_owned()]);
         assert!(ledger.record("pro").unwrap().confirmed);
 
@@ -401,9 +401,14 @@ mod tests {
         assert!(!ledger.record("coins").unwrap().confirmed);
         assert_eq!(
             ledger.confirm_pending("coins", "tx-2", 30).unwrap(),
-            EntitlementState::Active { product_id: "coins".to_owned() }
+            EntitlementState::Active {
+                product_id: "coins".to_owned()
+            }
         );
-        assert_eq!(ledger.record("coins").unwrap().transaction_id.as_deref(), Some("tx-2"));
+        assert_eq!(
+            ledger.record("coins").unwrap().transaction_id.as_deref(),
+            Some("tx-2")
+        );
         assert!(ledger.confirm_pending("missing", "tx-3", 40).is_err());
 
         ledger.restore_ids(&["yearly".to_owned()], 50);
@@ -413,7 +418,12 @@ mod tests {
         assert_eq!(ledger.state("pro"), EntitlementState::Revoked);
         assert_eq!(ledger.active_product_ids(), vec!["coins", "yearly"]);
 
-        assert_eq!(ledger.apply_purchase("coins", &PurchaseResult::Cancelled, 70), EntitlementState::Active { product_id: "coins".to_owned() });
+        assert_eq!(
+            ledger.apply_purchase("coins", &PurchaseResult::Cancelled, 70),
+            EntitlementState::Active {
+                product_id: "coins".to_owned()
+            }
+        );
     }
 
     #[test]
@@ -421,13 +431,17 @@ mod tests {
         let mut ledger = EntitlementLedger::new();
         ledger.store_state("pro", EntitlementState::Inactive, 0);
         let fake = FakeBilling {
-            state: EntitlementState::Active { product_id: "pro".to_owned() },
+            state: EntitlementState::Active {
+                product_id: "pro".to_owned(),
+            },
             confirmed: Mutex::new(Vec::new()),
             fail: false,
         };
         assert_eq!(
             ledger.refresh(&fake, "pro", 10).unwrap(),
-            EntitlementState::Active { product_id: "pro".to_owned() }
+            EntitlementState::Active {
+                product_id: "pro".to_owned()
+            }
         );
         assert!(ledger.record("pro").unwrap().confirmed);
 
@@ -440,7 +454,12 @@ mod tests {
             ledger.refresh(&failing, "pro", 20),
             Err(BillingError::Backend("store offline".to_owned()))
         );
-        assert_eq!(ledger.state("pro"), EntitlementState::Active { product_id: "pro".to_owned() });
+        assert_eq!(
+            ledger.state("pro"),
+            EntitlementState::Active {
+                product_id: "pro".to_owned()
+            }
+        );
 
         assert_eq!(
             NativeBillingBackend.confirm_pending("tx"),
@@ -463,7 +482,9 @@ mod tests {
         assert_eq!(restored, ledger);
         assert_eq!(
             restored.state("pro.monthly"),
-            EntitlementState::Active { product_id: "pro.monthly".to_owned() }
+            EntitlementState::Active {
+                product_id: "pro.monthly".to_owned()
+            }
         );
         assert!(EntitlementLedger::from_json("{not json").is_err());
 
@@ -504,7 +525,9 @@ mod tests {
         let _guard = HOST_LOCK.lock().unwrap();
         clear_billing_host_backend();
         let fake = Arc::new(FakeBilling {
-            state: EntitlementState::Active { product_id: "pro".to_owned() },
+            state: EntitlementState::Active {
+                product_id: "pro".to_owned(),
+            },
             confirmed: Mutex::new(Vec::new()),
             fail: false,
         });
@@ -512,7 +535,9 @@ mod tests {
         let native = NativeBillingBackend;
         assert_eq!(
             native.entitlement("pro").unwrap(),
-            EntitlementState::Active { product_id: "pro".to_owned() }
+            EntitlementState::Active {
+                product_id: "pro".to_owned()
+            }
         );
         native.confirm_pending("tx-1").unwrap();
         assert_eq!(fake.confirmed.lock().unwrap().as_slice(), &["tx-1"]);

@@ -122,11 +122,7 @@ impl AudioMediaBackend for NativeAudioMediaBackend {
     }
 
     fn stop_recording(&self) -> Result<AudioSessionState, AudioError> {
-        let child = self
-            .recording
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take());
+        let child = self.recording.lock().ok().and_then(|mut slot| slot.take());
         match child {
             Some(mut child) => {
                 let _ = child.kill();

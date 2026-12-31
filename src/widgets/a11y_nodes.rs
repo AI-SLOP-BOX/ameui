@@ -636,8 +636,7 @@ fn apply_table_semantics(node: &mut Node) {
             if label == "Header row" {
                 node.set_row_index(0);
             } else if let Some(rest) = label.strip_prefix("Row ")
-                && let Some(idx) = rest
-                    .first_word_index()
+                && let Some(idx) = rest.first_word_index()
             {
                 node.set_row_index(idx);
             }

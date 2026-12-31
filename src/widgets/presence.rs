@@ -487,9 +487,7 @@ mod tests {
         renderer
             .reentry_records
             .insert(identity, reentry_record(now));
-        renderer.set_animation_time_override(Some(
-            now + std::time::Duration::from_millis(221),
-        ));
+        renderer.set_animation_time_override(Some(now + std::time::Duration::from_millis(221)));
         renderer.prune_presence_records();
         assert!(renderer.reentry_records.is_empty());
     }

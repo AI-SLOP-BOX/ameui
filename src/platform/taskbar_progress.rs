@@ -122,7 +122,11 @@ pub fn linux_launcher_progress_args(
 
 /// Builds the Windows PowerShell script that calls `ITaskbarList3`.
 #[must_use]
-pub fn windows_taskbar_progress_script(hwnd: u64, state: TaskbarProgressState, value: f32) -> String {
+pub fn windows_taskbar_progress_script(
+    hwnd: u64,
+    state: TaskbarProgressState,
+    value: f32,
+) -> String {
     let state_code = match state {
         TaskbarProgressState::None => 0,
         TaskbarProgressState::Indeterminate => 1,
@@ -207,7 +211,8 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 let label = match state {
                     TaskbarProgressState::None => None,
                     TaskbarProgressState::Indeterminate => Some("…".to_string()),
-                    TaskbarProgressState::Normal | TaskbarProgressState::Paused
+                    TaskbarProgressState::Normal
+                    | TaskbarProgressState::Paused
                     | TaskbarProgressState::Error => {
                         Some(format!("{}%", (clamped * 100.0).round() as u32))
                     }
@@ -230,7 +235,9 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 .args(&args)
                 .timeout(std::time::Duration::from_secs(10))
                 .run()
-                .map_err(|e| TaskbarProgressError::Backend(format!("dbus-send unavailable: {e}")))?;
+                .map_err(|e| {
+                    TaskbarProgressError::Backend(format!("dbus-send unavailable: {e}"))
+                })?;
             if output.status.success() {
                 Ok(())
             } else {
@@ -477,7 +484,11 @@ mod tests {
         assert!(items.is_empty());
 
         let linux = linux_launcher_progress_args("app.desktop", TaskbarProgressState::Normal, 0.5);
-        assert!(linux.iter().any(|a| a.contains("progress-visible\",boolean:true")));
+        assert!(
+            linux
+                .iter()
+                .any(|a| a.contains("progress-visible\",boolean:true"))
+        );
         assert!(linux.iter().any(|a| a.contains("double:0.5")));
         let hidden = linux_launcher_progress_args("app.desktop", TaskbarProgressState::None, 0.5);
         assert!(hidden.iter().any(|a| a.contains("boolean:false")));

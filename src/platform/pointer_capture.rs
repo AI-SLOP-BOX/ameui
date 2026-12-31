@@ -33,7 +33,9 @@ pub enum PointerCaptureError {
 impl fmt::Display for PointerCaptureError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unsupported => formatter.write_str("pointer capture is not supported on this platform"),
+            Self::Unsupported => {
+                formatter.write_str("pointer capture is not supported on this platform")
+            }
             Self::Denied(reason) => write!(formatter, "pointer capture denied: {reason}"),
             Self::Failed(reason) => write!(formatter, "pointer capture failed: {reason}"),
         }
@@ -309,7 +311,8 @@ mod macos {
                 | NSEventMask::RightMouseUp
                 | NSEventMask::OtherMouseUp;
             // SAFETY: called on the main thread; AppKit retains the copied block.
-            match unsafe { NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &handler) } {
+            match unsafe { NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &handler) }
+            {
                 Some(token) => {
                     self.token = Some(token);
                     Ok(())
@@ -370,7 +373,10 @@ pub use macos::NativePointerCaptureBackend;
 
 #[cfg(windows)]
 mod windows_impl {
-    use super::{CaptureWindowHandle, PointerCaptureBackend, PointerCaptureError, PointerCapturePhase, PointerSample};
+    use super::{
+        CaptureWindowHandle, PointerCaptureBackend, PointerCaptureError, PointerCapturePhase,
+        PointerSample,
+    };
     use windows_sys::Win32::Foundation::{HWND, POINT};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
@@ -564,7 +570,10 @@ mod tests {
         let error = controller
             .start(CaptureWindowHandle::default())
             .unwrap_err();
-        assert_eq!(error, PointerCaptureError::Denied("no permission".to_owned()));
+        assert_eq!(
+            error,
+            PointerCaptureError::Denied("no permission".to_owned())
+        );
         assert!(!controller.is_active());
         assert_eq!(controller.backend().releases, 1, "failed start rolls back");
         assert_eq!(

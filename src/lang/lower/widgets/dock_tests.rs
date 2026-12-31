@@ -549,9 +549,15 @@ fn ame_dock_workspace_snapshot_round_trips_through_the_workspace_panel_model() {
     assert_eq!(restored.name(), "saved");
     for panel in ["scene", "inspector"] {
         let placement = &restored.panel(panel).expect("panel restored").placement;
-        assert!(placement.rect().is_within(crate::workspace::Viewport::size(480.0, 320.0)));
+        assert!(
+            placement
+                .rect()
+                .is_within(crate::workspace::Viewport::size(480.0, 320.0))
+        );
     }
-    restored.set_hidden("inspector", true).expect("hide inspector");
+    restored
+        .set_hidden("inspector", true)
+        .expect("hide inspector");
     let saved = restored.save();
     let json = serde_json::to_string(&saved).expect("serialize snapshot");
     let parsed: crate::workspace::WorkspaceSnapshot =

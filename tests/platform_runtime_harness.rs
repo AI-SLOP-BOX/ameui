@@ -1,6 +1,7 @@
 use ame_ui::a11y_bridge::{A11yNode, BoundedAnnouncementQueue, LivePolicy, announce};
 use ame_ui::app::Viewport;
 use ame_ui::ime_bridge::{BoundTextField, CompositionState};
+use ame_ui::lang::compile;
 use ame_ui::platform::{
     MAX_RICH_CLIPBOARD_BYTES, RichClipboardKind, html_to_plain_text, rtf_to_plain_text,
     validate_rich_clipboard_payload,
@@ -8,15 +9,27 @@ use ame_ui::platform::{
 use ame_ui::semantic_export::semantic_tree;
 use ame_ui::testing::UiTestHarness;
 use ame_ui::view::{AccessibilityLive, AccessibilityRole, ButtonView, View, ViewKind};
-use ame_ui::lang::compile;
 
 fn compiled(source: &str) -> UiTestHarness<impl ame_ui::app::App> {
     let runtime = compile("a11y_harness.ame", source).expect("compiles");
-    UiTestHarness::new(runtime, Viewport { width: 640, height: 420 }).expect("harness")
+    UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 640,
+            height: 420,
+        },
+    )
+    .expect("harness")
 }
 
-fn find_node_by_label<'a>(node: &'a ame_ui::view::ViewNode, label: &str) -> Option<&'a ame_ui::view::ViewNode> {
-    if let ViewKind::Button { label: button_label, .. } = &node.kind
+fn find_node_by_label<'a>(
+    node: &'a ame_ui::view::ViewNode,
+    label: &str,
+) -> Option<&'a ame_ui::view::ViewNode> {
+    if let ViewKind::Button {
+        label: button_label,
+        ..
+    } = &node.kind
         && button_label == label
     {
         return Some(node);
@@ -228,7 +241,10 @@ fn accessibility_tree_and_semantic_export_cover_live_regions_focus_and_actions()
         .iter()
         .find(|node| node["role"] == "button" && node["label"] == "Run")
         .expect("semantic button");
-    assert_eq!(button["actions"], serde_json::json!(["click", "focus", "custom_action"]));
+    assert_eq!(
+        button["actions"],
+        serde_json::json!(["click", "focus", "custom_action"])
+    );
     assert_eq!(button["custom_actions"][0]["action_id"], "run_again");
 }
 
@@ -302,7 +318,13 @@ fn rich_clipboard_formats_validate_and_preserve_plain_fallbacks_per_os() {
     assert!(validate_rich_clipboard_payload(RichClipboardKind::Html, "<b>hi</b>").is_ok());
     assert!(validate_rich_clipboard_payload(RichClipboardKind::Rtf, "{\\rtf1 hello}").is_ok());
     assert!(validate_rich_clipboard_payload(RichClipboardKind::Html, "   ").is_err());
-    assert!(validate_rich_clipboard_payload(RichClipboardKind::Rtf, &"x".repeat(MAX_RICH_CLIPBOARD_BYTES + 1)).is_err());
+    assert!(
+        validate_rich_clipboard_payload(
+            RichClipboardKind::Rtf,
+            &"x".repeat(MAX_RICH_CLIPBOARD_BYTES + 1)
+        )
+        .is_err()
+    );
     assert_eq!(html_to_plain_text("<b>Hello</b> world"), "Hello world");
     assert!(rtf_to_plain_text("{\\rtf1\\ansi Hello}").contains("Hello"));
 }

@@ -166,7 +166,11 @@ pub fn shutdown_taskbar_overlays() {
 /// The script is pure and testable; execution is performed by the host when a
 /// native window handle is available (`AMEUI_TASKBAR_HWND`).
 #[must_use]
-pub fn windows_overlay_ps_script(hwnd: u64, icon_path: &std::path::Path, description: &str) -> String {
+pub fn windows_overlay_ps_script(
+    hwnd: u64,
+    icon_path: &std::path::Path,
+    description: &str,
+) -> String {
     let icon_path = super::escape_powershell_single_quoted(&icon_path.to_string_lossy());
     let description = super::escape_powershell_single_quoted(description);
     format!(

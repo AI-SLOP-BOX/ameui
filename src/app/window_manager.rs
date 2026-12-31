@@ -1,8 +1,8 @@
+use crate::platform::{MonitorWorkArea, clamp_physical_position};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock, RwLock},
 };
-use crate::platform::{MonitorWorkArea, clamp_physical_position};
 use winit::{
     dpi::{LogicalSize, PhysicalPosition},
     window::Window,
@@ -74,7 +74,9 @@ fn window_work_areas(window: &Window) -> Vec<MonitorWorkArea> {
         })
         .collect();
     if areas.is_empty()
-        && let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor())
+        && let Some(monitor) = window
+            .current_monitor()
+            .or_else(|| window.primary_monitor())
     {
         let position = monitor.position();
         let size = monitor.size();
@@ -158,12 +160,7 @@ fn clamp_bounds_to_monitors(
         maximized: false,
     }
     .clamp_to_monitor_with_scale(mx, my, mw, mh, scale, min_w, min_h);
-    Some((
-        clamped.x?,
-        clamped.y?,
-        clamped.width,
-        clamped.height,
-    ))
+    Some((clamped.x?, clamped.y?, clamped.width, clamped.height))
 }
 
 /// Applies a window-position command to a concrete winit window. This is the
@@ -217,9 +214,8 @@ pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
                     crate::core::window::valid_scale_factor(monitor.scale_factor()),
                 ));
             }
-            let Some((cx, cy, cw, ch)) = clamp_bounds_to_monitors(
-                *x, *y, *width, *height, &monitors, scale, 1.0, 1.0,
-            )
+            let Some((cx, cy, cw, ch)) =
+                clamp_bounds_to_monitors(*x, *y, *width, *height, &monitors, scale, 1.0, 1.0)
             else {
                 return false;
             };

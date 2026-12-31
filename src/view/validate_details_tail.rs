@@ -79,7 +79,8 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             })
             || track_thickness
                 .is_some_and(|value| !value.is_finite() || !(2.0..=24.0).contains(&value))
-            || height.is_some_and(|value| !value.is_finite() || !(16.0..=96.0).contains(&value)) =>
+            || height
+                .is_some_and(|value| !value.is_finite() || !(16.0..=96.0).contains(&value)) =>
         {
             return Err("slider style colors or dimensions are invalid".to_owned());
         }
@@ -205,10 +206,7 @@ pub(super) fn validate_kind_details_tail(node: &ViewNode) -> Result<(), String> 
             height,
             source,
             ..
-        } if *width > 4096
-            || *height > 4096
-            || source.chars().count() > 4_194_304 =>
-        {
+        } if *width > 4096 || *height > 4096 || source.chars().count() > 4_194_304 => {
             return Err(
                 "image dimensions or source length are outside the supported range".to_owned(),
             );

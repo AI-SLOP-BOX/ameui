@@ -215,7 +215,7 @@ pub(crate) fn lower_containers_layout(
                 Value::Bool(value) => value,
                 _ => {
                     return Err(
-                        "NavigationItem selected condition must evaluate to Bool".to_owned(),
+                        "NavigationItem selected condition must evaluate to Bool".to_owned()
                     );
                 }
             };
@@ -448,7 +448,11 @@ pub(crate) fn lower_containers_layout(
                 insets: EdgeInsets {
                     top: if *top { inset("safe_area_top") } else { 0 },
                     right: if *right { inset("safe_area_right") } else { 0 },
-                    bottom: if *bottom { inset("safe_area_bottom") } else { 0 },
+                    bottom: if *bottom {
+                        inset("safe_area_bottom")
+                    } else {
+                        0
+                    },
                     left: if *left { inset("safe_area_left") } else { 0 },
                 },
                 child: Box::new(lower_widget(child, states, components, component_stack)?),

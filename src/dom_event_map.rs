@@ -157,7 +157,9 @@ pub(crate) fn physical_shortcut_key(code: &str) -> Option<String> {
         }
         return None;
     }
-    if let Some(number) = code.strip_prefix("F").and_then(|rest| rest.parse::<u8>().ok())
+    if let Some(number) = code
+        .strip_prefix("F")
+        .and_then(|rest| rest.parse::<u8>().ok())
         && (1..=24).contains(&number)
     {
         return Some(format!("Named(F{number})"));
@@ -432,7 +434,10 @@ mod ime_key_tests {
             other => panic!("expected Key, got {other:?}"),
         }
         assert_eq!(physical_shortcut_key("Digit1").as_deref(), Some("1"));
-        assert_eq!(physical_shortcut_key("Enter").as_deref(), Some("Named(Enter)"));
+        assert_eq!(
+            physical_shortcut_key("Enter").as_deref(),
+            Some("Named(Enter)")
+        );
         assert_eq!(
             physical_shortcut_key("ArrowUp").as_deref(),
             Some("Named(ArrowUp)")

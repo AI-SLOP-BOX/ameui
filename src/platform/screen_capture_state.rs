@@ -333,10 +333,7 @@ mod tests {
         let sink = Arc::clone(&seen);
         let mut notifier = ScreenCaptureNotifier::new(ScreenCaptureState::Inactive);
         notifier.subscribe(move |event| sink.lock().unwrap().push(event));
-        assert_eq!(
-            notifier.update(ScreenCaptureState::Inactive),
-            None
-        );
+        assert_eq!(notifier.update(ScreenCaptureState::Inactive), None);
         let event = notifier
             .update(ScreenCaptureState::Active)
             .expect("active transition");

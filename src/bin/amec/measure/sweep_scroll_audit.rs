@@ -499,8 +499,8 @@ pub(crate) fn run_sweep_scroll_audit(
     let p50_ms = sweep_percentile(&sweep_samples_ms, 0.50);
     let p95_ms = sweep_percentile(&sweep_samples_ms, 0.95);
     let max_ms = sweep_samples_ms.last().copied().unwrap_or(0.0);
-    let timing_ok = !sweep_samples_ms.is_empty()
-        && max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+    let timing_ok =
+        !sweep_samples_ms.is_empty() && max_p95_ms.is_none_or(|budget| p95_ms <= budget);
     let passed = layout_clean && isolation_clean && timing_ok;
 
     let mut entry = serde_json::json!({

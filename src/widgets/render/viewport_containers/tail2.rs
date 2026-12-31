@@ -424,7 +424,10 @@ impl WidgetRenderer {
                     .tactile_press
                     .entry(node.identity.clone())
                     .or_insert_with(|| (crate::tactile::TapSpring::new(*min_scale), now));
-                let dt = now.saturating_duration_since(entry.1).as_secs_f32().min(0.25);
+                let dt = now
+                    .saturating_duration_since(entry.1)
+                    .as_secs_f32()
+                    .min(0.25);
                 entry.1 = now;
                 entry.0.set_pressed(pressed);
                 if self.reduced_motion {
@@ -491,10 +494,7 @@ impl WidgetRenderer {
                 } else {
                     entry.3 = false;
                 }
-                let elapsed_ms = now
-                    .saturating_duration_since(entry.0)
-                    .as_secs_f32()
-                    * 1000.0;
+                let elapsed_ms = now.saturating_duration_since(entry.0).as_secs_f32() * 1000.0;
                 let spec = crate::tactile::RippleSpec::new(*duration_ms);
                 let frame = spec.sample(elapsed_ms);
                 if spec.is_active(elapsed_ms) && frame.alpha > 0.0 {
@@ -513,10 +513,8 @@ impl WidgetRenderer {
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip);
                     let accent = theme.accent.to_rgba8();
                     let alpha = (frame.alpha * 150.0).clamp(0.0, 255.0) as u8;
-                    let ring = vello::kurbo::Circle::new(
-                        (f64::from(entry.1), f64::from(entry.2)),
-                        radius,
-                    );
+                    let ring =
+                        vello::kurbo::Circle::new((f64::from(entry.1), f64::from(entry.2)), radius);
                     scene.stroke(
                         &vello::kurbo::Stroke::new(2.0),
                         Affine::IDENTITY,
@@ -551,7 +549,10 @@ impl WidgetRenderer {
                         drag_y.set_max_offset(*max_offset);
                         (drag_x, drag_y, now, None)
                     });
-                let dt = now.saturating_duration_since(entry.2).as_secs_f32().min(0.25);
+                let dt = now
+                    .saturating_duration_since(entry.2)
+                    .as_secs_f32()
+                    .min(0.25);
                 entry.2 = now;
                 let dragging = self.tactile_pointer_down && inside;
                 if dragging {
@@ -573,8 +574,7 @@ impl WidgetRenderer {
                     } else {
                         let moving_x = entry.0.advance(dt);
                         let moving_y = entry.1.advance(dt);
-                        if (moving_x || moving_y)
-                            && !(entry.0.is_settled() && entry.1.is_settled())
+                        if (moving_x || moving_y) && !(entry.0.is_settled() && entry.1.is_settled())
                         {
                             self.active_time_animations.set(true);
                         }

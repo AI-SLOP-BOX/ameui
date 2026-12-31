@@ -40,22 +40,20 @@ impl WidgetRenderer {
         {
             self.register_sync_group(views, *proportional, node);
         }
-        let x = x
-            + match self.sample_property_transition(
-                &node.identity,
-                crate::design_tokens::TransitionProperty::PositionX,
-            ) {
-                Some(crate::design_tokens::PropertyValue::Number(offset)) => offset,
-                _ => 0.0,
-            };
-        let y = y
-            + match self.sample_property_transition(
-                &node.identity,
-                crate::design_tokens::TransitionProperty::PositionY,
-            ) {
-                Some(crate::design_tokens::PropertyValue::Number(offset)) => offset,
-                _ => 0.0,
-            };
+        let x = x + match self.sample_property_transition(
+            &node.identity,
+            crate::design_tokens::TransitionProperty::PositionX,
+        ) {
+            Some(crate::design_tokens::PropertyValue::Number(offset)) => offset,
+            _ => 0.0,
+        };
+        let y = y + match self.sample_property_transition(
+            &node.identity,
+            crate::design_tokens::TransitionProperty::PositionY,
+        ) {
+            Some(crate::design_tokens::PropertyValue::Number(offset)) => offset,
+            _ => 0.0,
+        };
         match &node.kind {
             ViewKind::VStack
             | ViewKind::HStack

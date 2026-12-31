@@ -360,14 +360,9 @@ app TaskBindingProbe {
         let manager = crate::task::TaskManager::default();
         let handle = manager.spawn("probe", |_| Ok(1_u32));
         let error = runtime
-            .bind_task_result(
-                "status",
-                "status",
-                None,
-                None,
-                handle,
-                |value| Value::Int(i64::from(value)),
-            )
+            .bind_task_result("status", "status", None, None, handle, |value| {
+                Value::Int(i64::from(value))
+            })
             .expect_err("status and result bindings must be distinct");
         assert!(error.message.contains("distinct"), "{error}");
     }

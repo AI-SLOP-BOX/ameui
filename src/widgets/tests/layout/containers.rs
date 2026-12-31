@@ -54,7 +54,9 @@ fn layout_node_for(
         if predicate(&node.kind) {
             return Some(node.id);
         }
-        node.children.iter().find_map(|child| find(child, predicate))
+        node.children
+            .iter()
+            .find_map(|child| find(child, predicate))
     }
     let id = find(&tree.root, &predicate).expect("layout node exists");
     let layout_node = renderer.layout_nodes[&id];
@@ -124,10 +126,7 @@ fn relative_width_constrains_a_long_text_leaf_to_its_fraction() {
         width: Some(400),
         height: Some(300),
         animation: None,
-        child: Box::new(
-            View::Text(long_text)
-                .relative_width(0.5, Some(40), Some(200)),
-        ),
+        child: Box::new(View::Text(long_text).relative_width(0.5, Some(40), Some(200))),
     }
     .build()
     .expect("tree builds")

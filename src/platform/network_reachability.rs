@@ -49,7 +49,6 @@ impl NetworkReachabilityBackend for NoopNetworkReachabilityBackend {
     }
 }
 
-
 /// Parses `/proc/net/route` and reports whether an up default route exists.
 fn parse_proc_net_route_has_default_route(route: &str) -> bool {
     route.lines().skip(1).any(|line| {

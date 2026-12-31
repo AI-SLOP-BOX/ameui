@@ -103,7 +103,9 @@ fn parse_http_authority(url: &str) -> Option<(&str, u16)> {
         return None;
     };
     let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
     if authority.is_empty() {
         return None;
     }
@@ -123,7 +125,7 @@ fn parse_http_authority(url: &str) -> Option<(&str, u16)> {
         Some((host, port)) => (host, port.parse::<u16>().ok()?),
         None => (authority, default_port),
     };
-    if host.is_empty() || host.contains([':', '[' , ']']) || port == 0 {
+    if host.is_empty() || host.contains([':', '[', ']']) || port == 0 {
         return None;
     }
     Some((host, port))
@@ -505,8 +507,7 @@ pub fn upload_net_image_texture(
         sample_count: 1,
         dimension: vello::wgpu::TextureDimension::D2,
         format: vello::wgpu::TextureFormat::Rgba8UnormSrgb,
-        usage: vello::wgpu::TextureUsages::TEXTURE_BINDING
-            | vello::wgpu::TextureUsages::COPY_DST,
+        usage: vello::wgpu::TextureUsages::TEXTURE_BINDING | vello::wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
     queue.write_texture(
@@ -649,10 +650,22 @@ mod tests {
         assert!(!is_blocked_ip("1.1.1.1".parse().unwrap()));
         assert!(!is_blocked_ip("2606:4700:4700::1111".parse().unwrap()));
 
-        assert_eq!(parse_http_authority("http://example.com/a"), Some(("example.com", 80)));
-        assert_eq!(parse_http_authority("https://example.com:8443/a?b"), Some(("example.com", 8443)));
-        assert_eq!(parse_http_authority("http://[::1]:8080/a"), Some(("::1", 8080)));
-        assert_eq!(parse_http_authority("https://user@example.com/"), Some(("example.com", 443)));
+        assert_eq!(
+            parse_http_authority("http://example.com/a"),
+            Some(("example.com", 80))
+        );
+        assert_eq!(
+            parse_http_authority("https://example.com:8443/a?b"),
+            Some(("example.com", 8443))
+        );
+        assert_eq!(
+            parse_http_authority("http://[::1]:8080/a"),
+            Some(("::1", 8080))
+        );
+        assert_eq!(
+            parse_http_authority("https://user@example.com/"),
+            Some(("example.com", 443))
+        );
         assert_eq!(parse_http_authority("file:///etc/passwd"), None);
         assert_eq!(parse_http_authority("https://example.com/a b"), None);
         assert_eq!(parse_http_authority("https://[::1/a"), None);
@@ -667,7 +680,9 @@ mod tests {
             "http://[::1]:8080/a",
             "ftp://example.com/a",
         ] {
-            assert!(fetch_http_image(&HttpImageRequest::new(url, HttpImageLimits::default())).is_err());
+            assert!(
+                fetch_http_image(&HttpImageRequest::new(url, HttpImageLimits::default())).is_err()
+            );
         }
     }
 
@@ -681,10 +696,7 @@ mod tests {
             fetch_http_image_unchecked(&HttpImageRequest::new(ok_url, HttpImageLimits::default()))
                 .expect("success");
         assert_eq!(bytes, b"png!");
-        let missing_url = serve_once(
-            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
-            0,
-        );
+        let missing_url = serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", 0);
         assert_eq!(
             fetch_http_image_unchecked(&HttpImageRequest::new(
                 missing_url,
@@ -702,10 +714,7 @@ mod tests {
         let final_url = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nfinal!", 0);
         let redirect_url = serve_redirect_once(final_url.clone());
         let request = HttpImageRequest::new(redirect_url.clone(), HttpImageLimits::default());
-        assert_eq!(
-            fetch_http_image_unchecked(&request),
-            Ok(b"final!".to_vec())
-        );
+        assert_eq!(fetch_http_image_unchecked(&request), Ok(b"final!".to_vec()));
         // Zero redirect allowance refuses a redirect before following it.
         let second_target = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nfinal!", 0);
         let second_redirect = serve_redirect_once(second_target);
@@ -781,10 +790,7 @@ mod tests {
         if !curl_available() {
             return;
         }
-        let slow_url = serve_once(
-            b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nslow",
-            500,
-        );
+        let slow_url = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nslow", 500);
         let start = Instant::now();
         let limits = HttpImageLimits {
             timeout_ms: 50,
@@ -812,7 +818,10 @@ mod tests {
         let mut encoded = Vec::new();
         let image = image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 255]));
         image::DynamicImage::ImageRgba8(image)
-            .write_to(&mut std::io::Cursor::new(&mut encoded), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut encoded),
+                image::ImageFormat::Png,
+            )
             .expect("encode");
         let decoded = decode_net_image(&encoded).expect("decode");
         assert_eq!((decoded.width, decoded.height), (2, 2));

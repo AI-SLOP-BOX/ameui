@@ -286,8 +286,9 @@ impl NativePdfRenderBackend {
                 "corrupt PDF: missing %PDF- header".to_string(),
             ));
         }
-        let (path, mut file) = create_private_temp_file(&std::env::temp_dir(), "ameui-pdf-", ".pdf")
-            .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
+        let (path, mut file) =
+            create_private_temp_file(&std::env::temp_dir(), "ameui-pdf-", ".pdf")
+                .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
         let mut guard = TempFileGuard::new(path.clone());
         file.write_all(bytes)
             .map_err(|e| PdfRenderError::Backend(format!("cannot stage PDF: {e}")))?;
@@ -409,7 +410,9 @@ impl PdfRenderBackend for NativePdfRenderBackend {
         let _temp_dir_guard = TempDirGuard(temp_dir.clone());
         let prefix = temp_dir.join("page");
         let output = super::cli_runner::CliCommand::new("pdftoppm")
-            .args(pdftoppm_args(&self.path, &prefix, page, width_px, height_px))
+            .args(pdftoppm_args(
+                &self.path, &prefix, page, width_px, height_px,
+            ))
             .timeout(std::time::Duration::from_secs(60))
             .run()
             .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
@@ -652,11 +655,7 @@ mod tests {
         let path = backend.path.clone();
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         assert_eq!(
-            std::fs::metadata(&path)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
             0o600
         );
         drop(backend);
@@ -725,11 +724,7 @@ mod tests {
 
         let dir = create_private_temp_dir(&std::env::temp_dir(), "ameui-pdf-guard-test-").unwrap();
         assert_eq!(
-            std::fs::metadata(&dir)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
+            std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
             0o700
         );
         std::fs::write(dir.join("page.png"), b"png").unwrap();
@@ -744,7 +739,12 @@ mod tests {
         let pdf = std::path::Path::new("-secret.pdf");
         let args = pdfinfo_args(
             pdf,
-            &["-f".to_string(), "1".to_string(), "-l".to_string(), "1".to_string()],
+            &[
+                "-f".to_string(),
+                "1".to_string(),
+                "-l".to_string(),
+                "1".to_string(),
+            ],
         );
         let terminator = args.iter().position(|arg| arg == "--").unwrap();
         assert_eq!(terminator, 4);
@@ -753,10 +753,7 @@ mod tests {
         let args = pdftoppm_args(pdf, std::path::Path::new("-secret-prefix"), 1, 100, 200);
         let terminator = args.iter().position(|arg| arg == "--").unwrap();
         assert_eq!(args[terminator + 1], std::ffi::OsStr::new("-secret.pdf"));
-        assert_eq!(
-            args[terminator + 2],
-            std::ffi::OsStr::new("-secret-prefix")
-        );
+        assert_eq!(args[terminator + 2], std::ffi::OsStr::new("-secret-prefix"));
     }
 
     #[test]
@@ -781,7 +778,12 @@ mod tests {
         assert_eq!((raster.width_px, raster.height_px), (200, 100));
         assert!(raster.is_buffer_valid());
         assert_eq!(raster.rgba.len(), 200 * 100 * 4);
-        assert!(raster.rgba.chunks_exact(4).any(|px| px[0] > 200 && px[1] > 200));
+        assert!(
+            raster
+                .rgba
+                .chunks_exact(4)
+                .any(|px| px[0] > 200 && px[1] > 200)
+        );
         assert!(backend.render_page(0, 0.0).is_err());
         assert!(backend.render_page(1, 1.0).is_err());
 

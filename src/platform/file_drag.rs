@@ -243,7 +243,10 @@ mod tests {
         assert_eq!(*backend.0.borrow(), Some(FileDragOutcome::Cancelled));
 
         assert!(windows_file_drag_script().contains("DoDragDrop"));
-        assert!(start_file_drag_with(&[PathBuf::from("/no/such/file")], &NativeFileDragBackend).is_err());
+        assert!(
+            start_file_drag_with(&[PathBuf::from("/no/such/file")], &NativeFileDragBackend)
+                .is_err()
+        );
     }
 
     #[test]

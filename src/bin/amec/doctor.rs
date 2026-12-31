@@ -458,10 +458,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn collect_ame_files_skips_symlink_directory_cycles() {
-        let dir = std::env::temp_dir().join(format!(
-            "amec_doctor_symlink_cycle_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("amec_doctor_symlink_cycle_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.ame"), "const X: Int = 1;\n").unwrap();
