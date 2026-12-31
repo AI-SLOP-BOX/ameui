@@ -278,7 +278,7 @@ impl WidgetRenderer {
         if delta_x == 0.0 && delta_y == 0.0 {
             return (delta_x, delta_y);
         }
-        let now = Instant::now();
+        let now = self.animation_time_override.unwrap_or_else(Instant::now);
         let prior_lock = self.scroll_axis_lock.filter(|lock| {
             now.saturating_duration_since(lock.last_event) <= std::time::Duration::from_millis(160)
         });

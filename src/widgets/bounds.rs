@@ -68,6 +68,7 @@ pub(crate) struct CursorBounds {
     /// Present when this cursor node is a REQ-560 tooltip marker; the hover
     /// machine uses it to time the bubble the wrapped Tooltip node paints.
     pub(crate) tooltip: Option<TooltipMarker>,
+    pub(crate) clips: Vec<ClipBounds>,
     pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
