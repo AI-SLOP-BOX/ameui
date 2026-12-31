@@ -1,9 +1,9 @@
 use super::*;
 
-#[path = "pointer_grab.rs"]
-mod pointer_grab;
 #[path = "outbound_pointer_capture.rs"]
 mod outbound_pointer_capture;
+#[path = "pointer_grab.rs"]
+mod pointer_grab;
 
 impl<A: App> AmeApplication<A> {
     pub(crate) fn canvas_bounds_or_zero(&self, canvas_id: &str) -> crate::app::CanvasBounds {
@@ -216,8 +216,9 @@ impl<A: App> AmeApplication<A> {
                 coalesced_samples: samples
                     .into_iter()
                     .map(|mut sample| {
-                        let (local_x, local_y) =
-                            self.widgets.canvas_local_point(&canvas_id, sample.x, sample.y);
+                        let (local_x, local_y) = self
+                            .widgets
+                            .canvas_local_point(&canvas_id, sample.x, sample.y);
                         sample.x = local_x;
                         sample.y = local_y;
                         sample.pressure = sample
@@ -327,8 +328,10 @@ impl<A: App> AmeApplication<A> {
                 return winit::window::Cursor::Icon(csd_native::resize_cursor_icon(direction));
             }
         }
-        let canvas = if let Some((canvas_id, _bounds)) =
-            self.widgets.canvas_at(x, y).map(|(id, b)| (id.to_owned(), b))
+        let canvas = if let Some((canvas_id, _bounds)) = self
+            .widgets
+            .canvas_at(x, y)
+            .map(|(id, b)| (id.to_owned(), b))
         {
             let (local_x, local_y) = self.widgets.canvas_local_point(&canvas_id, x, y);
             self.app.canvas_cursor_spec(&canvas_id, local_x, local_y)

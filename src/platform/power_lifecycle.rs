@@ -178,8 +178,12 @@ mod tests {
 
         // Sleep and wake with a long gap between them. The lifecycle handler
         // sees both transitions in order.
-        assert!(dispatch_power_lifecycle_event(PowerLifecycleEvent::SystemWillSleep));
-        assert!(dispatch_power_lifecycle_event(PowerLifecycleEvent::SystemDidWake));
+        assert!(dispatch_power_lifecycle_event(
+            PowerLifecycleEvent::SystemWillSleep
+        ));
+        assert!(dispatch_power_lifecycle_event(
+            PowerLifecycleEvent::SystemDidWake
+        ));
         assert_eq!(
             *seen.lock().unwrap(),
             vec![
@@ -218,9 +222,8 @@ mod tests {
             change,
             DisplayChangeEvent::Removed(id) if id == "external"
         )));
-        let scale_events = scales.update_monitors(&[MonitorScaleSnapshot::new(
-            "builtin", 2.0, 1440, 900,
-        )]);
+        let scale_events =
+            scales.update_monitors(&[MonitorScaleSnapshot::new("builtin", 2.0, 1440, 900)]);
         assert!(scale_events.iter().any(|event| matches!(
             event,
             MonitorScaleEvent::Left { monitor_id } if monitor_id == "external"
@@ -231,12 +234,15 @@ mod tests {
         // The window saved on the unplugged monitor is clamped into the
         // remaining builtin work area.
         let restored = saved_window
-            .restore_within(&[(Some("builtin"), crate::platform::MonitorWorkArea {
-                x: 0,
-                y: 25,
-                width: 1440,
-                height: 875,
-            })])
+            .restore_within(&[(
+                Some("builtin"),
+                crate::platform::MonitorWorkArea {
+                    x: 0,
+                    y: 25,
+                    width: 1440,
+                    height: 875,
+                },
+            )])
             .expect("restores onto builtin");
         assert!(restored.x >= 0 && restored.y >= 25);
         assert!(i64::from(restored.x) + i64::from(restored.width) <= 1440);

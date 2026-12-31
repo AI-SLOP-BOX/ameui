@@ -102,8 +102,7 @@ pub(crate) fn slot_supplies<'a>(
                 }
                 _ => {
                     return Err(
-                        "named slot content blocks cannot be mixed with plain children"
-                            .to_owned(),
+                        "named slot content blocks cannot be mixed with plain children".to_owned(),
                     );
                 }
             }
@@ -227,7 +226,10 @@ app NamedSlotsProbe {
         let tree = runtime.view_tree().expect("view tree");
         let mut texts = Vec::new();
         texts_in_order(&tree.root, &mut texts);
-        let header = texts.iter().position(|t| t == "Header text").expect("header");
+        let header = texts
+            .iter()
+            .position(|t| t == "Header text")
+            .expect("header");
         let body = texts.iter().position(|t| t == "Body text").expect("body");
         assert!(header < body, "header must precede body: {texts:?}");
         fn has_label(node: &crate::view::ViewNode, expected: &str) -> bool {
@@ -303,7 +305,9 @@ app MissingSlot {
 "#;
         let error = crate::lang::compile("missing_slot.ame", source).unwrap_err();
         assert!(
-            error.to_string().contains("required slot 'header' was not supplied"),
+            error
+                .to_string()
+                .contains("required slot 'header' was not supplied"),
             "{error}"
         );
     }
@@ -320,7 +324,10 @@ app UnknownSlot {
 }
 "#;
         let error = crate::lang::compile("unknown_slot.ame", unknown).unwrap_err();
-        assert!(error.to_string().contains("unknown slot 'extra'"), "{error}");
+        assert!(
+            error.to_string().contains("unknown slot 'extra'"),
+            "{error}"
+        );
 
         let duplicate = r#"
 app DuplicateSlotSupply {
@@ -359,7 +366,9 @@ app MixedSlots {
 "#;
         let error = crate::lang::compile("mixed_slots.ame", source).unwrap_err();
         assert!(
-            error.to_string().contains("cannot mix the default `slot` with named slots"),
+            error
+                .to_string()
+                .contains("cannot mix the default `slot` with named slots"),
             "{error}"
         );
     }

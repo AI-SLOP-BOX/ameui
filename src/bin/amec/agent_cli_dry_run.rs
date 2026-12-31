@@ -100,11 +100,25 @@ pub(crate) fn dry_run_command(
                     (false, format!("action `{name}` is not declared"))
                 }
             }
-            "key" | "key_press" | "scroll" | "drag" | "tab" | "pointer" | "wait"
-            | "wait_for" | "assert_text" | "assert_state" | "assert_target"
-            | "assert_enabled" | "assert_visible" | "assert_focused"
-            | "probe_focus_order" | "probe_motion" | "probe_microinteractions"
-            | "screenshot" | "snapshot" => (true, "supported scenario op".to_owned()),
+            "key"
+            | "key_press"
+            | "scroll"
+            | "drag"
+            | "tab"
+            | "pointer"
+            | "wait"
+            | "wait_for"
+            | "assert_text"
+            | "assert_state"
+            | "assert_target"
+            | "assert_enabled"
+            | "assert_visible"
+            | "assert_focused"
+            | "probe_focus_order"
+            | "probe_motion"
+            | "probe_microinteractions"
+            | "screenshot"
+            | "snapshot" => (true, "supported scenario op".to_owned()),
             other => (false, format!("unknown scenario op `{other}`")),
         };
         if !resolved {

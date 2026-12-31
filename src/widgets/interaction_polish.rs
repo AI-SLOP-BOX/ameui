@@ -286,7 +286,10 @@ mod tests {
             interactive_theme_mode_for(&light),
             InteractiveThemeMode::Light
         );
-        assert_eq!(interactive_theme_mode_for(&dark), InteractiveThemeMode::Dark);
+        assert_eq!(
+            interactive_theme_mode_for(&dark),
+            InteractiveThemeMode::Dark
+        );
         assert_eq!(
             interactive_theme_mode_for(&crate::theme::Theme::default()),
             InteractiveThemeMode::Light

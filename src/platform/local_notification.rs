@@ -671,7 +671,15 @@ mod tests {
         assert!(!hostile.contains('\n'));
         assert_eq!(
             notify_send_args(&LocalNotification::new("n1", "T", "B").with_channel("critical")),
-            vec!["--app-name", "AmeUI", "--urgency", "critical", "--", "T", "B"]
+            vec![
+                "--app-name",
+                "AmeUI",
+                "--urgency",
+                "critical",
+                "--",
+                "T",
+                "B"
+            ]
         );
         assert_eq!(
             notify_send_args(&LocalNotification::new("n2", "--title", "-body")),

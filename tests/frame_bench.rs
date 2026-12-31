@@ -243,9 +243,7 @@ fn find_virtual_list_window(node: &ViewNode) -> Option<(usize, usize, ame_ui::vi
     {
         return Some((*total_count, *start_index, node.id));
     }
-    node.children
-        .iter()
-        .find_map(find_virtual_list_window)
+    node.children.iter().find_map(find_virtual_list_window)
 }
 
 #[test]
@@ -292,7 +290,10 @@ fn ten_thousand_row_virtualized_list_survives_scroll_filter_and_selection() {
         harness
             .app_mut()
             .ui
-            .set_binding("selected_id", Value::Int(((index * 137) % STRESS_ROWS) as i64))
+            .set_binding(
+                "selected_id",
+                Value::Int(((index * 137) % STRESS_ROWS) as i64),
+            )
             .unwrap();
         let started = std::time::Instant::now();
         // Scroll upwards through the list in 3-row steps each frame.

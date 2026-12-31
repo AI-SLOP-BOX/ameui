@@ -709,7 +709,11 @@ fn color_picker_release_callback_commits_once_per_gesture() {
     let bright_x = f64::from(bounds[0] + bounds[2] * 0.9);
     let dim_x = f64::from(bounds[0] + bounds[2] * 0.1);
 
-    assert!(harness.drag_color_picker_to(picker, bright_x, field_y).unwrap());
+    assert!(
+        harness
+            .drag_color_picker_to(picker, bright_x, field_y)
+            .unwrap()
+    );
     assert_eq!(
         releases.borrow().len(),
         1,
@@ -719,7 +723,11 @@ fn color_picker_release_callback_commits_once_per_gesture() {
         *changes.borrow() > 1,
         "a drag must still stream per-move changes"
     );
-    assert!(harness.drag_color_picker_to(picker, dim_x, field_y).unwrap());
+    assert!(
+        harness
+            .drag_color_picker_to(picker, dim_x, field_y)
+            .unwrap()
+    );
     assert_eq!(
         releases.borrow().len(),
         2,

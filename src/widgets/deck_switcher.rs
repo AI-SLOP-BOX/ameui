@@ -84,8 +84,7 @@ impl WidgetRenderer {
                 deck.advance(dt);
             }
         }
-        self.deck_animation_clock
-            .insert(node.identity.clone(), now);
+        self.deck_animation_clock.insert(node.identity.clone(), now);
         if deck.is_animating() {
             self.active_time_animations.set(true);
             self.followup_redraw_requested = true;
@@ -240,13 +239,14 @@ impl WidgetRenderer {
     ) {
         let (card_x, card_y, card_w, _) = card;
         let (_, _, pose_scale) = pose;
-        let top_left = affine
-            * vello::kurbo::Point::new(f64::from(card_x), f64::from(card_y));
+        let top_left = affine * vello::kurbo::Point::new(f64::from(card_x), f64::from(card_y));
         let width = (card_w * pose_scale).max(80.0);
         let hx = top_left.x;
         let hy = top_left.y - 26.0;
         let (text_w, _) = self.measure_text(title, 11.0);
-        let pill_w = (f64::from(text_w) + 34.0).min(f64::from(width) - 12.0).max(56.0);
+        let pill_w = (f64::from(text_w) + 34.0)
+            .min(f64::from(width) - 12.0)
+            .max(56.0);
         let rect = RoundedRect::new(hx, hy, hx + pill_w, hy + 24.0, 12.0);
         scene.fill(
             Fill::NonZero,
@@ -324,11 +324,7 @@ impl WidgetRenderer {
             return false;
         };
         deck.update_drag(x as f32, y as f32);
-        let locked = deck
-            .drag
-            .as_ref()
-            .and_then(|drag| drag.axis)
-            .is_some();
+        let locked = deck.drag.as_ref().and_then(|drag| drag.axis).is_some();
         self.deck_pointer_samples.push((Instant::now(), x, y));
         if self.deck_pointer_samples.len() > 16 {
             self.deck_pointer_samples.remove(0);
@@ -341,11 +337,7 @@ impl WidgetRenderer {
 
     /// Ends the active deck drag, commits a page/dismiss release, and returns
     /// the app-facing action payload when one was declared.
-    pub(crate) fn end_deck_switcher_drag(
-        &mut self,
-        x: f64,
-        y: f64,
-    ) -> Option<DeckSwitcherRelease> {
+    pub(crate) fn end_deck_switcher_drag(&mut self, x: f64, y: f64) -> Option<DeckSwitcherRelease> {
         let identity = self.active_deck_drag.take()?;
         let bounds = self
             .deck_switcher_bounds
@@ -355,17 +347,13 @@ impl WidgetRenderer {
             .cloned();
         let (velocity_x, velocity_y) = self.deck_release_velocity(x, y);
         let mut deck = self.deck_switcher_states.remove(&identity)?;
-        let axis_locked = deck
-            .drag
-            .as_ref()
-            .and_then(|drag| drag.axis)
-            .is_some();
+        let axis_locked = deck.drag.as_ref().and_then(|drag| drag.axis).is_some();
         let release = deck.end_drag(velocity_x, velocity_y);
         if axis_locked {
             self.invalidate_paint_cache();
         }
-        let active_index = matches!(release, DeckRelease::Page(_) | DeckRelease::Snap(_))
-            .then_some(deck.active);
+        let active_index =
+            matches!(release, DeckRelease::Page(_) | DeckRelease::Snap(_)).then_some(deck.active);
         let dismiss_index = match release {
             DeckRelease::Dismiss(index) => Some(index),
             _ => None,
@@ -395,7 +383,10 @@ impl WidgetRenderer {
         }
         let vx = ((x - sx) / elapsed) as f32;
         let vy = ((y - sy) / elapsed) as f32;
-        (if vx.is_finite() { vx } else { 0.0 }, if vy.is_finite() { vy } else { 0.0 })
+        (
+            if vx.is_finite() { vx } else { 0.0 },
+            if vy.is_finite() { vy } else { 0.0 },
+        )
     }
 
     /// Cancels a pointer gesture without committing a page or dismissal.
@@ -420,9 +411,9 @@ mod tests {
     use super::*;
     use crate::app::Viewport;
     use crate::deck_switcher::DeckConfig;
+    use crate::theme::Theme;
     use crate::view::View;
     use crate::widgets::WidgetRenderer;
-    use crate::theme::Theme;
 
     fn deck_tree() -> crate::view::ViewTree {
         View::deck_switcher(
@@ -446,7 +437,11 @@ mod tests {
         .tree
     }
 
-    fn drawn_renderer() -> (WidgetRenderer, crate::state::ViewStateStore, crate::view::ViewTree) {
+    fn drawn_renderer() -> (
+        WidgetRenderer,
+        crate::state::ViewStateStore,
+        crate::view::ViewTree,
+    ) {
         let tree = deck_tree();
         let context = crate::state::StateContext::default();
         let mut states = context.view_state_store();
@@ -477,7 +472,11 @@ mod tests {
             .expect("deck bounds registered");
         let start_x = f64::from(bounds.x + bounds.width * 0.5);
         let start_y = f64::from(bounds.y + bounds.height * 0.5);
-        assert!(renderer.begin_deck_switcher_drag(start_x, start_y).is_some());
+        assert!(
+            renderer
+                .begin_deck_switcher_drag(start_x, start_y)
+                .is_some()
+        );
         assert!(renderer.update_deck_switcher_drag(start_x - 260.0, start_y));
         let release = renderer
             .end_deck_switcher_drag(start_x - 260.0, start_y)
@@ -526,7 +525,10 @@ mod native_surface_tests {
 
     #[test]
     fn native_surface_publishes_layout_bounds() {
-        let tree = View::native_surface("webview").build().expect("builds").tree;
+        let tree = View::native_surface("webview")
+            .build()
+            .expect("builds")
+            .tree;
         let context = StateContext::default();
         let mut states = context.view_state_store();
         let mut renderer = WidgetRenderer::default();
@@ -534,7 +536,10 @@ mod native_surface_tests {
             .draw(
                 &mut Scene::new(),
                 &tree,
-                Viewport { width: 360, height: 640 },
+                Viewport {
+                    width: 360,
+                    height: 640,
+                },
                 &mut states,
                 &Theme::light(),
                 1.0,

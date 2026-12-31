@@ -104,10 +104,23 @@ impl Parser {
                             }
                             debounce_ms = Some(ms);
                         }
-                        "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "secure" | "debounce_ms" | "disabled" | "read_only" | "select_stem"
-                        | "leading_icon" | "icon" | "auto_focus" | "autofocus" | "select_all_on_focus"
-                        | "border" | "borderless" => {
+                        "action"
+                        | "invalid"
+                        | "submit_action"
+                        | "password"
+                        | "allow_reveal"
+                        | "secure"
+                        | "debounce_ms"
+                        | "disabled"
+                        | "read_only"
+                        | "select_stem"
+                        | "leading_icon"
+                        | "icon"
+                        | "auto_focus"
+                        | "autofocus"
+                        | "select_all_on_focus"
+                        | "border"
+                        | "borderless" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );

@@ -347,10 +347,13 @@ mod tests {
         }
         fn connect(&self, device_id: &str) -> Result<(), BleError> {
             self.connected.lock().unwrap().push(device_id.to_owned());
-            self.events.lock().unwrap().push(BleEvent::ConnectionStateChanged {
-                device_id: device_id.to_owned(),
-                state: BleConnectionState::Connected,
-            });
+            self.events
+                .lock()
+                .unwrap()
+                .push(BleEvent::ConnectionStateChanged {
+                    device_id: device_id.to_owned(),
+                    state: BleConnectionState::Connected,
+                });
             Ok(())
         }
         fn poll_event(&self) -> Option<BleEvent> {
@@ -410,7 +413,11 @@ mod tests {
         clear_ble_host_backend();
 
         let denied = MockBle::new(BleAdapterState::Unauthorized);
-        assert!(start_ble_scan_if_ready(&denied, &[]).unwrap_err().is_permission_denied());
+        assert!(
+            start_ble_scan_if_ready(&denied, &[])
+                .unwrap_err()
+                .is_permission_denied()
+        );
         assert!(denied.scan_started.lock().unwrap().is_empty());
 
         let off = MockBle::new(BleAdapterState::PoweredOff);
@@ -421,7 +428,11 @@ mod tests {
         assert_eq!(*off.scan_stopped.lock().unwrap(), 0);
 
         let unsupported = MockBle::new(BleAdapterState::Unsupported);
-        assert!(start_ble_scan_if_ready(&unsupported, &[]).unwrap_err().is_unsupported());
+        assert!(
+            start_ble_scan_if_ready(&unsupported, &[])
+                .unwrap_err()
+                .is_unsupported()
+        );
     }
 
     #[test]

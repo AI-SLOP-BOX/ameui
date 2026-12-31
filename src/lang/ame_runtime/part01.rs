@@ -54,7 +54,11 @@ impl AmeRuntime {
             .and_then(|pixels| pixels.checked_mul(4))
             .ok_or_else(|| self.diagnostic(1, 1, "bitmap dimensions overflow".to_owned()))?;
         if pixels.len() != expected {
-            return Err(self.diagnostic(1, 1, format!("bitmap expects {expected} RGBA bytes, got {}", pixels.len())));
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("bitmap expects {expected} RGBA bytes, got {}", pixels.len()),
+            ));
         }
         let image = image::RgbaImage::from_raw(width, height, pixels.to_vec())
             .ok_or_else(|| self.diagnostic(1, 1, "could not allocate bitmap pixels".to_owned()))?;

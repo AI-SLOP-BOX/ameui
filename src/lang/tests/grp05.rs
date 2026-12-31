@@ -121,8 +121,14 @@ app ForEachRecordComponent {
         }
         stack.extend(node.children.iter());
     }
-    assert!(saw_drag, "DragSource inside component must lower for the row item");
-    assert!(saw_drop, "ReorderTarget inside component must lower for the row item");
+    assert!(
+        saw_drag,
+        "DragSource inside component must lower for the row item"
+    );
+    assert!(
+        saw_drop,
+        "ReorderTarget inside component must lower for the row item"
+    );
     assert!(saw_text, "record parameter field template must render");
 }
 

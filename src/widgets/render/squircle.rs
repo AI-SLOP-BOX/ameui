@@ -135,7 +135,6 @@ pub(crate) fn smooth_rounded_rect_path(
     path
 }
 
-
 /// Closed `BezPath` for a rectangle with independent corner radii
 /// (`[top_left, top_right, bottom_right, bottom_left]`).
 pub(crate) fn rounded_rect_path_radii(
@@ -160,7 +159,13 @@ pub(crate) fn rounded_rect_path_radii(
     let max_radius = (x1 - x0).min(y1 - y0).max(0.0);
     let radius: Vec<f64> = radii
         .into_iter()
-        .map(|r| if r.is_finite() { r.clamp(0.0, max_radius) } else { 0.0 })
+        .map(|r| {
+            if r.is_finite() {
+                r.clamp(0.0, max_radius)
+            } else {
+                0.0
+            }
+        })
         .collect();
     if radius.iter().all(|r| *r <= 0.0) {
         let mut path = BezPath::new();

@@ -228,7 +228,9 @@ fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
         && !parsed.quality_options.bench_interaction
         && !parsed.quality_options.sweep_scroll
     {
-        return Err("--max-p95-ms requires --bench-frames, --bench-interaction, or --sweep-scroll".into());
+        return Err(
+            "--max-p95-ms requires --bench-frames, --bench-interaction, or --sweep-scroll".into(),
+        );
     }
     if parsed.quality_options.bench_interaction
         && parsed.interactions.is_empty()

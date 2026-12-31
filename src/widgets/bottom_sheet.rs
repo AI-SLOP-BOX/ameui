@@ -23,11 +23,7 @@ pub(crate) struct BottomSheetRelease {
 }
 
 impl WidgetRenderer {
-    pub(crate) fn bottom_sheet_offset(
-        &mut self,
-        node: &ViewNode,
-        panel_height: f32,
-    ) -> f32 {
+    pub(crate) fn bottom_sheet_offset(&mut self, node: &ViewNode, panel_height: f32) -> f32 {
         let now = self.animation_now();
         let mut state = self
             .bottom_sheet_states
@@ -87,7 +83,8 @@ impl WidgetRenderer {
         state.begin_drag();
         self.active_bottom_sheet = Some((bounds.identity, x, y));
         self.bottom_sheet_pointer_samples.clear();
-        self.bottom_sheet_pointer_samples.push((Instant::now(), x, y));
+        self.bottom_sheet_pointer_samples
+            .push((Instant::now(), x, y));
         Some(bounds.id)
     }
 
@@ -99,7 +96,8 @@ impl WidgetRenderer {
         if let Some(state) = self.bottom_sheet_states.get_mut(&identity) {
             state.update_drag(dy);
         }
-        self.bottom_sheet_pointer_samples.push((Instant::now(), x, y));
+        self.bottom_sheet_pointer_samples
+            .push((Instant::now(), x, y));
         if self.bottom_sheet_pointer_samples.len() > 16 {
             self.bottom_sheet_pointer_samples.remove(0);
         }
@@ -107,11 +105,7 @@ impl WidgetRenderer {
         true
     }
 
-    pub(crate) fn end_bottom_sheet_drag(
-        &mut self,
-        x: f64,
-        y: f64,
-    ) -> Option<BottomSheetRelease> {
+    pub(crate) fn end_bottom_sheet_drag(&mut self, x: f64, y: f64) -> Option<BottomSheetRelease> {
         let (identity, _, _) = self.active_bottom_sheet.take()?;
         let bounds = self
             .bottom_sheet_bounds
@@ -139,7 +133,9 @@ impl WidgetRenderer {
         let Some((start, sx, sy)) = self.bottom_sheet_pointer_samples.first().copied() else {
             return 0.0;
         };
-        let elapsed = Instant::now().saturating_duration_since(start).as_secs_f64();
+        let elapsed = Instant::now()
+            .saturating_duration_since(start)
+            .as_secs_f64();
         if elapsed < 0.001 {
             return 0.0;
         }
@@ -185,7 +181,10 @@ mod tests {
             .draw(
                 &mut Scene::new(),
                 &tree,
-                Viewport { width: 360, height: 640 },
+                Viewport {
+                    width: 360,
+                    height: 640,
+                },
                 &mut states,
                 &Theme::light(),
                 1.0,

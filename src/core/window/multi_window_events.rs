@@ -437,10 +437,8 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Secondary),
                             ) {
-                                let opened = if let Some(cid) = state
-                                    .widgets
-                                    .canvas_at(lx, ly)
-                                    .map(|(id, _)| id.to_owned())
+                                let opened = if let Some(cid) =
+                                    state.widgets.canvas_at(lx, ly).map(|(id, _)| id.to_owned())
                                 {
                                     let (local_x, local_y) =
                                         state.widgets.canvas_local_point(&cid, lx, ly);

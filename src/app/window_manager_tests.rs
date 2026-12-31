@@ -446,10 +446,7 @@ fn set_window_bounds_validates_and_emits_bounds_command() {
 
 #[test]
 fn set_window_bounds_clamps_to_selected_monitor_and_rejects_invalid_size() {
-    let monitors = [
-        (0, 0, 1920, 1080, 1.0),
-        (-1280, 0, 1280, 1024, 1.0),
-    ];
+    let monitors = [(0, 0, 1920, 1080, 1.0), (-1280, 0, 1280, 1024, 1.0)];
     assert_eq!(
         super::clamp_bounds_to_monitors(2000, 900, 800.0, 600.0, &monitors, 1.0, 1.0, 1.0),
         Some((1120, 480, 800.0, 600.0))

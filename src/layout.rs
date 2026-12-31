@@ -313,10 +313,8 @@ impl LayoutTree {
         height: f32,
     ) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
-        style.max_size.width =
-            taffy::style::LengthPercentageAuto::percent(unit_finite(width));
-        style.max_size.height =
-            taffy::style::LengthPercentageAuto::percent(unit_finite(height));
+        style.max_size.width = taffy::style::LengthPercentageAuto::percent(unit_finite(width));
+        style.max_size.height = taffy::style::LengthPercentageAuto::percent(unit_finite(height));
         self.tree.set_style(node, style).map_err(Into::into)
     }
 

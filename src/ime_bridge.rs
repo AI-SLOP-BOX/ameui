@@ -643,8 +643,7 @@ mod tests {
         assert!((right.y - 218.0).abs() < 1e-9);
 
         // Beyond the right edge clamps to the last screen pixel column.
-        let past_right =
-            state.candidate_rect_within(1200.0, 200.0, 18.0, 24.0, 10.0, 800.0, 600.0);
+        let past_right = state.candidate_rect_within(1200.0, 200.0, 18.0, 24.0, 10.0, 800.0, 600.0);
         assert!((past_right.x - 799.0).abs() < 1e-9);
 
         // Bottom edge: the candidate flips above the caret instead of hanging

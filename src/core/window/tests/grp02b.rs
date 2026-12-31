@@ -572,10 +572,8 @@ fn wake_after_long_sleep_reschedules_animation_tick_without_backlog_burst() {
     let resumed = after_wake.expect("animation tick rescheduled on wake");
     assert_eq!(resumed, wake + std::time::Duration::from_millis(16));
     assert!(resumed > wake);
-    let (_, repeated, _, _) = app.sync_animation_and_drag_deadlines(
-        wake + std::time::Duration::from_millis(5),
-        false,
-    );
+    let (_, repeated, _, _) =
+        app.sync_animation_and_drag_deadlines(wake + std::time::Duration::from_millis(5), false);
     assert_eq!(repeated, Some(resumed));
 }
 
@@ -589,9 +587,17 @@ fn accessibility_expand_collapse_and_custom_actions_dispatch_action_invoked() {
         context.clone(),
         context.view_state_store(),
     );
-    let disclosure = View::Button(ButtonView::new("›").action_id("toggle").action_value("row-1"));
+    let disclosure = View::Button(
+        ButtonView::new("›")
+            .action_id("toggle")
+            .action_value("row-1"),
+    );
     let label = View::accessible(
-        View::Button(ButtonView::new("Row").action_id("select").action_value("row-1")),
+        View::Button(
+            ButtonView::new("Row")
+                .action_id("select")
+                .action_value("row-1"),
+        ),
         AccessibilityRole::TreeItem,
         "Row",
     )

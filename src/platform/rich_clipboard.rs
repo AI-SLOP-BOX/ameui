@@ -350,9 +350,7 @@ pub fn read_native_rtf() -> Result<Option<String>, String> {
         use objc2_app_kit::{NSPasteboard, NSPasteboardTypeRTF};
         use objc2_foundation::MainThreadMarker;
         let Some(_mtm) = MainThreadMarker::new() else {
-            return Err(
-                "native RTF clipboard reads must run on the main thread".to_string(),
-            );
+            return Err("native RTF clipboard reads must run on the main thread".to_string());
         };
         let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
         let Some(data) = (unsafe { pasteboard.dataForType(NSPasteboardTypeRTF) }) else {
@@ -475,14 +473,10 @@ fn stage_rtf_clipboard_files(
             let guard = TempFileGuard::new(plain_path);
             plain_file
                 .write_all(text.as_bytes())
-                .map_err(|error| {
-                    format!("could not stage the RTF plain-text fallback: {error}")
-                })?;
+                .map_err(|error| format!("could not stage the RTF plain-text fallback: {error}"))?;
             plain_file
                 .sync_all()
-                .map_err(|error| {
-                    format!("could not stage the RTF plain-text fallback: {error}")
-                })?;
+                .map_err(|error| format!("could not stage the RTF plain-text fallback: {error}"))?;
             drop(plain_file);
             Some(guard)
         }
@@ -600,10 +594,7 @@ mod tests {
         let rtf_path = rtf_guard.path().to_path_buf();
         let plain_path = plain_guard.as_ref().unwrap().path().to_path_buf();
         assert_ne!(rtf_path, plain_path);
-        assert_eq!(
-            std::fs::read_to_string(&rtf_path).unwrap(),
-            "{\\rtf1 hi}"
-        );
+        assert_eq!(std::fs::read_to_string(&rtf_path).unwrap(), "{\\rtf1 hi}");
         assert_eq!(
             std::fs::read_to_string(&plain_path).unwrap(),
             "plain fallback"
@@ -691,7 +682,10 @@ mod tests {
             "café — dash"
         );
         assert_eq!(rtf_to_plain_text("{\\rtf1 a\\tab b}"), "a b");
-        assert_eq!(rtf_to_plain_text("{\\rtf1 raw café 日本語}"), "raw café 日本語");
+        assert_eq!(
+            rtf_to_plain_text("{\\rtf1 raw café 日本語}"),
+            "raw café 日本語"
+        );
         assert_eq!(
             rtf_to_plain_text(&rtf_bytes_to_string(&[b'{', b'c', b'a', b'f', 0xE9, b'}'])),
             "café"

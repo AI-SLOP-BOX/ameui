@@ -84,9 +84,13 @@ impl BottomSheetState {
             return false;
         }
         self.dragging = false;
-        let velocity_y = if velocity_y.is_finite() { velocity_y } else { 0.0 };
-        let dismiss = self.drag >= self.config.dismiss_distance
-            || velocity_y >= self.config.dismiss_velocity;
+        let velocity_y = if velocity_y.is_finite() {
+            velocity_y
+        } else {
+            0.0
+        };
+        let dismiss =
+            self.drag >= self.config.dismiss_distance || velocity_y >= self.config.dismiss_velocity;
         if dismiss {
             self.open = false;
             self.progress = 0.0;

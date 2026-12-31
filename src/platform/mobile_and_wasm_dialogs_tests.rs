@@ -81,10 +81,7 @@ fn platform_dialog_handler_overrides_message_and_file_dialogs() {
     );
     assert_eq!(
         NativeFileDialog::new().pick_files(),
-        vec![
-            PathBuf::from("/mock/a.png"),
-            PathBuf::from("/mock/b.png")
-        ]
+        vec![PathBuf::from("/mock/a.png"), PathBuf::from("/mock/b.png")]
     );
     assert_eq!(
         NativeFileDialog::new().pick_folder(),

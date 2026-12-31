@@ -606,7 +606,10 @@ mod a11y_bridge_wiring_tests {
                 .map(|(_, node)| node)
                 .unwrap_or_else(|| panic!("no node labeled {label:?}"));
             assert_eq!(node.role(), *expected, "role for {label}");
-            if matches!(expected, accesskit::Role::Dialog | accesskit::Role::AlertDialog) {
+            if matches!(
+                expected,
+                accesskit::Role::Dialog | accesskit::Role::AlertDialog
+            ) {
                 assert!(node.is_modal(), "{label} is modal");
             }
             if *expected == accesskit::Role::Alert {

@@ -456,12 +456,10 @@ mod text_reflow_time_tests {
             &[Cluster::new(key.clone(), Point::new(0.0, 96.0))],
             &[Cluster::new(key, Point::new(0.0, 48.0))],
         );
-        let tree = crate::view::View::Card(vec![crate::view::View::Text(
-            "animated".to_owned(),
-        )])
-        .build()
-        .expect("tree builds")
-        .tree;
+        let tree = crate::view::View::Card(vec![crate::view::View::Text("animated".to_owned())])
+            .build()
+            .expect("tree builds")
+            .tree;
         let text_node = &tree.root.children[0];
         let mut renderer = WidgetRenderer::new();
         renderer.set_text_reflow(plan, f32::NAN);

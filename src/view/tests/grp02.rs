@@ -456,10 +456,12 @@ fn validation_accepts_zero_size_fill_sentinels_and_rejects_oversized_media() {
         scrollbar: view::ScrollbarVisibility::Auto,
         observer: None,
     };
-    assert!(oversized_scroll
-        .validate()
-        .unwrap_err()
-        .contains("scroll view"));
+    assert!(
+        oversized_scroll
+            .validate()
+            .unwrap_err()
+            .contains("scroll view")
+    );
 
     let mut horizontal = base.clone();
     horizontal.root.kind = ViewKind::HorizontalScrollView {
@@ -479,10 +481,12 @@ fn validation_accepts_zero_size_fill_sentinels_and_rejects_oversized_media() {
         scrollbar: view::ScrollbarVisibility::Auto,
         observer: None,
     };
-    assert!(oversized_horizontal
-        .validate()
-        .unwrap_err()
-        .contains("horizontal scroll view"));
+    assert!(
+        oversized_horizontal
+            .validate()
+            .unwrap_err()
+            .contains("horizontal scroll view")
+    );
 }
 
 #[test]
