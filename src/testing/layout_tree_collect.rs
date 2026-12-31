@@ -406,15 +406,10 @@ impl<A: App> UiTestHarness<A> {
     /// Cursor icon visible at a logical point, using the same rules the window runtime uses.
     /// Named regions registered by `.cursor("name")` resolve to `custom:<name>`.
     pub fn cursor_icon_at(&mut self, x: f64, y: f64) -> &'static str {
-        // Lazily compute resolver name with a sidecar slot (leak-free for tests):
-        const MAX_NAMED: usize = 64;
-        let _ = MAX_NAMED;
         if let Some(name) =
             crate::widgets::named_cursor_at(&self.renderer.cursor_bounds, x as f32, y as f32)
         {
-            // Cached per call so the &'static str contract holds.
-            let boxed: &'static str = Box::leak(format!("custom:{name}").into_boxed_str());
-            return boxed;
+            return intern_custom_cursor(&name);
         }
         match self.renderer.cursor_icon_at(x, y) {
             winit::window::CursorIcon::EwResize => "ew-resize",
@@ -776,5 +771,47 @@ mod pinch_gesture_tests {
             })
             .collect();
         assert_eq!(values, vec![0.0, 0.2, 0.0]);
+    }
+}
+
+static CURSOR_CACHE_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Interns a custom cursor name into a bounded static cache so repeated
+/// `cursor_icon_at` queries return a stable `&'static str` without leaking a
+/// fresh `String` every time.
+fn intern_custom_cursor(name: &str) -> &'static str {
+    const MAX_NAMED: usize = 64;
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<(String, &'static str)>>> =
+        std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
+    let mut entries = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((_, interned)) = entries.iter().find(|(key, _)| key == name) {
+        return interned;
+    }
+    let interned: &'static str = Box::leak(format!("custom:{name}").into_boxed_str());
+    if entries.len() >= MAX_NAMED {
+        entries.remove(0);
+    }
+    entries.push((name.to_owned(), interned));
+    interned
+}
+
+#[cfg(test)]
+mod custom_cursor_cache_tests {
+    use super::{CURSOR_CACHE_LEN, intern_custom_cursor};
+
+    #[test]
+    fn interned_cursor_names_are_stable_and_bounded() {
+        let first = intern_custom_cursor("pointer");
+        let second = intern_custom_cursor("pointer");
+        assert_eq!(first, "custom:pointer");
+        assert!(std::ptr::eq(first, second));
+
+        for index in 0..200 {
+            let name = format!("cursor-{index}");
+            assert_eq!(intern_custom_cursor(&name), format!("custom:{name}"));
+        }
+        let cache_len = super::CURSOR_CACHE_LEN.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(cache_len <= 64, "cursor cache grew to {cache_len}");
     }
 }
