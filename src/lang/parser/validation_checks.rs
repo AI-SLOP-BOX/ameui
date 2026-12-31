@@ -284,7 +284,7 @@ impl Parser {
                     .insert(parameter.name.clone(), parameter.ty)
                     .is_some()
                 {
-                    return Err(self.error_here(format!(
+                    return Err(self.validation_error(format!(
                         "component parameter `{}` shadows app state",
                         parameter.name
                     )));
@@ -384,7 +384,7 @@ impl Parser {
         if let Some(locale_binding) = translation_locale_binding
             && state_types.get(locale_binding) != Some(&AmeType::String)
         {
-            return Err(self.error_here(format!(
+            return Err(self.validation_error(format!(
                 "translations locale `{locale_binding}` must name a String state or binding"
             )));
         }
@@ -438,7 +438,7 @@ impl Parser {
 
         for shortcut in shortcuts {
             if !actions.contains_key(&shortcut.action) {
-                return Err(self.error_here(format!(
+                return Err(self.validation_error(format!(
                     "shortcut refers to unknown action `{}`",
                     shortcut.action
                 )));
@@ -449,13 +449,13 @@ impl Parser {
         for menu in native_menus {
             for item in &menu.items {
                 if !actions.contains_key(&item.id) {
-                    return Err(self.error_here(format!(
+                    return Err(self.validation_error(format!(
                         "native menu item `{}` refers to unknown action `{}`",
                         item.label, item.id
                     )));
                 }
                 if !native_menu_actions.insert(item.id.clone()) {
-                    return Err(self.error_here(format!(
+                    return Err(self.validation_error(format!(
                         "native menu action id `{}` is used more than once",
                         item.id
                     )));

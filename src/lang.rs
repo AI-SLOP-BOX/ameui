@@ -171,14 +171,9 @@ pub fn compile_with_sources_and_edition(
     }
 
     let mut own_lines: Vec<(String, SourceLocation)> = Vec::new();
-    let mut first_import_pos = None;
 
     for (index, line) in root_source.lines().enumerate() {
-        if parse_import_line(line.trim()).is_some() {
-            if first_import_pos.is_none() {
-                first_import_pos = Some(own_lines.len());
-            }
-        } else {
+        if parse_import_line(line.trim()).is_none() {
             own_lines.push((
                 line.to_owned(),
                 SourceLocation {
@@ -190,9 +185,32 @@ pub fn compile_with_sources_and_edition(
     }
 
     if !imported_lines.is_empty() {
-        let insert_idx = first_import_pos.unwrap_or(own_lines.len());
-        own_lines.splice(insert_idx..insert_idx, imported_lines);
+        if let Some(app_open) = own_lines
+            .iter()
+            .position(|(line, _)| line.trim_start().starts_with("app ") && line.contains('{'))
+        {
+            let (app_line, app_location) = own_lines.remove(app_open);
+            let brace = app_line.find('{').map_or(app_line.len(), |index| index + 1);
+            let before = app_line[..brace].to_owned();
+            let after = app_line[brace..].to_owned();
+            let mut insertion = Vec::with_capacity(imported_lines.len() + 2);
+            insertion.push((before, app_location.clone()));
+            insertion.append(&mut imported_lines);
+            insertion.push((after, app_location));
+            own_lines.splice(app_open..app_open, insertion);
+        } else {
+            own_lines.splice(0..0, imported_lines);
+        }
     }
+
+    finish_in_memory_compile(root_name, edition, own_lines)
+}
+
+fn finish_in_memory_compile(
+    root_name: String,
+    edition: AmeEdition,
+    own_lines: Vec<(String, SourceLocation)>,
+) -> Result<AmeRuntime, Diagnostic> {
 
     let text = own_lines
         .iter()

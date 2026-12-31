@@ -205,3 +205,48 @@ fn formatter_handles_bom_and_multiple_leading_closes() {
     );
     assert_eq!(format_source(&formatted), formatted);
 }
+
+
+#[test]
+fn compile_with_sources_injects_imported_declarations_inside_the_app_block() {
+    let root = "import \"card.ame\";\napp InMemoryImports {\n  window { title: \"Mem\" size: 320, 240 min_size: 200, 160 }\n  view { ImportedCard() }\n}\n";
+    let module = "component ImportedCard() { Text(\"from memory\") }\n";
+    let runtime = crate::lang::compile_with_sources(
+        "main.ame",
+        root,
+        &[("card.ame", module)],
+    )
+    .expect("in-memory import should compile when the import line precedes `app`");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&tree).expect("tree serializes");
+    assert!(json.contains("from memory"), "{json}");
+}
+
+#[test]
+fn post_parse_validation_errors_point_at_the_offending_declaration() {
+    let shortcut = "app ShortcutLocation {\n  window { title: \"S\" size: 320, 240 min_size: 200, 160 }\n  shortcut \"Space\" action missing_action;\n  view { Text(\"x\") }\n}\n";
+    let error = compile("shortcut_location.ame", shortcut).expect_err("unknown shortcut action");
+    assert!(
+        error.message.contains("unknown action `missing_action`"),
+        "{}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 3,
+        "shortcut diagnostics must point at the shortcut declaration, got {}:{}",
+        error.line, error.column
+    );
+
+    let menu = "app MenuLocation {\n  window { title: \"M\" size: 320, 240 min_size: 200, 160 }\n  menu \"File\" {\n    item \"Save\" action missing_menu_action;\n  }\n  view { Text(\"x\") }\n}\n";
+    let error = compile("menu_location.ame", menu).expect_err("unknown menu action");
+    assert!(
+        error.message.contains("unknown action `missing_menu_action`"),
+        "{}",
+        error.message
+    );
+    assert_eq!(
+        error.line, 4,
+        "menu diagnostics must point at the menu item, got {}:{}",
+        error.line, error.column
+    );
+}
