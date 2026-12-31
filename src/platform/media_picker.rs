@@ -435,9 +435,42 @@ pub(crate) const fn android_picker_selection_limit(multiple: bool) -> i32 {
     if multiple { 100 } else { 1 }
 }
 
+/// Maximum number of bytes copied from a single Android `content://` stream.
+#[cfg(any(target_os = "android", test))]
+pub(crate) const MAX_ANDROID_PICKER_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
+
+/// Validates the byte count reported by `InputStream.read` against the buffer
+/// length before it is used to slice the converted byte array.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_picker_chunk_len(read: i32, buffer_len: usize) -> Result<usize, String> {
+    let read = usize::try_from(read)
+        .map_err(|_| "media picker stream returned a negative byte count".to_string())?;
+    if read > buffer_len {
+        return Err(format!(
+            "media picker stream reported {read} bytes for a {buffer_len}-byte buffer"
+        ));
+    }
+    Ok(read)
+}
+
+/// Returns `true` when appending `incoming` bytes would exceed `limit`.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub(crate) const fn android_picker_transfer_exceeds_limit(
+    written: usize,
+    incoming: usize,
+    limit: usize,
+) -> bool {
+    written.saturating_add(incoming) > limit
+}
+
 #[cfg(target_os = "android")]
 mod android {
-    use super::{MediaPickerRequest, android_picker_action, android_picker_selection_limit};
+    use super::{
+        MAX_ANDROID_PICKER_TRANSFER_BYTES, MediaPickerRequest, android_picker_action,
+        android_picker_chunk_len, android_picker_selection_limit,
+        android_picker_transfer_exceeds_limit,
+    };
     use jni::objects::{JObject, JValue};
     use jni::{Env, JavaVM, jni_sig, jni_str};
     use std::collections::HashMap;
@@ -448,6 +481,7 @@ mod android {
 
     const WAIT_TIMEOUT: Duration = Duration::from_secs(120);
     const REQUEST_BASE: i32 = 0x5000;
+    const PICKER_COPY_BUFFER_BYTES: usize = 8192;
 
     type PickResult = Result<Vec<String>, String>;
     type WaitSlot = Arc<(Mutex<Option<PickResult>>, Condvar)>;
@@ -731,28 +765,56 @@ mod android {
                 if stream.is_null() {
                     return Err(JniError("content resolver returned no stream".to_string()));
                 }
-                let mut file = std::fs::File::create(&destination)
-                    .map_err(|error| JniError(error.to_string()))?;
-                let buffer = env.new_byte_array(8192)?;
-                loop {
-                    let read = env
-                        .call_method(
-                            &stream,
-                            jni_str!("read"),
-                            jni_sig!("([B)I"),
-                            &[JValue::Object(&buffer)],
-                        )?
-                        .i()?;
-                    if read <= 0 {
-                        break;
-                    }
-                    let bytes = env.convert_byte_array(&buffer)?;
-                    use std::io::Write;
-                    file.write_all(&bytes[..read as usize])
+                let outcome = (|| -> Result<(), JniError> {
+                    let mut file = std::fs::File::create(&destination)
                         .map_err(|error| JniError(error.to_string()))?;
+                    let buffer =
+                        env.new_byte_array(PICKER_COPY_BUFFER_BYTES as i32)?;
+                    let mut written = 0usize;
+                    loop {
+                        let read = env
+                            .call_method(
+                                &stream,
+                                jni_str!("read"),
+                                jni_sig!("([B)I"),
+                                &[JValue::Object(&buffer)],
+                            )?
+                            .i()?;
+                        if read <= 0 {
+                            break;
+                        }
+                        let read = android_picker_chunk_len(read, PICKER_COPY_BUFFER_BYTES)
+                            .map_err(JniError)?;
+                        if android_picker_transfer_exceeds_limit(
+                            written,
+                            read,
+                            MAX_ANDROID_PICKER_TRANSFER_BYTES,
+                        ) {
+                            return Err(JniError(
+                                "media picker file exceeds maximum size".to_string(),
+                            ));
+                        }
+                        let bytes = env.convert_byte_array(&buffer)?;
+                        use std::io::Write;
+                        file.write_all(&bytes[..read])
+                            .map_err(|error| JniError(error.to_string()))?;
+                        written += read;
+                    }
+                    Ok(())
+                })();
+                if outcome.is_err() {
+                    env.exception_clear();
                 }
-                let _: jni::objects::JValueOwned =
-                    env.call_method(&stream, jni_str!("close"), jni_sig!("()V"), &[])?;
+                let closed =
+                    env.call_method(&stream, jni_str!("close"), jni_sig!("()V"), &[]);
+                if outcome.is_err() || closed.is_err() {
+                    if closed.is_err() {
+                        env.exception_clear();
+                    }
+                    let _ = std::fs::remove_file(&destination);
+                }
+                outcome?;
+                closed.map_err(|error| JniError(error.to_string()))?;
                 Ok(destination.to_string_lossy().into_owned())
             })?;
             out.push(resolved);
@@ -1315,5 +1377,11 @@ mod tests {
         );
         assert_eq!(android_picker_selection_limit(true), 100);
         assert_eq!(android_picker_selection_limit(false), 1);
+        assert_eq!(android_picker_chunk_len(8192, 8192), Ok(8192));
+        assert!(android_picker_chunk_len(8193, 8192).is_err());
+        assert!(android_picker_chunk_len(-1, 8192).is_err());
+        assert!(!android_picker_transfer_exceeds_limit(10, 5, 15));
+        assert!(android_picker_transfer_exceeds_limit(10, 6, 15));
+        assert_eq!(MAX_ANDROID_PICKER_TRANSFER_BYTES, 64 * 1024 * 1024);
     }
 }
