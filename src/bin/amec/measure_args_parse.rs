@@ -585,9 +585,9 @@ fn try_parse_runtime_flag(
             parsed.max_changed_ratio = ratio;
         }
         "--max-click-dispatch-ms" => {
-            let budget: f64 = value.parse().map_err(
-                |_| "maximum click dispatch time must be a finite non-negative number",
-            )?;
+            let budget: f64 = value
+                .parse()
+                .map_err(|_| "maximum click dispatch time must be a finite non-negative number")?;
             if !budget.is_finite() || budget < 0.0 {
                 return Err(
                     "maximum click dispatch time must be a finite non-negative number".into(),
@@ -596,9 +596,9 @@ fn try_parse_runtime_flag(
             parsed.max_click_dispatch_ms = Some(budget);
         }
         "--max-headless-frame-ms" => {
-            let budget: f64 = value.parse().map_err(
-                |_| "maximum headless frame time must be a finite non-negative number",
-            )?;
+            let budget: f64 = value
+                .parse()
+                .map_err(|_| "maximum headless frame time must be a finite non-negative number")?;
             if !budget.is_finite() || budget < 0.0 {
                 return Err(
                     "maximum headless frame time must be a finite non-negative number".into(),
@@ -782,9 +782,21 @@ mod tests {
         let cases = [
             ("--max-changed-ratio", "NaN", "maximum changed ratio"),
             ("--max-changed-ratio", "1.5", "maximum changed ratio"),
-            ("--max-click-dispatch-ms", "NaN", "maximum click dispatch time"),
-            ("--max-click-dispatch-ms", "-1", "maximum click dispatch time"),
-            ("--max-headless-frame-ms", "NaN", "maximum headless frame time"),
+            (
+                "--max-click-dispatch-ms",
+                "NaN",
+                "maximum click dispatch time",
+            ),
+            (
+                "--max-click-dispatch-ms",
+                "-1",
+                "maximum click dispatch time",
+            ),
+            (
+                "--max-headless-frame-ms",
+                "NaN",
+                "maximum headless frame time",
+            ),
             ("--center-tolerance", "NaN", "center tolerance"),
             ("--center-tolerance", "-1", "center tolerance"),
         ];

@@ -7,7 +7,7 @@
 //! diagnostic through [`DevSession::overlay_text`]; saving a fixed file clears
 //! the overlay and resumes the reload on the next poll.
 
-use ame_ui::hot_reload::{diff_ame_sources, summarize_source_diff, SourceDiffSummary};
+use ame_ui::hot_reload::{SourceDiffSummary, diff_ame_sources, summarize_source_diff};
 use ame_ui::lang::{AmeRuntime, compile, compile_file};
 use std::fs;
 use std::path::Path;
@@ -43,8 +43,7 @@ pub struct DevSession {
 impl DevSession {
     /// Creates a session by compiling `path` once.
     pub fn new(path: &str) -> Result<Self, String> {
-        let source =
-            fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+        let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
         let runtime = compile_file(path).map_err(|error| error.to_string())?;
         let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok();
         Ok(Self {
@@ -155,7 +154,8 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
         match item.as_str() {
             "--once" => once = true,
             "--interval-ms" => {
-                let value = crate::require_option_value(iter.next(), "--interval-ms", "milliseconds")?;
+                let value =
+                    crate::require_option_value(iter.next(), "--interval-ms", "milliseconds")?;
                 interval_ms = value
                     .parse::<u64>()
                     .map_err(|error| format!("--interval-ms `{value}`: {error}"))?;
@@ -164,13 +164,15 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
                 }
             }
             "--debounce-ms" => {
-                let value = crate::require_option_value(iter.next(), "--debounce-ms", "milliseconds")?;
+                let value =
+                    crate::require_option_value(iter.next(), "--debounce-ms", "milliseconds")?;
                 debounce_ms = value
                     .parse::<u64>()
                     .map_err(|error| format!("--debounce-ms `{value}`: {error}"))?;
             }
             "--iterations" => {
-                let value = crate::require_option_value(iter.next(), "--iterations", "a positive integer")?;
+                let value =
+                    crate::require_option_value(iter.next(), "--iterations", "a positive integer")?;
                 iterations = Some(
                     value
                         .parse::<u64>()
@@ -226,14 +228,14 @@ pub fn usage() -> String {
     "usage: amec dev FILE.ame [--once] [--interval-ms N] [--debounce-ms N] [--iterations N]\n\nWatches FILE.ame, recompiles on change and reloads the live runtime while\npreserving binding state. Compile errors keep the previous runtime alive and\nshow an overlay diagnostic until the next successful save.".to_string()
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
 
     fn temp_source(name: &str, source: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ameui-dev-test-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ameui-dev-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("app.ame");
@@ -298,7 +300,10 @@ mod tests {
 
         fs::write(&path, VALID_NEW).unwrap();
         let recovered = session.reload_source(VALID_NEW);
-        assert!(matches!(recovered, DevReloadEvent::Reloaded { revision: 2, .. }));
+        assert!(matches!(
+            recovered,
+            DevReloadEvent::Reloaded { revision: 2, .. }
+        ));
         assert_eq!(session.overlay_text(), None);
     }
 
@@ -312,7 +317,10 @@ mod tests {
         assert_eq!(session.poll(1000, 200), DevReloadEvent::Unchanged);
         assert_eq!(session.poll(1100, 200), DevReloadEvent::Unchanged);
         let event = session.poll(1300, 200);
-        assert!(matches!(event, DevReloadEvent::Reloaded { revision: 2, .. }));
+        assert!(matches!(
+            event,
+            DevReloadEvent::Reloaded { revision: 2, .. }
+        ));
     }
 
     #[test]

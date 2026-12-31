@@ -270,10 +270,8 @@ fn sweep_container_wheel(
         };
         let (cx, cy) = pick_unobscured_point(&before_all, target);
         let step_started = std::time::Instant::now();
-        let consumed = propagate_probe_error(
-            harness.scroll_at(cx, cy, dx, dy, true),
-            "scroll_at failed",
-        )?;
+        let consumed =
+            propagate_probe_error(harness.scroll_at(cx, cy, dx, dy, true), "scroll_at failed")?;
         outcome
             .samples_ms
             .push(step_started.elapsed().as_secs_f64() * 1000.0);
@@ -360,12 +358,8 @@ fn audit_container_stops(
             .iter()
             .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
         outcome.max_overflows = outcome.max_overflows.max(pos_overflows);
-        outcome.clipped_pixels = outcome
-            .clipped_pixels
-            .saturating_add(pos_clipped);
-        outcome.missing_glyphs = outcome
-            .missing_glyphs
-            .saturating_add(pos_missing);
+        outcome.clipped_pixels = outcome.clipped_pixels.saturating_add(pos_clipped);
+        outcome.missing_glyphs = outcome.missing_glyphs.saturating_add(pos_missing);
         outcome.reports.push(serde_json::json!({
             "position": pos_name,
             "requested_offset": requested,
@@ -540,7 +534,6 @@ pub(crate) fn run_sweep_scroll_audit(
     Ok((entry, passed))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,7 +542,10 @@ mod tests {
     fn probe_errors_propagate_instead_of_defaulting_to_clean() {
         let scroll_err = propagate_probe_error(Err::<bool, _>("boom"), "scroll_at failed")
             .expect_err("scroll_at errors must fail the sweep");
-        assert!(scroll_err.contains("scroll_at failed: boom"), "{scroll_err}");
+        assert!(
+            scroll_err.contains("scroll_at failed: boom"),
+            "{scroll_err}"
+        );
 
         let report_err = propagate_probe_error(
             Err::<HeadlessMeasurementReport, _>("measure boom"),

@@ -470,7 +470,9 @@ pub(crate) fn evaluate_frame(
     if opts.assert_no_jitter {
         let (assertion, passed) = no_jitter_assertion(
             report,
-            harness.measurement_report().map_err(|error| error.to_string()),
+            harness
+                .measurement_report()
+                .map_err(|error| error.to_string()),
         );
         all_passed &= passed;
         assertions.push(assertion);
@@ -834,8 +836,8 @@ fn focus_sweep_verdict(
     dead_stops: usize,
     visual_changes: &[f64],
 ) -> (bool, bool) {
-    let all_focus_rings_visible = skipped
-        || (!visual_changes.is_empty() && visual_changes.iter().all(|ratio| *ratio > 0.0));
+    let all_focus_rings_visible =
+        skipped || (!visual_changes.is_empty() && visual_changes.iter().all(|ratio| *ratio > 0.0));
     let passed = skipped || (probe_passed && dead_stops == 0 && all_focus_rings_visible);
     (all_focus_rings_visible, passed)
 }
