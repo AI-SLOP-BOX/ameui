@@ -18,7 +18,6 @@ pub const DEFAULT_DRAG_DAMPING: f32 = 14.0;
 /// Default rubber-band drag travel limit in logical pixels.
 pub const DEFAULT_DRAG_MAX_OFFSET: f32 = 96.0;
 
-const MAX_STEP: f32 = 1.0 / 240.0;
 const REST_POSITION: f32 = 0.001;
 const REST_SPEED: f32 = 0.01;
 
@@ -103,18 +102,14 @@ impl TapSpring {
         if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return !self.is_settled();
         }
-        let mut remaining = dt_secs.min(0.25);
-        while remaining > 0.0 {
-            let step = remaining.min(MAX_STEP);
-            let force = -self.stiffness * (self.value - self.target) - self.damping * self.velocity;
-            self.velocity += force * step;
-            self.value += self.velocity * step;
-            remaining -= step;
-        }
-        if !self.value.is_finite() || !self.velocity.is_finite() {
-            self.value = self.target;
-            self.velocity = 0.0;
-        }
+        advance_damped_spring(
+            &mut self.value,
+            &mut self.velocity,
+            self.target,
+            self.stiffness,
+            self.damping,
+            dt_secs,
+        );
         if self.is_settled() {
             self.value = self.target;
             self.velocity = 0.0;
@@ -297,18 +292,14 @@ impl DragInertia {
         if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return !self.is_settled();
         }
-        let mut remaining = dt_secs.min(0.25);
-        while remaining > 0.0 {
-            let step = remaining.min(MAX_STEP);
-            let force = -self.stiffness * self.offset - self.damping * self.velocity;
-            self.velocity += force * step;
-            self.offset += self.velocity * step;
-            remaining -= step;
-        }
-        if !self.offset.is_finite() || !self.velocity.is_finite() {
-            self.offset = 0.0;
-            self.velocity = 0.0;
-        }
+        advance_damped_spring(
+            &mut self.offset,
+            &mut self.velocity,
+            0.0,
+            self.stiffness,
+            self.damping,
+            dt_secs,
+        );
         if self.is_settled() {
             self.offset = 0.0;
             self.velocity = 0.0;
@@ -316,6 +307,76 @@ impl DragInertia {
         } else {
             true
         }
+    }
+}
+
+/// Advances a unit-mass damped spring by `dt` using the closed-form solution.
+///
+/// The exact solution is stable for every finite spring tuning and frame
+/// delta, unlike a fixed-step explicit integrator which diverges when
+/// `damping * dt > 2` or `stiffness * dt^2 > 4`.
+fn advance_damped_spring(
+    value: &mut f32,
+    velocity: &mut f32,
+    target: f32,
+    stiffness: f32,
+    damping: f32,
+    dt: f32,
+) {
+    let target = finite_or(target, 0.0);
+    let k = if stiffness.is_finite() {
+        f64::from(stiffness.max(1e-6))
+    } else {
+        1.0
+    };
+    let c = if damping.is_finite() {
+        f64::from(damping.max(0.0))
+    } else {
+        0.0
+    };
+    let x0 = f64::from(finite_or(*value, target)) - f64::from(target);
+    let v0 = f64::from(finite_or(*velocity, 0.0));
+    let t = f64::from(dt);
+    let omega = k.sqrt();
+    let zeta = c / (2.0 * omega);
+
+    let (x, v) = if zeta < 1.0 - 1e-4 {
+        let omega_d = omega * (1.0 - zeta * zeta).sqrt();
+        let decay = (-zeta * omega * t).exp();
+        let (sin, cos) = (omega_d * t).sin_cos();
+        let a = x0;
+        let b = (v0 + zeta * omega * x0) / omega_d;
+        let base = a * cos + b * sin;
+        let d_base = -a * omega_d * sin + b * omega_d * cos;
+        (decay * base, decay * (-zeta * omega * base + d_base))
+    } else if (zeta - 1.0).abs() <= 1e-4 {
+        let a = x0;
+        let b = v0 + omega * x0;
+        let envelope = (-omega * t).exp();
+        (envelope * (a + b * t), envelope * (b - omega * (a + b * t)))
+    } else {
+        let disc = (c * c - 4.0 * k).max(0.0).sqrt();
+        let r1 = -2.0 * k / (c + disc);
+        let r2 = (-c - disc) / 2.0;
+        let rate_gap = r1 - r2;
+        let e1 = (r1 * t).exp();
+        let decay = (-rate_gap * t).exp();
+        let blend = -(-rate_gap * t).exp_m1() / rate_gap;
+        let velocity_coeff = v0 - r1 * x0;
+        let relative = e1 * (x0 + velocity_coeff * blend);
+        (relative, r1 * relative + e1 * velocity_coeff * decay)
+    };
+
+    let next_value = f64::from(target) + x;
+    let next_velocity = v;
+    let next_value_f32 = next_value as f32;
+    let next_velocity_f32 = next_velocity as f32;
+    if next_value_f32.is_finite() && next_velocity_f32.is_finite() {
+        *value = next_value_f32;
+        *velocity = next_velocity_f32;
+    } else {
+        *value = target;
+        *velocity = 0.0;
     }
 }
 
@@ -432,5 +493,33 @@ mod tests {
         drag.drag_to(f32::NAN, 0.0);
         drag.release(f32::INFINITY);
         assert!(drag.offset().is_finite() && drag.velocity().is_finite());
+    }
+}
+
+#[cfg(test)]
+mod tactile_spring_stability_tests {
+    use super::*;
+
+    #[test]
+    fn overdamped_tap_spring_tuning_stays_bounded() {
+        let mut spring = TapSpring::with_tuning(0.96, 420.0, 1_000.0);
+        spring.set_pressed(true);
+        for _ in 0..10 {
+            spring.advance(1.0 / 60.0);
+        }
+        let s = spring.scale();
+        assert!(s.is_finite() && (0.5..=1.5).contains(&s), "scale={s}");
+    }
+
+    #[test]
+    fn overdamped_drag_inertia_tuning_stays_bounded() {
+        let mut drag = DragInertia::new(180.0, 1_000.0);
+        drag.drag_to(60.0, 1.0 / 60.0);
+        drag.release(0.0);
+        for _ in 0..10 {
+            drag.advance(1.0 / 60.0);
+        }
+        let o = drag.offset();
+        assert!(o.is_finite() && o.abs() <= 100.0, "offset={o}");
     }
 }

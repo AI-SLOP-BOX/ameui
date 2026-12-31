@@ -137,7 +137,11 @@ impl WidgetRenderer {
                 return None;
             }
             let elapsed = raw_elapsed.saturating_sub(delay);
-            let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
+            let time_fraction = if tween.duration.is_zero() {
+                1.0
+            } else {
+                elapsed.as_secs_f32() / tween.duration.as_secs_f32()
+            };
             Some(crate::testing::AnimationProgress {
                 property,
                 elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
@@ -173,7 +177,11 @@ impl WidgetRenderer {
                         return None;
                     }
                     let elapsed = raw_elapsed.saturating_sub(delay);
-                    let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
+                    let time_fraction = if tween.duration.is_zero() {
+                        1.0
+                    } else {
+                        elapsed.as_secs_f32() / tween.duration.as_secs_f32()
+                    };
                     Some(crate::testing::AnimationProgress {
                         property: "size",
                         elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
