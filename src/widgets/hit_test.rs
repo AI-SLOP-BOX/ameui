@@ -242,7 +242,13 @@ pub(super) fn clipped_bounds_visible(
     clips: &[ClipBounds],
     paint_transform: vello::kurbo::Affine,
 ) -> bool {
-    if width <= 0.0 || height <= 0.0 {
+    if !x.is_finite()
+        || !y.is_finite()
+        || !width.is_finite()
+        || !height.is_finite()
+        || width <= 0.0
+        || height <= 0.0
+    {
         return false;
     }
     let node = transformed_rect(
@@ -254,6 +260,12 @@ pub(super) fn clipped_bounds_visible(
             f64::from(y + height),
         ),
     );
+    if ![node.x0, node.x1, node.y0, node.y1]
+        .into_iter()
+        .all(f64::is_finite)
+    {
+        return false;
+    }
     clips.iter().all(|clip| {
         let clip_rect = transformed_rect(
             clip.paint_transform,
@@ -526,6 +538,31 @@ mod reorder_drop_position_tests {
             drop_position_from_y(0.0, f32::NAN, 10.0),
             DropPosition::Inside
         );
+    }
+}
+
+#[cfg(test)]
+mod clipped_visibility_tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_bounds_are_never_visible() {
+        let no_clips: &[ClipBounds] = &[];
+        for (x, y, width, height) in [
+            (f32::NAN, 0.0, 10.0, 10.0),
+            (0.0, f32::INFINITY, 10.0, 10.0),
+            (0.0, 0.0, f32::NAN, 10.0),
+            (0.0, 0.0, 10.0, f32::INFINITY),
+        ] {
+            assert!(!clipped_bounds_visible(
+                x,
+                y,
+                width,
+                height,
+                no_clips,
+                vello::kurbo::Affine::IDENTITY
+            ));
+        }
     }
 }
 

@@ -31,13 +31,14 @@ impl SceneMapping {
     /// `screen_to_world` on that line for any zoom, pan and rotation.
     pub fn from_camera(camera: CanvasTransform) -> Self {
         let size = camera.viewport_size();
-        let bounds = camera.visible_world_bounds();
-        let (min, max) =
-            if bounds.0.x.is_finite() && bounds.1.x.is_finite() && bounds.1.x > bounds.0.x {
-                (bounds.0.x, bounds.1.x)
-            } else {
-                (0.0, size.x.max(1.0))
-            };
+        let center_y = size.y * 0.5;
+        let left = camera.screen_to_world(Point2::new(0.0, center_y));
+        let right = camera.screen_to_world(Point2::new(size.x, center_y));
+        let (min, max) = if left.x.is_finite() && right.x.is_finite() && right.x > left.x {
+            (left.x, right.x)
+        } else {
+            (0.0, size.x.max(1.0))
+        };
         Self {
             space: CoordSpace::linear(min, max),
             view: ViewportTransform::new(size.x),
@@ -332,6 +333,38 @@ mod tests {
         let range = mapping.visible_range();
         close(range.start, 300.0, "visible left edge");
         close(range.end, 700.0, "visible right edge");
+    }
+
+    #[test]
+    fn rotated_camera_mapping_matches_centerline_inverse() {
+        let transform = Camera2D::new(Point2::new(12.0, -7.0), 2.0)
+            .with_rotation(0.6)
+            .transform(800.0, 400.0);
+        let mapping = SceneMapping::from_camera(transform);
+        for px in [0.0, 125.0, 400.0, 799.0] {
+            let expected = transform.screen_to_world(Point2::new(px, 200.0)).x;
+            close(
+                mapping.value_at_screen_x(px),
+                expected,
+                "rotated screen->world centerline",
+            );
+            close(
+                mapping.screen_x_at_value(expected),
+                px,
+                "rotated world->screen centerline",
+            );
+        }
+        let range = mapping.visible_range();
+        close(
+            range.start,
+            transform.screen_to_world(Point2::new(0.0, 200.0)).x,
+            "rotated visible left",
+        );
+        close(
+            range.end,
+            transform.screen_to_world(Point2::new(800.0, 200.0)).x,
+            "rotated visible right",
+        );
     }
 
     #[test]

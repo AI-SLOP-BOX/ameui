@@ -121,20 +121,21 @@ impl CubicBezier {
 
     /// De Casteljau subdivision at `t` into `(left, right)`.
     pub fn split(self, t: f32) -> (Self, Self) {
+        let curve = self.sanitized();
         let t = if t.is_finite() {
             t.clamp(0.0, 1.0)
         } else {
             0.0
         };
-        let p01 = self.p0.lerp(self.p1, t);
-        let p12 = self.p1.lerp(self.p2, t);
-        let p23 = self.p2.lerp(self.p3, t);
+        let p01 = curve.p0.lerp(curve.p1, t);
+        let p12 = curve.p1.lerp(curve.p2, t);
+        let p23 = curve.p2.lerp(curve.p3, t);
         let p012 = p01.lerp(p12, t);
         let p123 = p12.lerp(p23, t);
         let mid = p012.lerp(p123, t);
         (
-            Self::new(self.p0, p01, p012, mid),
-            Self::new(mid, p123, p23, self.p3),
+            Self::new(curve.p0, p01, p012, mid),
+            Self::new(mid, p123, p23, curve.p3),
         )
     }
 
@@ -160,6 +161,7 @@ impl CubicBezier {
 
     /// First derivative (tangent vector) of the cubic Bezier at `t`.
     pub fn tangent(self, t: f32) -> Vec2 {
+        let curve = self.sanitized();
         let t = if t.is_finite() {
             t.clamp(0.0, 1.0)
         } else {
@@ -170,12 +172,12 @@ impl CubicBezier {
         let c1 = 6.0 * u * t;
         let c2 = 3.0 * t * t;
         Vec2::new(
-            c0 * (self.p1.x - self.p0.x)
-                + c1 * (self.p2.x - self.p1.x)
-                + c2 * (self.p3.x - self.p2.x),
-            c0 * (self.p1.y - self.p0.y)
-                + c1 * (self.p2.y - self.p1.y)
-                + c2 * (self.p3.y - self.p2.y),
+            c0 * (curve.p1.x - curve.p0.x)
+                + c1 * (curve.p2.x - curve.p1.x)
+                + c2 * (curve.p3.x - curve.p2.x),
+            c0 * (curve.p1.y - curve.p0.y)
+                + c1 * (curve.p2.y - curve.p1.y)
+                + c2 * (curve.p3.y - curve.p2.y),
         )
     }
 
@@ -259,6 +261,15 @@ mod tests {
             Vec2::new(100.0, 0.0),
         );
         assert_eq!(bad.flatten(0.25).len(), 2);
+
+        let tangent = bad.tangent(0.5);
+        assert!(tangent.x.is_finite() && tangent.y.is_finite());
+        let (left, right) = bad.split(0.5);
+        for point in [
+            left.p0, left.p1, left.p2, left.p3, right.p0, right.p1, right.p2, right.p3,
+        ] {
+            assert!(point.x.is_finite() && point.y.is_finite());
+        }
     }
 
     #[test]

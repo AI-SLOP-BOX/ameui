@@ -72,8 +72,11 @@ impl From<vello::kurbo::Rect> for SpatialRect {
 pub struct SpatialHashGrid<T: Copy + Eq + std::hash::Hash> {
     cell_size: f32,
     cells: HashMap<(i32, i32), Vec<T>>,
+    oversized: Vec<T>,
     items: HashMap<T, SpatialRect>,
 }
+
+const MAX_CELLS_PER_ITEM: i64 = 4096;
 
 impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
     pub fn new(cell_size: f32) -> Self {
@@ -85,12 +88,14 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
         Self {
             cell_size,
             cells: HashMap::new(),
+            oversized: Vec::new(),
             items: HashMap::new(),
         }
     }
 
     pub fn clear(&mut self) {
         self.cells.clear();
+        self.oversized.clear();
         self.items.clear();
     }
 
@@ -101,6 +106,10 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
         }
         self.items.insert(id, rect);
         let (x0, y0, x1, y1) = self.cell_span(rect);
+        if Self::cell_count(x0, y0, x1, y1) > MAX_CELLS_PER_ITEM {
+            self.oversized.push(id);
+            return;
+        }
         for cy in y0..=y1 {
             for cx in x0..=x1 {
                 self.cells.entry((cx, cy)).or_default().push(id);
@@ -113,6 +122,10 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
             return false;
         };
         let (x0, y0, x1, y1) = self.cell_span(rect);
+        if Self::cell_count(x0, y0, x1, y1) > MAX_CELLS_PER_ITEM {
+            self.oversized.retain(|&entry| entry != id);
+            return true;
+        }
         for cy in y0..=y1 {
             for cx in x0..=x1 {
                 if let Some(bucket) = self.cells.get_mut(&(cx, cy)) {
@@ -131,8 +144,25 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
             return Vec::new();
         }
         let (x0, y0, x1, y1) = self.cell_span(region);
+        if Self::cell_count(x0, y0, x1, y1) > MAX_CELLS_PER_ITEM {
+            return self
+                .items
+                .iter()
+                .filter(|(_, rect)| rect.intersects(region))
+                .map(|(&id, _)| id)
+                .collect();
+        }
         let mut seen = HashSet::new();
         let mut out = Vec::new();
+        for &id in &self.oversized {
+            if self
+                .items
+                .get(&id)
+                .is_some_and(|rect| rect.intersects(region))
+            {
+                out.push(id);
+            }
+        }
         for cy in y0..=y1 {
             for cx in x0..=x1 {
                 let Some(bucket) = self.cells.get(&(cx, cy)) else {
@@ -167,6 +197,12 @@ impl<T: Copy + Eq + std::hash::Hash> SpatialHashGrid<T> {
         } else {
             None
         }
+    }
+
+    fn cell_count(x0: i32, y0: i32, x1: i32, y1: i32) -> i64 {
+        let columns = i64::from(x1) - i64::from(x0) + 1;
+        let rows = i64::from(y1) - i64::from(y0) + 1;
+        columns.max(0).saturating_mul(rows.max(0))
     }
 
     fn cell_span(&self, rect: SpatialRect) -> (i32, i32, i32, i32) {
@@ -230,6 +266,28 @@ mod tests {
         assert!(grid.items.is_empty());
         assert!(
             grid.query_rect(SpatialRect::new(f32::NEG_INFINITY, 0.0, 10.0, 10.0))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn huge_rects_and_queries_do_not_enumerate_unbounded_cells() {
+        let mut grid = SpatialHashGrid::new(64.0);
+        grid.insert(1u64, SpatialRect::new(0.0, 0.0, 1.0e9, 1.0e9));
+        assert_eq!(
+            grid.query_rect(SpatialRect::new(50.0, 50.0, 1.0, 1.0)),
+            vec![1]
+        );
+        grid.insert(2u64, SpatialRect::new(10.0, 10.0, 20.0, 20.0));
+        let all = grid.query_rect(SpatialRect::new(0.0, 0.0, 1.0e8, 1.0e8));
+        assert_eq!(all.len(), 2);
+        assert!(grid.remove(1));
+        assert_eq!(
+            grid.query_rect(SpatialRect::new(0.0, 0.0, 1.0e8, 1.0e8)),
+            vec![2]
+        );
+        assert!(
+            grid.query_rect(SpatialRect::new(500.0, 500.0, 1.0, 1.0))
                 .is_empty()
         );
     }
