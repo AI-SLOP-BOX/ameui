@@ -70,38 +70,51 @@ pub fn register_host_system_bars_handler(
 
 /// Native system-bars backend.
 ///
-/// - iOS: calls `UIApplication.setStatusBarHidden(_:animated:)` and
-///   `setStatusBarStyle(_:animated:)` on the main thread.
+/// - iOS: forwards to the host-registered handler when present, otherwise
+///   calls the deprecated `UIApplication.setStatusBarHidden(_:animated:)` /
+///   `setStatusBarStyle(_:animated:)` setters on the main thread. Hosts using
+///   view-controller-based status bar appearance (the default) must register
+///   a handler because those setters are no-ops there.
 /// - Android: forwards to the host-registered handler when present, otherwise
-///   applies `WindowInsetsController.setSystemBarsAppearance` through JNI.
+///   applies `WindowInsetsController.setSystemBarsAppearance` through JNI from
+///   the Android main thread; off-main-thread calls without a handler fail
+///   instead of mutating view/window state from the wrong thread.
 /// - Desktop: `Auto` is a no-op; explicit styles return an unsupported error.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeSystemBarsBackend;
 
 impl SystemBarsBackend for NativeSystemBarsBackend {
     fn set_style(&self, style: SystemBarStyle) -> Result<(), String> {
+        if let Some(handler) = host_system_bars_handler() {
+            return handler(style);
+        }
         #[cfg(target_os = "ios")]
         {
             return ios_set_style(style);
         }
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(target_os = "android")]
         {
-            if let Some(handler) = host_system_bars_handler() {
-                return handler(style);
-            }
-            #[cfg(target_os = "android")]
-            {
-                return android_set_style(style);
-            }
-            #[cfg(not(target_os = "android"))]
-            {
-                if style.is_auto() {
-                    Ok(())
-                } else {
-                    Err("system bar styles are not supported on this platform".to_string())
-                }
+            return android_set_style(style);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if style.is_auto() {
+                Ok(())
+            } else {
+                Err("system bar styles are not supported on this platform".to_string())
             }
         }
+    }
+}
+
+/// Returns whether the Android JNI fallback may touch window views: it must
+/// only run on the Android main (UI) thread.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn require_android_main_thread(on_main_thread: bool) -> Result<(), String> {
+    if on_main_thread {
+        Ok(())
+    } else {
+        Err("system bar styling must run on the Android main thread; register a host system-bars handler with register_host_system_bars_handler that dispatches via Activity.runOnUiThread".to_string())
     }
 }
 
@@ -140,6 +153,9 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
     }
 
     let apply = |env: &mut Env<'_>| -> Result<(), JniErr> {
+        let on_main_thread =
+            android_is_on_main_thread(env).map_err(|error| JniErr(error.to_string()))?;
+        require_android_main_thread(on_main_thread).map_err(JniErr)?;
         let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
         let window = env
             .call_method(
@@ -244,6 +260,32 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
         result
     })
     .map_err(|error| error.0)
+}
+
+#[cfg(target_os = "android")]
+fn android_is_on_main_thread(env: &mut jni::Env<'_>) -> Result<bool, jni::errors::Error> {
+    use jni::{jni_sig, jni_str};
+
+    let main_looper = env
+        .call_static_method(
+            jni_str!("android/os/Looper"),
+            jni_str!("getMainLooper"),
+            jni_sig!("()Landroid/os/Looper;"),
+            &[],
+        )?
+        .l()?;
+    let current_looper = env
+        .call_static_method(
+            jni_str!("android/os/Looper"),
+            jni_str!("myLooper"),
+            jni_sig!("()Landroid/os/Looper;"),
+            &[],
+        )?
+        .l()?;
+    if main_looper.is_null() || current_looper.is_null() {
+        return Ok(false);
+    }
+    env.is_same_object(&main_looper, &current_looper)
 }
 
 /// Maps the active AmeUI theme polarity to the system bar icon polarity.
@@ -413,6 +455,14 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(SystemBarStyle::LightContent, &b), Ok(true));
         assert_eq!(b.calls.get(), 2);
+    }
+
+    #[test]
+    fn android_fallback_rejects_off_main_thread_calls() {
+        assert!(require_android_main_thread(true).is_ok());
+        let error = require_android_main_thread(false).unwrap_err();
+        assert!(error.contains("Android main thread"));
+        assert!(error.contains("register_host_system_bars_handler"));
     }
 
     #[test]
