@@ -1167,9 +1167,9 @@ mod pip_mode_tests {
             320.0,
             PipCorner::BottomRight,
         );
-        assert_eq!((state.x, state.y), (664.0, 404.0));
+        assert_eq!((state.x, state.y), (664.0, 604.0));
         state.drag_by(-100.0, -100.0, 1000.0, 800.0);
-        assert_eq!((state.x, state.y), (564.0, 304.0));
+        assert_eq!((state.x, state.y), (564.0, 504.0));
         state.resize(640.0, 1000.0, 800.0);
         assert!((state.height - 360.0).abs() < 0.01);
         state.set_hover(true);
