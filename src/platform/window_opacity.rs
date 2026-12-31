@@ -128,8 +128,13 @@ impl NativeWindowOpacityBackend {
     }
 
     /// Creates a backend targeting an explicit platform window handle.
+    ///
+    /// # Safety
+    /// `handle` must be a live platform window handle belonging to this
+    /// process and remain valid for every call made through the returned
+    /// backend. On macOS it is dereferenced as an `NSWindow*`.
     #[must_use]
-    pub const fn with_handle(handle: u64) -> Self {
+    pub const unsafe fn with_handle(handle: u64) -> Self {
         Self {
             target: NativeWindowTarget::Raw(handle),
         }
@@ -391,7 +396,7 @@ mod tests {
 
     #[test]
     fn native_backend_rejects_null_raw_handle() {
-        let backend = NativeWindowOpacityBackend::with_handle(0);
+        let backend = unsafe { NativeWindowOpacityBackend::with_handle(0) };
         match backend.set_window_opacity(0.5) {
             Err(WindowOpacityError::Backend(message)) => {
                 assert!(message.contains("null window handle"));
@@ -423,7 +428,7 @@ mod tests {
             Err(WindowOpacityError::Backend(_))
         ));
         assert!(matches!(
-            NativeWindowOpacityBackend::with_handle(0).set_window_opacity(0.5),
+            unsafe { NativeWindowOpacityBackend::with_handle(0) }.set_window_opacity(0.5),
             Err(WindowOpacityError::Backend(_))
         ));
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]

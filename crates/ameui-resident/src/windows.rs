@@ -199,6 +199,7 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn SafeArrayGetLBound(psa: *mut c_void, n_dim: u32, pl_lbound: *mut i32) -> i32;
     fn SafeArrayGetUBound(psa: *mut c_void, n_dim: u32, pl_ubound: *mut i32) -> i32;
+    fn SafeArrayGetVartype(psa: *mut c_void, pvt: *mut u16) -> i32;
     fn SafeArrayAccessData(psa: *mut c_void, ppv_data: *mut *mut c_void) -> i32;
     fn SafeArrayUnaccessData(psa: *mut c_void) -> i32;
     fn SafeArrayDestroy(psa: *mut c_void) -> i32;
@@ -352,10 +353,13 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
 
     let mut lbound = 0i32;
     let mut ubound = -1i32;
+    let mut vartype = 0u16;
     let mut result = None;
     unsafe {
         if SafeArrayGetLBound(rects_sa, 1, &mut lbound) >= 0
             && SafeArrayGetUBound(rects_sa, 1, &mut ubound) >= 0
+            && SafeArrayGetVartype(rects_sa, &mut vartype) >= 0
+            && vartype == 5 /* VT_R8 */
             && i64::from(ubound) - i64::from(lbound) + 1 >= 4
         {
             let mut raw: *mut c_void = null_mut();
@@ -448,6 +452,13 @@ impl ResidentSystemBackend for WindowsResidentBackend {
                     "GetSystemMetrics returned non-positive screen size".to_owned(),
                 ));
             }
+            let pixel_bytes = usize::try_from(width)
+                .ok()
+                .and_then(|w| usize::try_from(height).ok().and_then(|h| w.checked_mul(h)))
+                .and_then(|pixels| pixels.checked_mul(4))
+                .ok_or_else(|| {
+                    BridgeError::Failed("screen capture dimensions overflow".to_owned())
+                })?;
             let screen_dc = GetDC(null_mut());
             if screen_dc.is_null() {
                 return Err(BridgeError::Failed("GetDC(NULL) failed".to_owned()));
@@ -469,7 +480,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             let blt_ok = BitBlt(mem_dc, 0, 0, width, height, screen_dc, 0, 0, SRCCOPY);
             // GetDIBits requires the source bitmap not be selected into any DC.
             SelectObject(mem_dc, old_obj);
-            let mut rgba_bytes = vec![0u8; (width as usize) * (height as usize) * 4];
+            let mut rgba_bytes = vec![0u8; pixel_bytes];
             let mut bmi = BitmapInfo {
                 bmi_header: BitmapInfoHeader {
                     bi_size: std::mem::size_of::<BitmapInfoHeader>() as u32,
