@@ -180,10 +180,8 @@ fn macos_trigger(style: HapticStyle) -> bool {
     // SAFETY: fetches the shared performer and sends feedback synchronously.
     unsafe {
         let performer = NSHapticFeedbackManager::defaultPerformer();
-        performer.performFeedbackPattern_performanceTime(
-            pattern,
-            NSHapticFeedbackPerformanceTime::Now,
-        );
+        performer
+            .performFeedbackPattern_performanceTime(pattern, NSHapticFeedbackPerformanceTime::Now);
     }
     true
 }

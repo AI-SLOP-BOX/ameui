@@ -256,9 +256,7 @@ fn bounded_levenshtein(a: &str, b: &str, max_distance: usize) -> Option<usize> {
         let mut row_min = current[0];
         for (j, cb) in b.iter().enumerate() {
             let cost = usize::from(ca != cb);
-            current[j + 1] = (prev[j] + cost)
-                .min(prev[j + 1] + 1)
-                .min(current[j] + 1);
+            current[j + 1] = (prev[j] + cost).min(prev[j + 1] + 1).min(current[j] + 1);
             row_min = row_min.min(current[j + 1]);
         }
         if row_min > max_distance {
@@ -611,8 +609,14 @@ mod tests {
     fn word_list_backend_handles_languages_and_unavailable_dictionary() {
         let dict = WordListSpellcheckBackend::from_words(["the", "quick", "brown", "fox"]);
         assert_eq!(dict.availability(), SpellcheckAvailability::Available);
-        assert_eq!(dict.check_text("teh quick brown fox", Some("en-US")).len(), 1);
-        assert_eq!(dict.check_text("teh quick brown fox", Some("en-US"))[0].suggestions[0], "the");
+        assert_eq!(
+            dict.check_text("teh quick brown fox", Some("en-US")).len(),
+            1
+        );
+        assert_eq!(
+            dict.check_text("teh quick brown fox", Some("en-US"))[0].suggestions[0],
+            "the"
+        );
         // CJK text is not flagged by a Latin-only dictionary.
         assert!(dict.check_text("これはペンです", Some("ja-JP")).is_empty());
         // A dictionary containing multi-language entries can check them.

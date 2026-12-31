@@ -217,8 +217,8 @@ impl AmeRuntime {
         ) -> crate::app::NativeMenuItem {
             let mut rendered = item.clone();
             if !item.separator {
-                rendered.label =
-                    super::eval::render_template(&item.label, lookup).unwrap_or_else(|_| item.label.clone());
+                rendered.label = super::eval::render_template(&item.label, lookup)
+                    .unwrap_or_else(|_| item.label.clone());
             }
             rendered.submenu = item
                 .submenu
@@ -230,14 +230,16 @@ impl AmeRuntime {
         let lookup = self.runtime_lookup();
         self.native_menus
             .iter()
-            .map(|menu| crate::app::NativeMenu::new(
-                super::eval::render_template(&menu.title, &lookup)
-                    .unwrap_or_else(|_| menu.title.clone()),
-                menu.items
-                    .iter()
-                    .map(|item| render_item(item, &lookup))
-                    .collect(),
-            ))
+            .map(|menu| {
+                crate::app::NativeMenu::new(
+                    super::eval::render_template(&menu.title, &lookup)
+                        .unwrap_or_else(|_| menu.title.clone()),
+                    menu.items
+                        .iter()
+                        .map(|item| render_item(item, &lookup))
+                        .collect(),
+                )
+            })
             .collect()
     }
 

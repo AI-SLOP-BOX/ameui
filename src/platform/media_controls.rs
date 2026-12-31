@@ -229,10 +229,7 @@ impl HostMediaControlsBackend {
     /// Returns the last playback state published to the host.
     #[must_use]
     pub fn last_playback(&self) -> (MediaPlaybackState, Option<u64>) {
-        self.playback
-            .lock()
-            .map(|guard| *guard)
-            .unwrap_or_default()
+        self.playback.lock().map(|guard| *guard).unwrap_or_default()
     }
 
     /// Number of metadata updates received.

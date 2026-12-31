@@ -24,7 +24,9 @@ fn find_id(node: &ViewNode, predicate: impl Fn(&ViewNode) -> bool + Copy) -> Opt
     if predicate(node) {
         return Some(node.id);
     }
-    node.children.iter().find_map(|child| find_id(child, predicate))
+    node.children
+        .iter()
+        .find_map(|child| find_id(child, predicate))
 }
 
 #[test]
@@ -50,10 +52,8 @@ fn rtl_taffy_layout_reverses_row_and_survives_text_remeasure() {
         renderer.button_bounds[0].x > renderer.button_bounds[1].x,
         "RTL row must place the first button on the right"
     );
-    let text_id = find_id(&tree.root, |node| {
-        matches!(node.kind, ViewKind::Text(_))
-    })
-    .expect("text node exists");
+    let text_id = find_id(&tree.root, |node| matches!(node.kind, ViewKind::Text(_)))
+        .expect("text node exists");
     let layout_node = renderer.layout_nodes[&text_id];
     let style = renderer
         .layout_tree
@@ -182,18 +182,20 @@ fn rtl_split_pane_hit_test_and_drag_resolve_the_logical_edge() {
     let mut renderer = WidgetRenderer::new();
     renderer.set_text_direction(TextDirection::Rtl);
     let identity = crate::view::NodePath::default();
-    renderer.split_pane_bounds.push(crate::widgets::SplitPaneBounds {
-        id: ViewId(1),
-        identity: identity.clone(),
-        axis: crate::view::StackAxis::Horizontal,
-        ratio: 0.3,
-        x: 0.0,
-        y: 0.0,
-        width: 1000.0,
-        height: 200.0,
-        clips: Vec::new(),
-        paint_transform: vello::kurbo::Affine::IDENTITY,
-    });
+    renderer
+        .split_pane_bounds
+        .push(crate::widgets::SplitPaneBounds {
+            id: ViewId(1),
+            identity: identity.clone(),
+            axis: crate::view::StackAxis::Horizontal,
+            ratio: 0.3,
+            x: 0.0,
+            y: 0.0,
+            width: 1000.0,
+            height: 200.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
     assert!(
         renderer.active_split_pane.is_none(),
         "no pane is active before the press"
@@ -272,8 +274,7 @@ impl crate::app::App for RtlSliderApp {
     }
 
     fn view(&mut self) -> View {
-        View::Slider(crate::view::SliderView::new(75.0, 0.0, 100.0))
-            .frame(Some(220), Some(40))
+        View::Slider(crate::view::SliderView::new(75.0, 0.0, 100.0)).frame(Some(220), Some(40))
     }
 }
 

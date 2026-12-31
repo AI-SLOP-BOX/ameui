@@ -66,21 +66,19 @@ impl WidgetRenderer {
                     bounds.height
                 };
                 let max_overscroll = extent.max(1.0) * 0.55;
-                motion.restore_elapsed_ms =
-                    motion.restore_elapsed_ms.saturating_add(elapsed_ms);
-                let (next_overscroll, next_spring_velocity) = if motion.restore_elapsed_ms
-                    >= OVERSCROLL_RESTORE_DEADLINE_MS
-                {
-                    (0.0, 0.0)
-                } else {
-                    step_critically_damped_spring(
-                        motion.overscroll,
-                        motion.spring_velocity,
-                        elapsed,
-                        OVERSCROLL_SPRING_OMEGA,
-                        max_overscroll,
-                    )
-                };
+                motion.restore_elapsed_ms = motion.restore_elapsed_ms.saturating_add(elapsed_ms);
+                let (next_overscroll, next_spring_velocity) =
+                    if motion.restore_elapsed_ms >= OVERSCROLL_RESTORE_DEADLINE_MS {
+                        (0.0, 0.0)
+                    } else {
+                        step_critically_damped_spring(
+                            motion.overscroll,
+                            motion.spring_velocity,
+                            elapsed,
+                            OVERSCROLL_SPRING_OMEGA,
+                            max_overscroll,
+                        )
+                    };
                 if next_overscroll.abs() < OVERSCROLL_SETTLE_PX
                     && next_spring_velocity.abs() < OVERSCROLL_SETTLE_VELOCITY
                 {

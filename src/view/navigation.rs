@@ -423,12 +423,8 @@ pub fn TreeView(
             .action_value(item.id);
         row_items.push(View::Button(select_button));
 
-        let mut row = View::accessible(
-            View::HStack(row_items),
-            AccessibilityRole::TreeItem,
-            label,
-        )
-        .with_accessibility_level(depth as u32);
+        let mut row = View::accessible(View::HStack(row_items), AccessibilityRole::TreeItem, label)
+            .with_accessibility_level(depth as u32);
         if has_children {
             row = row.with_accessibility_expanded(expanded);
         }

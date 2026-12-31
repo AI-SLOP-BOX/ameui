@@ -75,16 +75,14 @@ static HOST_REPORTED_KEYBOARD: AtomicBool = AtomicBool::new(false);
 
 fn store_soft_keyboard_inset(inset: SoftKeyboardInset) {
     let normalized = SoftKeyboardInset::new(inset.height, inset.animation_duration_ms);
-    let changed = SOFT_KEYBOARD_INSET
-        .write()
-        .is_ok_and(|mut guard| {
-            if *guard != normalized {
-                *guard = normalized;
-                true
-            } else {
-                false
-            }
-        });
+    let changed = SOFT_KEYBOARD_INSET.write().is_ok_and(|mut guard| {
+        if *guard != normalized {
+            *guard = normalized;
+            true
+        } else {
+            false
+        }
+    });
     if changed {
         crate::platform::notify_viewport_insets_changed();
     }
@@ -274,16 +272,16 @@ pub fn install_ios_keyboard_observer() {
                 return;
             };
             let frame_key = unsafe {
-                &*(objc2_ui_kit::UIKeyboardFrameEndUserInfoKey as *const _ as *const objc2::runtime::AnyObject)
+                &*(objc2_ui_kit::UIKeyboardFrameEndUserInfoKey as *const _
+                    as *const objc2::runtime::AnyObject)
             };
             let frame_value: *mut objc2::runtime::AnyObject =
                 unsafe { objc2::msg_send![&*user_info, objectForKey: frame_key] };
             if frame_value.is_null() {
                 return;
             }
-            let frame_is_value: objc2::runtime::Bool = unsafe {
-                objc2::msg_send![frame_value, isKindOfClass: NSValue::class()]
-            };
+            let frame_is_value: objc2::runtime::Bool =
+                unsafe { objc2::msg_send![frame_value, isKindOfClass: NSValue::class()] };
             if !frame_is_value.as_bool() {
                 return;
             }
@@ -298,9 +296,8 @@ pub fn install_ios_keyboard_observer() {
             let duration_ms = if duration_value.is_null() {
                 0
             } else {
-                let duration_is_number: objc2::runtime::Bool = unsafe {
-                    objc2::msg_send![duration_value, isKindOfClass: NSNumber::class()]
-                };
+                let duration_is_number: objc2::runtime::Bool =
+                    unsafe { objc2::msg_send![duration_value, isKindOfClass: NSNumber::class()] };
                 if !duration_is_number.as_bool() {
                     0
                 } else {
@@ -312,15 +309,11 @@ pub fn install_ios_keyboard_observer() {
                     }
                 }
             };
-            let height = ios_keyboard_inset_from_frame(
-                window_height_pt,
-                frame.origin.y,
-                frame.size.height,
-            );
+            let height =
+                ios_keyboard_inset_from_frame(window_height_pt, frame.origin.y, frame.size.height);
             report_native_soft_keyboard_inset(SoftKeyboardInset::new(height, duration_ms));
         });
-        let handler: &block2::Block<dyn Fn(std::ptr::NonNull<NSNotification>) + 'static> =
-            &handler;
+        let handler: &block2::Block<dyn Fn(std::ptr::NonNull<NSNotification>) + 'static> = &handler;
         let center = unsafe { NSNotificationCenter::defaultCenter() };
         let observer = unsafe {
             center.addObserverForName_object_queue_usingBlock(

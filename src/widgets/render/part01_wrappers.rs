@@ -258,16 +258,18 @@ impl WidgetRenderer {
                 let y = parent_y + bounds.location.y;
                 let offset = self.bottom_sheet_offset(node, bounds.size.height);
                 if !self.preserve_interaction_metadata {
-                    self.bottom_sheet_bounds.push(crate::widgets::bottom_sheet::BottomSheetPanelBounds {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        x,
-                        y: y + offset,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        dismiss_action: dismiss_action_id.clone(),
-                        clips: self.active_clips.clone(),
-                    });
+                    self.bottom_sheet_bounds.push(
+                        crate::widgets::bottom_sheet::BottomSheetPanelBounds {
+                            id: node.id,
+                            identity: node.identity.clone(),
+                            x,
+                            y: y + offset,
+                            width: bounds.size.width,
+                            height: bounds.size.height,
+                            dismiss_action: dismiss_action_id.clone(),
+                            clips: self.active_clips.clone(),
+                        },
+                    );
                 }
                 let mut child_scene = Scene::new();
                 let transform = Affine::translate((0.0, f64::from(offset)));

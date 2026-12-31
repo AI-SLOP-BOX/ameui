@@ -374,8 +374,7 @@ pub(super) fn validate_components_and_loops(
                 return Err("VirtualList variable_height must be Bool".to_owned());
             }
             if let Widget::VirtualList {
-                empty: Some(empty),
-                ..
+                empty: Some(empty), ..
             } = widget
             {
                 validate_widget(empty, ctx)?;

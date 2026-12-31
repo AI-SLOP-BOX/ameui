@@ -303,12 +303,7 @@ pub(super) fn validate_collections(
                     ctx.component_stack,
                 )?;
             }
-            match (
-                depth_field,
-                has_children_field,
-                expanded_field,
-                fold_action,
-            ) {
+            match (depth_field, has_children_field, expanded_field, fold_action) {
                 (None, None, None, None) => {}
                 (
                     Some(depth_field),

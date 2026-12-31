@@ -23,7 +23,6 @@ impl ScreenBrightnessBackend for NoopScreenBrightnessBackend {
     }
 }
 
-
 /// Native backlight backend using Linux sysfs backlight devices.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeScreenBrightnessBackend;
@@ -195,7 +194,10 @@ mod tests {
 
     #[test]
     fn clamps_and_roundtrips_brightness() {
-        assert_eq!(get_screen_brightness_with(&NoopScreenBrightnessBackend), None);
+        assert_eq!(
+            get_screen_brightness_with(&NoopScreenBrightnessBackend),
+            None
+        );
         assert!(set_screen_brightness_with(0.5, &NoopScreenBrightnessBackend).is_err());
         assert_eq!(clamp_brightness(f32::NAN), 0.0);
         assert_eq!(clamp_brightness(-0.3), 0.0);

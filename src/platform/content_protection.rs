@@ -77,7 +77,11 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     if hwnd.is_null() {
         return Err("no active Windows window is available".to_string());
     }
-    let affinity = if protected { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+    let affinity = if protected {
+        WDA_EXCLUDEFROMCAPTURE
+    } else {
+        WDA_NONE
+    };
     // SAFETY: `hwnd` came from GetForegroundWindow and the affinity constants
     // are documented values for the current thread's window station.
     let ok = unsafe { SetWindowDisplayAffinity(hwnd, affinity) };
@@ -133,10 +137,7 @@ impl ContentProtectionTracker {
     ///
     /// Best-effort: the backend error is returned to the caller, but the cached
     /// state is always cleared so a recreated window re-applies protection.
-    pub fn clear_on_close(
-        &mut self,
-        backend: &dyn ContentProtectionBackend,
-    ) -> Result<(), String> {
+    pub fn clear_on_close(&mut self, backend: &dyn ContentProtectionBackend) -> Result<(), String> {
         let result = if self.last_protected == Some(true) {
             backend.set_content_protected(false)
         } else {

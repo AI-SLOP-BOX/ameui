@@ -27,12 +27,14 @@ app InsetLayoutProbe {
         .renderer
         .layout_origin()
         .expect("base layout origin");
-    harness.renderer.set_viewport_insets(crate::view::EdgeInsets {
-        top: 50,
-        right: 0,
-        bottom: 0,
-        left: 30,
-    });
+    harness
+        .renderer
+        .set_viewport_insets(crate::view::EdgeInsets {
+            top: 50,
+            right: 0,
+            bottom: 0,
+            left: 30,
+        });
     harness.snapshot_cache = None;
     harness.render_frame_no_readback().expect("inset frame");
     let inset_origin = harness

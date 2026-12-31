@@ -206,9 +206,7 @@ app DirtyProbe {
         );
         let rects = harness.renderer().last_dirty_region().rects();
         assert!(
-            rects
-                .iter()
-                .all(|r| r.width < 320.0 || r.height < 160.0),
+            rects.iter().all(|r| r.width < 320.0 || r.height < 160.0),
             "dirty region should stay scoped to changed nodes, not the full window"
         );
         let total_area: f64 = harness

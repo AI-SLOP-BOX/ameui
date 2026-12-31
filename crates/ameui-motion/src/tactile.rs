@@ -106,8 +106,7 @@ impl TapSpring {
         let mut remaining = dt_secs.min(0.25);
         while remaining > 0.0 {
             let step = remaining.min(MAX_STEP);
-            let force =
-                -self.stiffness * (self.value - self.target) - self.damping * self.velocity;
+            let force = -self.stiffness * (self.value - self.target) - self.damping * self.velocity;
             self.velocity += force * step;
             self.value += self.velocity * step;
             remaining -= step;

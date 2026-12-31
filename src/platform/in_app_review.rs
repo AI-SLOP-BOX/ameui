@@ -204,8 +204,8 @@ impl ReviewPromptLimiter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     static HOST_LOCK: Mutex<()> = Mutex::new(());
 

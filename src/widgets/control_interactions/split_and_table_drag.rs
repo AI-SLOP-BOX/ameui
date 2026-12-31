@@ -232,7 +232,8 @@ impl WidgetRenderer {
         if !x.is_finite() {
             return None;
         }
-        let (id, column, start_x, start_width, transform) = *self.active_table_column_drag.as_ref()?;
+        let (id, column, start_x, start_width, transform) =
+            *self.active_table_column_drag.as_ref()?;
         let (local_x, _) = super::hit_test::paint_local_point(transform, x, 0.0);
         let delta = if self.text_direction.is_rtl() {
             start_x - local_x

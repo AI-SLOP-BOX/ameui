@@ -86,7 +86,9 @@ fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
 
 #[test]
 fn tactile_motion_modifiers_lower_with_their_parameters() {
-    let tree = lower_probe(".press_scale(0.94).ripple(duration_ms: 520).drag_inertia(stiffness: 200, damping: 18, max_offset: 120)");
+    let tree = lower_probe(
+        ".press_scale(0.94).ripple(duration_ms: 520).drag_inertia(stiffness: 200, damping: 18, max_offset: 120)",
+    );
     assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
         kind,
         ViewKind::PressScale { min_scale } if (*min_scale - 0.94).abs() < 1e-6

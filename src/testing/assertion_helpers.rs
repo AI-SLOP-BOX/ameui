@@ -198,7 +198,7 @@ impl<A: App> UiTestHarness<A> {
             let engine = &mut pipeline.engine;
 
             let layout_ms = frame_started.elapsed().as_secs_f64() * 1000.0;
-        let record_started = Instant::now();
+            let record_started = Instant::now();
             let mut scene = vello::Scene::new();
             let mut record_ms = 0.0f64;
             {

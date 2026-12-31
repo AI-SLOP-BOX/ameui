@@ -267,9 +267,7 @@ impl BoundedAnnouncementQueue {
                 // `observe` has already stored this identity's new state, so
                 // only forget an evicted identity when it is not the identity
                 // being enqueued right now and has no other pending entry.
-                if evicted_id != identity
-                    && !self.pending.iter().any(|(id, _)| id == &evicted_id)
-                {
+                if evicted_id != identity && !self.pending.iter().any(|(id, _)| id == &evicted_id) {
                     self.last_announced.remove(&evicted_id);
                 }
             }
@@ -522,12 +520,24 @@ mod queue_tests {
         let first = A11yNode::new("status", "Sync", "1");
         let second = A11yNode::new("status", "Sync", "2");
 
-        assert!(queue.observe("status", &first, LivePolicy::Polite, 1).is_delivered());
+        assert!(
+            queue
+                .observe("status", &first, LivePolicy::Polite, 1)
+                .is_delivered()
+        );
         // Evicting the only pending entry (same identity) must not forget the
         // generation we just recorded, or an identical redraw would speak twice.
-        assert!(queue.observe("status", &second, LivePolicy::Polite, 2).is_delivered());
+        assert!(
+            queue
+                .observe("status", &second, LivePolicy::Polite, 2)
+                .is_delivered()
+        );
         assert_eq!(queue.pending_len(), 1);
-        assert!(queue.observe("status", &second, LivePolicy::Polite, 2).is_coalesced());
+        assert!(
+            queue
+                .observe("status", &second, LivePolicy::Polite, 2)
+                .is_coalesced()
+        );
         assert_eq!(queue.tracked_identities(), 1);
     }
 }

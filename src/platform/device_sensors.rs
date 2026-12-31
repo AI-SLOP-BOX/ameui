@@ -512,9 +512,21 @@ mod tests {
             .unwrap();
         assert_eq!(manager.active_sensors(), vec![SensorKind::Accelerometer]);
 
-        assert!(manager.sample(SensorKind::Accelerometer, 0, &backend).is_some());
-        assert!(manager.sample(SensorKind::Accelerometer, 25, &backend).is_none());
-        assert!(manager.sample(SensorKind::Accelerometer, 50, &backend).is_some());
+        assert!(
+            manager
+                .sample(SensorKind::Accelerometer, 0, &backend)
+                .is_some()
+        );
+        assert!(
+            manager
+                .sample(SensorKind::Accelerometer, 25, &backend)
+                .is_none()
+        );
+        assert!(
+            manager
+                .sample(SensorKind::Accelerometer, 50, &backend)
+                .is_some()
+        );
 
         assert_eq!(
             manager
@@ -523,7 +535,11 @@ mod tests {
             1
         );
         assert!(manager.is_paused(SensorKind::Accelerometer));
-        assert!(manager.sample(SensorKind::Accelerometer, 500, &backend).is_none());
+        assert!(
+            manager
+                .sample(SensorKind::Accelerometer, 500, &backend)
+                .is_none()
+        );
         assert_eq!(
             manager
                 .on_lifecycle_change(SensorLifecycle::Background, &backend)
@@ -537,8 +553,14 @@ mod tests {
             1
         );
         assert!(!manager.is_paused(SensorKind::Accelerometer));
-        assert_eq!(backend.paused.lock().unwrap().as_slice(), &[SensorKind::Accelerometer]);
-        assert_eq!(backend.resumed.lock().unwrap().as_slice(), &[SensorKind::Accelerometer]);
+        assert_eq!(
+            backend.paused.lock().unwrap().as_slice(),
+            &[SensorKind::Accelerometer]
+        );
+        assert_eq!(
+            backend.resumed.lock().unwrap().as_slice(),
+            &[SensorKind::Accelerometer]
+        );
 
         manager
             .unsubscribe(SensorKind::Accelerometer, &backend)
@@ -581,14 +603,29 @@ mod tests {
         let mock = Arc::new(MockSensors::new());
         set_device_sensor_host_backend(Arc::clone(&mock) as HostSensorBackend);
 
-        *mock.latest.lock().unwrap() = Some((SensorKind::Gyroscope, SensorReading::Vec3 { x: 1.0, y: 2.0, z: 2.0 }));
+        *mock.latest.lock().unwrap() = Some((
+            SensorKind::Gyroscope,
+            SensorReading::Vec3 {
+                x: 1.0,
+                y: 2.0,
+                z: 2.0,
+            },
+        ));
         let native = NativeDeviceSensorBackend;
         native.subscribe(SensorKind::Gyroscope).unwrap();
-        assert_eq!(native.latest(SensorKind::Gyroscope).and_then(|r| r.magnitude()), Some(3.0));
+        assert_eq!(
+            native
+                .latest(SensorKind::Gyroscope)
+                .and_then(|r| r.magnitude()),
+            Some(3.0)
+        );
         native.pause(SensorKind::Gyroscope).unwrap();
         native.resume(SensorKind::Gyroscope).unwrap();
         native.unsubscribe(SensorKind::Gyroscope).unwrap();
-        assert_eq!(mock.unsubscribed.lock().unwrap().as_slice(), &[SensorKind::Gyroscope]);
+        assert_eq!(
+            mock.unsubscribed.lock().unwrap().as_slice(),
+            &[SensorKind::Gyroscope]
+        );
 
         clear_device_sensor_host_backend();
         let err = native.subscribe(SensorKind::Accelerometer).unwrap_err();
@@ -632,7 +669,10 @@ mod throttle_regression_tests {
         manager
             .subscribe(SensorKind::Accelerometer, 100, &backend)
             .unwrap();
-        assert_eq!(manager.sample(SensorKind::Accelerometer, 1_000, &backend), None);
+        assert_eq!(
+            manager.sample(SensorKind::Accelerometer, 1_000, &backend),
+            None
+        );
 
         *backend.reading.lock().unwrap() = Some(SensorReading::Vec3 {
             x: 1.0,
@@ -640,7 +680,9 @@ mod throttle_regression_tests {
             z: 3.0,
         });
         assert!(
-            manager.sample(SensorKind::Accelerometer, 1_050, &backend).is_some(),
+            manager
+                .sample(SensorKind::Accelerometer, 1_050, &backend)
+                .is_some(),
             "a reading arriving inside the interval must still be delivered"
         );
         assert_eq!(
@@ -648,6 +690,10 @@ mod throttle_regression_tests {
             None,
             "throttle window starts at the delivered sample"
         );
-        assert!(manager.sample(SensorKind::Accelerometer, 1_150, &backend).is_some());
+        assert!(
+            manager
+                .sample(SensorKind::Accelerometer, 1_150, &backend)
+                .is_some()
+        );
     }
 }

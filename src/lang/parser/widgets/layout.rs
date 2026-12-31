@@ -47,7 +47,11 @@ impl Parser {
                 let surface_id = self.take_string("native surface slot ID")?;
                 self.expect_symbol(')')?;
                 if surface_id.trim().is_empty() || surface_id.chars().count() > 128 {
-                    return Err(self.error_at(line, column, "native surface ID must contain 1–128 characters"));
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "native surface ID must contain 1–128 characters",
+                    ));
                 }
                 Ok(Widget::NativeSurface(surface_id))
             }
@@ -342,35 +346,61 @@ impl Parser {
                     let key = self.take_ident("DeckSwitcher option")?;
                     self.expect_symbol(':')?;
                     match key.as_str() {
-                        "card_width" => config.card_width = self.take_u32("DeckSwitcher card_width")? as f32,
-                        "card_height" => config.card_height = self.take_u32("DeckSwitcher card_height")? as f32,
-                        "spacing" => config.stack_offset = self.take_u32("DeckSwitcher spacing")? as f32,
-                        "scale_step" => config.side_scale_step = self.take_f64("DeckSwitcher scale_step")? as f32,
+                        "card_width" => {
+                            config.card_width = self.take_u32("DeckSwitcher card_width")? as f32
+                        }
+                        "card_height" => {
+                            config.card_height = self.take_u32("DeckSwitcher card_height")? as f32
+                        }
+                        "spacing" => {
+                            config.stack_offset = self.take_u32("DeckSwitcher spacing")? as f32
+                        }
+                        "scale_step" => {
+                            config.side_scale_step =
+                                self.take_f64("DeckSwitcher scale_step")? as f32
+                        }
                         "dim" => config.side_dim = self.take_f64("DeckSwitcher dim")? as f32,
-                        "axis_lock" => config.axis_lock_threshold = self.take_f64("DeckSwitcher axis_lock")? as f32,
-                        "dismiss_distance" => config.dismiss_distance = self.take_f64("DeckSwitcher dismiss_distance")? as f32,
-                        "dismiss_velocity" => config.dismiss_velocity = self.take_f64("DeckSwitcher dismiss_velocity")? as f32,
+                        "axis_lock" => {
+                            config.axis_lock_threshold =
+                                self.take_f64("DeckSwitcher axis_lock")? as f32
+                        }
+                        "dismiss_distance" => {
+                            config.dismiss_distance =
+                                self.take_f64("DeckSwitcher dismiss_distance")? as f32
+                        }
+                        "dismiss_velocity" => {
+                            config.dismiss_velocity =
+                                self.take_f64("DeckSwitcher dismiss_velocity")? as f32
+                        }
                         "header" => header = self.take_bool("DeckSwitcher header")?,
                         "dots" | "page_dots" => dots = self.take_bool("DeckSwitcher dots")?,
-                        "dismiss_action" => dismiss_action = Some(self.take_ident("DeckSwitcher dismiss_action")?),
-                        "change_action" => change_action = Some(self.take_ident("DeckSwitcher change_action")?),
+                        "dismiss_action" => {
+                            dismiss_action = Some(self.take_ident("DeckSwitcher dismiss_action")?)
+                        }
+                        "change_action" => {
+                            change_action = Some(self.take_ident("DeckSwitcher change_action")?)
+                        }
                         other => {
-                            return Err(self.error_here(format!(
-                                "unknown DeckSwitcher option `{other}`"
-                            )));
+                            return Err(
+                                self.error_here(format!("unknown DeckSwitcher option `{other}`"))
+                            );
                         }
                     }
                     if self.at_symbol(',') {
                         self.expect_symbol(',')?;
                     } else if !self.at_symbol(')') {
-                        return Err(self.error_here("expected `,` or `)` after DeckSwitcher option"));
+                        return Err(
+                            self.error_here("expected `,` or `)` after DeckSwitcher option")
+                        );
                     }
                 }
                 self.expect_symbol(')')?;
                 if !(1.0..=4096.0).contains(&config.card_width)
                     || !(1.0..=4096.0).contains(&config.card_height)
                 {
-                    return Err(self.error_here("DeckSwitcher card size must be between 1 and 4096"));
+                    return Err(
+                        self.error_here("DeckSwitcher card size must be between 1 and 4096")
+                    );
                 }
                 if !config.side_scale_step.is_finite()
                     || !(0.0..=1.0).contains(&config.side_scale_step)
@@ -379,7 +409,9 @@ impl Parser {
                     || !config.axis_lock_threshold.is_finite()
                     || config.axis_lock_threshold < 0.0
                 {
-                    return Err(self.error_here("DeckSwitcher scale_step, dim, and axis_lock must be finite in range"));
+                    return Err(self.error_here(
+                        "DeckSwitcher scale_step, dim, and axis_lock must be finite in range",
+                    ));
                 }
                 let children = self.parse_widget_block_children()?;
                 if children.is_empty() {
