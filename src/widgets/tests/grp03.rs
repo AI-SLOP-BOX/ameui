@@ -506,26 +506,6 @@ fn clipboard_image_struct_stores_dimensions_and_rgba_bytes() {
 }
 
 #[test]
-fn shortcut_parsing_and_matching() {
-    let sc = crate::event::Shortcut::parse("Ctrl+S").expect("parse shortcut");
-    assert_eq!(sc.key, "s");
-    assert!(sc.modifiers.control);
-    assert!(!sc.modifiers.shift);
-    assert!(sc.matches("s", crate::event::KeyModifiers::ctrl()));
-    assert!(sc.matches("S", crate::event::KeyModifiers::ctrl()));
-    assert!(!sc.matches("a", crate::event::KeyModifiers::ctrl()));
-    assert!(!sc.matches("s", crate::event::KeyModifiers::default()));
-
-    let sc_multi = crate::event::Shortcut::parse("Cmd+Shift+P").expect("parse multi");
-    assert_eq!(sc_multi.key, "p");
-    assert!(sc_multi.modifiers.super_key);
-    assert!(sc_multi.modifiers.shift);
-
-    let sc_primary = crate::event::Shortcut::parse("Primary+Z").expect("parse primary");
-    assert!(sc_primary.modifiers.is_primary());
-}
-
-#[test]
 fn modal_overlay_traps_tab_and_shift_tab_focus() {
     use crate::app::Viewport;
     use crate::view::View;

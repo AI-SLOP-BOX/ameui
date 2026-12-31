@@ -8,16 +8,40 @@ pub(super) fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::
     pressed_path
 }
 
+/// Inverse-map the pointer into a target's local paint space and test the
+/// clipped bounds; shared by every rectangular interaction target.
+#[allow(clippy::too_many_arguments)]
+fn hit_bounds_contains(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: &[ClipBounds],
+    paint_transform: vello::kurbo::Affine,
+    pointer_x: f64,
+    pointer_y: f64,
+) -> bool {
+    let (rect_x, rect_y) = paint_local_point(paint_transform, pointer_x, pointer_y);
+    rect_x >= f64::from(x)
+        && rect_y >= f64::from(y)
+        && rect_x < f64::from(x + width)
+        && rect_y < f64::from(y + height)
+        && clips
+            .iter()
+            .all(|clip| contains_clip(clip, pointer_x, pointer_y))
+}
+
 pub(super) fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
-    // Inverse-map the pointer into the button's local (pre-paint-transform)
-    // space before doing rect math when a parent paint transform is active.
-    // Clip groups are recorded absolute and are always tested globally.
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn drop_target_accepts_internal(
@@ -129,48 +153,68 @@ pub(super) fn visible_interaction_center(
 }
 
 pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_pagination(bounds: &PaginationBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_stepper(bounds: &StepperBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_hover_action(bounds: &HoverActionBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn is_rating_button(bounds: &ButtonBounds) -> bool {
@@ -186,30 +230,42 @@ pub(super) fn is_rating_button(bounds: &ButtonBounds) -> bool {
 }
 
 pub(super) fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_drag_source(bounds: &DragSourceBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_drop_target(bounds: &DropTargetBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn drop_target_visible(bounds: &DropTargetBounds) -> bool {
@@ -340,12 +396,16 @@ pub(super) fn contains_overlay(bounds: &OverlayDismissBounds, x: f64, y: f64) ->
 }
 
 pub(super) fn contains_context_menu_target(bounds: &ContextMenuBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn paint_local_point(transform: vello::kurbo::Affine, x: f64, y: f64) -> (f64, f64) {
@@ -395,12 +455,16 @@ pub(super) fn split_divider_contains(
 }
 
 pub(super) fn contains_field(bounds: &TextFieldBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 pub(super) fn contains_clip(bounds: &ClipBounds, x: f64, y: f64) -> bool {
@@ -433,12 +497,16 @@ pub(super) fn line_at_byte(value: &str, index: usize) -> (usize, usize) {
 }
 
 pub(super) fn contains_gesture_surface(bounds: &GestureSurfaceBounds, x: f64, y: f64) -> bool {
-    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
-    rect_x >= f64::from(bounds.x)
-        && rect_y >= f64::from(bounds.y)
-        && rect_x < f64::from(bounds.x + bounds.width)
-        && rect_y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+    hit_bounds_contains(
+        bounds.x,
+        bounds.y,
+        bounds.width,
+        bounds.height,
+        &bounds.clips,
+        bounds.paint_transform,
+        x,
+        y,
+    )
 }
 
 impl WidgetRenderer {
