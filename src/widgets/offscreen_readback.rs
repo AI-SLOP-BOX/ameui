@@ -30,7 +30,9 @@ pub fn render_scene_offscreen(
         sample_count: 1,
         dimension: vello::wgpu::TextureDimension::D2,
         format: vello::wgpu::TextureFormat::Rgba8Unorm,
-        usage: vello::wgpu::TextureUsages::STORAGE_BINDING | vello::wgpu::TextureUsages::COPY_SRC,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::COPY_SRC
+            | vello::wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
     let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
