@@ -7,7 +7,6 @@
 //! requesting redraws as soon as the state settles.
 
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
-const MAX_DT_SECS: f32 = 0.05;
 const POS_EPSILON: f32 = 0.001;
 const VEL_EPSILON: f32 = 0.01;
 
@@ -60,7 +59,7 @@ impl ScalarSpring {
         if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return true;
         }
-        let dt = dt_secs.min(MAX_DT_SECS);
+        let dt = dt_secs;
 
         // Exact analytical step for a critically damped spring so fast springs
         // (e.g. 70ms button press) remain unconditionally stable at any dt.
@@ -338,6 +337,27 @@ mod tests {
         assert_eq!(btn.hover_factor(), 0.0);
         assert_eq!(btn.press_factor(), 0.0);
         assert_eq!(btn.scale(), 1.0);
+    }
+
+    #[test]
+    fn large_dt_matches_small_steps_instead_of_stalling_at_the_clamp() {
+        let mut jumped = SwitchThumbMotion::new(false);
+        jumped.set_on(true, false);
+        assert!(
+            !jumped.advance(1.0),
+            "1s is long enough for the critically damped thumb to settle"
+        );
+
+        let mut stepped = SwitchThumbMotion::new(false);
+        stepped.set_on(true, false);
+        for _ in 0..20 {
+            stepped.advance(0.05);
+        }
+        assert!(
+            (jumped.progress() - stepped.progress()).abs() < 1e-5,
+            "1s in one call must match 20 x 0.05s steps"
+        );
+        assert_eq!(jumped.progress(), 1.0);
     }
 
     #[test]

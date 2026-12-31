@@ -251,3 +251,27 @@ fn completed_transition_deactivates_slot_and_stops_repaint() {
     assert!(!motion.needs_continuous_repaint());
     assert!(motion.active_events().is_empty());
 }
+
+/// A completed transition stays settled: seeding at the current value does not
+/// start a tween, and later samples with the same target do not re-arm one.
+#[test]
+fn completed_transition_does_not_restart_or_request_endless_repaint() {
+    let mut motion = UnifiedMotion::new(TransitionSpec::new(100, Ease::Linear), MotionPolicy::Full);
+
+    assert_eq!(motion.value(EventKind::Hover, 0.5, 0), 0.5);
+    assert!(
+        !motion.has_active_transitions(),
+        "first observation seeds the slot instead of starting a tween"
+    );
+
+    motion.value(EventKind::Hover, 1.0, 0);
+    assert!(motion.needs_continuous_repaint());
+    assert_eq!(motion.value(EventKind::Hover, 1.0, 100), 1.0);
+    assert!(!motion.needs_continuous_repaint());
+
+    assert_eq!(motion.value(EventKind::Hover, 1.0, 1_000), 1.0);
+    assert!(
+        !motion.needs_continuous_repaint(),
+        "a completed transition must not be re-armed by steady-state sampling"
+    );
+}

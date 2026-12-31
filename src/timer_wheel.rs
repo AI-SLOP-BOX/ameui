@@ -64,7 +64,7 @@ impl TimerScheduler {
         let mut fired = Vec::new();
         let mut i = 0_usize;
         while i < self.entries.len() {
-            if self.entries[i].fire_at_ms <= self.now_ms && self.entries[i].fire_at_ms != u64::MAX {
+            if self.entries[i].fire_at_ms <= self.now_ms {
                 let id = self.entries[i].id;
                 fired.push((self.entries[i].fire_at_ms, TimerHandle(id)));
                 if let Some(interval) = self.entries[i].interval_ms {
@@ -120,7 +120,6 @@ impl Debouncer {
     pub fn poll(&mut self, now_ms: u64) -> bool {
         if let Some(deadline) = self.pending_until_ms
             && now_ms >= deadline
-            && deadline != u64::MAX
         {
             self.pending_until_ms = None;
             return true;
@@ -152,5 +151,19 @@ mod tests {
         deb.trigger(80);
         assert!(!deb.poll(120));
         assert!(deb.poll(180));
+    }
+
+    #[test]
+    fn saturating_deadlines_still_fire_at_u64_max() {
+        let mut scheduler = TimerScheduler::new();
+        let handle = scheduler.schedule_once(u64::MAX);
+        assert_eq!(scheduler.advance(u64::MAX), vec![handle]);
+
+        let mut debouncer = Debouncer::new(u64::MAX);
+        debouncer.trigger(0);
+        assert!(
+            debouncer.poll(u64::MAX),
+            "a saturated deadline must fire when the clock reaches u64::MAX"
+        );
     }
 }
