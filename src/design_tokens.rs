@@ -18,11 +18,11 @@
 //!   the endpoints of a property transition, so a palette change flows into
 //!   non-opacity animation without editing paint code.
 //!
-//! There is no clock, widget, renderer or `.ame` DSL wiring here. Elapsed time
-//! is supplied by the caller in milliseconds (matching the rest of the crate's
-//! pure animation slices); hosts feed tokens in and read sampled values out.
-//! Renderer/Vello paint binding, `View` variants and `.ame` declarations remain
-//! residual.
+//! This module holds no clock, widget, renderer or `.ame` DSL wiring itself:
+//! elapsed time is supplied by the caller in milliseconds (matching the rest
+//! of the crate's pure animation slices). The renderer resolves an attached
+//! `TokenSet` onto the active `Theme` each draw and samples property
+//! transitions from its animation clock (`widgets::property_transitions`).
 //!
 //! Why the pins are discriminating:
 //! * `pin_tokens_are_single_source_and_inherited` requires two independent

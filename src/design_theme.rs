@@ -410,8 +410,45 @@ impl ResolvedTheme {
         theme.placeholder_text = rgba(self.muted_text);
         theme.accent = rgba(self.accent);
         theme.accent_text = rgba(self.accent_text);
+        let accent = rgba(self.accent);
+        let accent_luminance = {
+            let luma = |channel: u8| {
+                let value = f64::from(channel) / 255.0;
+                if value <= 0.03928 {
+                    value / 12.92
+                } else {
+                    ((value + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            let c = accent.to_rgba8();
+            0.2126 * luma(c.r) + 0.7152 * luma(c.g) + 0.0722 * luma(c.b)
+        };
+        let dark_ink = 1.05 / (accent_luminance + 0.05) >= (accent_luminance + 0.05) / 0.05;
+        let shift = |delta: u8, lighten: bool| {
+            let c = accent.to_rgba8();
+            if lighten {
+                vello::peniko::Color::from_rgb8(
+                    c.r.saturating_add(delta),
+                    c.g.saturating_add(delta),
+                    c.b.saturating_add(delta),
+                )
+            } else {
+                vello::peniko::Color::from_rgb8(
+                    c.r.saturating_sub(delta),
+                    c.g.saturating_sub(delta),
+                    c.b.saturating_sub(delta),
+                )
+            }
+        };
+        if dark_ink {
+            theme.accent_hover = shift(14, true);
+            theme.accent_pressed = shift(18, false);
+        } else {
+            theme.accent_hover = shift(16, false);
+            theme.accent_pressed = shift(32, false);
+        }
         theme.selection = rgba(self.selection);
-        theme.focus_ring = rgba(self.accent);
+        theme.focus_ring = accent;
         theme
     }
 

@@ -34,13 +34,7 @@ pub struct OpticalTextMetrics {
 
 /// Returns `true` when `ch` falls in common CJK ideograph, kana, or Hangul Unicode blocks.
 pub const fn is_cjk_char(ch: char) -> bool {
-    let cp = ch as u32;
-    (cp >= 0x3040 && cp <= 0x30FF) // Hiragana & Katakana
-        || (cp >= 0x3400 && cp <= 0x4DBF) // CJK Extension A
-        || (cp >= 0x4E00 && cp <= 0x9FFF) // CJK Unified Ideographs
-        || (cp >= 0xAC00 && cp <= 0xD7AF) // Hangul Syllables
-        || (cp >= 0xF900 && cp <= 0xFAFF) // CJK Compatibility Ideographs
-        || (cp >= 0xFF00 && cp <= 0xFFEF) // Halfwidth & Fullwidth Forms
+    crate::theme::typography::is_cjk_char(ch)
 }
 
 /// Classifies the script composition of `text`.
@@ -81,16 +75,9 @@ pub fn resolve_optical_metrics(
     font_size_dp: f32,
     readout_kind: Option<NumericReadoutKind>,
 ) -> OpticalTextMetrics {
-    let mix = classify_script_mix(text);
-    let line_height_ratio = match mix {
-        ScriptMix::LatinOnly => 1.35,
-        ScriptMix::CjkOnly => 1.50,
-        ScriptMix::Mixed => 1.48,
-    };
-    let cjk_baseline_offset_dp = match mix {
-        ScriptMix::Mixed => -font_size_dp * 0.04,
-        ScriptMix::LatinOnly | ScriptMix::CjkOnly => 0.0,
-    };
+    let line_height_ratio = crate::theme::typography::line_height_multiplier_for(text);
+    let cjk_baseline_offset_dp = -crate::theme::typography::OpticalTypography::default()
+        .baseline_shift_px(text, font_size_dp);
     let tabular_nums = match readout_kind {
         Some(kind) => should_use_tabular_nums(kind),
         None => false,

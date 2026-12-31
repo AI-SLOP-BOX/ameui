@@ -60,28 +60,7 @@ type TodoHistory = ame_ui::undo::UndoHistory<Vec<Todo>>;
 
 impl App for TodoApp {
     fn theme(&self) -> ame_ui::Theme {
-        use ame_ui::app::peniko::Color;
-        let mut theme = ame_ui::Theme::light();
-        theme.background = Color::from_rgb8(15, 23, 42);
-        theme.surface = Color::from_rgb8(30, 41, 59);
-        theme.surface_border = Color::from_rgb8(51, 65, 85);
-        theme.text = Color::from_rgb8(248, 250, 252);
-        theme.secondary_text = Color::from_rgb8(148, 163, 184);
-        theme.placeholder_text = Color::from_rgb8(100, 116, 139);
-        theme.accent = Color::from_rgb8(99, 102, 241);
-        theme.accent_hover = Color::from_rgb8(79, 70, 229);
-        theme.accent_text = Color::from_rgb8(255, 255, 255);
-        theme.secondary_button = Color::from_rgb8(51, 65, 85);
-        theme.secondary_button_hover = Color::from_rgb8(71, 85, 105);
-        theme.secondary_button_text = Color::from_rgb8(226, 232, 240);
-        theme.destructive_button = Color::from_rgb8(76, 37, 48);
-        theme.destructive_button_hover = Color::from_rgb8(127, 29, 29);
-        theme.destructive_text = Color::from_rgb8(253, 164, 175);
-        theme.input_background = Color::from_rgb8(15, 23, 42);
-        theme.input_border = Color::from_rgb8(51, 65, 85);
-        theme.selection = Color::from_rgba8(99, 102, 241, 88);
-        theme.focus_ring = Color::from_rgb8(129, 140, 248);
-        theme
+        ame_ui::Theme::dark()
     }
 
     fn window_config(&self) -> WindowConfig {
