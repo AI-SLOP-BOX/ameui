@@ -122,8 +122,8 @@ pub fn parse_portal_accent_color_response(response: &str) -> Option<AccentColorR
 
 #[cfg(target_os = "macos")]
 fn native_accent_color() -> Option<AccentColorRgba> {
-    use objc2::runtime::{AnyClass, AnyObject};
     use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
     let color_class = AnyClass::get("NSColor")?;
     let space_class = AnyClass::get("NSColorSpace")?;
     let color: *mut AnyObject = unsafe { msg_send![color_class, controlAccentColor] };
@@ -187,44 +187,46 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     }
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
     let raw = vm
-        .attach_current_thread(|env: &mut jni::Env<'_>| -> Result<i32, jni::errors::Error> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let resources = env
-                .call_method(
-                    &activity,
-                    jni_str!("getResources"),
-                    jni_sig!("()Landroid/content/res/Resources;"),
-                    &[],
-                )?
-                .l()?;
-            let name = env.new_string("system_accent1_500")?;
-            let kind = env.new_string("color")?;
-            let package = env.new_string("android")?;
-            let identifier: i32 = env
-                .call_method(
-                    &resources,
-                    jni_str!("getIdentifier"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
-                    &[
-                        JValue::Object(&name),
-                        JValue::Object(&kind),
-                        JValue::Object(&package),
-                    ],
-                )?
-                .i()?;
-            if identifier == 0 {
-                return Ok(0);
-            }
-            let color: i32 = env
-                .call_method(
-                    &resources,
-                    jni_str!("getColor"),
-                    jni_sig!("(I)I"),
-                    &[JValue::Int(identifier)],
-                )?
-                .i()?;
-            Ok(color)
-        })
+        .attach_current_thread(
+            |env: &mut jni::Env<'_>| -> Result<i32, jni::errors::Error> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let resources = env
+                    .call_method(
+                        &activity,
+                        jni_str!("getResources"),
+                        jni_sig!("()Landroid/content/res/Resources;"),
+                        &[],
+                    )?
+                    .l()?;
+                let name = env.new_string("system_accent1_500")?;
+                let kind = env.new_string("color")?;
+                let package = env.new_string("android")?;
+                let identifier: i32 = env
+                    .call_method(
+                        &resources,
+                        jni_str!("getIdentifier"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
+                        &[
+                            JValue::Object(&name),
+                            JValue::Object(&kind),
+                            JValue::Object(&package),
+                        ],
+                    )?
+                    .i()?;
+                if identifier == 0 {
+                    return Ok(0);
+                }
+                let color: i32 = env
+                    .call_method(
+                        &resources,
+                        jni_str!("getColor"),
+                        jni_sig!("(I)I"),
+                        &[JValue::Int(identifier)],
+                    )?
+                    .i()?;
+                Ok(color)
+            },
+        )
         .ok()?;
     if raw == 0 {
         return None;

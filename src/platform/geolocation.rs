@@ -183,7 +183,33 @@ pub const fn geolocation_platform_supported() -> bool {
     ))
 }
 
-/// Native geolocation backend delegating to a registered host bridge.
+/// Maps a desired accuracy hint to the CoreLocation `desiredAccuracy` value.
+#[cfg(any(target_os = "ios", test))]
+#[must_use]
+pub(crate) const fn ios_location_accuracy_value(accuracy: LocationAccuracy) -> f64 {
+    match accuracy {
+        LocationAccuracy::Low => 1000.0,
+        LocationAccuracy::Balanced => 100.0,
+        LocationAccuracy::High => -1.0,
+    }
+}
+
+/// Returns the preferred Android `LocationManager` provider for an accuracy hint.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub(crate) const fn android_location_provider(accuracy: LocationAccuracy) -> &'static str {
+    match accuracy {
+        LocationAccuracy::High => "gps",
+        LocationAccuracy::Low | LocationAccuracy::Balanced => "network",
+    }
+}
+
+/// Native geolocation backend.
+///
+/// - iOS: `CLLocationManager` (CoreLocation).
+/// - Android: `LocationManager` via JNI (no Google Play Services required).
+/// - Desktop: delegates to a registered host bridge when present, otherwise
+///   returns an explicit unsupported/backend error.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeGeolocationBackend;
 
@@ -195,12 +221,23 @@ impl GeolocationBackend for NativeGeolocationBackend {
         if let Some(host) = geolocation_host_backend() {
             return host.current_position(accuracy);
         }
-        if geolocation_platform_supported() {
-            Err(GeolocationError::Backend(
-                "geolocation host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(GeolocationError::Unsupported)
+        #[cfg(target_os = "ios")]
+        {
+            return ios::current_position(accuracy);
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::current_position(accuracy);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if geolocation_platform_supported() {
+                Err(GeolocationError::Backend(
+                    "geolocation host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(GeolocationError::Unsupported)
+            }
         }
     }
 
@@ -208,12 +245,23 @@ impl GeolocationBackend for NativeGeolocationBackend {
         if let Some(host) = geolocation_host_backend() {
             return host.start_watching(accuracy);
         }
-        if geolocation_platform_supported() {
-            Err(GeolocationError::Backend(
-                "geolocation host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(GeolocationError::Unsupported)
+        #[cfg(target_os = "ios")]
+        {
+            return ios::start_watching(accuracy);
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::start_watching(accuracy);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if geolocation_platform_supported() {
+                Err(GeolocationError::Backend(
+                    "geolocation host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(GeolocationError::Unsupported)
+            }
         }
     }
 
@@ -221,28 +269,78 @@ impl GeolocationBackend for NativeGeolocationBackend {
         if let Some(host) = geolocation_host_backend() {
             return host.stop_watching();
         }
-        if geolocation_platform_supported() {
-            Err(GeolocationError::Backend(
-                "geolocation host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(GeolocationError::Unsupported)
+        #[cfg(target_os = "ios")]
+        {
+            return ios::stop_watching();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::stop_watching();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if geolocation_platform_supported() {
+                Err(GeolocationError::Backend(
+                    "geolocation host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(GeolocationError::Unsupported)
+            }
         }
     }
 
     fn permission_status(&self) -> PermissionStatus {
-        geolocation_host_backend().map_or(PermissionStatus::NotDetermined, |host| {
-            host.permission_status()
-        })
+        if let Some(host) = geolocation_host_backend() {
+            return host.permission_status();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::permission_status();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::permission_status();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            PermissionStatus::NotDetermined
+        }
     }
 
     fn request_permission(&self) -> PermissionStatus {
-        geolocation_host_backend()
-            .map_or(PermissionStatus::Denied, |host| host.request_permission())
+        if let Some(host) = geolocation_host_backend() {
+            return host.request_permission();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::request_permission();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::request_permission();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            PermissionStatus::Denied
+        }
     }
 
     fn poll_position(&self) -> Option<GeoPosition> {
-        geolocation_host_backend().and_then(|host| host.poll_position())
+        if let Some(host) = geolocation_host_backend() {
+            return host.poll_position();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::poll_position();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::poll_position();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            None
+        }
     }
 }
 
@@ -470,6 +568,363 @@ pub fn start_native_location_watch(accuracy: LocationAccuracy) -> Result<(), Geo
 /// Stops continuous location updates through the platform backend.
 pub fn stop_native_location_watch() -> Result<(), GeolocationError> {
     NativeGeolocationBackend.stop_watching()
+}
+
+#[cfg(target_os = "ios")]
+mod ios {
+    use super::{
+        GeoPosition, GeolocationError, LocationAccuracy, PermissionStatus,
+        ios_location_accuracy_value,
+    };
+    use objc2_core_location::{CLAuthorizationStatus, CLLocationManager};
+    use std::ffi::c_void;
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    unsafe extern "C" {
+        fn dispatch_async_f(
+            queue: *mut c_void,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
+        fn dispatch_get_main_queue() -> *mut c_void;
+    }
+
+    static MANAGER: Mutex<Option<usize>> = Mutex::new(None);
+
+    fn authorization_status() -> PermissionStatus {
+        let status = unsafe { CLLocationManager::authorizationStatus_class() };
+        map_status(status)
+    }
+
+    fn map_status(status: CLAuthorizationStatus) -> PermissionStatus {
+        match status.0 {
+            0 => PermissionStatus::NotDetermined,
+            1 => PermissionStatus::PermanentlyDenied,
+            2 => PermissionStatus::Denied,
+            3 | 4 => PermissionStatus::Granted,
+            _ => PermissionStatus::NotDetermined,
+        }
+    }
+
+    fn manager_ptr() -> Option<*mut CLLocationManager> {
+        if let Ok(mut slot) = MANAGER.lock() {
+            if let Some(ptr) = *slot {
+                return Some(ptr as *mut CLLocationManager);
+            }
+            let manager = unsafe { CLLocationManager::new() };
+            let ptr = objc2::rc::Retained::into_raw(manager);
+            *slot = Some(ptr as usize);
+            return Some(ptr);
+        }
+        None
+    }
+
+    fn ensure_permission() -> Result<(), GeolocationError> {
+        if authorization_status().is_granted() {
+            Ok(())
+        } else {
+            Err(GeolocationError::PermissionDenied)
+        }
+    }
+
+    fn read_position(manager: &CLLocationManager) -> Option<GeoPosition> {
+        let location = unsafe { manager.location() }?;
+        let coordinate = unsafe { location.coordinate() };
+        let accuracy = unsafe { location.horizontalAccuracy() };
+        let position = GeoPosition {
+            latitude_deg: coordinate.latitude,
+            longitude_deg: coordinate.longitude,
+            accuracy_m: if accuracy.is_finite() && accuracy >= 0.0 {
+                Some(accuracy as f32)
+            } else {
+                None
+            },
+        };
+        position.is_valid().then_some(position)
+    }
+
+    pub(super) fn current_position(
+        accuracy: LocationAccuracy,
+    ) -> Result<GeoPosition, GeolocationError> {
+        ensure_permission()?;
+        let Some(ptr) = manager_ptr() else {
+            return Err(GeolocationError::Unavailable);
+        };
+        let manager = unsafe { &*ptr };
+        unsafe {
+            manager.setDesiredAccuracy(ios_location_accuracy_value(accuracy));
+            manager.startUpdatingLocation();
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut found = None;
+        while Instant::now() < deadline {
+            if let Some(position) = read_position(manager) {
+                found = Some(position);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        unsafe {
+            manager.stopUpdatingLocation();
+        }
+        found.ok_or(GeolocationError::Unavailable)
+    }
+
+    pub(super) fn start_watching(accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+        ensure_permission()?;
+        let Some(ptr) = manager_ptr() else {
+            return Err(GeolocationError::Unavailable);
+        };
+        let manager = unsafe { &*ptr };
+        unsafe {
+            manager.setDesiredAccuracy(ios_location_accuracy_value(accuracy));
+            manager.startUpdatingLocation();
+        }
+        Ok(())
+    }
+
+    pub(super) fn stop_watching() -> Result<(), GeolocationError> {
+        if let Some(ptr) = manager_ptr() {
+            unsafe {
+                (&*ptr).stopUpdatingLocation();
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn poll_position() -> Option<GeoPosition> {
+        let ptr = manager_ptr()?;
+        read_position(unsafe { &*ptr })
+    }
+
+    pub(super) fn permission_status() -> PermissionStatus {
+        authorization_status()
+    }
+
+    extern "C" fn request_on_main(_: *mut c_void) {
+        if let Some(ptr) = manager_ptr() {
+            unsafe {
+                (&*ptr).requestWhenInUseAuthorization();
+            }
+        }
+    }
+
+    pub(super) fn request_permission() -> PermissionStatus {
+        let status = authorization_status();
+        if status == PermissionStatus::NotDetermined {
+            unsafe {
+                dispatch_async_f(
+                    dispatch_get_main_queue(),
+                    std::ptr::null_mut(),
+                    request_on_main,
+                );
+            }
+        }
+        status
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use super::{
+        GeoPosition, GeolocationError, LocationAccuracy, PermissionStatus,
+        android_location_provider,
+    };
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static WATCHING: AtomicBool = AtomicBool::new(false);
+
+    struct JniError(String);
+
+    impl std::fmt::Display for JniError {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(&self.0)
+        }
+    }
+
+    impl From<jni::errors::Error> for JniError {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    fn attach<R>(
+        work: impl FnOnce(&mut Env<'_>, &JObject) -> Result<R, JniError>,
+    ) -> Result<R, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_string());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
+            let result = (|| {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                work(env, &activity)
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        })
+        .map_err(|error| error.to_string())
+    }
+
+    fn check_permission(env: &mut Env<'_>, activity: &JObject) -> Result<bool, JniError> {
+        for name in [
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+        ] {
+            let permission = env.new_string(name)?;
+            let granted: i32 = env
+                .call_method(
+                    activity,
+                    jni_str!("checkSelfPermission"),
+                    jni_sig!("(Ljava/lang/String;)I"),
+                    &[JValue::Object(&permission)],
+                )?
+                .i()?;
+            if granted == 0 {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn read_position_for(
+        env: &mut Env<'_>,
+        activity: &JObject,
+        provider: &str,
+    ) -> Result<Option<GeoPosition>, JniError> {
+        let service = env.new_string("location")?;
+        let manager = env
+            .call_method(
+                activity,
+                jni_str!("getSystemService"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                &[JValue::Object(&service)],
+            )?
+            .l()?;
+        if manager.is_null() {
+            return Err(JniError("LocationManager is unavailable".to_string()));
+        }
+        let provider_name = env.new_string(provider)?;
+        let location = env
+            .call_method(
+                &manager,
+                jni_str!("getLastKnownLocation"),
+                jni_sig!("(Ljava/lang/String;)Landroid/location/Location;"),
+                &[JValue::Object(&provider_name)],
+            )?
+            .l()?;
+        if location.is_null() {
+            return Ok(None);
+        }
+        let latitude: f64 = env
+            .call_method(&location, jni_str!("getLatitude"), jni_sig!("()D"), &[])?
+            .d()?;
+        let longitude: f64 = env
+            .call_method(&location, jni_str!("getLongitude"), jni_sig!("()D"), &[])?
+            .d()?;
+        let accuracy: f32 = env
+            .call_method(&location, jni_str!("getAccuracy"), jni_sig!("()F"), &[])?
+            .f()?;
+        let position = GeoPosition {
+            latitude_deg: latitude,
+            longitude_deg: longitude,
+            accuracy_m: Some(accuracy),
+        };
+        Ok(position.is_valid().then_some(position))
+    }
+
+    pub(super) fn api_current_position(
+        accuracy: LocationAccuracy,
+    ) -> Result<GeoPosition, GeolocationError> {
+        let primary = android_location_provider(accuracy);
+        let fallback = if primary == "gps" { "network" } else { "gps" };
+        match attach(|env, activity| {
+            if !check_permission(env, activity)? {
+                return Ok(Err(GeolocationError::PermissionDenied));
+            }
+            if let Some(position) = read_position_for(env, activity, primary)? {
+                return Ok(Ok(position));
+            }
+            if let Some(position) = read_position_for(env, activity, fallback)? {
+                return Ok(Ok(position));
+            }
+            Ok(Err(GeolocationError::Unavailable))
+        }) {
+            Ok(result) => result,
+            Err(message) => Err(GeolocationError::Backend(message)),
+        }
+    }
+
+    pub(super) fn current_position(
+        accuracy: LocationAccuracy,
+    ) -> Result<GeoPosition, GeolocationError> {
+        api_current_position(accuracy)
+    }
+
+    pub(super) fn start_watching(accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+        let permitted = attach(|env, activity| check_permission(env, activity));
+        match permitted {
+            Ok(true) => {
+                WATCHING.store(true, Ordering::SeqCst);
+                let _ = accuracy;
+                Ok(())
+            }
+            Ok(false) => Err(GeolocationError::PermissionDenied),
+            Err(message) => Err(GeolocationError::Backend(message)),
+        }
+    }
+
+    pub(super) fn stop_watching() -> Result<(), GeolocationError> {
+        WATCHING.store(false, Ordering::SeqCst);
+        Ok(())
+    }
+
+    pub(super) fn poll_position() -> Option<GeoPosition> {
+        if !WATCHING.load(Ordering::SeqCst) {
+            return None;
+        }
+        api_current_position(LocationAccuracy::Balanced).ok()
+    }
+
+    pub(super) fn permission_status() -> PermissionStatus {
+        match attach(|env, activity| check_permission(env, activity)) {
+            Ok(true) => PermissionStatus::Granted,
+            Ok(false) => PermissionStatus::Denied,
+            Err(_) => PermissionStatus::NotDetermined,
+        }
+    }
+
+    pub(super) fn request_permission() -> PermissionStatus {
+        let result = attach(|env, activity| {
+            if check_permission(env, activity)? {
+                return Ok(PermissionStatus::Granted);
+            }
+            let permission = env.new_string("android.permission.ACCESS_FINE_LOCATION")?;
+            let args = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+            args.set_element(env, 0, &permission)?;
+            env.call_method(
+                activity,
+                jni_str!("requestPermissions"),
+                jni_sig!("([Ljava/lang/String;I)V"),
+                &[JValue::Object(&args), JValue::Int(0x4301)],
+            )?;
+            Ok(PermissionStatus::NotDetermined)
+        });
+        match result {
+            Ok(status) => status,
+            Err(_) => PermissionStatus::Denied,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -789,5 +1244,20 @@ mod timeout_regression_tests {
             .unwrap();
         assert_eq!(position.latitude_deg, 35.0);
         assert_eq!(session.fresh_position(201), Some(position));
+    }
+
+    #[test]
+    fn mobile_geolocation_helpers_map_platform_values() {
+        use crate::platform::geolocation::{
+            android_location_provider, ios_location_accuracy_value,
+        };
+        assert_eq!(ios_location_accuracy_value(LocationAccuracy::Low), 1000.0);
+        assert_eq!(
+            ios_location_accuracy_value(LocationAccuracy::Balanced),
+            100.0
+        );
+        assert_eq!(ios_location_accuracy_value(LocationAccuracy::High), -1.0);
+        assert_eq!(android_location_provider(LocationAccuracy::High), "gps");
+        assert_eq!(android_location_provider(LocationAccuracy::Low), "network");
     }
 }

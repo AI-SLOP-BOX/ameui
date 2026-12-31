@@ -235,6 +235,51 @@ fn decode_bytecode_amec_rejects_wrong_version() {
     assert!(error.message.contains("version"), "{}", error.message);
 }
 
+fn amec_blob_with_header(header: &serde_json::Value) -> Vec<u8> {
+    let header_json = serde_json::to_vec(header).expect("header JSON");
+    let mut blob = Vec::new();
+    blob.extend_from_slice(super::AMEC_MAGIC);
+    blob.extend_from_slice(&super::AMEC_VERSION.to_le_bytes());
+    blob.extend_from_slice(&(header_json.len() as u32).to_le_bytes());
+    blob.extend_from_slice(&header_json);
+    blob.extend_from_slice(b"{}");
+    blob
+}
+
+#[test]
+fn decode_bytecode_amec_rejects_non_string_header_fields_and_bad_theme() {
+    let valid = serde_json::json!({
+        "app": "App",
+        "title": "Title",
+        "width": 320.0,
+        "height": 240.0,
+        "min_width": 200.0,
+        "min_height": 120.0,
+        "theme": "light"
+    });
+    let error = super::decode_bytecode_amec(&amec_blob_with_header(&valid))
+        .expect_err("malformed tree payload is still rejected");
+    assert!(error.message.contains("payload"), "{}", error.message);
+
+    let mut bad_app = valid.clone();
+    bad_app["app"] = serde_json::json!(123);
+    let error = super::decode_bytecode_amec(&amec_blob_with_header(&bad_app))
+        .expect_err("non-string app must be rejected");
+    assert!(error.message.contains("`app` must be a JSON string"), "{}", error.message);
+
+    let mut bad_title = valid.clone();
+    bad_title["title"] = serde_json::json!(["x"]);
+    let error = super::decode_bytecode_amec(&amec_blob_with_header(&bad_title))
+        .expect_err("non-string title must be rejected");
+    assert!(error.message.contains("`title` must be a JSON string"), "{}", error.message);
+
+    let mut bad_theme = valid;
+    bad_theme["theme"] = serde_json::json!("sepia");
+    let error = super::decode_bytecode_amec(&amec_blob_with_header(&bad_theme))
+        .expect_err("invalid theme must be rejected");
+    assert!(error.message.contains("`theme` must be `light` or `dark`"), "{}", error.message);
+}
+
 #[test]
 fn local_state_drives_tabs_via_a_declared_local_action() {
     // REQ-181: Tabs accepts a local `state` String and a declared local

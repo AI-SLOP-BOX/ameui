@@ -40,7 +40,9 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     }
     static ASSERTION_ID: AtomicU32 = AtomicU32::new(0);
     static LOCK: Mutex<()> = Mutex::new(());
-    let _guard = LOCK.lock().map_err(|_| "keep-awake lock poisoned".to_string())?;
+    let _guard = LOCK
+        .lock()
+        .map_err(|_| "keep-awake lock poisoned".to_string())?;
     if enabled {
         if ASSERTION_ID.load(Ordering::SeqCst) != 0 {
             return Ok(());
@@ -94,6 +96,11 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     }
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn should_request_portal_inhibitor(active_handle: Option<&str>) -> bool {
+    active_handle.is_none()
+}
+
 #[cfg(target_os = "linux")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     use std::sync::Mutex;
@@ -117,6 +124,12 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
         return Err("keep-awake is unavailable: D-Bus session bus is not configured".to_string());
     }
+    let mut slot = HANDLE
+        .lock()
+        .map_err(|_| "keep-awake lock poisoned".to_string())?;
+    if !should_request_portal_inhibitor(slot.as_deref()) {
+        return Ok(());
+    }
     let mut request = super::cli_runner::CliCommand::new("dbus-send");
     request
         .args(portal_inhibit_screen_awake_args())
@@ -130,9 +143,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         .map(str::trim)
         .find(|line| line.starts_with("/org/freedesktop/portal/desktop/request/"))
         .map(str::to_owned);
-    if let Some(handle) = handle
-        && let Ok(mut slot) = HANDLE.lock()
-    {
+    if let Some(handle) = handle {
         *slot = Some(handle);
     }
     Ok(())
@@ -190,8 +201,17 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
                     &[],
                 )?
                 .l()?;
-            let method = if enabled { jni_str!("addFlags") } else { jni_str!("clearFlags") };
-            env.call_method(&window, method, jni_sig!("(I)V"), &[JValue::Int(FLAG_KEEP_SCREEN_ON)])?;
+            let method = if enabled {
+                jni_str!("addFlags")
+            } else {
+                jni_str!("clearFlags")
+            };
+            env.call_method(
+                &window,
+                method,
+                jni_sig!("(I)V"),
+                &[JValue::Int(FLAG_KEEP_SCREEN_ON)],
+            )?;
             Ok(())
         })();
         if result.is_err() {
@@ -336,9 +356,19 @@ mod tests {
         }
         assert!(!b.enabled.get());
         assert_eq!(b.calls.get(), 2);
-        assert!(portal_inhibit_screen_awake_args()
-            .iter()
-            .any(|arg| arg.contains("Inhibit.Inhibit")));
+        assert!(
+            portal_inhibit_screen_awake_args()
+                .iter()
+                .any(|arg| arg.contains("Inhibit.Inhibit"))
+        );
+    }
+
+    #[test]
+    fn portal_inhibitor_is_requested_only_when_no_handle_is_active() {
+        assert!(should_request_portal_inhibitor(None));
+        assert!(!should_request_portal_inhibitor(Some(
+            "/org/freedesktop/portal/desktop/request/1_1/ameui"
+        )));
     }
 
     #[test]

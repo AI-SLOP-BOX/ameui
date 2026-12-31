@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, ImageFormat};
+use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, ImageFormat, ImageOrder};
 use x11rb::rust_connection::RustConnection;
 
 use super::{
@@ -61,7 +61,7 @@ fn settings_candidates_for_pane(
     desktop: Option<&str>,
 ) -> Vec<(String, Vec<String>)> {
     if let SystemSettingsPane::Custom(uri) = pane {
-        return vec![("xdg-open".to_owned(), vec!["--".to_owned(), uri.clone()])];
+        return vec![("xdg-open".to_owned(), vec![uri.clone()])];
     }
 
     let is_kde = desktop.is_some_and(|d| d.to_ascii_lowercase().contains("kde"));
@@ -98,6 +98,26 @@ fn settings_candidates_for_pane(
             ("systemsettings".to_owned(), vec![kde_module.to_owned()]),
         ]
     }
+}
+
+/// Converts one 32bpp X11 ZPixmap pixel to RGBA using the connection's byte order.
+fn zpixmap_pixel_to_rgba(px: [u8; 4], msb_first: bool) -> [u8; 4] {
+    if msb_first {
+        [px[1], px[2], px[3], 255]
+    } else {
+        [px[2], px[1], px[0], 255]
+    }
+}
+
+/// Builds the detached GUI launcher command with nulled standard streams.
+fn settings_spawn_command(bin: &str, args: &[String]) -> Command {
+    let mut command = Command::new(bin);
+    command
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    command
 }
 
 /// Linux X11 backend for cursor position, root display capture, window bounds,
@@ -160,10 +180,10 @@ impl ResidentSystemBackend for LinuxX11ResidentBackend {
                 reply.data.len()
             )));
         }
+        let msb_first = conn.setup().image_byte_order == ImageOrder::MSB_FIRST;
         let mut rgba = Vec::with_capacity(expected_len);
         for px in reply.data.as_chunks::<4>().0 {
-            // X11 ZPixmap 24/32bpp is typically BGRX/BGRA on little-endian hosts.
-            rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+            rgba.extend_from_slice(&zpixmap_pixel_to_rgba(*px, msb_first));
         }
         Ok(CapturedDisplay {
             width: u32::from(width),
@@ -181,7 +201,7 @@ impl ResidentSystemBackend for LinuxX11ResidentBackend {
         let candidates = settings_candidates_for_pane(&pane, desktop.as_deref());
         let mut last_err = None;
         for (bin, args) in candidates {
-            match Command::new(&bin).args(&args).spawn() {
+            match settings_spawn_command(&bin, &args).spawn() {
                 Ok(_child) => return Ok(()),
                 Err(err) => last_err = Some(format!("{bin}: {err}")),
             }
@@ -317,6 +337,14 @@ mod tests {
     }
 
     #[test]
+    fn zpixmap_pixels_respect_image_byte_order() {
+        let bgrx = [0x30, 0x20, 0x10, 0x00];
+        assert_eq!(zpixmap_pixel_to_rgba(bgrx, false), [0x10, 0x20, 0x30, 255]);
+        let xrgb = [0x00, 0x10, 0x20, 0x30];
+        assert_eq!(zpixmap_pixel_to_rgba(xrgb, true), [0x10, 0x20, 0x30, 255]);
+    }
+
+    #[test]
     fn settings_candidates_respect_desktop_and_custom_uri() {
         let custom = settings_candidates_for_pane(
             &SystemSettingsPane::Custom("https://example.invalid".to_owned()),
@@ -326,7 +354,7 @@ mod tests {
             custom,
             vec![(
                 "xdg-open".to_owned(),
-                vec!["--".to_owned(), "https://example.invalid".to_owned()]
+                vec!["https://example.invalid".to_owned()]
             )]
         );
 

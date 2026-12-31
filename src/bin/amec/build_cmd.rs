@@ -9,6 +9,7 @@ use ame_ui::atomic_file::atomic_write;
 pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut source_path: Option<String> = None;
     let mut out_dir: Option<String> = None;
+    let mut options = bundle::BundleOptions::default();
     let remaining: Vec<String> = args.collect();
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
@@ -16,6 +17,26 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
             "--out" => {
                 let dir = crate::require_option_value(iter.next(), "--out", "a directory path")?;
                 out_dir = Some(dir);
+            }
+            "--platform" => {
+                let value =
+                    crate::require_option_value(iter.next(), "--platform", "a platform name")?;
+                options.platform = bundle::BundlePlatform::parse(&value)?;
+            }
+            "--dry-run" => options.dry_run = true,
+            "--version" => {
+                options.version = crate::require_option_value(iter.next(), "--version", "a version")?;
+            }
+            "--bundle-id" => {
+                options.bundle_id =
+                    Some(crate::require_option_value(iter.next(), "--bundle-id", "a bundle id")?);
+            }
+            "--sign-identity" => {
+                options.sign_identity = Some(crate::require_option_value(
+                    iter.next(),
+                    "--sign-identity",
+                    "a signing identity",
+                )?);
             }
             other if other.ends_with(".ame") && source_path.is_none() => {
                 source_path = Some(other.to_owned())
@@ -29,7 +50,7 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
     let Some(out_dir) = out_dir else {
         return Err("bundle requires --out DIR".to_owned());
     };
-    bundle::run(&source_path, &out_dir)
+    bundle::run_with_options(&source_path, &out_dir, &options)
 }
 
 pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String> {
@@ -90,6 +111,12 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
         return Err("build requires --target rust|bytecode".to_owned());
     };
     let bytecode = target.as_str() == "bytecode";
+    if emit_app_dir.is_some() && bytecode {
+        return Err("--emit-app cannot be combined with --target bytecode".to_owned());
+    }
+    if emit_app_dir.is_some() && output_path.is_some() {
+        return Err("--emit-app cannot be combined with --output/-o".to_owned());
+    }
     let runtime = compile_headless(&source_path)?;
     // Emit the resolved profile before the target-specific early returns so
     // every build mode gets the same manifest treatment.
@@ -316,6 +343,36 @@ mod tests {
         )
         .expect_err("unknown --target must error");
         assert!(err.contains("unknown --target"));
+
+        let err = run_build(
+            [
+                "app.ame",
+                "--target",
+                "bytecode",
+                "--emit-app",
+                "out",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .expect_err("bytecode plus --emit-app must error");
+        assert!(err.contains("--emit-app cannot be combined with --target bytecode"));
+
+        let err = run_build(
+            [
+                "app.ame",
+                "--target",
+                "rust",
+                "--emit-app",
+                "out",
+                "-o",
+                "out.rs",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .expect_err("--emit-app plus -o must error");
+        assert!(err.contains("--emit-app cannot be combined with --output/-o"));
     }
 
     #[test]

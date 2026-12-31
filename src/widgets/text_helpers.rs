@@ -231,11 +231,21 @@ pub(super) fn visible_text_scroll_dir(
     keep_caret_visible: bool,
     rtl: bool,
 ) -> f32 {
-    let content_width = content_width.max(1.0);
+    let content_width = if content_width.is_finite() {
+        content_width.max(1.0)
+    } else {
+        1.0
+    };
+    let text_width = if text_width.is_finite() {
+        text_width.max(0.0)
+    } else {
+        0.0
+    };
     let maximum = (text_width - content_width).max(0.0);
     let (lo, hi) = if rtl { (-maximum, 0.0) } else { (0.0, maximum) };
+    let current = if current.is_finite() { current } else { 0.0 };
     let mut scroll = current.clamp(lo, hi);
-    if keep_caret_visible {
+    if keep_caret_visible && caret_x.is_finite() {
         if caret_x < scroll {
             scroll = caret_x;
         } else if caret_x > scroll + content_width {
@@ -254,4 +264,23 @@ pub(super) fn paragraph_level_is_rtl(text: &str) -> bool {
         .paragraphs
         .first()
         .is_some_and(|paragraph| paragraph.level.is_rtl())
+}
+
+#[cfg(test)]
+mod scroll_nan_tests {
+    use super::visible_text_scroll_dir;
+
+    #[test]
+    fn non_finite_scroll_inputs_fail_closed_to_zero() {
+        assert_eq!(
+            visible_text_scroll_dir(f32::NAN, 0.0, 10.0, 5.0, false, false),
+            0.0
+        );
+        assert_eq!(
+            visible_text_scroll_dir(f32::INFINITY, 0.0, 10.0, 5.0, false, false),
+            0.0
+        );
+        let scrolled = visible_text_scroll_dir(0.0, f32::NAN, f32::NAN, f32::NAN, true, false);
+        assert!(scrolled.is_finite());
+    }
 }

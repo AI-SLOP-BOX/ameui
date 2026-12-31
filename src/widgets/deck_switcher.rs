@@ -20,6 +20,7 @@ pub(crate) struct DeckSwitcherBounds {
     pub(crate) dismiss_action: Option<String>,
     pub(crate) change_action: Option<String>,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: Affine,
 }
 
 /// A completed deck gesture returned to the host loop.
@@ -104,7 +105,6 @@ impl WidgetRenderer {
         let poses = deck.card_poses();
         let display_count = deck.count.min(poses.len()).min(source_indices.len());
         let previous_transform = self.paint_transform;
-        let base_transform = previous_transform;
 
         if !self.preserve_interaction_metadata {
             self.deck_switcher_bounds.push(DeckSwitcherBounds {
@@ -119,6 +119,7 @@ impl WidgetRenderer {
                 dismiss_action: dismiss_action.clone(),
                 change_action: change_action.clone(),
                 clips: self.active_clips.clone(),
+                paint_transform: self.paint_transform,
             });
         }
 
@@ -138,8 +139,7 @@ impl WidgetRenderer {
                 continue;
             };
             let scale = f64::from(pose.scale.max(0.01));
-            let affine = base_transform
-                * Affine::translate((cx + f64::from(pose.x), cy + f64::from(pose.y)))
+            let affine = Affine::translate((cx + f64::from(pose.x), cy + f64::from(pose.y)))
                 * Affine::scale(scale)
                 * Affine::translate((-cx, -cy));
             let mut child_scene = Scene::new();
@@ -281,16 +281,16 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && x <= f64::from(bounds.x + bounds.width)
-                    && y >= f64::from(bounds.y)
-                    && y <= f64::from(bounds.y + bounds.height)
-                    && bounds.clips.iter().all(|clip| {
-                        x >= f64::from(clip.x)
-                            && x <= f64::from(clip.x + clip.width)
-                            && y >= f64::from(clip.y)
-                            && y <= f64::from(clip.y + clip.height)
-                    })
+                hit_bounds_contains(
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
+                    &bounds.clips,
+                    bounds.paint_transform,
+                    x,
+                    y,
+                )
             })
             .cloned()
     }

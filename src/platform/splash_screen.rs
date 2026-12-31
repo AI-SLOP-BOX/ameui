@@ -21,6 +21,11 @@ fn host_splash_screen_slot() -> &'static std::sync::Mutex<Option<HostSplashScree
     HOST_SPLASH_SCREEN_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_splash_screen_backend() -> Option<HostSplashScreenBackend> {
+    let slot = host_splash_screen_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host splash screen backend (for example an
 /// Android `SplashScreen` or iOS `LaunchScreen` storyboard shim). Registering
 /// `None` clears the host backend, causing [`NativeSplashScreenBackend`] to
@@ -42,17 +47,13 @@ pub struct NativeSplashScreenBackend;
 
 impl SplashScreenBackend for NativeSplashScreenBackend {
     fn hold(&self) {
-        if let Ok(slot) = host_splash_screen_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_splash_screen_backend() {
             backend.hold();
         }
     }
 
     fn hide(&self) {
-        if let Ok(slot) = host_splash_screen_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_splash_screen_backend() {
             backend.hide();
         }
     }
@@ -201,5 +202,24 @@ mod release_tests {
         tracker.release(&backend);
         assert_eq!(backend.0.load(Ordering::SeqCst), 1);
         assert!(!tracker.is_held());
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_callbacks_without_deadlock() {
+        struct Reentrant;
+        impl SplashScreenBackend for Reentrant {
+            fn hold(&self) {
+                register_host_splash_screen_backend(None);
+            }
+            fn hide(&self) {
+                register_host_splash_screen_backend(None);
+            }
+        }
+        let native = NativeSplashScreenBackend;
+        register_host_splash_screen_backend(Some(std::sync::Arc::new(Reentrant)));
+        native.hold();
+        register_host_splash_screen_backend(Some(std::sync::Arc::new(Reentrant)));
+        native.hide();
+        register_host_splash_screen_backend(None);
     }
 }

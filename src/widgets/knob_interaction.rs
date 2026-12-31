@@ -11,7 +11,6 @@ use crate::{
     numeric_control::{NumericValue, UnitSpec, ValueScale},
     view::NodePath,
 };
-use std::{cell::RefCell, collections::HashMap};
 
 /// Immutable, validated configuration of one knob.
 #[derive(Debug, Clone, PartialEq)]
@@ -123,47 +122,35 @@ pub fn knob_value_from_delta(
     }
 }
 
-thread_local! {
-    /// Specs registered by `paint_knob`, keyed by stable node identity. The
-    /// renderer has no extra field for per-widget interaction state, so the
-    /// paint side publishes the immutable spec here and the shared slider
-    /// dispatch consumes it.
-    static KNOB_SPECS: RefCell<HashMap<NodePath, KnobSpec>> = RefCell::new(HashMap::new());
-    /// Drag state handed between `begin_*`, `update_*` and `end_*`.
-    static ACTIVE_KNOB: RefCell<Option<(NodePath, KnobInteraction)>> = const { RefCell::new(None) };
-}
+impl crate::widgets::WidgetRenderer {
+    /// Publish the spec for a painted knob. Re-painting the same identity replaces
+    /// the previous spec so changed bounds/steps never leak into a later gesture.
+    pub(crate) fn register_knob_spec(&mut self, identity: &NodePath, spec: KnobSpec) {
+        self.knob_specs.insert(identity.clone(), spec);
+    }
 
-/// Publish the spec for a painted knob. Re-painting the same identity replaces
-/// the previous spec so changed bounds/steps never leak into a later gesture.
-pub(crate) fn register_knob_spec(identity: &NodePath, spec: KnobSpec) {
-    KNOB_SPECS.with(|specs| {
-        specs.borrow_mut().insert(identity.clone(), spec);
-    });
-}
+    /// Look up the spec of a painted knob, if the identity belongs to one.
+    pub(crate) fn knob_spec(&self, identity: &NodePath) -> Option<KnobSpec> {
+        self.knob_specs.get(identity).cloned()
+    }
 
-/// Look up the spec of a painted knob, if the identity belongs to one.
-pub(crate) fn knob_spec(identity: &NodePath) -> Option<KnobSpec> {
-    KNOB_SPECS.with(|specs| specs.borrow().get(identity).cloned())
-}
+    pub(crate) fn knob_drag_active(&self) -> bool {
+        self.active_knob.is_some()
+    }
 
-pub(crate) fn knob_drag_active() -> bool {
-    ACTIVE_KNOB.with(|active| active.borrow().is_some())
-}
+    pub(crate) fn take_active_knob(&mut self) -> Option<(NodePath, KnobInteraction)> {
+        self.active_knob.take()
+    }
 
-pub(crate) fn take_active_knob() -> Option<(NodePath, KnobInteraction)> {
-    ACTIVE_KNOB.with(|active| active.borrow_mut().take())
-}
+    pub(crate) fn set_active_knob(&mut self, active: Option<(NodePath, KnobInteraction)>) {
+        self.active_knob = active;
+    }
 
-pub(crate) fn set_active_knob(active: Option<(NodePath, KnobInteraction)>) {
-    ACTIVE_KNOB.with(|slot| {
-        *slot.borrow_mut() = active;
-    });
-}
-
-#[cfg(test)]
-pub(crate) fn clear_knob_state() {
-    KNOB_SPECS.with(|specs| specs.borrow_mut().clear());
-    ACTIVE_KNOB.with(|active| active.borrow_mut().take());
+    #[cfg(test)]
+    pub(crate) fn clear_knob_state(&mut self) {
+        self.knob_specs.clear();
+        self.active_knob = None;
+    }
 }
 
 /// Pure drag mapping: start from the normalized position at press, add the

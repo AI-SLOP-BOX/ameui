@@ -432,6 +432,7 @@ fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
             ));
         }
         let mut saw_tool = false;
+        let mut environment_error: Option<String> = None;
         for (program, args) in candidates {
             let output = match super::cli_runner::CliCommand::new(program)
                 .args(&args)
@@ -449,8 +450,14 @@ fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
                 }
                 return Ok(Some(rtf_bytes_to_string(&output.stdout)));
             }
+            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            if !super::primary_selection::selection_failure_is_empty(&stderr) {
+                environment_error = Some(format!("{program} failed: {}", stderr.trim()));
+            }
         }
-        if saw_tool {
+        if let Some(error) = environment_error {
+            Err(error)
+        } else if saw_tool {
             Ok(None)
         } else {
             Err("neither wl-paste nor xclip is available for RTF clipboard reads".to_string())

@@ -147,6 +147,7 @@ pub fn read_native_primary_selection() -> Result<Option<String>, String> {
             candidates.push(("xclip", vec!["-selection", "primary", "-o"]));
         }
         let mut saw_tool = false;
+        let mut environment_error: Option<String> = None;
         for (program, args) in candidates {
             let output = match super::cli_runner::CliCommand::new(program)
                 .args(&args)
@@ -164,8 +165,14 @@ pub fn read_native_primary_selection() -> Result<Option<String>, String> {
                 }
                 return Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()));
             }
+            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            if !selection_failure_is_empty(&stderr) {
+                environment_error = Some(format!("{program} failed: {}", stderr.trim()));
+            }
         }
-        if saw_tool {
+        if let Some(error) = environment_error {
+            Err(error)
+        } else if saw_tool {
             Ok(None)
         } else {
             Err("neither wl-paste nor xclip is available for PRIMARY selection reads".to_string())
@@ -210,6 +217,25 @@ pub fn get_primary_selection_if_supported() -> Option<String> {
     read_primary_selection()
 }
 
+/// Distinguishes an empty/missing selection from a real backend failure in
+/// `wl-paste` / `xclip` stderr output. Connection/auth failures must surface
+/// as errors, while "target not available"/"nothing copied" means empty.
+pub(crate) fn selection_failure_is_empty(stderr: &str) -> bool {
+    const ENVIRONMENT_ERRORS: &[&str] = &[
+        "can't open display",
+        "cannot open display",
+        "failed to connect",
+        "connection refused",
+        "authorization",
+        "authentication",
+        "no display",
+    ];
+    let lower = stderr.to_ascii_lowercase();
+    !ENVIRONMENT_ERRORS
+        .iter()
+        .any(|needle| lower.contains(needle))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,5 +271,22 @@ mod tests {
         assert_eq!(take_primary_selection().as_deref(), Some("again"));
         assert!(primary_selection_is_empty());
         assert_eq!(read_primary_selection(), None);
+    }
+
+    #[test]
+    fn selection_failures_classify_empty_vs_environment_errors() {
+        assert!(selection_failure_is_empty(
+            "Error: target STRING not available"
+        ));
+        assert!(selection_failure_is_empty("Nothing is copied"));
+        assert!(!selection_failure_is_empty(
+            "Error: Can't open display: :99"
+        ));
+        assert!(!selection_failure_is_empty(
+            "Failed to connect to a Wayland server"
+        ));
+        assert!(!selection_failure_is_empty(
+            "Authorization required, but no authorization protocol specified"
+        ));
     }
 }
