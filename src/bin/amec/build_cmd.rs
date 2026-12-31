@@ -111,6 +111,12 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
         return Err("build requires --target rust|bytecode".to_owned());
     };
     let bytecode = target.as_str() == "bytecode";
+    if emit_app_dir.is_some() && bytecode {
+        return Err("--emit-app cannot be combined with --target bytecode".to_owned());
+    }
+    if emit_app_dir.is_some() && output_path.is_some() {
+        return Err("--emit-app cannot be combined with --output/-o".to_owned());
+    }
     let runtime = compile_headless(&source_path)?;
     // Emit the resolved profile before the target-specific early returns so
     // every build mode gets the same manifest treatment.
@@ -337,6 +343,36 @@ mod tests {
         )
         .expect_err("unknown --target must error");
         assert!(err.contains("unknown --target"));
+
+        let err = run_build(
+            [
+                "app.ame",
+                "--target",
+                "bytecode",
+                "--emit-app",
+                "out",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .expect_err("bytecode plus --emit-app must error");
+        assert!(err.contains("--emit-app cannot be combined with --target bytecode"));
+
+        let err = run_build(
+            [
+                "app.ame",
+                "--target",
+                "rust",
+                "--emit-app",
+                "out",
+                "-o",
+                "out.rs",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        )
+        .expect_err("--emit-app plus -o must error");
+        assert!(err.contains("--emit-app cannot be combined with --output/-o"));
     }
 
     #[test]
