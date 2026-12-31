@@ -34,6 +34,9 @@ pub(super) fn try_build_vector_scene(
 
     let sx = f64::from(draw_w) / f64::from(size.width());
     let sy = f64::from(draw_h) / f64::from(size.height());
+    if !sx.is_finite() || !sy.is_finite() || sx <= 0.0 || sy <= 0.0 {
+        return None;
+    }
     let root_transform = match fit {
         ImageFit::Contain => {
             let scale = sx.min(sy);
