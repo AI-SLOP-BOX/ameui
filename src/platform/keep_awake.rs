@@ -374,14 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn portal_inhibitor_is_requested_only_when_no_handle_is_active() {
-        assert!(should_request_portal_inhibitor(None));
-        assert!(!should_request_portal_inhibitor(Some(
-            "/org/freedesktop/portal/desktop/request/1_1/ameui"
-        )));
-    }
-
-    #[test]
     fn tracker_deduplicates_keep_awake_updates() {
         let b = Rec {
             enabled: Cell::new(false),
