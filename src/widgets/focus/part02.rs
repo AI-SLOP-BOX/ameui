@@ -256,6 +256,11 @@ impl WidgetRenderer {
         if !self.overlay_allows_identity(&target.identity) {
             return false;
         }
+        if let Some(scope) = self.focus_trap_scope()
+            && !crate::dsl_runtime_parity::scope_contains(&target.identity, &scope)
+        {
+            return false;
+        }
         self.blur_focused_text_field_for(target.is_text_field.then_some(&target.identity));
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
@@ -458,5 +463,51 @@ mod focus_target_tests {
         assert!(renderer.clear_focus());
         assert_eq!(renderer.focused_identity(), None);
         assert!(!renderer.clear_focus());
+    }
+
+    #[test]
+    fn accessibility_focus_respects_open_select_and_palette_traps() {
+        use crate::view::NodePathSegment;
+        let path = |segments: &[u32]| crate::view::NodePath {
+            segments: segments
+                .iter()
+                .copied()
+                .map(NodePathSegment::Slot)
+                .collect(),
+        };
+        let scope = path(&[1]);
+        let inside = path(&[1, 0]);
+        let outside = path(&[2, 0]);
+        let mut renderer = WidgetRenderer::new();
+        renderer.focus_order.push(FocusTarget {
+            id: ViewId(10),
+            identity: inside.clone(),
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        });
+        renderer.focus_order.push(FocusTarget {
+            id: ViewId(20),
+            identity: outside,
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: false,
+        });
+        renderer.open_select = Some(scope.clone());
+        assert!(!renderer.focus_accessibility_node(ViewId(20)));
+        assert_eq!(renderer.focused_identity(), None);
+        assert!(renderer.focus_accessibility_node(ViewId(10)));
+        assert_eq!(renderer.focused_identity(), Some(&inside));
+        renderer.clear_focus();
+        renderer.open_select = None;
+        renderer.active_palette = Some(scope);
+        assert!(!renderer.focus_accessibility_node(ViewId(20)));
+        assert_eq!(renderer.focused_identity(), None);
     }
 }

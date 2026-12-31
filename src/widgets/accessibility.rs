@@ -222,11 +222,14 @@ impl WidgetRenderer {
                 .node(view_id)
                 .and_then(a11y_nodes::announcement_value)
                 .unwrap_or_default();
-            let current = crate::a11y_bridge::A11yNode::new(
-                format!("{:?}", ak_node.role()),
-                ak_node.label().unwrap_or(""),
-                ak_node.value().unwrap_or(&fallback_value),
-            );
+            let label = ak_node.label().unwrap_or("");
+            let value = match ak_node.value() {
+                Some(value) => value,
+                None if label.is_empty() || fallback_value != label => fallback_value.as_str(),
+                None => "",
+            };
+            let current =
+                crate::a11y_bridge::A11yNode::new(format!("{:?}", ak_node.role()), label, value);
             let decision = crate::a11y_bridge::announce(
                 &current,
                 policy,
@@ -767,6 +770,73 @@ mod a11y_bridge_wiring_tests {
             .expect("declared-field node exists");
         assert_eq!(node.role(), accesskit::Role::PasswordInput);
         assert_ne!(node.value(), Some("1234"));
+    }
+
+    #[test]
+    fn declared_group_role_maps_to_accesskit_group() {
+        let tree = View::accessible(
+            View::HStack(vec![View::Button(
+                crate::view::ButtonView::new("A").action_id("a"),
+            )]),
+            AccessibilityRole::Group,
+            "Toolbar",
+        )
+        .build()
+        .expect("tree builds")
+        .tree;
+        let mut renderer = WidgetRenderer::new();
+        let update = renderer.accessibility_tree_update(&tree, "Group", &HashMap::new());
+        let group = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Toolbar"))
+            .map(|(_, node)| node)
+            .expect("group node exists");
+        assert_eq!(group.role(), accesskit::Role::Group);
+    }
+
+    #[test]
+    fn combobox_value_reports_selected_label_not_option_id() {
+        let tree = View::Select(crate::view::SelectView::new(
+            "jp",
+            [
+                crate::view::SelectOption::new("jp", "Japan"),
+                crate::view::SelectOption::new("us", "United States"),
+            ],
+        ))
+        .with_accessibility_name("Country")
+        .build()
+        .expect("select tree builds")
+        .tree;
+        let mut renderer = WidgetRenderer::new();
+        let update = renderer.accessibility_tree_update(&tree, "Select", &HashMap::new());
+        let combobox = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == accesskit::Role::ComboBox)
+            .map(|(_, node)| node)
+            .expect("combobox node exists");
+        assert_eq!(combobox.label(), Some("Country"));
+        assert_eq!(combobox.value(), Some("Japan"));
+    }
+
+    #[test]
+    fn live_text_status_announcement_does_not_repeat_its_label_as_value() {
+        let mut tree = View::Text("Saved".to_owned())
+            .build()
+            .expect("tree builds")
+            .tree;
+        tree.root.accessibility = Some(AccessibilityProperties {
+            role: Some(AccessibilityRole::Status),
+            live: Some(AccessibilityLive::Polite),
+            ..Default::default()
+        });
+        let mut renderer = WidgetRenderer::new();
+        let _ = renderer.accessibility_tree_update(&tree, "Status", &HashMap::new());
+        let announcements = renderer.take_a11y_announcements();
+        assert_eq!(announcements.len(), 1);
+        assert_eq!(announcements[0].1.node().name, "Saved");
+        assert_eq!(announcements[0].1.spoken_text(), "Saved");
     }
 }
 
