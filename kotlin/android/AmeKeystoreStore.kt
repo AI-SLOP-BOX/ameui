@@ -29,6 +29,9 @@ object AmeKeystoreStore {
     private const val PREFS = "ame_secure_store"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
+    private const val ERROR_PREFIX = "error:"
+    private const val READ_FAILED = ERROR_PREFIX + "secure_store read failed"
+    private const val CORRUPTED = ERROR_PREFIX + "secure_store payload is corrupted"
 
     @Volatile
     private var contextRef: Context? = null
@@ -58,17 +61,36 @@ object AmeKeystoreStore {
         return generator.generateKey()
     }
 
-    /** Returns the decrypted value or an empty string when the key is absent. */
+    /**
+     * Returns the decrypted value, an empty string when the key is absent, or
+     * an `error:`-prefixed message when storage or decryption fails.
+     */
     @JvmStatic
     fun get(key: String, _unused: String): String {
-        val stored = prefs().getString(key, null) ?: return ""
-        val payload = Base64.decode(stored, Base64.NO_WRAP)
-        require(payload.size >= 13) { "secure_store payload is corrupted" }
-        val iv = payload.copyOfRange(0, 12)
-        val ciphertext = payload.copyOfRange(12, payload.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        return try {
+            val stored = prefs().getString(key, null) ?: return ""
+            val payload = Base64.decode(stored, Base64.NO_WRAP)
+            if (payload.size < 13) {
+                discard(key)
+                return CORRUPTED
+            }
+            val iv = payload.copyOfRange(0, 12)
+            val ciphertext = payload.copyOfRange(12, payload.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (_: Throwable) {
+            discard(key)
+            READ_FAILED
+        }
+    }
+
+    private fun discard(key: String) {
+        try {
+            prefs().edit().remove(key).commit()
+        } catch (_: Throwable) {
+            // Storage is unavailable (for example, not attached); nothing to clean up.
+        }
     }
 
     /** Encrypts and stores [value]; returns an empty string on success. */

@@ -411,6 +411,9 @@ impl SecureStore for AndroidKeystoreSecureStore {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         validate_secure_store_key(key)?;
         let value = keystore_call("get", Some(key), None)?;
+        if let Some(error) = value.strip_prefix(ANDROID_KEYSTORE_ERROR_PREFIX) {
+            return Err(error.to_string());
+        }
         if value.is_empty() {
             return Ok(None);
         }
@@ -442,6 +445,10 @@ impl SecureStore for AndroidKeystoreSecureStore {
 
 /// Reference Kotlin class path for the Android Keystore bridge.
 pub const ANDROID_KEYSTORE_BRIDGE_CLASS: &str = "ui/ame/AmeKeystoreStore";
+
+/// Prefix the Kotlin `get` bridge uses to report storage/decryption failures
+/// instead of returning a value or an absent-key empty string.
+pub const ANDROID_KEYSTORE_ERROR_PREFIX: &str = "error:";
 
 #[cfg(target_os = "android")]
 fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result<String, String> {
@@ -758,5 +765,15 @@ mod android_keystore_tests {
             assert_eq!(err, "secure_store is not connected on this platform");
         }
         assert_eq!(ANDROID_KEYSTORE_BRIDGE_CLASS, "ui/ame/AmeKeystoreStore");
+        assert_eq!(ANDROID_KEYSTORE_ERROR_PREFIX, "error:");
+    }
+
+    #[test]
+    fn android_bridge_error_prefix_is_not_treated_as_a_secret() {
+        let encoded = format!("{ANDROID_KEYSTORE_ERROR_PREFIX}secure_store read failed");
+        let error = encoded
+            .strip_prefix(ANDROID_KEYSTORE_ERROR_PREFIX)
+            .expect("prefixed error");
+        assert_eq!(error, "secure_store read failed");
     }
 }

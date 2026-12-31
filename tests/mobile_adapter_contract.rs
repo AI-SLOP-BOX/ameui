@@ -90,7 +90,7 @@ fn android_keystore_contract_matches_bridge_signatures() {
     contains_all(
         &rust,
         &[
-            "if method == \"delete\"",
+            "\"delete\" =>",
             "\"(Ljava/lang/String;)Ljava/lang/String;\"",
             "env.exception_clear();",
         ],
@@ -326,5 +326,111 @@ fn objc2_sensors_use_the_matching_core_motion_selectors() {
         &ios,
         &["release_object(engine)", "release_object(request)", "release_object(recognizer)"],
         "mobile_ios.rs speech cleanup",
+    );
+}
+
+#[test]
+fn android_media_picker_bounds_reads_limits_size_and_cleans_up() {
+    let picker = read("src/platform/media_picker.rs");
+    contains_all(
+        &picker,
+        &[
+            "android_picker_chunk_len(read, PICKER_COPY_BUFFER_BYTES)",
+            "android_picker_transfer_exceeds_limit(",
+            "MAX_ANDROID_PICKER_TRANSFER_BYTES",
+            "std::fs::remove_file(&destination)",
+            "env.exception_clear();",
+            "env.call_method(&stream, jni_str!(\"close\")",
+        ],
+        "media_picker.rs",
+    );
+    assert!(
+        !picker.contains("&bytes[..read as usize]"),
+        "read byte count must be bounds-checked before slicing"
+    );
+}
+
+#[test]
+fn kotlin_play_billing_restores_only_purchased_products_across_types() {
+    let billing = read("kotlin/mobile/ame/AmePlayBilling.kt");
+    contains_all(
+        &billing,
+        &[
+            "Purchase.PurchaseState.PURCHASED",
+            "BillingClient.ProductType.INAPP",
+            "filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }",
+            "oneTimePurchaseOfferDetails",
+        ],
+        "AmePlayBilling.kt",
+    );
+    let types = billing
+        .split("PRODUCT_TYPES = listOf(")
+        .nth(1)
+        .and_then(|block| block.split(')').next())
+        .expect("PRODUCT_TYPES list");
+    assert!(
+        types.contains("BillingClient.ProductType.SUBS")
+            && types.contains("BillingClient.ProductType.INAPP"),
+        "AmePlayBilling.kt must query both SUBS and INAPP product types"
+    );
+}
+
+#[test]
+fn swift_storekit_restore_checks_revocation_and_confirm_uses_unfinished() {
+    let storekit = read("swift/Adapters/AmeStoreKitBilling.swift");
+    let restore = storekit
+        .split("public func restorePurchases")
+        .nth(1)
+        .and_then(|rest| rest.split("public func confirmPending").next())
+        .expect("restorePurchases body");
+    assert!(
+        restore.contains("transaction.revocationDate == nil"),
+        "restorePurchases must skip revoked transactions"
+    );
+    let confirm = storekit
+        .split("public func confirmPending")
+        .nth(1)
+        .expect("confirmPending body");
+    contains_all(
+        confirm,
+        &[
+            "guard let numericId = UInt64(transactionId) else",
+            "for await result in Transaction.unfinished",
+            "candidate.id == numericId",
+        ],
+        "AmeStoreKitBilling.confirmPending",
+    );
+    assert!(
+        !confirm.contains("Transaction.latest(for:"),
+        "Transaction.latest(for:) takes a productID, not a transaction id"
+    );
+}
+
+#[test]
+fn kotlin_keystore_get_reports_failures_and_rust_surfaces_them() {
+    let kotlin = read("kotlin/android/AmeKeystoreStore.kt");
+    let get = kotlin
+        .split("fun get(key: String, _unused: String): String")
+        .nth(1)
+        .and_then(|rest| rest.split("private fun discard").next())
+        .expect("get body");
+    contains_all(
+        get,
+        &[
+            "return try {",
+            "catch (_: Throwable) {",
+            "READ_FAILED",
+            "discard(key)",
+        ],
+        "AmeKeystoreStore.get",
+    );
+    let rust = read("src/platform/secure_store.rs");
+    contains_all(
+        &rust,
+        &[
+            "ANDROID_KEYSTORE_ERROR_PREFIX",
+            "value.strip_prefix(ANDROID_KEYSTORE_ERROR_PREFIX)",
+        ],
+        "secure_store.rs",
     );
 }
