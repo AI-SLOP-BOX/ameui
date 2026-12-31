@@ -166,7 +166,7 @@ export class AmeHost {
       ready.protocol_version !== PROTOCOL_VERSION ||
       ready.tree_version !== TREE_VERSION
     ) {
-      await this.close();
+      await this.close().catch(() => {});
       throw new Error(`incompatible Ame host handshake: ${JSON.stringify(ready)}`);
     }
     this.ready = true;

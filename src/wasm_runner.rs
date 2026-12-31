@@ -46,12 +46,18 @@ pub(crate) fn normalize_dpr(dpr: f64) -> f64 {
 }
 
 /// Compute physical backing framebuffer dimensions from CSS logical size and DPR.
+pub(crate) const MAX_WEB_DIMENSION: u32 = 16_384;
+
 pub(crate) fn physical_size(logical_width: u32, logical_height: u32, dpr: f64) -> (u32, u32) {
     let dpr = normalize_dpr(dpr);
     (
-        (f64::from(logical_width) * dpr).round().max(1.0) as u32,
-        (f64::from(logical_height) * dpr).round().max(1.0) as u32,
+        clamp_web_dimension((f64::from(logical_width) * dpr).round().max(1.0)),
+        clamp_web_dimension((f64::from(logical_height) * dpr).round().max(1.0)),
     )
+}
+
+pub(crate) fn clamp_web_dimension(value: f64) -> u32 {
+    value.clamp(1.0, f64::from(MAX_WEB_DIMENSION)) as u32
 }
 
 /// Compute CSS logical viewport dimensions from physical backing size and DPR.
@@ -62,8 +68,8 @@ pub(crate) fn logical_from_physical(
 ) -> (u32, u32) {
     let dpr = normalize_dpr(dpr);
     (
-        (f64::from(physical_width) / dpr).round().max(1.0) as u32,
-        (f64::from(physical_height) / dpr).round().max(1.0) as u32,
+        clamp_web_dimension((f64::from(physical_width) / dpr).round().max(1.0)),
+        clamp_web_dimension((f64::from(physical_height) / dpr).round().max(1.0)),
     )
 }
 
@@ -177,8 +183,8 @@ impl WebGpuState {
     }
 
     fn resize(&mut self, width: u32, height: u32) {
-        let width = width.max(1);
-        let height = height.max(1);
+        let width = width.clamp(1, MAX_WEB_DIMENSION);
+        let height = height.clamp(1, MAX_WEB_DIMENSION);
         if self.config.width == width && self.config.height == height {
             return;
         }
@@ -957,7 +963,7 @@ mod tests {
 // ---------------------------------------------------------------------------
 
 fn web_global() -> JsValue {
-    js_sys::global()
+    js_sys::global().into()
 }
 
 fn web_prop(object: &JsValue, key: &str) -> Option<JsValue> {
@@ -1007,8 +1013,7 @@ pub fn web_probe_capabilities() -> String {
 #[wasm_bindgen]
 pub fn web_local_storage_get(key: &str) -> Option<String> {
     let storage = web_prop(&web_global(), "localStorage")?;
-    web_call(&storage, "getItem", &[JsValue::from_str(key)])?
-        .as_string()
+    web_call(&storage, "getItem", &[JsValue::from_str(key)])?.as_string()
 }
 
 /// Writes a string to `localStorage`; returns `false` when unavailable.
@@ -1017,7 +1022,12 @@ pub fn web_local_storage_set(key: &str, value: &str) -> bool {
     let Some(storage) = web_prop(&web_global(), "localStorage") else {
         return false;
     };
-    web_call(&storage, "setItem", &[JsValue::from_str(key), JsValue::from_str(value)]).is_some()
+    web_call(
+        &storage,
+        "setItem",
+        &[JsValue::from_str(key), JsValue::from_str(value)],
+    )
+    .is_some()
 }
 
 /// Removes a key from `localStorage`; returns `false` when unavailable.
@@ -1062,7 +1072,11 @@ pub fn web_history_push(path: &str) -> bool {
     web_call(
         &history,
         "pushState",
-        &[JsValue::NULL, JsValue::from_str(""), JsValue::from_str(path)],
+        &[
+            JsValue::NULL,
+            JsValue::from_str(""),
+            JsValue::from_str(path),
+        ],
     )
     .is_some()
 }
@@ -1084,13 +1098,33 @@ pub fn web_apply_aria_mirror(inner_html: &str) -> bool {
     let Some(document) = web_prop(&web_global(), "document") else {
         return false;
     };
-    let Some(element) = web_call(&document, "createElement", &[JsValue::from_str("div")]) else {
-        return false;
+    let id = JsValue::from_str("ameui-aria-root");
+    let (element, created) = match web_call(&document, "getElementById", &[id.clone()]) {
+        Some(existing) if !existing.is_null() && !existing.is_undefined() => (existing, false),
+        _ => {
+            let Some(element) = web_call(&document, "createElement", &[JsValue::from_str("div")])
+            else {
+                return false;
+            };
+            (element, true)
+        }
     };
-    let _ = js_sys::Reflect::set(&element, &JsValue::from_str("id"), &JsValue::from_str("ameui-aria-root"));
-    let _ = js_sys::Reflect::set(&element, &JsValue::from_str("innerHTML"), &JsValue::from_str(inner_html));
-    let Some(body) = web_prop(&document, "body") else {
-        return false;
-    };
-    web_call(&body, "appendChild", &[element]).is_some()
+    let _ = js_sys::Reflect::set(
+        &element,
+        &JsValue::from_str("id"),
+        &JsValue::from_str("ameui-aria-root"),
+    );
+    let _ = js_sys::Reflect::set(
+        &element,
+        &JsValue::from_str("innerHTML"),
+        &JsValue::from_str(inner_html),
+    );
+    if created {
+        let Some(body) = web_prop(&document, "body") else {
+            return false;
+        };
+        web_call(&body, "appendChild", &[element]).is_some()
+    } else {
+        true
+    }
 }
