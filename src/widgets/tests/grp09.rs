@@ -628,23 +628,6 @@ fn static_surface_paints_no_hover_halo_and_no_child_focus_ring() {
         renderer
             .draw(&mut baseline, tree, viewport, &mut states, &theme, 1.0)
             .expect("baseline draws");
-        fn blur_rect_count2(scene: &Scene) -> usize {
-            scene
-                .encoding()
-                .draw_tags
-                .iter()
-                .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
-                .count()
-        }
-        let baseline_blur = blur_rect_count2(&baseline);
-
-        renderer.update_hover(160.0, 50.0);
-        std::thread::sleep(std::time::Duration::from_millis(220));
-        renderer.invalidate_paint_cache();
-        let mut hovered = Scene::new();
-        renderer
-            .draw(&mut hovered, tree, viewport, &mut states, &theme, 1.0)
-            .expect("hovered draws");
         fn blur_rect_count(scene: &Scene) -> usize {
             scene
                 .encoding()
@@ -653,6 +636,15 @@ fn static_surface_paints_no_hover_halo_and_no_child_focus_ring() {
                 .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
                 .count()
         }
+        let baseline_blur = blur_rect_count(&baseline);
+
+        renderer.update_hover(160.0, 50.0);
+        std::thread::sleep(std::time::Duration::from_millis(220));
+        renderer.invalidate_paint_cache();
+        let mut hovered = Scene::new();
+        renderer
+            .draw(&mut hovered, tree, viewport, &mut states, &theme, 1.0)
+            .expect("hovered draws");
         let hovered_blur = blur_rect_count(&hovered);
 
         let mut focused_scene = Scene::new();
@@ -661,7 +653,7 @@ fn static_surface_paints_no_hover_halo_and_no_child_focus_ring() {
         renderer
             .draw(&mut focused_scene, tree, viewport, &mut states, &theme, 1.0)
             .expect("focused draws");
-        let focused_blur = blur_rect_count2(&focused_scene);
+        let focused_blur = blur_rect_count(&focused_scene);
 
         if kind == "surface" {
             assert_eq!(

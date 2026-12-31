@@ -29,10 +29,6 @@
 /// Diminishing-resistance constant used by live scroll edge handling.
 pub(crate) const RUBBER_BAND_RESISTANCE: f32 = 0.55;
 
-/// Deadline (in milliseconds) of the eased return-to-zero after release.
-#[allow(dead_code)]
-pub(crate) const RESTORE_DURATION_MS: u64 = 240;
-
 /// Map a raw out-of-bounds scroll displacement to a bounded rubber-band offset.
 ///
 /// Uses the classic diminishing-resistance curve (the same shape used by
