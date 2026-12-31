@@ -144,6 +144,17 @@ fn collect_overlay_occlusions(
             mark_occluded_in_subtree(&node.children[0], geom_map, &occluders, out);
         }
     }
+    if matches!(node.kind, crate::view::ViewKind::ZStack) {
+        for (index, child) in node.children.iter().enumerate() {
+            let mut occluders = Vec::new();
+            for later in &node.children[index + 1..] {
+                collect_opaque_rects(later, geom_map, &mut occluders);
+            }
+            if !occluders.is_empty() {
+                mark_occluded_in_subtree(child, geom_map, &occluders, out);
+            }
+        }
+    }
     for child in &node.children {
         collect_overlay_occlusions(child, geom_map, out);
     }
@@ -151,7 +162,8 @@ fn collect_overlay_occlusions(
 
 /// Returns node IDs in `tree` that are fully covered by an opaque surface
 /// (`Card`, opaque `CardStyled`, or opaque `Material`) painted in a later
-/// `ViewKind::Overlay` foreground branch (issue #595).
+/// `ViewKind::Overlay` foreground branch or a later `ViewKind::ZStack`
+/// sibling (issue #595, #2712).
 pub fn occluded_overlay_node_ids(
     tree: &crate::view::ViewTree,
     report: &HeadlessMeasurementReport,
@@ -290,18 +302,22 @@ pub fn audit_text_contrast_with_occluded(
 
         // Estimate background as the most frequent color in the sampled box, so a
         // tight text bound whose top-left pixel is glyph ink still resolves the
-        // background vs. ink clusters, then find the maximum-contrast pixel (ink).
+        // background vs. ink clusters. Contrast is then judged at the 99th
+        // percentile so a single stray border/corner pixel cannot satisfy the
+        // threshold while actual glyph ink fails it.
         let bg = dominant_color(image, x0, y0, x1, y1);
-        let mut best_ratio = 1.0_f64;
+        let mut ratios = Vec::with_capacity(((x1 - x0) * (y1 - y0)) as usize);
         for py in y0..y1 {
             for px in x0..x1 {
                 let p = image.get_pixel(px, py).0;
-                let ratio = contrast_ratio(bg, [p[0], p[1], p[2]]);
-                if ratio > best_ratio {
-                    best_ratio = ratio;
-                }
+                ratios.push(contrast_ratio(bg, [p[0], p[1], p[2]]));
             }
         }
+        ratios.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let best_ratio = ratios
+            .get((ratios.len() * 99 / 100).min(ratios.len().saturating_sub(1)))
+            .copied()
+            .unwrap_or(1.0);
         checked_texts += 1;
         min_observed = Some(min_observed.map_or(best_ratio, |cur| cur.min(best_ratio)));
         if best_ratio + 1e-6 < min_ratio {
@@ -570,5 +586,150 @@ mod tests {
         let audit = audit_text_contrast(&img, &report, 4.5);
         assert_eq!(audit.checked_texts, 1);
         assert_eq!(audit.low_contrast_count, 0);
+    }
+
+    #[test]
+    fn single_high_contrast_pixel_does_not_mask_low_contrast_ink() {
+        use crate::testing::{HeadlessMeasurementReport, HeadlessNodeMeasurement, LayoutMetrics};
+        use crate::view::ViewId;
+
+        let mut img = image::RgbaImage::from_pixel(120, 40, image::Rgba([255, 255, 255, 255]));
+        for x in 20..80 {
+            for y in 12..28 {
+                img.put_pixel(x, y, image::Rgba([235, 235, 235, 255]));
+            }
+        }
+        // One stray black pixel (e.g. a 1px corner/border artefact).
+        img.put_pixel(20, 12, image::Rgba([0, 0, 0, 255]));
+
+        let report = HeadlessMeasurementReport {
+            viewport: [120, 40],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![HeadlessNodeMeasurement {
+                id: ViewId(31),
+                identity: Default::default(),
+                kind: "text".into(),
+                label: Some("Washed out".into()),
+                input_text: None,
+                accessibility_name: None,
+                geometry: Some(LayoutMetrics {
+                    bounds: [20.0, 12.0, 60.0, 16.0],
+                    center: [50.0, 20.0],
+                    parent_bounds: None,
+                    parent_center_delta: None,
+                    alignment_reference_bounds: None,
+                    alignment_center_delta: None,
+                }),
+                visual_bounds: Some([20.0, 12.0, 60.0, 16.0]),
+                animation: None,
+                animation_progress: None,
+                adaptive_grid: None,
+                text_baseline: None,
+                paint_centered: false,
+            }],
+        };
+        let audit = audit_text_contrast(&img, &report, 4.5);
+        assert_eq!(audit.checked_texts, 1);
+        assert_eq!(audit.low_contrast_count, 1);
+    }
+
+    #[test]
+    fn zstack_later_opaque_sibling_occludes_earlier_sibling() {
+        use crate::testing::HeadlessMeasurementReport;
+        use crate::view::{ViewKind, ViewNode, ViewTree};
+
+        let hidden_id = crate::view::ViewId(41);
+        let overlay_id = crate::view::ViewId(42);
+        let tree = ViewTree {
+            version: 69,
+            root: ViewNode {
+                id: crate::view::ViewId(40),
+                identity: Default::default(),
+                dependencies: Vec::new(),
+                kind: ViewKind::ZStack,
+                accessibility: None,
+                modifiers: None,
+                children: vec![
+                    ViewNode {
+                        id: hidden_id,
+                        identity: Default::default(),
+                        dependencies: Vec::new(),
+                        kind: ViewKind::Text("Hidden".into()),
+                        accessibility: None,
+                        modifiers: None,
+                        children: Vec::new(),
+                    },
+                    ViewNode {
+                        id: overlay_id,
+                        identity: Default::default(),
+                        dependencies: Vec::new(),
+                        kind: ViewKind::Card,
+                        accessibility: None,
+                        modifiers: None,
+                        children: Vec::new(),
+                    },
+                ],
+            },
+        };
+        let report = HeadlessMeasurementReport {
+            viewport: [100, 50],
+            scale_factor: 1.0,
+            overflows: vec![],
+            paint_clips: vec![],
+            text_rasters: vec![],
+            layout_quality: Default::default(),
+            nodes: vec![
+                super::super::HeadlessNodeMeasurement {
+                    id: hidden_id,
+                    identity: Default::default(),
+                    kind: "text".into(),
+                    label: Some("Hidden".into()),
+                    input_text: None,
+                    accessibility_name: None,
+                    geometry: Some(super::super::LayoutMetrics {
+                        bounds: [10.0, 10.0, 40.0, 20.0],
+                        center: [30.0, 20.0],
+                        parent_bounds: None,
+                        parent_center_delta: None,
+                        alignment_reference_bounds: None,
+                        alignment_center_delta: None,
+                    }),
+                    visual_bounds: Some([10.0, 10.0, 40.0, 20.0]),
+                    animation: None,
+                    animation_progress: None,
+                    adaptive_grid: None,
+                    text_baseline: None,
+                    paint_centered: false,
+                },
+                super::super::HeadlessNodeMeasurement {
+                    id: overlay_id,
+                    identity: Default::default(),
+                    kind: "card".into(),
+                    label: None,
+                    input_text: None,
+                    accessibility_name: None,
+                    geometry: Some(super::super::LayoutMetrics {
+                        bounds: [0.0, 0.0, 100.0, 50.0],
+                        center: [50.0, 25.0],
+                        parent_bounds: None,
+                        parent_center_delta: None,
+                        alignment_reference_bounds: None,
+                        alignment_center_delta: None,
+                    }),
+                    visual_bounds: Some([0.0, 0.0, 100.0, 50.0]),
+                    animation: None,
+                    animation_progress: None,
+                    adaptive_grid: None,
+                    text_baseline: None,
+                    paint_centered: false,
+                },
+            ],
+        };
+        let occluded = occluded_overlay_node_ids(&tree, &report);
+        assert!(occluded.contains(&hidden_id));
     }
 }

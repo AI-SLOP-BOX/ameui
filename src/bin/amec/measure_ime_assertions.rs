@@ -200,6 +200,78 @@ pub(super) fn matches_ime_field_contains(node: &ame_ui::view::ViewNode, query: &
     }
 }
 
+const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
+
+fn is_host_action_bound_node(node: &ame_ui::view::ViewNode) -> bool {
+    match &node.kind {
+        ame_ui::view::ViewKind::TextField {
+            change_action_id, ..
+        }
+        | ame_ui::view::ViewKind::TextArea {
+            change_action_id, ..
+        } => change_action_id
+            .as_deref()
+            .is_some_and(|action| !action.starts_with(IMPLICIT_BINDING_ACTION_PREFIX)),
+        _ => false,
+    }
+}
+
+fn textarea_attempt_result(focused: bool, grew: bool) -> (bool, Option<&'static str>) {
+    if !focused {
+        (false, Some("offscreen_or_unfocusable"))
+    } else if !grew {
+        (false, Some("content_did_not_grow"))
+    } else {
+        (true, None)
+    }
+}
+
+fn round_trip_verdict(
+    host_action_bound: bool,
+    host_emitted_commit: bool,
+    emoji_ink_ok: bool,
+    backspace_ok: bool,
+    recommit_ok: bool,
+    delete_ok: bool,
+    emoji_grapheme_ok: bool,
+    mid_insert_ok: bool,
+    post_commit_esc_bs_ok: bool,
+) -> bool {
+    if host_action_bound {
+        host_emitted_commit && emoji_ink_ok
+    } else {
+        backspace_ok
+            && recommit_ok
+            && delete_ok
+            && emoji_ink_ok
+            && emoji_grapheme_ok
+            && mid_insert_ok
+            && post_commit_esc_bs_ok
+    }
+}
+
+fn ime_probe_passed(
+    preedit_ok: bool,
+    within_field: bool,
+    preedit_visual_align_ok: bool,
+    preedit_cursor_moved: bool,
+    cancel_ok: bool,
+    commit_ok: bool,
+    retina_coord_ok: bool,
+    round_trip_ok: bool,
+    textarea_scroll_ime_ok: bool,
+) -> bool {
+    preedit_ok
+        && within_field
+        && preedit_visual_align_ok
+        && preedit_cursor_moved
+        && cancel_ok
+        && commit_ok
+        && retina_coord_ok
+        && round_trip_ok
+        && textarea_scroll_ime_ok
+}
+
 pub(super) fn probe_ime_round_trip(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &ame_ui::testing::HeadlessMeasurementReport,
@@ -455,9 +527,10 @@ pub(super) fn probe_ime_round_trip(
         && post_esc_bs
         && after_esc_bs == esc_base;
 
-    let host_action_bound = commit_1
-        && host_emitted_commit
-        && (!after_commit_1.ends_with("日本") || (!delete_ok && after_del == value_before));
+    let host_action_bound = harness
+        .tree()
+        .node(field.id)
+        .is_some_and(is_host_action_bound_node);
 
     // If a TextArea exists, verify IME preedit alignment on a scrolled multi-line TextArea.
     let (
@@ -479,45 +552,51 @@ pub(super) fn probe_ime_round_trip(
         ];
         let ta_cx = ta_rect[0] + ta_rect[2] * 0.5;
         let ta_cy = ta_rect[1] + ta_rect[3] * 0.5;
-        if harness.focus_at(ta_cx, ta_cy) {
-            let before_len = harness.focused_text_value().unwrap_or_default().len();
-            let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
-            let grew = harness.focused_text_value().unwrap_or_default().len() > before_len;
-            if grew {
-                let ta_preedit = harness
-                    .ime_preedit("あ".to_owned(), Some((0, 3)))
-                    .unwrap_or(false);
-                let ta_area = harness.ime_cursor_area();
-                let snap_during_ta = harness.capture_snapshot().ok();
-                let ta_within = ta_area.is_some_and(|a| {
-                    a[2] >= 1.0 && a[3] >= 10.0 && harness.ime_cursor_area_within(ta_rect)
-                });
-                let _ = harness.ime_commit("");
-                let snap_after_ta = harness.capture_snapshot().ok();
-                let ta_snapshot_available = snap_during_ta.is_some() && snap_after_ta.is_some();
-                let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
-                    (Some(d), Some(a)) => {
-                        preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor))
-                    }
-                    _ => None,
-                };
-                let ta_aligned = match (ta_area, ta_band) {
-                    (Some(a), Some((px, min_y, max_y))) => {
-                        px > 0 && min_y >= a[1] - 4.0 && max_y <= a[1] + a[3] + 6.0
-                    }
-                    _ => false,
-                };
-                (
-                    true,
-                    ta_preedit && ta_within && ta_aligned,
-                    ta_snapshot_available,
-                    None,
-                )
-            } else {
-                (false, true, false, Some("content_did_not_grow"))
-            }
+        let focused = harness.focus_at(ta_cx, ta_cy);
+        let before_len = if focused {
+            harness.focused_text_value().unwrap_or_default().len()
         } else {
-            (false, true, false, Some("offscreen_or_unfocusable"))
+            0
+        };
+        let grew = if focused {
+            let _ = harness.ime_commit("\n01\n02\n03\n04\n05\n06\n07\n08\n09\n10\n11\n12");
+            harness.focused_text_value().unwrap_or_default().len() > before_len
+        } else {
+            false
+        };
+        let (can_continue, skip_reason) = textarea_attempt_result(focused, grew);
+        if can_continue {
+            let ta_preedit = harness
+                .ime_preedit("あ".to_owned(), Some((0, 3)))
+                .unwrap_or(false);
+            let ta_area = harness.ime_cursor_area();
+            let snap_during_ta = harness.capture_snapshot().ok();
+            let ta_within = ta_area.is_some_and(|a| {
+                a[2] >= 1.0 && a[3] >= 10.0 && harness.ime_cursor_area_within(ta_rect)
+            });
+            let _ = harness.ime_commit("");
+            let snap_after_ta = harness.capture_snapshot().ok();
+            let ta_snapshot_available = snap_during_ta.is_some() && snap_after_ta.is_some();
+            let ta_band = match (snap_during_ta.as_ref(), snap_after_ta.as_ref()) {
+                (Some(d), Some(a)) => {
+                    preedit_diff_y_band(d, a, ta_rect, f64::from(report.scale_factor))
+                }
+                _ => None,
+            };
+            let ta_aligned = match (ta_area, ta_band) {
+                (Some(a), Some((px, min_y, max_y))) => {
+                    px > 0 && min_y >= a[1] - 4.0 && max_y <= a[1] + a[3] + 6.0
+                }
+                _ => false,
+            };
+            (
+                true,
+                ta_preedit && ta_within && ta_aligned,
+                ta_snapshot_available,
+                None,
+            )
+        } else {
+            (true, false, false, skip_reason)
         }
     } else {
         (false, true, false, Some("no_editable_textarea"))
@@ -531,26 +610,28 @@ pub(super) fn probe_ime_round_trip(
             json!(ok)
         }
     };
-    let round_trip_ok = if host_action_bound {
-        host_emitted_commit && emoji_ink_ok
-    } else {
-        backspace_ok
-            && recommit_ok
-            && delete_ok
-            && emoji_ink_ok
-            && emoji_grapheme_ok
-            && mid_insert_ok
-            && post_commit_esc_bs_ok
-    };
-    let passed = preedit_ok
-        && within_field
-        && (preedit_visual_align_ok || preedit_visual_align_skipped)
-        && preedit_cursor_moved
-        && cancel_ok
-        && commit_ok
-        && retina_coord_ok
-        && round_trip_ok
-        && textarea_scroll_ime_ok;
+    let round_trip_ok = round_trip_verdict(
+        host_action_bound,
+        host_emitted_commit,
+        emoji_ink_ok,
+        backspace_ok,
+        recommit_ok,
+        delete_ok,
+        emoji_grapheme_ok,
+        mid_insert_ok,
+        post_commit_esc_bs_ok,
+    );
+    let passed = ime_probe_passed(
+        preedit_ok,
+        within_field,
+        preedit_visual_align_ok,
+        preedit_cursor_moved,
+        cancel_ok,
+        commit_ok,
+        retina_coord_ok,
+        round_trip_ok,
+        textarea_scroll_ime_ok,
+    );
     json!({
         "kind": "ime_probe",
         "host_action_bound": host_action_bound,
@@ -797,4 +878,77 @@ mod tests {
         assert!(matches_ime_field_contains(&node, "Search"));
         assert_eq!(ime_node_label(&node), Some("Search settings"));
     }
+    #[test]
+    fn host_action_bound_is_derived_from_view_tree_bindings() {
+        let host = make_node(
+            1,
+            ViewKind::TextField {
+                value: String::new(),
+                placeholder: String::new(),
+                invalid: false,
+                disabled: false,
+                password: false,
+                allow_reveal: false,
+                change_action_id: Some("query_changed".to_owned()),
+                submit_action_id: None,
+                debounce_ms: None,
+                read_only: false,
+                select_stem: false,
+                select_all_on_focus: false,
+                scrub: None,
+                leading_icon: None,
+                autofocus: false,
+                borderless: false,
+            },
+            Vec::new(),
+        );
+        assert!(is_host_action_bound_node(&host));
+
+        let mut bound = host.clone();
+        if let ViewKind::TextField { change_action_id, .. } = &mut bound.kind {
+            *change_action_id = Some("__ame_binding_update_query".to_owned());
+        }
+        assert!(!is_host_action_bound_node(&bound));
+
+        if let ViewKind::TextField { change_action_id, .. } = &mut bound.kind {
+            *change_action_id = None;
+        }
+        assert!(!is_host_action_bound_node(&bound));
+    }
+
+    #[test]
+    fn broken_writeback_fails_round_trip_when_not_host_action_bound() {
+        assert!(!round_trip_verdict(
+            false, true, true, false, false, false, false, false, false
+        ));
+        assert!(!round_trip_verdict(true, false, true, false, false, false, false, false, false));
+        assert!(round_trip_verdict(
+            false, true, true, true, true, true, true, true, true
+        ));
+        assert!(round_trip_verdict(true, true, true, false, false, false, false, false, false));
+    }
+
+    #[test]
+    fn non_growing_or_unfocusable_textarea_fails_scroll_ime_check() {
+        assert_eq!(
+            textarea_attempt_result(false, false),
+            (false, Some("offscreen_or_unfocusable"))
+        );
+        assert_eq!(
+            textarea_attempt_result(true, false),
+            (false, Some("content_did_not_grow"))
+        );
+        assert_eq!(textarea_attempt_result(true, true), (true, None));
+
+        assert!(!ime_probe_passed(
+            true, true, true, true, true, true, true, true, false
+        ));
+        assert!(!ime_probe_passed(
+            true, true, false, true, true, true, true, true, true
+        ));
+        assert!(ime_probe_passed(
+            true, true, true, true, true, true, true, true, true
+        ));
+    }
+
 }

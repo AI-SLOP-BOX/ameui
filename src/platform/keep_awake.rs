@@ -40,7 +40,9 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     }
     static ASSERTION_ID: AtomicU32 = AtomicU32::new(0);
     static LOCK: Mutex<()> = Mutex::new(());
-    let _guard = LOCK.lock().map_err(|_| "keep-awake lock poisoned".to_string())?;
+    let _guard = LOCK
+        .lock()
+        .map_err(|_| "keep-awake lock poisoned".to_string())?;
     if enabled {
         if ASSERTION_ID.load(Ordering::SeqCst) != 0 {
             return Ok(());
@@ -190,8 +192,17 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
                     &[],
                 )?
                 .l()?;
-            let method = if enabled { jni_str!("addFlags") } else { jni_str!("clearFlags") };
-            env.call_method(&window, method, jni_sig!("(I)V"), &[JValue::Int(FLAG_KEEP_SCREEN_ON)])?;
+            let method = if enabled {
+                jni_str!("addFlags")
+            } else {
+                jni_str!("clearFlags")
+            };
+            env.call_method(
+                &window,
+                method,
+                jni_sig!("(I)V"),
+                &[JValue::Int(FLAG_KEEP_SCREEN_ON)],
+            )?;
             Ok(())
         })();
         if result.is_err() {
@@ -336,9 +347,11 @@ mod tests {
         }
         assert!(!b.enabled.get());
         assert_eq!(b.calls.get(), 2);
-        assert!(portal_inhibit_screen_awake_args()
-            .iter()
-            .any(|arg| arg.contains("Inhibit.Inhibit")));
+        assert!(
+            portal_inhibit_screen_awake_args()
+                .iter()
+                .any(|arg| arg.contains("Inhibit.Inhibit"))
+        );
     }
 
     #[test]

@@ -146,6 +146,13 @@ fn pick_unobscured_point(
     default
 }
 
+fn propagate_probe_error<T, E: std::fmt::Display>(
+    result: Result<T, E>,
+    context: &str,
+) -> Result<T, String> {
+    result.map_err(|error| format!("{context}: {error}"))
+}
+
 pub(crate) struct SweepScrollAuditConfig<'a> {
     pub(crate) selectors: &'a [String],
     pub(crate) assert_isolated: bool,
@@ -263,7 +270,10 @@ fn sweep_container_wheel(
         };
         let (cx, cy) = pick_unobscured_point(&before_all, target);
         let step_started = std::time::Instant::now();
-        let consumed = harness.scroll_at(cx, cy, dx, dy, true).unwrap_or(false);
+        let consumed = propagate_probe_error(
+            harness.scroll_at(cx, cy, dx, dy, true),
+            "scroll_at failed",
+        )?;
         outcome
             .samples_ms
             .push(step_started.elapsed().as_secs_f64() * 1000.0);
@@ -336,23 +346,26 @@ fn audit_container_stops(
         outcome
             .samples_ms
             .push(stop_started.elapsed().as_secs_f64() * 1000.0);
-        let mut pos_overflows = 0usize;
-        let mut pos_clipped = 0u64;
-        let mut pos_missing = 0u64;
-        if let Ok(step_report) = harness.measurement_report() {
-            pos_overflows = step_report.overflows.len();
-            pos_clipped = step_report
-                .text_rasters
-                .iter()
-                .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
-            pos_missing = step_report
-                .text_rasters
-                .iter()
-                .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
-            outcome.max_overflows = outcome.max_overflows.max(pos_overflows);
-            outcome.clipped_pixels += pos_clipped;
-            outcome.missing_glyphs += pos_missing;
-        }
+        let step_report = propagate_probe_error(
+            harness.measurement_report(),
+            "measurement_report failed during scroll sweep",
+        )?;
+        let pos_overflows = step_report.overflows.len();
+        let pos_clipped = step_report
+            .text_rasters
+            .iter()
+            .fold(0u64, |acc, r| acc.saturating_add(r.clipped_pixels));
+        let pos_missing = step_report
+            .text_rasters
+            .iter()
+            .fold(0u64, |acc, r| acc.saturating_add(r.missing_glyphs));
+        outcome.max_overflows = outcome.max_overflows.max(pos_overflows);
+        outcome.clipped_pixels = outcome
+            .clipped_pixels
+            .saturating_add(pos_clipped);
+        outcome.missing_glyphs = outcome
+            .missing_glyphs
+            .saturating_add(pos_missing);
         outcome.reports.push(serde_json::json!({
             "position": pos_name,
             "requested_offset": requested,
@@ -525,4 +538,32 @@ pub(crate) fn run_sweep_scroll_audit(
     }
 
     Ok((entry, passed))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn probe_errors_propagate_instead_of_defaulting_to_clean() {
+        let scroll_err = propagate_probe_error(Err::<bool, _>("boom"), "scroll_at failed")
+            .expect_err("scroll_at errors must fail the sweep");
+        assert!(scroll_err.contains("scroll_at failed: boom"), "{scroll_err}");
+
+        let report_err = propagate_probe_error(
+            Err::<HeadlessMeasurementReport, _>("measure boom"),
+            "measurement_report failed during scroll sweep",
+        )
+        .expect_err("measurement_report errors must fail the sweep");
+        assert!(
+            report_err.contains("measurement_report failed during scroll sweep: measure boom"),
+            "{report_err}"
+        );
+
+        assert_eq!(
+            propagate_probe_error(Ok::<bool, &str>(true), "scroll_at failed").unwrap(),
+            true
+        );
+    }
 }

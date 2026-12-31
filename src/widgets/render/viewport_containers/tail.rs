@@ -89,22 +89,29 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::new([1.0, tilt.1 as f64, tilt.0 as f64, 1.0, 0.0, 0.0])
                     * vello::kurbo::Affine::translate((-cx, -cy));
-                let mut scene_child = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut scene_child,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
-                scene.append(&scene_child, Some(transform));
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
+                scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
             ViewKind::Orbit {
@@ -124,22 +131,29 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::rotate(angle)
                     * vello::kurbo::Affine::translate((-cx, -cy));
-                let mut scene_child = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut scene_child,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
-                scene.append(&scene_child, Some(transform));
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
+                scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
             ViewKind::Radiate { duration_ms } => {
@@ -169,8 +183,10 @@ impl WidgetRenderer {
                     let offset_x = (cx as f64 - child_center_x) * (1.0 - eased as f64);
                     let offset_y = (cy as f64 - child_center_y) * (1.0 - eased as f64);
                     let transform = vello::kurbo::Affine::translate((offset_x, offset_y));
+                    let previous_transform = self.paint_transform;
+                    self.paint_transform = previous_transform * transform;
                     let mut scene_child = Scene::new();
-                    self.paint_node(
+                    let painted = self.paint_node(
                         &mut scene_child,
                         layout,
                         child,
@@ -181,7 +197,9 @@ impl WidgetRenderer {
                         x,
                         y,
                         canvas,
-                    )?;
+                    );
+                    self.paint_transform = previous_transform;
+                    painted?;
                     scene.append(&scene_child, Some(transform));
                 }
                 Ok(true)
@@ -379,8 +397,10 @@ impl WidgetRenderer {
                         let transform = vello::kurbo::Affine::translate((anchor_x, anchor_y))
                             * vello::kurbo::Affine::rotate(theta)
                             * vello::kurbo::Affine::translate((-anchor_x, -anchor_y));
+                        let previous_transform = self.paint_transform;
+                        self.paint_transform = previous_transform * transform;
                         let mut child_scene = Scene::new();
-                        self.paint_node(
+                        let painted = self.paint_node(
                             &mut child_scene,
                             layout,
                             child,
@@ -391,7 +411,9 @@ impl WidgetRenderer {
                             x,
                             y,
                             canvas,
-                        )?;
+                        );
+                        self.paint_transform = previous_transform;
+                        painted?;
                         scene.append(&child_scene, Some(transform));
                     } else {
                         self.paint_node(
@@ -424,8 +446,12 @@ impl WidgetRenderer {
                 let fall = (1.0 - bounce) * f64::from(bounds.size.height) * 0.25;
                 let squash = 1.0 - bounce * 0.12;
                 for child in &node.children {
+                    let transform = vello::kurbo::Affine::translate((0.0, fall))
+                        * vello::kurbo::Affine::scale_non_uniform(1.0 / squash, squash);
+                    let previous_transform = self.paint_transform;
+                    self.paint_transform = previous_transform * transform;
                     let mut child_scene = Scene::new();
-                    self.paint_node(
+                    let painted = self.paint_node(
                         &mut child_scene,
                         layout,
                         child,
@@ -436,9 +462,9 @@ impl WidgetRenderer {
                         x,
                         y,
                         canvas,
-                    )?;
-                    let transform = vello::kurbo::Affine::translate((0.0, fall))
-                        * vello::kurbo::Affine::scale_non_uniform(1.0 / squash, squash);
+                    );
+                    self.paint_transform = previous_transform;
+                    painted?;
                     scene.append(&child_scene, Some(transform));
                 }
                 Ok(true)

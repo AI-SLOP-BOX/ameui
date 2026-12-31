@@ -83,6 +83,8 @@ impl Default for WidgetRenderer {
             modal_focus_returns: Vec::new(),
             painted_modal_paths: Vec::new(),
             slider_bounds: Vec::new(),
+            knob_specs: HashMap::new(),
+            active_knob: None,
             transform_markers: HashMap::new(),
             active_transform_drag: None,
             color_picker_bounds: Vec::new(),

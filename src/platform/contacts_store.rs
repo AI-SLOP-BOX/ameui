@@ -155,8 +155,7 @@ mod apple {
         let Some(cls) = AnyClass::get("CNContactStore") else {
             return ContactsAccessStatus::NotDetermined;
         };
-        let raw: isize =
-            unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
+        let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         contacts_status_from_raw(raw)
     }
 
@@ -247,9 +246,7 @@ mod apple {
                 return Err("CNContact is unavailable".to_string());
             };
             let ns_query = NSString::from_str(query);
-            unsafe {
-                objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query]
-            }
+            unsafe { objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query] }
         };
         let mut error: *mut AnyObject = std::ptr::null_mut();
         let result: *mut AnyObject = unsafe {
@@ -266,8 +263,7 @@ mod apple {
         let count: usize = unsafe { objc2::msg_send![result, count] };
         let mut contacts = Vec::new();
         for index in 0..count.min(limit) {
-            let contact: *mut AnyObject =
-                unsafe { objc2::msg_send![result, objectAtIndex: index] };
+            let contact: *mut AnyObject = unsafe { objc2::msg_send![result, objectAtIndex: index] };
             if contact.is_null() {
                 continue;
             }
@@ -414,7 +410,8 @@ mod android {
                     &[JValue::Object(&uri_text)],
                 )?
                 .l()?;
-            let projection = env.new_object_array(3, jni_str!("java/lang/String"), JObject::null())?;
+            let projection =
+                env.new_object_array(3, jni_str!("java/lang/String"), JObject::null())?;
             for (index, column) in ["contact_id", "display_name", "data1"].iter().enumerate() {
                 let text = env.new_string(column)?;
                 projection.set_element(env, index, &text)?;
@@ -423,7 +420,8 @@ mod android {
                 (JObject::null(), JObject::null())
             } else {
                 let selection = env.new_string("display_name LIKE ?")?;
-                let args = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+                let args =
+                    env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
                 let pattern = env.new_string(format!("%{query}%"))?;
                 args.set_element(env, 0, &pattern)?;
                 (selection, args)
@@ -552,12 +550,24 @@ mod tests {
 
     #[test]
     fn maps_native_status_and_handles_denied_or_empty_results() {
-        assert_eq!(contacts_status_from_raw(0), ContactsAccessStatus::NotDetermined);
-        assert_eq!(contacts_status_from_raw(1), ContactsAccessStatus::Restricted);
+        assert_eq!(
+            contacts_status_from_raw(0),
+            ContactsAccessStatus::NotDetermined
+        );
+        assert_eq!(
+            contacts_status_from_raw(1),
+            ContactsAccessStatus::Restricted
+        );
         assert_eq!(contacts_status_from_raw(2), ContactsAccessStatus::Denied);
-        assert_eq!(contacts_status_from_raw(3), ContactsAccessStatus::Authorized);
+        assert_eq!(
+            contacts_status_from_raw(3),
+            ContactsAccessStatus::Authorized
+        );
         assert_eq!(contacts_status_from_raw(4), ContactsAccessStatus::Limited);
-        assert_eq!(contacts_status_from_raw(99), ContactsAccessStatus::NotDetermined);
+        assert_eq!(
+            contacts_status_from_raw(99),
+            ContactsAccessStatus::NotDetermined
+        );
 
         struct Stub;
         impl ContactsStoreBackend for Stub {

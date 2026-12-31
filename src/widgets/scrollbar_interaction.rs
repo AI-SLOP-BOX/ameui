@@ -234,6 +234,8 @@ impl WidgetRenderer {
             })
             .cloned()
         else {
+            self.active_scrollbar = None;
+            self.invalidate_paint_cache();
             return false;
         };
         let Some(geom) = ScrollbarGeometry::from_bounds(
@@ -241,6 +243,8 @@ impl WidgetRenderer {
             bounds.motion.get().offset,
             self.text_direction,
         ) else {
+            self.active_scrollbar = None;
+            self.invalidate_paint_cache();
             return false;
         };
         let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
