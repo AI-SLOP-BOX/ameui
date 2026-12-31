@@ -179,7 +179,7 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     let mut application = AmeApplication::new(app, state_context, view_state);
     application.set_event_loop_proxy(proxy);
     let result = event_loop.run_app(&mut application);
-    finish_event_loop(&mut application, result)
+    application.finish_event_loop(result)
 }
 
 pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
@@ -197,7 +197,7 @@ pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
     application.set_event_loop_proxy(proxy);
     application.smoke = Some(session);
     let result = event_loop.run_app(&mut application);
-    finish_event_loop(&mut application, result)?;
+    application.finish_event_loop(result)?;
     Ok(application
         .smoke
         .take()
@@ -226,12 +226,6 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
-fn finish_event_loop<A: App>(
-    application: &mut AmeApplication<A>,
-    result: Result<(), winit::error::EventLoopError>,
-) -> Result<(), winit::error::EventLoopError> {
-    application.finish_event_loop(result)
-}
 
 use application::PointerDispatchProfile;
 #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -241,7 +235,6 @@ mod actions;
 mod application;
 mod clipboard;
 pub(crate) mod controls;
-mod csd_native;
 mod event_dispatch;
 mod event_handler;
 mod event_keys;
