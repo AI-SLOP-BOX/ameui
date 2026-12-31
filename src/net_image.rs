@@ -36,7 +36,10 @@ pub fn validate_net_url(url: &str) -> Result<(), NetImageError> {
         return Err(NetImageError::UnsupportedUrl(url.to_owned()));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.is_empty() || authority.chars().any(char::is_whitespace) {
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(NetImageError::InvalidUrl(url.to_owned()));
     }
     Ok(())

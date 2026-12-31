@@ -390,3 +390,22 @@ fn cache_hit_over_the_slot_budget_is_reported_as_an_error() {
         })
     ));
 }
+
+#[test]
+fn authority_must_have_a_nonempty_host_after_userinfo() {
+    assert_eq!(
+        validate_net_url("https://@/a.png"),
+        Err(NetImageError::InvalidUrl("https://@/a.png".into()))
+    );
+    assert_eq!(
+        validate_net_url("https://user@/a.png"),
+        Err(NetImageError::InvalidUrl("https://user@/a.png".into()))
+    );
+    assert_eq!(
+        validate_net_url("https://images.test\u{7}/a.png"),
+        Err(NetImageError::InvalidUrl(
+            "https://images.test\u{7}/a.png".into()
+        ))
+    );
+    assert!(validate_net_url("https://user@images.test/a.png").is_ok());
+}

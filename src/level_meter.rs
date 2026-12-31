@@ -295,9 +295,15 @@ impl LevelMeter {
         &mut self.channels[index]
     }
 
+    fn clamped_channel(&self, channel: usize) -> usize {
+        channel.min(self.channels.len().saturating_sub(1))
+    }
+
     /// Update one channel and return its new painted fill fraction. Only that
     /// channel's state is touched; config and bounds are left untouched.
+    /// Out-of-range indices clamp to the last channel, matching [`Self::channel`].
     pub fn sample(&mut self, channel: usize, level: f32, now: u64) -> f32 {
+        let channel = self.clamped_channel(channel);
         self.channels[channel].sample(level, now);
         self.channels[channel].level_fraction()
     }
@@ -319,23 +325,27 @@ impl LevelMeter {
 
     /// Painted fill fraction of a channel (`0.0..=1.0`).
     pub fn fill_fraction(&self, channel: usize) -> f32 {
+        let channel = self.clamped_channel(channel);
         self.channels[channel].level_fraction()
     }
 
     /// Painted held-peak fraction of a channel (`0.0..=1.0`).
     pub fn peak_fraction(&self, channel: usize) -> f32 {
+        let channel = self.clamped_channel(channel);
         self.channels[channel].peak_fraction()
     }
 
     /// The filled sub-rect of a channel — the painted value that moves on
     /// `sample`. Deliberately **not** part of [`Self::geometry`].
     pub fn fill_rect(&self, channel: usize) -> MeterBounds {
+        let channel = self.clamped_channel(channel);
         let rect = self.geometry().channel_rects[channel];
         fill_rect_in(rect, self.fill_fraction(channel), self.config.orientation)
     }
 
     /// Thin marker rect for the held peak of a channel.
     pub fn peak_rect(&self, channel: usize) -> MeterBounds {
+        let channel = self.clamped_channel(channel);
         let rect = self.geometry().channel_rects[channel];
         peak_rect_in(rect, self.peak_fraction(channel), self.config.orientation)
     }

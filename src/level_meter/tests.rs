@@ -313,3 +313,25 @@ fn inputs_are_finite_safe() {
     instant.sample(0.2, 0);
     assert_close(instant.peak, 0.2, "zero hold -> immediate release");
 }
+
+#[test]
+fn out_of_range_channel_access_clamps_instead_of_panicking() {
+    let config = MeterConfig::new(Orientation::Vertical, 5, 100, 1.0);
+    let mut meter = LevelMeter::new(config, 2, MeterBounds::new(0.0, 0.0, 40.0, 200.0));
+    assert_close(
+        meter.sample(99, 0.6, 0),
+        0.6,
+        "sample clamps to last channel",
+    );
+    assert_close(meter.fill_fraction(99), 0.6, "fill_fraction clamps");
+    assert_close(meter.peak_fraction(99), 0.6, "peak_fraction clamps");
+    let fill = meter.fill_rect(99);
+    let peak = meter.peak_rect(99);
+    assert!(fill.height.is_finite() && fill.width.is_finite());
+    assert!(peak.height.is_finite() && peak.width.is_finite());
+    assert_close(
+        meter.channel(1).level,
+        0.6,
+        "last channel received the sample",
+    );
+}

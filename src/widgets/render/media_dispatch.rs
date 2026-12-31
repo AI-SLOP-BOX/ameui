@@ -244,7 +244,7 @@ fn paint_level_meter(scene: &mut Scene, bounds: Rect, paint: &LevelMeterPaint) {
         return;
     }
     let mut meter = LevelMeter::new(paint.config, paint.levels.len().max(1), outer);
-    for (channel, &level) in paint.levels.iter().enumerate() {
+    for (channel, &level) in paint.levels.iter().take(meter.channel_count()).enumerate() {
         meter.sample(channel, level, paint.now);
     }
     let geometry = meter.geometry();
@@ -291,7 +291,13 @@ fn paint_level_meter(scene: &mut Scene, bounds: Rect, paint: &LevelMeterPaint) {
 /// Paint `media` into `scene`, confined to `bounds`. This is the only place
 /// the two pure evaluators are called from the live paint path.
 pub fn paint_media(scene: &mut Scene, bounds: Rect, media: &ViewMedia) {
-    if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+    if !bounds.x0.is_finite()
+        || !bounds.y0.is_finite()
+        || !bounds.width().is_finite()
+        || !bounds.height().is_finite()
+        || bounds.width() <= 0.0
+        || bounds.height() <= 0.0
+    {
         return;
     }
     match media {
@@ -471,6 +477,27 @@ mod tests {
         paint_media(&mut scene, Rect::ZERO, &lottie_media(1.0));
         paint_media(&mut scene, Rect::ZERO, &meter_media(&[0.5, 0.9]));
         assert_eq!(scene.encoding().draw_tags.len(), 0);
+    }
+
+    /// PIN: malformed declarations must degrade, not panic. A channel count
+    /// above the evaluator's 1024 clamp must not index past its channels, and
+    /// non-finite paint bounds must emit no scene operations.
+    #[test]
+    fn malformed_meter_channels_and_non_finite_bounds_are_safe() {
+        let spec = LevelMeterSpec::new(2000).with_levels(vec![0.5; 2000]);
+        let media = ViewMedia::LevelMeter(level_meter_paint(&spec));
+        let mut scene = Scene::new();
+        paint_media(&mut scene, bounds(), &media);
+        assert!(
+            !scene.encoding().draw_tags.is_empty(),
+            "a clamped oversized meter still paints"
+        );
+
+        let mut nan_scene = Scene::new();
+        let nan_bounds = Rect::new(f64::NAN, 0.0, 10.0, 10.0);
+        paint_media(&mut nan_scene, nan_bounds, &lottie_media(1.0));
+        paint_media(&mut nan_scene, nan_bounds, &meter_media(&[0.5, 0.9]));
+        assert_eq!(nan_scene.encoding().draw_tags.len(), 0);
     }
 
     /// PIN: the Lottie frame is genuinely sampled. The declaration's opacity
