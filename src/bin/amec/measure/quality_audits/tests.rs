@@ -568,3 +568,22 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         "gpu p95 above budget must fail the benchmark"
     );
 }
+
+#[test]
+fn focus_sweep_fails_when_focus_rings_are_invisible() {
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[0.0, 0.0]);
+    assert!(!visible);
+    assert!(!passed);
+
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[]);
+    assert!(!visible);
+    assert!(!passed);
+
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[0.01, 0.25]);
+    assert!(visible);
+    assert!(passed);
+
+    let (visible, passed) = focus_sweep_verdict(true, false, 0, &[]);
+    assert!(visible);
+    assert!(passed);
+}
