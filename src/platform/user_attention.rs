@@ -93,8 +93,13 @@ impl NativeUserAttentionBackend {
     }
 
     /// Creates a backend targeting an explicit platform window handle.
+    ///
+    /// # Safety
+    /// `handle` must be a live platform window handle belonging to this
+    /// process and remain valid for every call made through the returned
+    /// backend. On macOS it is dereferenced as an `NSWindow*`.
     #[must_use]
-    pub fn with_handle(handle: u64) -> Self {
+    pub unsafe fn with_handle(handle: u64) -> Self {
         Self {
             target: super::window_opacity::NativeWindowTarget::Raw(handle),
             #[cfg(target_os = "macos")]
@@ -348,7 +353,7 @@ mod tests {
 
     #[test]
     fn native_attention_validates_handles_and_clears_on_close() {
-        let bad = NativeUserAttentionBackend::with_handle(0);
+        let bad = unsafe { NativeUserAttentionBackend::with_handle(0) };
         assert!(matches!(
             bad.request_user_attention(UserAttentionLevel::Informational),
             Err(UserAttentionError::Backend(_))

@@ -1,5 +1,57 @@
 use super::{ClipRect, FfiCanvas};
 
+/// Upper bound on dash/dot segments emitted for a single clipped line. The
+/// segment is clipped to the canvas first, so this only guards pathological
+/// integer-sized requested spans against unbounded CPU loops.
+const MAX_DASH_SEGMENTS: u64 = 1_000_000;
+
+/// Liang-Barsky clip of a segment against the clip rectangle expanded by `pad`.
+/// Returns the visible parameter interval `[t0, t1]` within `0.0..=1.0`.
+fn clip_segment_interval(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    clip: ClipRect,
+    pad: f64,
+) -> Option<(f64, f64)> {
+    let mut t0 = 0.0_f64;
+    let mut t1 = 1.0_f64;
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let min_x = f64::from(clip.x0) - pad;
+    let max_x = f64::from(clip.x1) + pad;
+    let min_y = f64::from(clip.y0) - pad;
+    let max_y = f64::from(clip.y1) + pad;
+    let p = [-dx, dx, -dy, dy];
+    let q = [x0 - min_x, max_x - x0, y0 - min_y, max_y - y0];
+    for (p, q) in p.into_iter().zip(q) {
+        if p == 0.0 {
+            if q < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let r = q / p;
+        if p < 0.0 {
+            if r > t1 {
+                return None;
+            }
+            if r > t0 {
+                t0 = r;
+            }
+        } else {
+            if r < t0 {
+                return None;
+            }
+            if r < t1 {
+                t1 = r;
+            }
+        }
+    }
+    (t0 <= t1).then_some((t0, t1))
+}
+
 impl FfiCanvas {
     pub(super) fn point_to_segment_dist(
         px: f32,
@@ -409,26 +461,53 @@ impl FfiCanvas {
         {
             return;
         }
-        let dx = x1 - x0;
-        let dy = y1 - y0;
+        let x0d = f64::from(x0);
+        let y0d = f64::from(y0);
+        let dx = f64::from(x1) - x0d;
+        let dy = f64::from(y1) - y0d;
         let len = dx.hypot(dy);
         if !len.is_finite() || len < 1e-4 {
             return;
         }
         let ux = dx / len;
         let uy = dy / len;
-        let step = dash_len.max(1.0);
         let t = thickness.max(1.0);
-        let mut d = 0.0;
-        while d < len {
-            let end = (d + step).min(len);
+        let step = f64::from(dash_len.max(1.0));
+        let Some((t_start, t_end)) = clip_segment_interval(
+            x0d,
+            y0d,
+            f64::from(x1),
+            f64::from(y1),
+            clip,
+            f64::from(t) * 0.5,
+        ) else {
+            return;
+        };
+        let start_d = t_start * len;
+        let end_d = t_end * len;
+        let period = step * 2.0;
+        let period_start = start_d - start_d.rem_euclid(period);
+        let segments = (((end_d - period_start) / period).ceil().max(0.0) as u64)
+            .saturating_add(1)
+            .min(MAX_DASH_SEGMENTS);
+        for index in 0..segments {
+            let period_at = period_start + index as f64 * period;
+            let dash_start = period_at.max(start_d);
+            let dash_end = (period_at + step).min(end_d);
+            if dash_end <= dash_start {
+                continue;
+            }
             self.draw_line(
                 clip,
-                [x0 + ux * d, y0 + uy * d, x0 + ux * end, y0 + uy * end],
+                [
+                    (x0d + ux * dash_start) as f32,
+                    (y0d + uy * dash_start) as f32,
+                    (x0d + ux * dash_end) as f32,
+                    (y0d + uy * dash_end) as f32,
+                ],
                 t,
                 src,
             );
-            d += step * 2.0;
         }
     }
 
@@ -565,20 +644,46 @@ impl FfiCanvas {
         {
             return;
         }
-        let dx = x1 - x0;
-        let dy = y1 - y0;
+        let x0d = f64::from(x0);
+        let y0d = f64::from(y0);
+        let dx = f64::from(x1) - x0d;
+        let dy = f64::from(y1) - y0d;
         let len = dx.hypot(dy);
-        if !len.is_finite() || len < 1e-4 {
+        if !len.is_finite() {
+            return;
+        }
+        if len < 1e-4 {
             self.fill_circle(clip, x0, y0, radius, src);
             return;
         }
         let ux = dx / len;
         let uy = dy / len;
-        let step = spacing.max(radius * 2.0).max(1.0);
-        let mut d = 0.0;
-        while d <= len + 1e-4 {
-            self.fill_circle(clip, x0 + ux * d, y0 + uy * d, radius, src);
-            d += step;
+        let step = f64::from(spacing.max(radius * 2.0).max(1.0));
+        let Some((t_start, t_end)) = clip_segment_interval(
+            x0d,
+            y0d,
+            f64::from(x1),
+            f64::from(y1),
+            clip,
+            f64::from(radius),
+        ) else {
+            return;
+        };
+        let start_d = t_start * len;
+        let end_d = t_end * len;
+        let first = start_d - start_d.rem_euclid(step);
+        let count = (((end_d - first) / step).floor().max(0.0) as u64)
+            .saturating_add(1)
+            .min(MAX_DASH_SEGMENTS);
+        for index in 0..count {
+            let d = first + index as f64 * step;
+            self.fill_circle(
+                clip,
+                (x0d + ux * d) as f32,
+                (y0d + uy * d) as f32,
+                radius,
+                src,
+            );
         }
     }
 

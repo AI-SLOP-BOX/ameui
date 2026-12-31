@@ -75,8 +75,13 @@ impl NativeCursorHittestBackend {
     }
 
     /// Creates a backend targeting an explicit platform window handle.
+    ///
+    /// # Safety
+    /// `handle` must be a live platform window handle belonging to this
+    /// process and remain valid for every call made through the returned
+    /// backend. On macOS it is dereferenced as an `NSWindow*`.
     #[must_use]
-    pub const fn with_handle(handle: u64) -> Self {
+    pub const unsafe fn with_handle(handle: u64) -> Self {
         Self {
             target: super::window_opacity::NativeWindowTarget::Raw(handle),
         }
@@ -315,7 +320,7 @@ mod tests {
 
     #[test]
     fn native_hittest_backend_validates_handles_and_cleans_up_on_close() {
-        let bad = NativeCursorHittestBackend::with_handle(0);
+        let bad = unsafe { NativeCursorHittestBackend::with_handle(0) };
         assert!(matches!(
             bad.set_ignore_cursor_events(true),
             Err(CursorHittestError::Backend(_))
