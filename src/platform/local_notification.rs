@@ -397,24 +397,6 @@ fn native_request_permission() -> LocalNotificationPermission {
     }
 }
 
-/// Desktop hosts do not gate notification delivery behind a prompt.
-fn native_request_permission() -> LocalNotificationPermission {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    {
-        LocalNotificationPermission::Granted
-    }
-    #[cfg(not(any(
-        target_os = "ios",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "windows",
-        target_os = "linux"
-    )))]
-    {
-        LocalNotificationPermission::Denied
-    }
-}
-
 #[cfg(any(target_os = "linux", test))]
 static LINUX_NOTIFICATION_IDS: std::sync::LazyLock<std::sync::Mutex<BTreeMap<String, u32>>> =
     std::sync::LazyLock::new(|| std::sync::Mutex::new(BTreeMap::new()));
@@ -1354,7 +1336,7 @@ mod tests {
         ));
         assert!(matches!(
             default_local_notification_backend().request_permission(),
-            LocalNotificationPermission::Granted | LocalNotificationPermission::Denied
+            LocalNotificationPermission::NotDetermined | LocalNotificationPermission::Denied
         ));
         #[cfg(any(target_os = "linux", test))]
         {

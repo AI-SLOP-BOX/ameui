@@ -169,7 +169,7 @@ pub fn mpris_properties_changed_args(
         "--session".to_string(),
         "--type=signal".to_string(),
         MPRIS_OBJECT_PATH.to_string(),
-        format!("org.freedesktop.DBus.Properties.PropertiesChanged"),
+        "org.freedesktop.DBus.Properties.PropertiesChanged".to_string(),
         format!("string:{MPRIS_PLAYER_INTERFACE}"),
         dict,
         "array:string:".to_string(),
@@ -214,10 +214,10 @@ impl Mpris2Adapter {
     /// Feeds an incoming D-Bus method call into the command queue.
     pub fn handle_method_call(&self, member: &str, seek_offset: Option<i64>) -> Result<(), String> {
         let command = Mpris2Command::from_member(member, seek_offset)?;
-        if let Ok(mut queue) = self.queue.lock() {
-            if queue.len() < 64 {
-                queue.push_back(command);
-            }
+        if let Ok(mut queue) = self.queue.lock()
+            && queue.len() < 64
+        {
+            queue.push_back(command);
         }
         Ok(())
     }

@@ -113,6 +113,7 @@ pub fn linux_x11_set_desktop_args(window_id: u64, desktop_id: u64) -> Vec<String
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeVirtualDesktopBackend;
 
+#[cfg(target_os = "linux")]
 fn is_wayland_session() -> bool {
     std::env::var("XDG_SESSION_TYPE")
         .map(|v| v.eq_ignore_ascii_case("wayland"))

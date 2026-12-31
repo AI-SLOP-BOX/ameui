@@ -175,6 +175,7 @@ pub fn scheme_mime_type(scheme: &str) -> String {
     format!("x-scheme-handler/{scheme}")
 }
 
+#[cfg(target_os = "linux")]
 fn applications_dir() -> Result<std::path::PathBuf, String> {
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(std::path::PathBuf::from)
@@ -185,6 +186,7 @@ fn applications_dir() -> Result<std::path::PathBuf, String> {
     Ok(data_home.join("applications"))
 }
 
+#[cfg(target_os = "linux")]
 fn linux_write_desktop(desktop_id: &str, content: &str) -> Result<(), String> {
     let dir = applications_dir()?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create applications dir: {e}"))?;
@@ -192,6 +194,7 @@ fn linux_write_desktop(desktop_id: &str, content: &str) -> Result<(), String> {
         .map_err(|e| format!("cannot write desktop entry: {e}"))
 }
 
+#[cfg(target_os = "linux")]
 fn linux_xdg_mime(args: &[String]) -> Result<String, String> {
     let output = super::cli_runner::CliCommand::new("xdg-mime")
         .args(args)
@@ -208,6 +211,7 @@ fn linux_xdg_mime(args: &[String]) -> Result<String, String> {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeFileAssociationBackend;
 
+#[cfg(target_os = "linux")]
 fn default_exec_line() -> Result<String, String> {
     let exe =
         std::env::current_exe().map_err(|_| "cannot resolve current executable".to_string())?;
