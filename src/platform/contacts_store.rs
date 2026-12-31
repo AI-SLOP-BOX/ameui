@@ -82,6 +82,440 @@ impl ContactSummary {
     }
 }
 
+/// Maps a raw `CNAuthorizationStatus` value to [`ContactsAccessStatus`].
+#[must_use]
+pub const fn contacts_status_from_raw(raw: isize) -> ContactsAccessStatus {
+    match raw {
+        0 => ContactsAccessStatus::NotDetermined,
+        1 => ContactsAccessStatus::Restricted,
+        2 => ContactsAccessStatus::Denied,
+        3 => ContactsAccessStatus::Authorized,
+        4 => ContactsAccessStatus::Limited,
+        _ => ContactsAccessStatus::NotDetermined,
+    }
+}
+
+/// Host backend contract for the OS contacts store.
+pub trait ContactsStoreBackend {
+    /// Returns the current contacts authorization state.
+    fn authorization_status(&self) -> ContactsAccessStatus;
+    /// Requests contacts access from the OS, returning the resulting state.
+    fn request_access(&self) -> ContactsAccessStatus;
+    /// Lists contacts matching `query` (empty matches all), bounded by `limit`.
+    fn list_contacts(&self, query: &str, limit: usize) -> Result<Vec<ContactSummary>, String>;
+}
+
+/// Default no-op backend returning no contacts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoopContactsStoreBackend;
+
+impl ContactsStoreBackend for NoopContactsStoreBackend {
+    fn authorization_status(&self) -> ContactsAccessStatus {
+        ContactsAccessStatus::NotDetermined
+    }
+    fn request_access(&self) -> ContactsAccessStatus {
+        ContactsAccessStatus::Denied
+    }
+    fn list_contacts(&self, _query: &str, _limit: usize) -> Result<Vec<ContactSummary>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Native OS contacts backend (`CNContactStore` on Apple platforms,
+/// `ContactsContract` on Android).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeContactsStoreBackend;
+
+impl ContactsStoreBackend for NativeContactsStoreBackend {
+    fn authorization_status(&self) -> ContactsAccessStatus {
+        native_authorization_status()
+    }
+    fn request_access(&self) -> ContactsAccessStatus {
+        native_request_access()
+    }
+    fn list_contacts(&self, query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
+        let limit = limit.clamp(1, 500);
+        native_list_contacts(query.trim(), limit)
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+mod apple {
+    use super::{ContactSummary, ContactsAccessStatus, contacts_status_from_raw};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2_foundation::{NSArray, NSString};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[link(name = "Contacts", kind = "framework")]
+    unsafe extern "C" {}
+
+    pub(super) fn status() -> ContactsAccessStatus {
+        let Some(cls) = AnyClass::get("CNContactStore") else {
+            return ContactsAccessStatus::NotDetermined;
+        };
+        let raw: isize =
+            unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
+        contacts_status_from_raw(raw)
+    }
+
+    pub(super) fn request() -> ContactsAccessStatus {
+        if status() != ContactsAccessStatus::NotDetermined {
+            return status();
+        }
+        let Some(cls) = AnyClass::get("CNContactStore") else {
+            return ContactsAccessStatus::Denied;
+        };
+        let (tx, rx) = mpsc::sync_channel::<bool>(1);
+        let block = block2::RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
+            let _ = tx.send(granted.as_bool());
+        });
+        let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        unsafe {
+            let _: () = objc2::msg_send![
+                cls,
+                requestAccessForEntityType: 0isize,
+                completionHandler: block_ref
+            ];
+        }
+        match rx.recv_timeout(Duration::from_secs(30)) {
+            Ok(true) => ContactsAccessStatus::Authorized,
+            Ok(false) => ContactsAccessStatus::Denied,
+            Err(_) => ContactsAccessStatus::NotDetermined,
+        }
+    }
+
+    fn string_of(obj: *mut AnyObject) -> String {
+        if obj.is_null() {
+            return String::new();
+        }
+        let ptr: *mut NSString = obj.cast();
+        unsafe { (*ptr).to_string() }
+    }
+
+    fn first_labeled_value_string(array: *mut AnyObject) -> Option<String> {
+        if array.is_null() {
+            return None;
+        }
+        let count: usize = unsafe { objc2::msg_send![array, count] };
+        if count == 0 {
+            return None;
+        }
+        let item: *mut AnyObject = unsafe { objc2::msg_send![array, objectAtIndex: 0usize] };
+        if item.is_null() {
+            return None;
+        }
+        let value: *mut AnyObject = unsafe { objc2::msg_send![item, value] };
+        if value.is_null() {
+            return None;
+        }
+        let text = string_of(value);
+        (!text.trim().is_empty()).then_some(text)
+    }
+
+    pub(super) fn list(query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
+        if !status().can_read() {
+            return Ok(Vec::new());
+        }
+        let Some(cls) = AnyClass::get("CNContactStore") else {
+            return Err("CNContactStore is unavailable".to_string());
+        };
+        let store: *mut AnyObject = unsafe { objc2::msg_send![cls, alloc] };
+        let store: *mut AnyObject = unsafe { objc2::msg_send![store, init] };
+        if store.is_null() {
+            return Err("could not create CNContactStore".to_string());
+        }
+        let keys: Vec<Retained<AnyObject>> = [
+            "identifier",
+            "givenName",
+            "familyName",
+            "emailAddresses",
+            "phoneNumbers",
+        ]
+        .iter()
+        .map(|key| unsafe { Retained::cast::<AnyObject>(NSString::from_str(key)) })
+        .collect();
+        let keys_array = NSArray::from_vec(keys);
+        let predicate: *mut AnyObject = if query.is_empty() {
+            let Some(predicate_cls) = AnyClass::get("NSPredicate") else {
+                return Err("NSPredicate is unavailable".to_string());
+            };
+            unsafe { objc2::msg_send![predicate_cls, predicateWithValue: Bool::YES] }
+        } else {
+            let Some(contact_cls) = AnyClass::get("CNContact") else {
+                return Err("CNContact is unavailable".to_string());
+            };
+            let ns_query = NSString::from_str(query);
+            unsafe {
+                objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query]
+            }
+        };
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let result: *mut AnyObject = unsafe {
+            objc2::msg_send![
+                store,
+                unifiedContactsMatchingPredicate: predicate,
+                keysToFetch: &*keys_array,
+                error: &mut error
+            ]
+        };
+        if result.is_null() {
+            return Err("contact query failed".to_string());
+        }
+        let count: usize = unsafe { objc2::msg_send![result, count] };
+        let mut contacts = Vec::new();
+        for index in 0..count.min(limit) {
+            let contact: *mut AnyObject =
+                unsafe { objc2::msg_send![result, objectAtIndex: index] };
+            if contact.is_null() {
+                continue;
+            }
+            let identifier: *mut AnyObject = unsafe { objc2::msg_send![contact, identifier] };
+            let given: *mut AnyObject = unsafe { objc2::msg_send![contact, givenName] };
+            let family: *mut AnyObject = unsafe { objc2::msg_send![contact, familyName] };
+            let display_name = format!("{} {}", string_of(given), string_of(family))
+                .trim()
+                .to_string();
+            if display_name.is_empty() {
+                continue;
+            }
+            let emails: *mut AnyObject = unsafe { objc2::msg_send![contact, emailAddresses] };
+            let phones: *mut AnyObject = unsafe { objc2::msg_send![contact, phoneNumbers] };
+            contacts.push(ContactSummary {
+                id: string_of(identifier),
+                display_name,
+                email: first_labeled_value_string(emails),
+                phone: first_labeled_value_string(phones),
+            });
+        }
+        Ok(contacts)
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn native_authorization_status() -> ContactsAccessStatus {
+    apple::status()
+}
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn native_request_access() -> ContactsAccessStatus {
+    apple::request()
+}
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn native_list_contacts(query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
+    apple::list(query, limit)
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use super::{ContactSummary, ContactsAccessStatus};
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    struct JniError(String);
+    impl std::fmt::Display for JniError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.0)
+        }
+    }
+    impl From<jni::errors::Error> for JniError {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    fn attach<R>(
+        work: impl FnOnce(&mut Env<'_>, &JObject) -> Result<R, JniError>,
+    ) -> Result<R, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_string());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
+            let result = (|| {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                work(env, &activity)
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        })
+        .map_err(|error| error.to_string())
+    }
+
+    fn has_permission(env: &mut Env<'_>, activity: &JObject) -> Result<bool, JniError> {
+        let permission = env.new_string("android.permission.READ_CONTACTS")?;
+        let granted: i32 = env
+            .call_method(
+                activity,
+                jni_str!("checkSelfPermission"),
+                jni_sig!("(Ljava/lang/String;)I"),
+                &[JValue::Object(&permission)],
+            )?
+            .i()?;
+        Ok(granted == 0)
+    }
+
+    pub(super) fn status() -> ContactsAccessStatus {
+        match attach(|env, activity| has_permission(env, activity)) {
+            Ok(true) => ContactsAccessStatus::Authorized,
+            Ok(false) => ContactsAccessStatus::Denied,
+            Err(_) => ContactsAccessStatus::NotDetermined,
+        }
+    }
+
+    pub(super) fn request() -> ContactsAccessStatus {
+        if status() == ContactsAccessStatus::Authorized {
+            return ContactsAccessStatus::Authorized;
+        }
+        let requested = attach(|env, activity| {
+            let permission = env.new_string("android.permission.READ_CONTACTS")?;
+            let args = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+            args.set_element(env, 0, &permission)?;
+            env.call_method(
+                activity,
+                jni_str!("requestPermissions"),
+                jni_sig!("([Ljava/lang/String;I)V"),
+                &[JValue::Object(&args), JValue::Int(0x4A01)],
+            )?;
+            Ok(())
+        });
+        match requested {
+            Ok(()) => ContactsAccessStatus::NotDetermined,
+            Err(_) => ContactsAccessStatus::Denied,
+        }
+    }
+
+    pub(super) fn list(query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
+        if status() != ContactsAccessStatus::Authorized {
+            return Ok(Vec::new());
+        }
+        attach(|env, activity| {
+            let resolver = env
+                .call_method(
+                    activity,
+                    jni_str!("getContentResolver"),
+                    jni_sig!("()Landroid/content/ContentResolver;"),
+                    &[],
+                )?
+                .l()?;
+            let uri_text = env.new_string("content://com.android.contacts/data/phones")?;
+            let uri = env
+                .call_static_method(
+                    jni_str!("android/net/Uri"),
+                    jni_str!("parse"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                    &[JValue::Object(&uri_text)],
+                )?
+                .l()?;
+            let projection = env.new_object_array(3, jni_str!("java/lang/String"), JObject::null())?;
+            for (index, column) in ["contact_id", "display_name", "data1"].iter().enumerate() {
+                let text = env.new_string(column)?;
+                projection.set_element(env, index, &text)?;
+            }
+            let (selection, selection_args) = if query.is_empty() {
+                (JObject::null(), JObject::null())
+            } else {
+                let selection = env.new_string("display_name LIKE ?")?;
+                let args = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+                let pattern = env.new_string(format!("%{query}%"))?;
+                args.set_element(env, 0, &pattern)?;
+                (selection, args)
+            };
+            let cursor = env
+                .call_method(
+                    &resolver,
+                    jni_str!("query"),
+                    jni_sig!("(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;"),
+                    &[
+                        JValue::Object(&uri),
+                        JValue::Object(&projection),
+                        JValue::Object(&selection),
+                        JValue::Object(&selection_args),
+                        JValue::Object(&JObject::null()),
+                    ],
+                )?
+                .l()?;
+            if cursor.is_null() {
+                return Ok(Vec::new());
+            }
+            let mut contacts = Vec::new();
+            let count: i32 = env
+                .call_method(&cursor, jni_str!("getCount"), jni_sig!("()I"), &[])?
+                .i()?;
+            let max = (count.max(0) as usize).min(limit);
+            for _ in 0..max {
+                let has_next: bool = env
+                    .call_method(&cursor, jni_str!("moveToNext"), jni_sig!("()Z"), &[])?
+                    .z()?;
+                if !has_next {
+                    break;
+                }
+                let mut values = [String::new(), String::new(), String::new()];
+                for (index, value) in values.iter_mut().enumerate() {
+                    let column: i32 = index as i32;
+                    let text: JObject = env
+                        .call_method(
+                            &cursor,
+                            jni_str!("getString"),
+                            jni_sig!("(I)Ljava/lang/String;"),
+                            &[JValue::Int(column)],
+                        )?
+                        .l()?;
+                    if !text.is_null() {
+                        let text: &jni::objects::JString = text.as_ref();
+                        *value = env.get_string(text)?.into();
+                    }
+                }
+                let display_name = values[1].trim().to_string();
+                if display_name.is_empty() && values[2].trim().is_empty() {
+                    continue;
+                }
+                contacts.push(ContactSummary {
+                    id: values[0].clone(),
+                    display_name,
+                    email: None,
+                    phone: (!values[2].trim().is_empty()).then(|| values[2].clone()),
+                });
+            }
+            env.call_method(&cursor, jni_str!("close"), jni_sig!("()V"), &[])?;
+            Ok(contacts)
+        })
+    }
+}
+
+#[cfg(target_os = "android")]
+fn native_authorization_status() -> ContactsAccessStatus {
+    android::status()
+}
+#[cfg(target_os = "android")]
+fn native_request_access() -> ContactsAccessStatus {
+    android::request()
+}
+#[cfg(target_os = "android")]
+fn native_list_contacts(query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
+    android::list(query, limit)
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
+fn native_authorization_status() -> ContactsAccessStatus {
+    ContactsAccessStatus::NotDetermined
+}
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
+fn native_request_access() -> ContactsAccessStatus {
+    ContactsAccessStatus::Denied
+}
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
+fn native_list_contacts(_query: &str, _limit: usize) -> Result<Vec<ContactSummary>, String> {
+    Err("contacts store is not supported on this platform".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +548,40 @@ mod tests {
         assert!(empty.matches_query("   "));
         assert_eq!(empty.primary_contact(), None);
         assert!(!empty.has_reachability());
+    }
+
+    #[test]
+    fn maps_native_status_and_handles_denied_or_empty_results() {
+        assert_eq!(contacts_status_from_raw(0), ContactsAccessStatus::NotDetermined);
+        assert_eq!(contacts_status_from_raw(1), ContactsAccessStatus::Restricted);
+        assert_eq!(contacts_status_from_raw(2), ContactsAccessStatus::Denied);
+        assert_eq!(contacts_status_from_raw(3), ContactsAccessStatus::Authorized);
+        assert_eq!(contacts_status_from_raw(4), ContactsAccessStatus::Limited);
+        assert_eq!(contacts_status_from_raw(99), ContactsAccessStatus::NotDetermined);
+
+        struct Stub;
+        impl ContactsStoreBackend for Stub {
+            fn authorization_status(&self) -> ContactsAccessStatus {
+                ContactsAccessStatus::Denied
+            }
+            fn request_access(&self) -> ContactsAccessStatus {
+                ContactsAccessStatus::Denied
+            }
+            fn list_contacts(&self, _q: &str, _l: usize) -> Result<Vec<ContactSummary>, String> {
+                Ok(Vec::new())
+            }
+        }
+        assert_eq!(
+            NoopContactsStoreBackend.authorization_status(),
+            ContactsAccessStatus::NotDetermined
+        );
+        assert_eq!(
+            NoopContactsStoreBackend.request_access(),
+            ContactsAccessStatus::Denied
+        );
+        assert!(Stub.list_contacts("ada", 10).unwrap().is_empty());
+        let _ = NativeContactsStoreBackend.authorization_status();
+        #[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
+        assert!(NativeContactsStoreBackend.list_contacts("", 5).is_err());
     }
 }

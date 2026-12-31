@@ -118,6 +118,7 @@ objc2-user-notifications = { version = "0.2.2", features = [
     "block2",
     "UNUserNotificationCenter",
 ] }
+objc2-core-location = { version = "0.2.2", features = ["CLLocation", "CLLocationManager"] }
 objc2-ui-kit = { version = "0.2.2", features = [
     "block2",
     "UIActivity",
@@ -148,8 +149,9 @@ objc2-ui-kit = { version = "0.2.2", features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.5.1"
 objc2 = "0.5.2"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSLocale", "NSString", "NSThread"] }
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSFileManager", "NSGeometry", "NSLocale", "NSString", "NSThread", "NSURL"] }
 objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSDockTile", "NSDocumentController", "NSHapticFeedback", "NSEvent", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "block2"] }
+core-foundation = "0.9"
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-native-activity"] }
@@ -185,6 +187,7 @@ web-sys = { version = "0.3", features = [
     "Window", "Document", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement",
     "EventTarget", "Event", "FileList", "File", "DomException",
     "ResizeObserver", "ResizeObserverEntry",
+    "Storage",
     "console",
 ] }
 

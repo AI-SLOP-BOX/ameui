@@ -13,11 +13,8 @@ pub trait RevealFileBackend {
 pub struct NoopRevealFileBackend;
 
 impl RevealFileBackend for NoopRevealFileBackend {
-    fn reveal(&self, path: &Path) -> Result<(), String> {
-        Err(format!(
-            "reveal_in_file_manager is not connected on this platform: {}",
-            path.display()
-        ))
+    fn reveal(&self, _path: &Path) -> Result<(), String> {
+        Err("reveal_in_file_manager is not connected on this platform".to_string())
     }
 }
 
@@ -48,8 +45,13 @@ pub fn reveal_command_for_target(path: &Path, os: &str) -> Option<(&'static str,
                 Some(_) => Path::new("."),
                 None => path,
             };
-            let fallback = parent.to_str()?.to_owned();
-            Some((LINUX_XDG_OPEN, vec!["--".to_string(), fallback]))
+            let fallback = parent.to_str()?;
+            let arg = if fallback.starts_with('-') && !Path::new(fallback).is_absolute() {
+                format!("./{fallback}")
+            } else {
+                fallback.to_owned()
+            };
+            Some((LINUX_XDG_OPEN, vec![arg]))
         }
         _ => None,
     }
@@ -71,12 +73,71 @@ pub fn reveal_in_file_manager_with(
     backend.reveal(path)
 }
 
+fn file_uri_for_path(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    let mut encoded = String::from("file://");
+    if !text.starts_with('/') {
+        encoded.push('/');
+    }
+    for byte in text.bytes() {
+        let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
+        if keep {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(encoded)
+}
+
+/// Builds `dbus-send` arguments for `org.freedesktop.FileManager1.ShowItems`.
+#[must_use]
+pub fn file_manager_show_items_args(uri: &str) -> Vec<String> {
+    vec![
+        "--session".to_string(),
+        "--dest=org.freedesktop.FileManager1".to_string(),
+        "--type=method_call".to_string(),
+        "/org/freedesktop/FileManager1".to_string(),
+        "org.freedesktop.FileManager1.ShowItems".to_string(),
+        format!("array:string:{uri}"),
+        "string:".to_string(),
+    ]
+}
+
+/// Native OS file-manager reveal backend.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeRevealFileBackend;
+
+impl RevealFileBackend for NativeRevealFileBackend {
+    fn reveal(&self, path: &Path) -> Result<(), String> {
+        let (program, args) = reveal_command(path)
+            .ok_or_else(|| "reveal_in_file_manager is not supported for this path".to_string())?;
+        #[cfg(target_os = "linux")]
+        {
+            if let Some(uri) = file_uri_for_path(path)
+                && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
+            {
+                let mut command =
+                    super::cli_runner::CliCommand::new("dbus-send");
+                command.args(file_manager_show_items_args(&uri));
+                command.timeout(std::time::Duration::from_secs(3));
+                if command.run().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+        let mut command = super::cli_runner::CliCommand::new(program);
+        command.args(args);
+        command
+            .run()
+            .map(|_| ())
+            .map_err(|_| "could not reveal the path in the file manager".to_string())
+    }
+}
+
 /// Highlights `path` inside the OS file manager using the default platform backend.
-///
-/// Currently returns an error until native macOS (`open -R`), Windows (`explorer /select,`),
-/// and Linux (`org.freedesktop.FileManager1.ShowItems`) backends are linked.
 pub fn reveal_in_file_manager(path: &Path) -> Result<(), String> {
-    reveal_in_file_manager_with(path, &NoopRevealFileBackend)
+    reveal_in_file_manager_with(path, &NativeRevealFileBackend)
 }
 
 #[cfg(test)]
@@ -116,23 +177,13 @@ mod tests {
         );
 
         let linux = reveal_command_for_target(Path::new("/tmp/dir/a.txt"), "linux").unwrap();
-        assert_eq!(
-            linux,
-            (
-                LINUX_XDG_OPEN,
-                vec!["--".to_string(), "/tmp/dir".to_string()]
-            )
-        );
+        assert_eq!(linux, (LINUX_XDG_OPEN, vec!["/tmp/dir".to_string()]));
         let linux_relative = reveal_command_for_target(Path::new("a.txt"), "linux").unwrap();
-        assert_eq!(
-            linux_relative,
-            (LINUX_XDG_OPEN, vec!["--".to_string(), ".".to_string()])
-        );
+        assert_eq!(linux_relative, (LINUX_XDG_OPEN, vec![".".to_string()]));
         let linux_root = reveal_command_for_target(Path::new("/"), "linux").unwrap();
-        assert_eq!(
-            linux_root,
-            (LINUX_XDG_OPEN, vec!["--".to_string(), "/".to_string()])
-        );
+        assert_eq!(linux_root, (LINUX_XDG_OPEN, vec!["/".to_string()]));
+        let linux_dashed = reveal_command_for_target(Path::new("-dir/a.txt"), "linux").unwrap();
+        assert_eq!(linux_dashed, (LINUX_XDG_OPEN, vec!["./-dir".to_string()]));
 
         let dashed = reveal_command_for_target(Path::new("-dash.txt"), "macos").unwrap();
         assert_eq!(dashed.1[1], "--");
@@ -147,7 +198,15 @@ mod tests {
         }
 
         assert!(reveal_in_file_manager(Path::new("")).is_err());
-        assert!(reveal_in_file_manager(Path::new("/tmp/a.txt")).is_err());
+        let noop_error = reveal_in_file_manager_with(
+            Path::new("/tmp/a.txt"),
+            &NoopRevealFileBackend,
+        )
+        .unwrap_err();
+        assert!(!noop_error.contains("/tmp/a.txt"));
+        let args = file_manager_show_items_args("file:///tmp/a%20b.txt");
+        assert!(args.iter().any(|arg| arg.contains("FileManager1.ShowItems")));
+        assert!(args.iter().any(|arg| arg.contains("a%20b.txt")));
 
         let backend = RecordingRevealBackend(RefCell::new(Vec::new()));
         reveal_in_file_manager_with(Path::new("/tmp/a.txt"), &backend).unwrap();

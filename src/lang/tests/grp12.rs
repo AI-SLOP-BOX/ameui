@@ -513,3 +513,67 @@ fn sanitize_binding_const_ident_avoids_duplicate_names_across_slots() {
     assert_ne!(c, "FOO");
     assert_eq!(used.len(), 3);
 }
+
+#[test]
+fn surface_supports_backdrop_blur_gradient_and_swipe_dismiss() {
+    let source = r#"
+app GlassSurface {
+  window { title: "Glass" size: 360, 640 min_size: 320, 480 }
+  theme dark;
+  action close_search;
+  view {
+    Surface(
+      background: "linear_gradient(135deg, #0A84FF, #30D158)",
+      backdrop_blur: 20,
+      on_swipe_down: close_search
+    ) {
+      Text("Floating")
+    }
+  }
+}
+"#;
+    let runtime = compile("glass_surface.ame", source).expect("glass surface compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+
+    fn find_node<'a>(
+        node: &'a crate::view::ViewNode,
+        predicate: &impl Fn(&crate::view::ViewNode) -> bool,
+    ) -> Option<&'a crate::view::ViewNode> {
+        if predicate(node) {
+            return Some(node);
+        }
+        node.children.iter().find_map(|child| find_node(child, predicate))
+    }
+
+    assert!(find_node(&tree.root, &|node| matches!(
+        node.kind,
+        crate::view::ViewKind::BackdropBlur { radius: 20 }
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::CardStyled {
+            background_color: Some(color),
+            ..
+        } if color.starts_with("linear_gradient(")
+    ))
+    .is_some());
+    assert!(find_node(&tree.root, &|node| matches!(
+        &node.kind,
+        crate::view::ViewKind::BottomSheetPanel {
+            dismiss_action_id: Some(action)
+        } if action == "close_search"
+    ))
+    .is_some());
+
+    let radial = crate::view::parse_background_gradient_css(
+        "radial_gradient(#112233, #445566)",
+    )
+    .expect("radial gradient parses");
+    assert!(matches!(
+        radial,
+        crate::view::BackgroundGradient::Radial { stops } if stops.len() == 2
+    ));
+    assert!(crate::view::parse_background_gradient_css("linear_gradient(#112233)")
+        .is_none());
+}

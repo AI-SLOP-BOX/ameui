@@ -271,7 +271,12 @@ impl Parser {
                 self.expect_symbol(':')?;
                 let id = self.take_ident("bottom sheet Bool binding")?;
                 self.expect_symbol(',')?;
-                self.expect_keyword("on_close")?;
+                let close_option = self.take_ident("bottom sheet close option")?;
+                if close_option != "on_close" && close_option != "on_swipe_down" {
+                    return Err(self.error_here(
+                        "BottomSheet requires `on_close` or `on_swipe_down` action",
+                    ));
+                }
                 self.expect_symbol(':')?;
                 let dismiss_action = self.take_ident("bottom sheet close action")?;
                 self.expect_symbol(')')?;
