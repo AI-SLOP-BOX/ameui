@@ -47,6 +47,7 @@ impl WidgetRenderer {
                 loading,
                 press_scale,
                 custom_radius,
+                custom_padding,
                 custom_background,
                 custom_border,
                 custom_text_color,
@@ -431,9 +432,10 @@ impl WidgetRenderer {
                     && !rating_preview;
                 // REQ-419: ellipsize the label to the button's (possibly
                 // parent-clamped) width so it never paints over a neighbor.
+                let fit_inset = custom_padding.unwrap_or(16.0);
                 let fitted_label = self.fit_text_with_overflow(
                     preview_label,
-                    (bounds.size.width - 16.0).max(1.0),
+                    (bounds.size.width - fit_inset).max(1.0),
                     font_size,
                     crate::view::TextOverflow::Ellipsis,
                 );
