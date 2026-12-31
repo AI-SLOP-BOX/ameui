@@ -19,6 +19,11 @@ pub struct SceneMapping {
     pub space: CoordSpace,
     /// Normalized-domain window projected onto the real viewport width.
     pub view: ViewportTransform,
+    /// World-value range of the full axis-aligned visible viewport bounds.
+    /// For an axis-aligned camera this equals the mapped window; for a rotated
+    /// camera it is wider than the centerline window, so culling never drops
+    /// items that are visible off the centerline.
+    pub cull_range: ValueRange,
 }
 
 impl SceneMapping {
@@ -39,9 +44,14 @@ impl SceneMapping {
         } else {
             (0.0, size.x.max(1.0))
         };
+        let bounds = camera.visible_world_bounds();
+        let (bx0, bx1) = (bounds.0.x.min(bounds.1.x), bounds.0.x.max(bounds.1.x));
+        let cull_min = if bx0.is_finite() { bx0.min(min) } else { min };
+        let cull_max = if bx1.is_finite() { bx1.max(max) } else { max };
         Self {
             space: CoordSpace::linear(min, max),
             view: ViewportTransform::new(size.x),
+            cull_range: ValueRange::new(cull_min, cull_max),
         }
     }
 
@@ -67,6 +77,7 @@ impl SceneMapping {
         Self {
             space: CoordSpace::linear(min, max),
             view: ViewportTransform::new(f64::from(vw)),
+            cull_range: ValueRange::new(min, max),
         }
     }
 
@@ -88,7 +99,7 @@ impl SceneMapping {
 
 /// Items whose world span intersects the camera's visible range, in draw order.
 pub fn visible_scene_items<'a, T: Span>(items: &'a [T], mapping: &SceneMapping) -> Vec<&'a T> {
-    canvas_basis::visible_items(items, mapping.visible_range())
+    canvas_basis::visible_items(items, mapping.cull_range)
 }
 
 /// Topmost item under a real screen-x pixel, resolved by `canvas_basis::hit_test`.
@@ -364,6 +375,31 @@ mod tests {
             range.end,
             transform.screen_to_world(Point2::new(800.0, 200.0)).x,
             "rotated visible right",
+        );
+    }
+
+    /// A rotated camera sees world-x values beyond the horizontal centerline
+    /// window (the viewport corners). Culling must use the full visible bounds
+    /// so items that are visible off the centerline are not dropped.
+    #[test]
+    fn rotated_camera_culls_against_the_full_visible_bounds() {
+        let transform = Camera2D::default()
+            .with_rotation(std::f64::consts::FRAC_PI_4)
+            .transform(800.0, 400.0);
+        let mapping = SceneMapping::from_camera(transform);
+        let items = [CanvasItem::new(1_u64, 300.0, 420.0, ())];
+        assert!(
+            mapping.visible_range().end < 420.0,
+            "the centerline window is narrower than the corner-reaching visible bounds"
+        );
+        assert_eq!(visible_scene_items(&items, &mapping).len(), 1);
+        assert_eq!(transform.visible_scene_items(&items).len(), 1);
+        close(
+            mapping.value_at_screen_x(120.0),
+            transform
+                .screen_to_world(Point2::new(120.0, 200.0))
+                .x,
+            "centerline mapping stays exact after widening the cull range",
         );
     }
 

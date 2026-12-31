@@ -1,5 +1,42 @@
 use super::*;
 
+/// Physical decode size for a display box, clamped to the decoder's hard caps.
+/// Oversized boxes (large layouts, high-DPI scale factors) shrink the decode
+/// instead of returning an error that aborts the frame; the paint transform
+/// stretches the decoded pixels back across the full logical box.
+fn capped_pixel_size(draw_w: f32, draw_h: f32, scale: f32) -> (u32, u32) {
+    let axis = |value: f32| -> u32 {
+        let px = f64::from(value) * f64::from(scale);
+        if !px.is_finite() || px >= f64::from(u32::MAX) {
+            u32::MAX
+        } else {
+            (px.ceil() as u32).max(1)
+        }
+    };
+    crate::memory_budget::capped_decode_size(
+        (axis(draw_w), axis(draw_h)),
+        crate::image::MAX_DIMENSION,
+        crate::image::MAX_PIXELS,
+    )
+}
+
+/// Places a decoded `pixel_width x pixel_height` image over the logical
+/// `draw_w x draw_h` box at `(x, y)`.
+fn raster_transform(
+    x: f32,
+    y: f32,
+    draw_w: f32,
+    draw_h: f32,
+    pixel_width: u32,
+    pixel_height: u32,
+) -> Affine {
+    Affine::translate((f64::from(x), f64::from(y)))
+        * Affine::scale_non_uniform(
+            f64::from(draw_w) / f64::from(pixel_width),
+            f64::from(draw_h) / f64::from(pixel_height),
+        )
+}
+
 pub(super) struct ImagePaintArgs<'a> {
     pub(super) scene: &'a mut Scene,
     pub(super) node: &'a ViewNode,
@@ -77,8 +114,14 @@ impl WidgetRenderer {
                         );
                     }
                     crate::svg::SvgVectorOrRaster::Raster(image) => {
-                        let transform = Affine::translate((f64::from(x), f64::from(y)))
-                            * Affine::scale(1.0 / f64::from(scale));
+                        let transform = raster_transform(
+                            x,
+                            y,
+                            draw_w,
+                            draw_h,
+                            image.width,
+                            image.height,
+                        );
                         scene.draw_image(
                             &ImageBrush::new(image)
                                 .with_quality(vello::peniko::ImageQuality::Medium),
@@ -129,8 +172,7 @@ impl WidgetRenderer {
                 let clipped = bounds.size.width < requested_w || bounds.size.height < requested_h;
                 let draw_w = requested_w.min(bounds.size.width).max(1.0);
                 let draw_h = requested_h.min(bounds.size.height).max(1.0);
-                let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
-                let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
+                let (pixel_width, pixel_height) = capped_pixel_size(draw_w, draw_h, scale);
                 let animated = self.image_decoder.decode_animated_frame(
                     source,
                     pixel_width,
@@ -148,8 +190,7 @@ impl WidgetRenderer {
                     Some(color) => tinted_image(&image, color),
                     None => image,
                 };
-                let transform = Affine::translate((f64::from(x), f64::from(y)))
-                    * Affine::scale(1.0 / f64::from(scale));
+                let transform = raster_transform(x, y, draw_w, draw_h, pixel_width, pixel_height);
                 let radius = corner_radius.unwrap_or(0.0).max(0.0);
                 if clipped || radius > 0.0 {
                     let rect = vello::kurbo::Rect::new(
@@ -202,8 +243,7 @@ impl WidgetRenderer {
                 };
                 match assets.get(&key) {
                     Some(Ok(asset)) => {
-                        let pixel_width = ((draw_w * scale).ceil() as u32).max(1);
-                        let pixel_height = ((draw_h * scale).ceil() as u32).max(1);
+                        let (pixel_width, pixel_height) = capped_pixel_size(draw_w, draw_h, scale);
                         let render_key = AssetRenderKey {
                             asset: key,
                             width: pixel_width,
@@ -230,8 +270,14 @@ impl WidgetRenderer {
                             ) {
                                 Ok(Some(image)) => {
                                     self.active_animated_images = true;
-                                    let transform = Affine::translate((f64::from(x), f64::from(y)))
-                                        * Affine::scale(1.0 / f64::from(scale));
+                                    let transform = raster_transform(
+                                        x,
+                                        y,
+                                        draw_w,
+                                        draw_h,
+                                        pixel_width,
+                                        pixel_height,
+                                    );
                                     if clipped {
                                         let clip_rect = vello::kurbo::Rect::new(
                                             f64::from(x),
@@ -273,8 +319,14 @@ impl WidgetRenderer {
                             self.asset_image_order
                                 .retain(|existing| existing != &render_key);
                             self.asset_image_order.push_back(render_key.clone());
-                            let transform = Affine::translate((f64::from(x), f64::from(y)))
-                                * Affine::scale(1.0 / f64::from(scale));
+                            let transform = raster_transform(
+                                x,
+                                y,
+                                draw_w,
+                                draw_h,
+                                pixel_width,
+                                pixel_height,
+                            );
                             if clipped {
                                 let clip_rect = vello::kurbo::Rect::new(
                                     f64::from(x),
@@ -412,6 +464,64 @@ fn tinted_image(image: &ImageData, tint: [u8; 4]) -> ImageData {
 #[cfg(test)]
 mod tests {
     use super::parse_image_tint;
+
+    fn one_pixel_png_uri() -> String {
+        use base64::Engine as _;
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            1,
+            1,
+            image::Rgba([255, 0, 0, 255]),
+        ))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .expect("encode png");
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+        )
+    }
+
+    struct WideImageApp {
+        source: String,
+    }
+
+    impl crate::app::App for WideImageApp {
+        fn view(&mut self) -> crate::view::View {
+            crate::view::View::Image {
+                source: self.source.clone(),
+                width: 2049,
+                height: 4,
+                fit: crate::view::ImageFit::Contain,
+                corner_radius: None,
+                tint: None,
+            }
+        }
+
+        fn full_bleed_layout(&self) -> bool {
+            true
+        }
+    }
+
+    /// A 2049px-wide image decoded at scale factor 2 needs 4098 physical
+    /// pixels, one past the 4096 decode cap. The painter must clamp the decode
+    /// and stretch it over the logical box rather than failing the whole frame.
+    #[test]
+    fn wide_image_view_paints_instead_of_aborting_the_frame() {
+        let mut harness = crate::testing::UiTestHarness::new_with_scale_factor(
+            WideImageApp {
+                source: one_pixel_png_uri(),
+            },
+            crate::app::Viewport {
+                width: 2100,
+                height: 4,
+            },
+            2.0,
+        )
+        .expect("harness");
+        harness
+            .capture_snapshot()
+            .expect("a 2049px image at 2x must paint");
+    }
 
     #[test]
     fn non_ascii_tint_is_rejected_without_panicking() {
