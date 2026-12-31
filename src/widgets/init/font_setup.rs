@@ -7,6 +7,8 @@ impl WidgetRenderer {
         if self.font_family != new_font {
             self.font_family = new_font;
             self.text_measurements.clear();
+            self.virtual_row_heights.clear();
+            self.virtual_item_widths.clear();
             self.text_measurement_order.clear();
             self.text_measurement_cache_bytes = 0;
             self.text_buffers.clear();
@@ -23,6 +25,8 @@ impl WidgetRenderer {
         if self.font_profile != profile {
             self.font_profile = profile;
             self.text_measurements.clear();
+            self.virtual_row_heights.clear();
+            self.virtual_item_widths.clear();
             self.text_measurement_order.clear();
             self.text_measurement_cache_bytes = 0;
             self.text_buffers.clear();
@@ -49,6 +53,8 @@ impl WidgetRenderer {
             return Err("font data contains no readable font faces".to_owned());
         }
         self.text_measurements.clear();
+        self.virtual_row_heights.clear();
+        self.virtual_item_widths.clear();
         self.text_measurement_order.clear();
         self.text_measurement_cache_bytes = 0;
         self.text_buffers.clear();
