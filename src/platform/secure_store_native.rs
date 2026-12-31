@@ -279,6 +279,7 @@ mod macos_keychain {
 
 #[cfg(target_os = "windows")]
 mod windows_credential {
+    use super::windows_credential_target;
 
     fn run_script(script: &str, secret: Option<&str>) -> Result<std::process::Output, String> {
         let mut command = super::super::cli_runner::powershell_command(script);
