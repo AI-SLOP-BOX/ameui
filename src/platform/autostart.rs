@@ -158,6 +158,14 @@ pub fn linux_desktop_entry(app_id: &str, program: &str, args: &[String]) -> Resu
     ))
 }
 
+/// Atomically replaces an autostart entry so a crash or concurrent launch
+/// cannot observe a truncated `.desktop` file or LaunchAgent plist.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn write_autostart_file(path: &std::path::Path, content: &str, what: &str) -> Result<(), String> {
+    crate::atomic_file::write_file_atomic(path, content.as_bytes())
+        .map_err(|e| format!("cannot write {what}: {e}"))
+}
+
 /// Path of the XDG autostart entry under `config_home`.
 #[must_use]
 pub fn linux_autostart_path(config_home: &std::path::Path, app_id: &str) -> PathBuf {
@@ -236,7 +244,7 @@ impl AutostartBackend for NativeAutostartBackend {
                     .map_err(|e| format!("cannot create autostart directory: {e}"))?;
             }
             let entry = linux_desktop_entry(app_id, &exe, args)?;
-            std::fs::write(&path, entry).map_err(|e| format!("cannot write autostart entry: {e}"))
+            write_autostart_file(&path, &entry, "autostart entry")
         }
         #[cfg(target_os = "macos")]
         {
@@ -249,7 +257,7 @@ impl AutostartBackend for NativeAutostartBackend {
                     .map_err(|e| format!("cannot create LaunchAgents directory: {e}"))?;
             }
             let plist = macos_launch_agent_plist(app_id, &exe, args)?;
-            std::fs::write(&path, plist).map_err(|e| format!("cannot write LaunchAgent plist: {e}"))
+            write_autostart_file(&path, &plist, "LaunchAgent plist")
         }
         #[cfg(target_os = "windows")]
         {
@@ -357,6 +365,43 @@ mod tests {
         assert!(escaped.contains("/tmp/a&amp;b"));
         assert!(linux_desktop_entry("bad/id", "/opt/app", &[]).is_err());
         assert!(desktop_exec_quote("a%b").contains("%%"));
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn autostart_entries_are_replaced_atomically() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-autostart-atomic-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.desktop");
+        write_autostart_file(&path, "[Desktop Entry]\n", "autostart entry").unwrap();
+        write_autostart_file(&path, "[Desktop Entry]\nExec=app\n", "autostart entry").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "[Desktop Entry]\nExec=app\n"
+        );
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 1, "atomic write must not leave temp files");
+
+        #[cfg(unix)]
+        {
+            let real = dir.join("real.desktop");
+            std::fs::write(&real, "keep").unwrap();
+            let link = dir.join("link.desktop");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert!(write_autostart_file(&link, "replace", "autostart entry").is_err());
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), "keep");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
