@@ -182,3 +182,42 @@ fn interrupted_and_reversed_renderer_transitions_stay_continuous() {
     );
     assert!(!renderer.has_active_animations());
 }
+
+#[test]
+fn reduced_motion_snaps_property_transitions_and_clears_active_state() {
+    let identity = crate::view::NodePath::default();
+    let start = Instant::now();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_animation_time_override(Some(start));
+
+    renderer.transition_property(
+        &identity,
+        TransitionProperty::PositionX,
+        PropertyValue::Number(0.0),
+        PropertyValue::Number(100.0),
+        200,
+        Ease::Linear,
+    );
+    assert!(renderer.has_active_animations());
+
+    renderer.set_reduced_motion(true);
+    assert!(
+        !renderer.has_active_animations(),
+        "turning on reduced motion must cancel in-flight transitions immediately"
+    );
+
+    renderer.transition_property(
+        &identity,
+        TransitionProperty::PositionX,
+        PropertyValue::Number(0.0),
+        PropertyValue::Number(100.0),
+        200,
+        Ease::Linear,
+    );
+    assert_eq!(
+        renderer.sample_property_transition(&identity, TransitionProperty::PositionX),
+        Some(PropertyValue::Number(100.0)),
+        "reduced motion must jump straight to the destination"
+    );
+    assert!(!renderer.has_active_animations());
+}

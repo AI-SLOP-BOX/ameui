@@ -110,7 +110,7 @@ impl WidgetRenderer {
             // Keep the settled tween as the baseline so the next target change
             // animates from `target` instead of snapping (#1482).
             tween.from = target;
-            tween.spring_settled = true;
+            tween.pin_spring_to_target(target);
             return target;
         }
         tween.sample(now)
@@ -260,6 +260,12 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn has_active_animations(&self) -> bool {
+        if !self.global_toasts.is_empty() {
+            return true;
+        }
+        if self.reduced_motion {
+            return false;
+        }
         // REQ-456: an in-flight caret glide needs continuous repaints in a
         // native window, otherwise the scene-cache fast path can replay a
         // stale frame between redraw requests. REQ-445: same for the tab
@@ -267,11 +273,10 @@ impl WidgetRenderer {
         self.caret_motion_is_active()
             || self.tab_indicator_motion_is_active()
             || self.property_transitions_active()
-            || (!self.reduced_motion
-                && (self.presence_records_active() || self.reentry_records_active()))
-            || !self.global_toasts.is_empty()
-            || (!self.reduced_motion
-                && (self.active_animated_images || self.active_time_animations.get()))
+            || self.presence_records_active()
+            || self.reentry_records_active()
+            || self.active_animated_images
+            || self.active_time_animations.get()
             || self
                 .split_pane_tweens
                 .values()
@@ -281,14 +286,9 @@ impl WidgetRenderer {
                 .chain(self.control_hover_tweens.values())
                 .chain(self.control_press_tweens.values())
                 .chain(self.control_value_tweens.values())
-                .any(|tween| tween.spring.is_some() || tween.from != tween.target)
-            || self
-                .frame_tweens
-                .values()
-                .any(|tween| tween.spring.is_some() || tween.from != tween.target)
-            || (!self.reduced_motion
-                && self.layout_motion_enabled
-                && !self.layout_motion_tweens.is_empty())
+                .any(SplitPaneTween::is_animating)
+            || self.frame_tweens.values().any(FrameTween::is_animating)
+            || (self.layout_motion_enabled && !self.layout_motion_tweens.is_empty())
     }
 
     pub(crate) fn sample_opacity(
@@ -360,7 +360,10 @@ impl WidgetRenderer {
             return target;
         };
         if tween.is_finished(now) {
-            self.frame_tweens.remove(identity);
+            // Retain the baseline, matching scalar tweens, so a later change
+            // starts from this settled value instead of snapping.
+            tween.from = target;
+            tween.pin_springs_to_target();
             target
         } else {
             tween.sample(now)
@@ -464,5 +467,72 @@ mod baseline_retention_tests {
             t0 + Duration::from_millis(500),
         );
         assert_eq!(reversed, 1.0);
+    }
+
+    fn spring_spec() -> crate::view::AnimationSpec {
+        crate::view::AnimationSpec::new(
+            200,
+            crate::view::Easing::SpringPhysics {
+                stiffness: 180,
+                damping: 22,
+                mass_milli: 1000,
+            },
+        )
+    }
+
+    #[test]
+    fn settled_spring_tween_does_not_keep_the_redraw_loop_alive() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = crate::view::NodePath::default();
+        let spec = spring_spec();
+        let t0 = Instant::now();
+        renderer.set_animation_time_override(Some(t0));
+        let _ = renderer.sample_opacity(&identity, 1.0, Some(spec.clone()));
+        let _ = renderer.sample_opacity(&identity, 0.0, Some(spec.clone()));
+        renderer.set_animation_time_override(Some(t0 + Duration::from_millis(16)));
+        let _ = renderer.sample_opacity(&identity, 0.0, Some(spec.clone()));
+        assert!(renderer.has_active_animations());
+
+        renderer.set_animation_time_override(Some(t0 + Duration::from_secs(5)));
+        let _ = renderer.sample_opacity(&identity, 0.0, Some(spec));
+        assert!(
+            !renderer.has_active_animations(),
+            "a retained settled spring tween must stop requesting frames"
+        );
+    }
+
+    #[test]
+    fn settled_frame_tween_retains_baseline_for_next_change() {
+        let mut renderer = WidgetRenderer::new();
+        let identity = crate::view::NodePath::default();
+        let animation = crate::view::AnimationSpec::new(100, crate::view::Easing::Linear);
+        let t0 = Instant::now();
+        renderer.set_animation_time_override(Some(t0));
+        let _ = renderer.sample_frame(&identity, [Some(100.0), None], Some(animation.clone()));
+
+        renderer.set_animation_time_override(Some(t0 + Duration::from_millis(10)));
+        assert_eq!(
+            renderer.sample_frame(&identity, [Some(200.0), None], Some(animation.clone())),
+            [Some(100.0), None]
+        );
+        renderer.set_animation_time_override(Some(t0 + Duration::from_millis(60)));
+        assert_eq!(
+            renderer.sample_frame(&identity, [Some(200.0), None], Some(animation.clone())),
+            [Some(150.0), None]
+        );
+        renderer.set_animation_time_override(Some(t0 + Duration::from_millis(120)));
+        assert_eq!(
+            renderer.sample_frame(&identity, [Some(200.0), None], Some(animation.clone())),
+            [Some(200.0), None]
+        );
+        assert!(!renderer.has_active_animations());
+
+        renderer.set_animation_time_override(Some(t0 + Duration::from_millis(130)));
+        assert_eq!(
+            renderer.sample_frame(&identity, [Some(300.0), None], Some(animation)),
+            [Some(200.0), None],
+            "the next frame-size change must animate from the retained baseline"
+        );
+        assert!(renderer.has_active_animations());
     }
 }

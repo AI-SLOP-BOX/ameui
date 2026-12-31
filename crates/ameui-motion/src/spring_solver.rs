@@ -36,20 +36,29 @@ impl Spring1D {
         let velocity = finite_or(self.velocity, 0.0);
         let stiffness = finite_or(self.stiffness, 1.0).max(1.0);
         let damping = finite_or(self.damping, 0.1).max(0.1);
-        let dt = dt_sec.min(0.05);
-        let force = -stiffness * (value - target) - damping * velocity;
-        let next_velocity = velocity + force * dt;
-        let next_value = value + next_velocity * dt;
+        let mut value = value;
+        let mut velocity = velocity;
+        // Cap salvage work for absurd frame deltas; a spring has long settled.
+        let mut remaining = dt_sec.min(2.0);
+        while remaining > 0.0 {
+            let dt = remaining.min(0.05);
+            let force = -stiffness * (value - target) - damping * velocity;
+            let next_velocity = velocity + force * dt;
+            let next_value = value + next_velocity * dt;
+            if !next_velocity.is_finite() || !next_value.is_finite() {
+                velocity = 0.0;
+                value = target;
+                break;
+            }
+            velocity = next_velocity;
+            value = next_value;
+            remaining -= dt;
+        }
         self.target = target;
         self.stiffness = stiffness;
         self.damping = damping;
-        if next_velocity.is_finite() && next_value.is_finite() {
-            self.velocity = next_velocity;
-            self.value = next_value;
-        } else {
-            self.velocity = 0.0;
-            self.value = target;
-        }
+        self.velocity = velocity;
+        self.value = value;
     }
 
     pub fn is_settled(&self, epsilon: f32) -> bool {
@@ -251,6 +260,24 @@ impl AnalyticSpring1D {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spring1d_large_dt_is_integrated_in_substeps() {
+        let mut jumped = Spring1D::new(0.0, 220.0, 28.0);
+        jumped.target = 100.0;
+        jumped.step(1.0);
+
+        let mut stepped = Spring1D::new(0.0, 220.0, 28.0);
+        stepped.target = 100.0;
+        for _ in 0..20 {
+            stepped.step(0.05);
+        }
+        assert!(
+            (jumped.value - stepped.value).abs() < 1e-4,
+            "large dt must not be truncated to a single 50ms step"
+        );
+        assert!((jumped.value - 100.0).abs() < 1.0);
+    }
 
     #[test]
     fn spring2d_converges_to_target() {

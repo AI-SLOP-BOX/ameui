@@ -77,8 +77,8 @@ impl WidgetSpring {
         }
     }
 
-    /// Advances the spring by `dt_secs` (clamped to `<= 0.05s`).
-    /// Returns `true` if another frame redraw is needed.
+    /// Advances the spring by `dt_secs`, integrating large steps in stable
+    /// substeps. Returns `true` if another frame redraw is needed.
     pub fn step(&mut self, dt_secs: f32) -> bool {
         if self.reduced_motion {
             self.value = self.target;
@@ -88,11 +88,15 @@ impl WidgetSpring {
         if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return !self.is_settled();
         }
-        let dt = dt_secs.min(0.05);
-        let accel = -self.params.stiffness * (self.value - self.target)
-            - self.params.damping * self.velocity;
-        self.velocity += accel * dt;
-        self.value += self.velocity * dt;
+        let mut remaining = dt_secs.min(2.0);
+        while remaining > 0.0 {
+            let dt = remaining.min(1.0 / 120.0);
+            let accel = -self.params.stiffness * (self.value - self.target)
+                - self.params.damping * self.velocity;
+            self.velocity += accel * dt;
+            self.value += self.velocity * dt;
+            remaining -= dt;
+        }
         if self.is_settled() {
             self.value = self.target;
             self.velocity = 0.0;
@@ -213,6 +217,26 @@ mod tests {
             assert_eq!(spring.value(), 0.0, "dt={dt} must not snap to the target");
             assert_eq!(spring.velocity, 0.0);
         }
+    }
+
+    #[test]
+    fn large_dt_advances_through_stable_substeps() {
+        let mut spring = WidgetSpring::new(0.0, WidgetSpringParams::default(), false);
+        spring.set_target(1.0);
+        let mut stepped = WidgetSpring::new(0.0, WidgetSpringParams::default(), false);
+        stepped.set_target(1.0);
+
+        let _ = spring.step(1.0);
+        for _ in 0..120 {
+            stepped.step(1.0 / 120.0);
+        }
+        assert!(
+            (spring.value() - stepped.value()).abs() < 1e-5,
+            "a large frame delta must match smaller substeps: large={} small={}",
+            spring.value(),
+            stepped.value()
+        );
+        assert!(spring.is_settled());
     }
 
     #[test]
