@@ -952,16 +952,13 @@ mod ios {
                     return;
                 }
                 let slice = unsafe { std::slice::from_raw_parts(bytes, length) };
-                let path = std::env::temp_dir().join(format!(
-                    "ameui_pick_{}_{}.{}",
-                    std::process::id(),
-                    index,
-                    extension
-                ));
-                if let Err(error) = std::fs::write(&path, slice) {
-                    record_failure(format!("failed to copy picked media: {error}"));
-                    return;
-                }
+                let path = match super::stage_picked_media_file(slice, &extension) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        record_failure(format!("failed to copy picked media: {error}"));
+                        return;
+                    }
+                };
                 record_success(path.to_string_lossy().into_owned());
             });
             let block_ref: &block2::Block<dyn Fn(*mut AnyObject, *mut AnyObject)> = &block;
@@ -1167,6 +1164,22 @@ mod ios {
     }
 }
 
+/// Writes a picked iOS media payload to a unique private temporary file.
+#[cfg(any(target_os = "ios", test))]
+fn stage_picked_media_file(bytes: &[u8], extension: &str) -> std::io::Result<std::path::PathBuf> {
+    use std::io::Write;
+    let (path, mut file) = crate::atomic_file::create_private_temp_file(
+        &std::env::temp_dir(),
+        "ameui_pick_",
+        &format!(".{extension}"),
+    )?;
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        let _ = std::fs::remove_file(&path);
+        return Err(error);
+    }
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1250,6 +1263,26 @@ mod tests {
         assert!(
             extensions_for_mime_types(&["application/pdf".into()]).contains(&"pdf".to_string())
         );
+    }
+
+    #[test]
+    fn stages_picked_media_privately_with_unique_names() {
+        let first = stage_picked_media_file(b"media-a", "png").unwrap();
+        let second = stage_picked_media_file(b"media-b", "png").unwrap();
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).unwrap(), b"media-a");
+        assert_eq!(std::fs::read(&second).unwrap(), b"media-b");
+        let name = first.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with("ameui_pick_"));
+        assert!(name.ends_with(".png"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&first).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(second);
     }
 
     #[test]
