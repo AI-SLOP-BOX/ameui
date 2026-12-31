@@ -125,20 +125,27 @@ const ENV_CHECKS: &[EnvCheck] = &[
     },
 ];
 
-fn probe_version(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
-    let combined = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let first = combined.lines().find(|line| !line.trim().is_empty())?;
-    let trimmed = first.trim();
+fn parse_probe_version(success: bool, stdout: &[u8], stderr: &[u8]) -> Option<String> {
+    if !success {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(stdout);
+    let stderr = String::from_utf8_lossy(stderr);
+    let line = stdout
+        .lines()
+        .chain(stderr.lines())
+        .find(|line| !line.trim().is_empty())?;
+    let trimmed = line.trim();
     if trimmed.is_empty() {
         None
     } else {
         Some(trimmed.chars().take(120).collect())
     }
+}
+
+fn probe_version(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    parse_probe_version(output.status.success(), &output.stdout, &output.stderr)
 }
 
 pub(super) fn evaluate_checks(probe: &dyn Fn(&str, &[&str]) -> Option<String>) -> Vec<Value> {
@@ -270,6 +277,22 @@ mod tests {
         assert_eq!(java["found"], false);
         assert!(java["version"].is_null());
         assert!(java["hint"].as_str().unwrap().contains("JDK"));
+    }
+
+    #[test]
+    fn failed_probe_reports_missing_subcommand() {
+        assert_eq!(
+            parse_probe_version(false, b"", b"error: no such command: ndk\n"),
+            None
+        );
+        assert_eq!(
+            parse_probe_version(true, b"cargo-ndk 3.5.4\n", b""),
+            Some("cargo-ndk 3.5.4".to_string())
+        );
+        assert_eq!(
+            parse_probe_version(true, b"", b"warning: something\n"),
+            Some("warning: something".to_string())
+        );
     }
 
     #[test]
