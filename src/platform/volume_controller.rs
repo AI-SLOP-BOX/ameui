@@ -113,9 +113,14 @@ impl MemoryVolumeControllerBackend {
     /// Creates a backend at `volume` (clamped) and unmuted.
     #[must_use]
     pub fn new(volume: f32) -> Self {
+        let volume = if volume.is_finite() {
+            volume.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Self {
             inner: std::sync::Mutex::new(MemoryVolumeInner {
-                volume: volume.clamp(0.0, 1.0),
+                volume,
                 muted: false,
                 next_listener_id: 1,
                 listeners: Vec::new(),
@@ -127,11 +132,15 @@ impl MemoryVolumeControllerBackend {
     /// listeners; clamped to `0.0..=1.0`.
     pub fn simulate_external_change(&self, volume: f32) -> Result<(), VolumeError> {
         let volume = normalize_volume(volume)?;
-        let Ok(mut inner) = self.inner.lock() else {
-            return Err(VolumeError::Backend("volume lock poisoned".to_string()));
+        let listeners = {
+            let mut inner = self
+                .inner
+                .lock()
+                .map_err(|_| VolumeError::Backend("volume lock poisoned".to_string()))?;
+            inner.volume = volume;
+            inner.listeners.clone()
         };
-        inner.volume = volume;
-        for (_, listener) in &inner.listeners {
+        for (_, listener) in listeners {
             listener(volume);
         }
         Ok(())
@@ -148,12 +157,15 @@ impl VolumeControllerBackend for MemoryVolumeControllerBackend {
 
     fn set_volume(&self, volume: f32) -> Result<(), VolumeError> {
         let volume = normalize_volume(volume)?;
-        let mut inner = self
-            .inner
-            .lock()
-            .map_err(|_| VolumeError::Backend("volume lock poisoned".to_string()))?;
-        inner.volume = volume;
-        for (_, listener) in &inner.listeners {
+        let listeners = {
+            let mut inner = self
+                .inner
+                .lock()
+                .map_err(|_| VolumeError::Backend("volume lock poisoned".to_string()))?;
+            inner.volume = volume;
+            inner.listeners.clone()
+        };
+        for (_, listener) in listeners {
             listener(volume);
         }
         Ok(())
@@ -241,5 +253,33 @@ mod tests {
         assert_eq!(backend.is_muted(), Ok(false));
         backend.set_muted(true).unwrap();
         assert_eq!(backend.is_muted(), Ok(true));
+    }
+
+    #[test]
+    fn memory_backend_sanitizes_nan_and_allows_reentrant_listeners() {
+        assert_eq!(MemoryVolumeControllerBackend::new(f32::NAN).get_volume(), Ok(0.0));
+        assert_eq!(
+            MemoryVolumeControllerBackend::new(f32::INFINITY).get_volume(),
+            Ok(0.0)
+        );
+
+        let backend = std::sync::Arc::new(MemoryVolumeControllerBackend::new(0.5));
+        let weak = std::sync::Arc::downgrade(&backend);
+        let observed = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = observed.clone();
+        backend
+            .add_listener(std::sync::Arc::new(move |volume| {
+                let live = weak.upgrade().expect("backend alive during notification");
+                sink.lock()
+                    .unwrap()
+                    .push((volume, live.get_volume().unwrap()));
+            }))
+            .unwrap();
+        backend.set_volume(0.25).unwrap();
+        backend.simulate_external_change(0.75).unwrap();
+        assert_eq!(
+            *observed.lock().unwrap(),
+            vec![(0.25, 0.25), (0.75, 0.75)]
+        );
     }
 }
