@@ -591,8 +591,6 @@ pub use secure_store_native::*;
 mod webrtc;
 pub use webrtc::*;
 
-mod preferences;
-pub use preferences::*;
 mod smart_home;
 pub use smart_home::*;
 mod car_platform;

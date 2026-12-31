@@ -802,7 +802,10 @@ mod tests {
         let missing = super::super::cli_runner::CliError::Missing {
             program: "pdfinfo".into(),
         };
-        assert_eq!(pdf_spawn_error("pdfinfo", missing), PdfRenderError::Unsupported);
+        assert_eq!(
+            pdf_spawn_error("pdfinfo", missing),
+            PdfRenderError::Unsupported
+        );
         let launch = super::super::cli_runner::CliError::Launch {
             program: "pdftoppm".into(),
             message: "boom".into(),

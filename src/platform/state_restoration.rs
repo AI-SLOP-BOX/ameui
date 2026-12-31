@@ -16,7 +16,7 @@ pub fn validate_restoration_payload(bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Host backend contract for persisting and restoring compact UI state across process death.
-pub trait StateRestorationBackend {
+pub trait StateRestorationBackend: Send + Sync {
     fn save_state(&self, bytes: &[u8]) -> Result<(), String>;
     fn load_state(&self) -> Option<Vec<u8>>;
 
@@ -239,8 +239,9 @@ impl StateRestorationBackend for NativeStateRestorationBackend {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let path = native_state_restoration_path()
-                .ok_or_else(|| "no restoration backend is configured (app data dir is unavailable)".to_string())?;
+            let path = native_state_restoration_path().ok_or_else(|| {
+                "no restoration backend is configured (app data dir is unavailable)".to_string()
+            })?;
             FileStateRestorationBackend::new(path).save_state(bytes)
         }
     }
@@ -283,23 +284,23 @@ pub fn load_restoration_state() -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::sync::Mutex;
 
-    struct MemoryState(RefCell<Option<Vec<u8>>>);
+    struct MemoryState(Mutex<Option<Vec<u8>>>);
     impl StateRestorationBackend for MemoryState {
         fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
-            *self.0.borrow_mut() = Some(bytes.to_vec());
+            *self.0.lock().unwrap() = Some(bytes.to_vec());
             Ok(())
         }
         fn load_state(&self) -> Option<Vec<u8>> {
-            self.0.borrow().clone()
+            self.0.lock().unwrap().clone()
         }
     }
 
     #[test]
     fn enforces_limit_and_roundtrips_state() {
         let oversized = vec![0u8; MAX_STATE_RESTORATION_BYTES + 1];
-        let backend = MemoryState(RefCell::new(None));
+        let backend = MemoryState(Mutex::new(None));
         assert!(save_restoration_state_with(&oversized, &backend).is_err());
         assert!(save_restoration_state_with(b"tab=2", &NoopStateRestorationBackend).is_err());
         assert_eq!(
@@ -320,21 +321,22 @@ mod tests {
 
     #[test]
     fn host_bridge_backend_takes_precedence() {
-        struct Stub(RefCell<Option<Vec<u8>>>);
+        struct Stub(Mutex<Option<Vec<u8>>>);
         impl StateRestorationBackend for Stub {
             fn save_state(&self, bytes: &[u8]) -> Result<(), String> {
-                *self.0.borrow_mut() = Some(bytes.to_vec());
+                *self.0.lock().unwrap() = Some(bytes.to_vec());
                 Ok(())
             }
             fn load_state(&self) -> Option<Vec<u8>> {
-                self.0.borrow().clone()
+                self.0.lock().unwrap().clone()
             }
         }
-        register_host_state_restoration_backend(Some(std::sync::Arc::new(Stub(
-            RefCell::new(None),
-        ))));
+        register_host_state_restoration_backend(Some(std::sync::Arc::new(Stub(Mutex::new(None)))));
         save_restoration_state(b"tabs=3").unwrap();
-        assert_eq!(load_restoration_state().as_deref(), Some(b"tabs=3".as_slice()));
+        assert_eq!(
+            load_restoration_state().as_deref(),
+            Some(b"tabs=3".as_slice())
+        );
         register_host_state_restoration_backend(None);
     }
 
