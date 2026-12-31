@@ -306,6 +306,17 @@ impl crate::app::App for AmeRuntime {
             return;
         }
         if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_READ_ERROR_PREFIX)
+        {
+            match serde_json::from_str::<FileReadError>(payload) {
+                Ok(error) => {
+                    self.propose_toast(error.message, crate::notification::ToastTone::Error);
+                }
+                Err(error) => eprintln!("ame: invalid file read error: {error}"),
+            }
+            return;
+        }
+        if let crate::event::AmeEvent::AppMessage(message) = event
             && let Some(payload) = message.strip_prefix(FILE_WRITE_COMPLETION_PREFIX)
         {
             match serde_json::from_str::<FileWriteCompletion>(payload) {
