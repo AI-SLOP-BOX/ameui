@@ -15,6 +15,10 @@ mod build_cmd;
 mod build_profile;
 #[path = "amec/bundle.rs"]
 mod bundle;
+#[path = "amec/bundle_plan.rs"]
+mod bundle_plan;
+#[path = "amec/dev.rs"]
+mod dev;
 #[path = "amec/doctor.rs"]
 mod doctor;
 #[path = "amec/doctor_env.rs"]
@@ -33,6 +37,8 @@ mod measure_ime_flags;
 mod measure_render_parity;
 #[path = "amec/new_cmd.rs"]
 mod new_cmd;
+#[path = "amec/plugin_manifest.rs"]
+mod plugin_manifest;
 #[path = "amec/preview_smoke.rs"]
 mod preview_smoke;
 #[path = "amec/record.rs"]
@@ -216,6 +222,7 @@ fn run() -> Result<(), String> {
         "bundle" => return build_cmd::run_bundle(args),
         "doctor" => return doctor::run(args.collect()),
         "build" => return build_cmd::run_build(args),
+        "dev" => return dev::run(args),
         "new" => return new_cmd::new_project(args.collect()),
         "lsp" => return lsp::run(args.collect()),
         "schema" => return agent_cli::schema_command(&args.collect::<Vec<_>>()),
