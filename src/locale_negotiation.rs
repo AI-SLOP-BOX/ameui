@@ -473,6 +473,11 @@ impl<T> TranslationCatalogs<T> {
         &self.active
     }
 
+    /// Catalog locale used when no requested locale matches.
+    pub fn default_locale(&self) -> &Locale {
+        &self.default
+    }
+
     /// Returns `true` when the active catalog locale uses a right-to-left script.
     pub fn active_is_rtl(&self) -> bool {
         is_rtl_locale(&self.active)

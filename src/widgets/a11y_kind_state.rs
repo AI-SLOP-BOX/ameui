@@ -227,11 +227,11 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             disabled,
             ..
         } => {
-            node.set_value(selected.clone());
-            let selected_option_disabled = options
-                .iter()
-                .find(|option| &option.id == selected)
-                .is_some_and(|option| option.disabled);
+            let selected_option = options.iter().find(|option| &option.id == selected);
+            if let Some(option) = selected_option {
+                node.set_value(option.label.clone());
+            }
+            let selected_option_disabled = selected_option.is_some_and(|option| option.disabled);
             if selected_option_disabled {
                 node.set_description("Selected option unavailable".to_owned());
             } else if !options.is_empty() && options.iter().all(|option| option.disabled) {
