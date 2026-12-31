@@ -236,11 +236,19 @@ impl Parser {
                 Ok(Expr::Literal(Value::Float(value)))
             }
             TokenKind::Symbol('-') => {
+                let (line, column) = self.location();
                 self.advance();
                 match self.current().kind.clone() {
                     TokenKind::Int(value) => {
                         self.advance();
-                        Ok(Expr::Literal(Value::Int(-value)))
+                        let Some(negated) = value.checked_neg() else {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                "integer literal is out of range",
+                            ));
+                        };
+                        Ok(Expr::Literal(Value::Int(negated)))
                     }
                     TokenKind::Float(value) => {
                         self.advance();
@@ -452,6 +460,17 @@ impl Parser {
     }
 
     pub(super) fn parse_literal(&mut self) -> Result<Value, Diagnostic> {
+        const MAX_PARSE_DEPTH: usize = 128;
+        if self.recursion_depth >= MAX_PARSE_DEPTH {
+            return Err(self.error_here("parser nesting exceeds the 128-level limit"));
+        }
+        self.recursion_depth += 1;
+        let result = self.parse_literal_inner();
+        self.recursion_depth -= 1;
+        result
+    }
+
+    fn parse_literal_inner(&mut self) -> Result<Value, Diagnostic> {
         if matches!(&self.current().kind, TokenKind::Ident(name) if name == "null") {
             self.advance();
             return Ok(Value::Optional(None));
