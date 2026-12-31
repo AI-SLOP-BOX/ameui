@@ -67,6 +67,29 @@ impl StateLookup for ScopedState<'_, '_> {
         self.parent.modifier_pressed(key)
     }
 
+    fn binding_generation(&self, name: &str) -> Option<u64> {
+        self.parent.binding_generation(name)
+    }
+
+    fn component_memo_lookup(
+        &self,
+        key: &crate::lang::ComponentMemoKey,
+    ) -> Option<Arc<crate::view::ViewNode>> {
+        self.parent.component_memo_lookup(key)
+    }
+
+    fn component_memo_store(
+        &self,
+        key: crate::lang::ComponentMemoKey,
+        node: Arc<crate::view::ViewNode>,
+    ) {
+        self.parent.component_memo_store(key, node);
+    }
+
+    fn component_dependencies(&self, component: &str) -> Arc<BTreeSet<String>> {
+        self.parent.component_dependencies(component)
+    }
+
     fn slot_binding_named(&self, name: &str) -> Option<(&Widget, &dyn StateLookup)> {
         self.slots
             .iter()
@@ -130,6 +153,57 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
             return Some(value);
         }
         self.parent.get(name)
+    }
+
+    fn note(&self, message: &str) {
+        self.parent.note(message);
+    }
+
+    fn is_lazy_binding(&self, name: &str) -> bool {
+        self.parent.is_lazy_binding(name)
+    }
+
+    fn last_valid_select(&self, binding: &str) -> Option<String> {
+        self.parent.last_valid_select(binding)
+    }
+
+    fn remember_select(&self, binding: &str, id: &str) {
+        self.parent.remember_select(binding, id);
+    }
+
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.parent.material(name)
+    }
+
+    fn modifier_pressed(&self, key: ModifierKey) -> bool {
+        self.parent.modifier_pressed(key)
+    }
+
+    fn binding_generation(&self, name: &str) -> Option<u64> {
+        self.parent.binding_generation(name)
+    }
+
+    fn component_memo_lookup(
+        &self,
+        key: &crate::lang::ComponentMemoKey,
+    ) -> Option<Arc<crate::view::ViewNode>> {
+        self.parent.component_memo_lookup(key)
+    }
+
+    fn component_memo_store(
+        &self,
+        key: crate::lang::ComponentMemoKey,
+        node: Arc<crate::view::ViewNode>,
+    ) {
+        self.parent.component_memo_store(key, node);
+    }
+
+    fn component_dependencies(&self, component: &str) -> Arc<BTreeSet<String>> {
+        self.parent.component_dependencies(component)
+    }
+
+    fn slot_binding_named(&self, name: &str) -> Option<(&Widget, &dyn StateLookup)> {
+        self.parent.slot_binding_named(name)
     }
 
     fn localized(&self, key: &str) -> Option<String> {

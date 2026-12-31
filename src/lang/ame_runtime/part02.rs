@@ -13,21 +13,18 @@ impl AmeRuntime {
                     .insert((name.to_owned(), key_field.clone()), generation);
             }
         }
-        if name.contains('.') {
-            for (index, _) in name.match_indices('.') {
-                let ancestor = &name[..index];
-                let entry = self
-                    .binding_generations
-                    .entry(ancestor.to_owned())
-                    .or_default();
+        for (index, _) in name.match_indices('.') {
+            let ancestor = &name[..index];
+            let entry = self
+                .binding_generations
+                .entry(ancestor.to_owned())
+                .or_default();
+            *entry = entry.saturating_add(1);
+        }
+        let prefix = format!("{name}.");
+        for (key, entry) in &mut self.binding_generations {
+            if key.starts_with(&prefix) {
                 *entry = entry.saturating_add(1);
-            }
-        } else {
-            let prefix = format!("{name}.");
-            for (key, entry) in &mut self.binding_generations {
-                if key.starts_with(&prefix) {
-                    *entry = entry.saturating_add(1);
-                }
             }
         }
         generation
@@ -249,7 +246,10 @@ impl AmeRuntime {
         if let Some(&handle) = self.binding_handles.get(&name) {
             return Some(handle);
         }
-        let initial = self.states.get(&name)?.clone();
+        let initial = self.states.get(&name).cloned().or_else(|| {
+            let (root, nested) = name.split_once('.')?;
+            value_at_path(self.states.get(root)?, nested).cloned()
+        })?;
         let handle = self.binding_arena.resolve_or_insert(path.clone(), initial);
         self.binding_handles.insert(name.clone(), handle);
         self.binding_handle_names.insert(handle, name);
@@ -267,7 +267,7 @@ impl AmeRuntime {
         self.binding_arena.get(handle)
     }
 
-    fn refresh_binding_arena_paths(&mut self, name: &str) {
+    pub(crate) fn refresh_binding_arena_paths(&mut self, name: &str) {
         let mut candidates = Vec::new();
         let mut end = name.len();
         loop {
@@ -275,6 +275,12 @@ impl AmeRuntime {
             match name[..end].rfind('.') {
                 Some(position) => end = position,
                 None => break,
+            }
+        }
+        let prefix = format!("{name}.");
+        for bound in self.binding_handles.keys() {
+            if bound.starts_with(&prefix) {
+                candidates.push(bound.clone());
             }
         }
         for candidate in candidates {
@@ -558,17 +564,8 @@ impl AmeRuntime {
         })?;
         // Commit: write the patched list, bump generation, and invalidate the
         // view tree exactly like set_binding does for a full swap.
-        let generation = self
-            .binding_generations
-            .entry(binding.to_owned())
-            .or_default();
-        *generation = generation.saturating_add(1);
-        let generation = *generation;
-        for key_field in &key_fields {
-            self.validated_virtual_list_generations
-                .insert((binding.to_owned(), key_field.clone()), generation);
-        }
         self.states.insert(binding.to_owned(), Value::List(patched));
+        self.bump_binding_generation(binding);
         self.refresh_binding_arena_paths(binding);
         // Notification mirror of set_binding: hosts that watch generations
         // observe a monotonic bump only when the list actually changed.
