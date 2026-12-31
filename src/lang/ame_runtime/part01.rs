@@ -265,6 +265,17 @@ impl AmeRuntime {
             if !self.shortcut_bindings.contains(name) {
                 return Err(self.diagnostic(1, 1, format!("unknown shortcut binding `{name}`")));
             }
+            if self
+                .binding_types
+                .get(name)
+                .is_some_and(|ty| *ty != AmeType::String)
+            {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("shortcut binding `{name}` must be a String binding"),
+                ));
+            }
             if !shortcut.is_empty() && crate::event::Shortcut::parse(shortcut).is_err() {
                 return Err(self.diagnostic(
                     1,
@@ -273,8 +284,18 @@ impl AmeRuntime {
                 ));
             }
         }
+        let mut previous: Vec<(String, Value)> = Vec::with_capacity(file.bindings.len());
         for (name, shortcut) in file.bindings {
-            self.set_binding(&name, Value::String(shortcut))?;
+            let old_value = self.states.get(&name).cloned();
+            if let Err(error) = self.set_binding(&name, Value::String(shortcut)) {
+                for (previous_name, previous_value) in previous {
+                    let _ = self.set_binding(&previous_name, previous_value);
+                }
+                return Err(error);
+            }
+            if let Some(old_value) = old_value {
+                previous.push((name, old_value));
+            }
         }
         Ok(())
     }
