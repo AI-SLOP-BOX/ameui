@@ -165,7 +165,6 @@ fn native_set_ignore(
 
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
         fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
     }
@@ -177,14 +176,8 @@ fn native_set_ignore(
     const GWL_EXSTYLE: i32 = -20;
     let hwnd = match target {
         NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
-        NativeWindowTarget::Main => {
-            // SAFETY: GetForegroundWindow has no preconditions.
-            let hwnd = unsafe { GetForegroundWindow() };
-            if hwnd.is_null() {
-                return Err(CursorHittestError::Backend("no active window".to_string()));
-            }
-            hwnd
-        }
+        NativeWindowTarget::Main => super::window_opacity::win32_owned_foreground_window()
+            .map_err(CursorHittestError::Backend)?,
     };
     // SAFETY: `hwnd` is a live window handle.
     let previous_style = unsafe {

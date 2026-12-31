@@ -75,7 +75,7 @@ pub fn parse_xprop_desktop(output: &str) -> Option<u64> {
 /// Parses a `_NET_WM_DESKTOP` value; `0xFFFFFFFF` becomes [`ALL_DESKTOPS`].
 pub fn parse_wm_desktop_value(raw: &str) -> Option<u64> {
     let value = raw.trim();
-    if value == "0xffffffff" || value == "4294967295" {
+    if value.eq_ignore_ascii_case("0xffffffff") || value == "4294967295" {
         return Some(ALL_DESKTOPS);
     }
     value.parse::<u64>().ok()
@@ -86,8 +86,18 @@ pub fn parse_wm_desktop_value(raw: &str) -> Option<u64> {
 pub fn windows_virtual_desktop_script(window_handle: u64, action: &str) -> String {
     let action = super::escape_powershell_single_quoted(action);
     format!(
-        "Add-Type -TypeDefinition @\"\nusing System;\nusing System.Runtime.InteropServices;\n[ComImport, Guid(\"aa509086-5ca9-4c25-8f95-589d3c07b48a\")]\nclass VirtualDesktopManager {{}}\n[ComImport, Guid(\"a5cd92ff-29be-454c-8d04-d82879fb3f1b\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\ninterface IVirtualDesktopManager {{\n  [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr topLevelWindow, out int onCurrentDesktop);\n  [PreserveSig] int GetWindowDesktopId(IntPtr topLevelWindow, out Guid desktopId);\n  [PreserveSig] int MoveWindowToDesktop(IntPtr topLevelWindow, ref Guid desktopId);\n}}\npublic static class AmeDesktop {{\n  public static string Run(long hwnd, string action) {{\n    var m = (IVirtualDesktopManager)new VirtualDesktopManager();\n    int on; m.IsWindowOnCurrentVirtualDesktop(new IntPtr(hwnd), out on);\n    Guid id; m.GetWindowDesktopId(new IntPtr(hwnd), out id);\n    if (action == \"pin\") m.MoveWindowToDesktop(new IntPtr(hwnd), ref id);\n    return id.ToString() + \"|\" + on;\n  }}\n}}\n\"@; [AmeDesktop]::Run({window_handle}, '{action}')"
+        "Add-Type -TypeDefinition @\"\nusing System;\nusing System.Runtime.InteropServices;\n[ComImport, Guid(\"aa509086-5ca9-4c25-8f95-589d3c07b48a\")]\nclass VirtualDesktopManager {{}}\n[ComImport, Guid(\"a5cd92ff-29be-454c-8d04-d82879fb3f1b\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\ninterface IVirtualDesktopManager {{\n  void IsWindowOnCurrentVirtualDesktop(IntPtr topLevelWindow, out int onCurrentDesktop);\n  void GetWindowDesktopId(IntPtr topLevelWindow, out Guid desktopId);\n  void MoveWindowToDesktop(IntPtr topLevelWindow, ref Guid desktopId);\n}}\npublic static class AmeDesktop {{\n  public static string Run(long hwnd, string action) {{\n    var m = (IVirtualDesktopManager)new VirtualDesktopManager();\n    int on; m.IsWindowOnCurrentVirtualDesktop(new IntPtr(hwnd), out on);\n    Guid id; m.GetWindowDesktopId(new IntPtr(hwnd), out id);\n    if (action == \"pin\") m.MoveWindowToDesktop(new IntPtr(hwnd), ref id);\n    return id.ToString() + \"|\" + on;\n  }}\n}}\n\"@; [AmeDesktop]::Run({window_handle}, '{action}')"
     )
+}
+
+/// Parses the `<desktop-id>|<on-current>` reply from the PowerShell script.
+#[cfg(any(target_os = "windows", test))]
+fn parse_windows_desktop_reply(stdout: &str) -> Option<bool> {
+    match stdout.trim().rsplit('|').next() {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        _ => None,
+    }
 }
 
 /// Returns `(command, args)` for setting `_NET_WM_DESKTOP` on X11.
@@ -184,12 +194,13 @@ impl VirtualDesktopBackend for NativeVirtualDesktopBackend {
         #[cfg(target_os = "windows")]
         {
             let script = windows_virtual_desktop_script(window_id, "query");
-            let output = super::cli_runner::CliCommand::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .run()
+            let output = super::cli_runner::powershell_command(&script)
+                .run_checked()
                 .map_err(|e| VirtualDesktopError::Backend(format!("powershell failed: {e}")))?;
             let stdout = String::from_utf8_lossy(&output.stdout);
-            Ok(stdout.trim().ends_with("|1"))
+            parse_windows_desktop_reply(&stdout).ok_or_else(|| {
+                VirtualDesktopError::Backend("cannot parse virtual desktop reply".to_string())
+            })
         }
         #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         {
@@ -254,8 +265,12 @@ mod tests {
         assert_eq!(parse_xprop_desktop("_NET_CURRENT_DESKTOP = 0, 1"), Some(0));
         assert_eq!(parse_xprop_desktop("garbage"), None);
         assert_eq!(parse_wm_desktop_value("0xffffffff"), Some(ALL_DESKTOPS));
+        assert_eq!(parse_wm_desktop_value("0xFFFFFFFF"), Some(ALL_DESKTOPS));
         assert_eq!(parse_wm_desktop_value("3"), Some(3));
         assert_eq!(parse_wm_desktop_value("nope"), None);
+        assert_eq!(parse_windows_desktop_reply("abc|1\n"), Some(true));
+        assert_eq!(parse_windows_desktop_reply("abc|0\n"), Some(false));
+        assert_eq!(parse_windows_desktop_reply("unexpected"), None);
     }
 
     #[test]
@@ -263,6 +278,7 @@ mod tests {
         let script = windows_virtual_desktop_script(1234, "query");
         assert!(script.contains("IVirtualDesktopManager"));
         assert!(script.contains("1234"));
+        assert!(!script.contains("[PreserveSig]"));
         let escaped = windows_virtual_desktop_script(1, "q'; Remove-Item x; '");
         assert!(escaped.contains("q''; Remove-Item x; ''"));
         assert!(!escaped.contains("q';"));

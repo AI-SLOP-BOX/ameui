@@ -183,7 +183,6 @@ fn native_request_attention(
 
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn GetForegroundWindow() -> *mut c_void;
         fn FlashWindowEx(pfwi: *mut FlashWInfo) -> i32;
     }
     const FLASHW_STOP: u32 = 0;
@@ -192,14 +191,8 @@ fn native_request_attention(
 
     let hwnd = match backend.target {
         NativeWindowTarget::Raw(handle) => handle as usize as *mut c_void,
-        NativeWindowTarget::Main => {
-            // SAFETY: GetForegroundWindow has no preconditions.
-            let hwnd = unsafe { GetForegroundWindow() };
-            if hwnd.is_null() {
-                return Err(UserAttentionError::Backend("no active window".to_string()));
-            }
-            hwnd
-        }
+        NativeWindowTarget::Main => super::window_opacity::win32_owned_foreground_window()
+            .map_err(UserAttentionError::Backend)?,
     };
     let (flags, count) = match level {
         UserAttentionLevel::None => (FLASHW_STOP, 0),

@@ -252,19 +252,67 @@ mod linux {
         (if m <= 2 { y + 1 } else { y }, m, d)
     }
 
-    fn unique_destination(files_dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
-        let first = files_dir.join(name);
-        if !first.exists() {
-            return first;
+    fn claim_trash_destination(
+        files_dir: &Path,
+        info_dir: &Path,
+        candidate: &str,
+        info: &str,
+    ) -> Result<Option<PathBuf>, String> {
+        use std::io::Write as _;
+        let info_path = info_dir.join(format!("{candidate}.trashinfo"));
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&info_path)
+        {
+            Ok(file) => file,
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => return Ok(None),
+            Err(_) => return Err("cannot create trash info entry".to_string()),
+        };
+        let destination = files_dir.join(candidate);
+        if std::fs::symlink_metadata(&destination).is_ok() {
+            let _ = std::fs::remove_file(&info_path);
+            return Ok(None);
         }
+        if file.write_all(info.as_bytes()).is_err() {
+            let _ = std::fs::remove_file(&info_path);
+            return Err("cannot write trash info entry".to_string());
+        }
+        Ok(Some(destination))
+    }
+
+    fn allocate_trash_destination(
+        files_dir: &Path,
+        info_dir: &Path,
+        name: &std::ffi::OsStr,
+        info: &str,
+    ) -> Result<PathBuf, String> {
         let base = name.to_string_lossy();
+        if let Some(destination) = claim_trash_destination(files_dir, info_dir, &base, info)?
+        {
+            return Ok(destination);
+        }
         for suffix in 2..10_000u32 {
-            let candidate = files_dir.join(format!("{base}.{suffix}"));
-            if !candidate.exists() {
-                return candidate;
+            let candidate = format!("{base}.{suffix}");
+            if let Some(destination) =
+                claim_trash_destination(files_dir, info_dir, &candidate, info)?
+            {
+                return Ok(destination);
             }
         }
-        files_dir.join(format!("{base}.{}", std::process::id()))
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        for attempt in 0..1000u32 {
+            let candidate = format!("{base}.{}.{nanos}.{attempt}", std::process::id());
+            if let Some(destination) =
+                claim_trash_destination(files_dir, info_dir, &candidate, info)?
+            {
+                return Ok(destination);
+            }
+        }
+        Err("cannot allocate trash destination".to_string())
     }
 
     pub(super) fn move_to_trash_in(trash_root: &Path, path: &Path) -> Result<(), String> {
@@ -283,11 +331,6 @@ mod linux {
         let Some(file_name) = path.file_name() else {
             return Err("path must target a file or directory".to_string());
         };
-        let destination = unique_destination(&files_dir, file_name);
-        let Some(dest_name) = destination.file_name() else {
-            return Err("cannot allocate trash destination".to_string());
-        };
-        let info_path = info_dir.join(format!("{}.trashinfo", dest_name.to_string_lossy()));
         let absolute = if path.is_absolute() {
             path.to_path_buf()
         } else {
@@ -300,10 +343,13 @@ mod linux {
             percent_encode_path(&absolute),
             deletion_date_now()
         );
-        std::fs::write(&info_path, info)
-            .map_err(|_| "cannot write trash info entry".to_string())?;
+        let destination =
+            allocate_trash_destination(&files_dir, &info_dir, file_name, &info)?;
         if std::fs::rename(path, &destination).is_err() {
-            let _ = std::fs::remove_file(&info_path);
+            if let Some(dest_name) = destination.file_name() {
+                let info_path = info_dir.join(format!("{}.trashinfo", dest_name.to_string_lossy()));
+                let _ = std::fs::remove_file(&info_path);
+            }
             return Err("cannot move path to trash".to_string());
         }
         Ok(())
@@ -477,6 +523,45 @@ mod tests {
         let err =
             crate::platform::trash::linux::move_to_trash_in(&trash_root, &missing).unwrap_err();
         assert!(!err.contains("missing.txt"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_trash_never_overwrites_existing_trashinfo_or_files() {
+        let base =
+            std::env::temp_dir().join(format!("ameui-trash-collision-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let trash_root = base.join("Trash");
+        let source_dir = base.join("src");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(trash_root.join("info")).unwrap();
+        std::fs::create_dir_all(trash_root.join("files")).unwrap();
+        std::fs::write(
+            trash_root.join("info").join("doc.txt.trashinfo"),
+            b"existing-info",
+        )
+        .unwrap();
+        std::fs::write(trash_root.join("files").join("doc.txt"), b"existing-file").unwrap();
+
+        let source = source_dir.join("doc.txt");
+        std::fs::write(&source, b"new").unwrap();
+        crate::platform::trash::linux::move_to_trash_in(&trash_root, &source).unwrap();
+
+        assert_eq!(
+            std::fs::read(trash_root.join("info").join("doc.txt.trashinfo")).unwrap(),
+            b"existing-info"
+        );
+        assert_eq!(
+            std::fs::read(trash_root.join("files").join("doc.txt")).unwrap(),
+            b"existing-file"
+        );
+        assert_eq!(
+            std::fs::read(trash_root.join("files").join("doc.txt.2")).unwrap(),
+            b"new"
+        );
+        assert!(trash_root.join("info").join("doc.txt.2.trashinfo").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 
