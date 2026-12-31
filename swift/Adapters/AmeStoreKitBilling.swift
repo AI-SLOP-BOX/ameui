@@ -87,7 +87,8 @@ public final class AmeStoreKitBilling {
     public func restorePurchases() async throws -> [String] {
         var active: [String] = []
         for await result in Transaction.currentEntitlements {
-            if case .verified(let transaction) = result {
+            if case .verified(let transaction) = result,
+               transaction.revocationDate == nil {
                 pendingTransactions[String(transaction.id)] = transaction
                 active.append(transaction.productID)
             }
@@ -101,14 +102,24 @@ public final class AmeStoreKitBilling {
         if let cached = pendingTransactions[transactionId] {
             transaction = cached
         } else {
-            let numericId = UInt64(transactionId) ?? 0
-            guard let latest = await Transaction.latest(for: numericId) else {
+            guard let numericId = UInt64(transactionId) else {
+                throw AmePurchaseError.backend("invalid transaction \(transactionId)")
+            }
+            var found: Transaction?
+            for await result in Transaction.unfinished {
+                if case .verified(let candidate) = result,
+                   candidate.id == numericId {
+                    found = candidate
+                    break
+                }
+            }
+            guard let latest = found else {
                 throw AmePurchaseError.backend("unknown transaction \(transactionId)")
             }
-            guard case .verified(let verified) = latest else {
-                throw AmePurchaseError.backend("unverified transaction \(transactionId)")
+            guard latest.revocationDate == nil else {
+                throw AmePurchaseError.backend("revoked transaction \(transactionId)")
             }
-            transaction = verified
+            transaction = latest
         }
         await transaction.finish()
         pendingTransactions.removeValue(forKey: transactionId)
