@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Add <uses-permission android:name="android.permission.INTERNET" /> if your app fetches network resources. -->
+    <!-- Add <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /> to enable ConnectivityManager network reachability. -->
     <application
         android:allowBackup="false"
         android:hasCode="true"

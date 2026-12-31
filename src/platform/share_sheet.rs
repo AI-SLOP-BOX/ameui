@@ -78,6 +78,42 @@ pub fn validate_share_payload(payload: &SharePayload) -> Result<(), String> {
     Ok(())
 }
 
+/// Returns the text passed to Android's `Intent.EXTRA_TEXT`.
+///
+/// `text` and `url` are trimmed and joined with a newline; empty fields are
+/// skipped.
+#[must_use]
+pub fn android_share_text(payload: &SharePayload) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    if let Some(text) = payload
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        parts.push(text);
+    }
+    if let Some(url) = payload
+        .url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    {
+        parts.push(url);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("\n"))
+    }
+}
+
+/// MIME type used by the Android `ACTION_SEND` share intent.
+#[must_use]
+pub const fn android_share_mime_type() -> &'static str {
+    "text/plain"
+}
+
 /// Returns the JXA script used by the macOS native share backend.
 #[must_use]
 pub const fn macos_share_jxa_script() -> &'static str {
@@ -96,9 +132,11 @@ pub const fn macos_share_jxa_script() -> &'static str {
 
 /// Native share-sheet backend.
 ///
-/// macOS invokes the system `NSSharingService` picker through JXA. Windows
-/// and Linux return an explicit unsupported error so callers can fall back to
-/// a host-provided adapter.
+/// macOS invokes the system `NSSharingService` picker through JXA, iOS
+/// presents `UIActivityViewController`, and Android launches an
+/// `Intent.ACTION_SEND` chooser through JNI. File sharing on Android requires
+/// a host-configured `FileProvider`. Windows and Linux return an explicit
+/// unsupported error so callers can fall back to a host-provided adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeShareSheetBackend;
 
@@ -129,11 +167,205 @@ impl ShareSheetBackend for NativeShareSheetBackend {
                 ))
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "ios")]
+        {
+            ios_share(payload)
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_share(payload)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
         {
             Err("share_sheet is not connected on this platform".to_string())
         }
     }
+}
+
+#[cfg(target_os = "ios")]
+fn ios_share(payload: &SharePayload) -> Result<(), String> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{MainThreadMarker, NSArray, NSString, NSURL};
+    use objc2_ui_kit::{UIActivityViewController, UIApplication};
+
+    let marker = MainThreadMarker::new()
+        .ok_or_else(|| "share sheet must be presented on the main thread".to_string())?;
+    let app = UIApplication::sharedApplication(marker);
+    #[allow(deprecated)]
+    let windows = app.windows();
+    let window = windows
+        .iter()
+        .find(|window| window.isKeyWindow())
+        .or_else(|| windows.iter().next())
+        .ok_or_else(|| "no active UIWindow is available for the share sheet".to_string())?;
+    let mut presenter = window
+        .rootViewController()
+        .ok_or_else(|| "active UIWindow has no root view controller".to_string())?;
+    while let Some(presented) = unsafe { presenter.presentedViewController() } {
+        presenter = presented;
+    }
+
+    let mut items: Vec<Retained<AnyObject>> = Vec::new();
+    if let Some(text) = payload
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+    {
+        items.push(unsafe { Retained::cast::<AnyObject>(NSString::from_str(text)) });
+    }
+    if let Some(url) = payload
+        .url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    {
+        let ns_url_string = NSString::from_str(url);
+        if let Some(ns_url) = unsafe { NSURL::URLWithString(&ns_url_string) } {
+            items.push(unsafe { Retained::cast::<AnyObject>(ns_url) });
+        }
+    }
+    if let Some(path) = &payload.file_path {
+        let ns_path = NSString::from_str(&path.to_string_lossy());
+        let ns_url = unsafe { NSURL::fileURLWithPath(&ns_path) };
+        items.push(unsafe { Retained::cast::<AnyObject>(ns_url) });
+    }
+    if items.is_empty() {
+        return Err("share payload produced no activity items".to_string());
+    }
+
+    let activity_items = NSArray::from_vec(items);
+    // SAFETY: UIKit presentation and popover configuration run on the main
+    // thread and the activity controller retains its items.
+    unsafe {
+        let controller = UIActivityViewController::initWithActivityItems_applicationActivities(
+            marker.alloc::<UIActivityViewController>(),
+            &activity_items,
+            None,
+        );
+        if let Some(popover) = controller.popoverPresentationController()
+            && let Some(view) = presenter.view()
+        {
+            popover.setSourceView(Some(&view));
+            popover.setSourceRect(view.bounds());
+        }
+        presenter.presentViewController_animated_completion(&controller, true, None);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn android_share(payload: &SharePayload) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let text = android_share_text(payload).ok_or_else(|| {
+        "Android share_sheet file_path sharing requires host FileProvider configuration".to_string()
+    })?;
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android JVM or activity pointer is null".to_string());
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+    vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+        let outcome = (|| -> Result<(), JniErr> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let action = env.new_string("android.intent.action.SEND")?;
+            let intent = env.new_object(
+                jni_str!("android/content/Intent"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&action)],
+            )?;
+            let mime = env.new_string(android_share_mime_type())?;
+            env.call_method(
+                &intent,
+                jni_str!("setType"),
+                jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"),
+                &[JValue::Object(&mime)],
+            )?;
+            let text_key = env.new_string("android.intent.extra.TEXT")?;
+            let text_value = env.new_string(&text)?;
+            env.call_method(
+                &intent,
+                jni_str!("putExtra"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+                &[JValue::Object(&text_key), JValue::Object(&text_value)],
+            )?;
+            let title = payload
+                .title
+                .as_deref()
+                .map(str::trim)
+                .filter(|title| !title.is_empty());
+            let title_value = match title {
+                Some(title) => Some(env.new_string(title)?),
+                None => None,
+            };
+            if let Some(title_value) = title_value.as_ref() {
+                for key_name in [
+                    "android.intent.extra.SUBJECT",
+                    "android.intent.extra.TITLE",
+                ] {
+                    let key = env.new_string(key_name)?;
+                    env.call_method(
+                        &intent,
+                        jni_str!("putExtra"),
+                        jni_sig!(
+                            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"
+                        ),
+                        &[JValue::Object(&key), JValue::Object(title_value)],
+                    )?;
+                }
+            }
+            let chooser = match title_value.as_ref() {
+                Some(title) => env
+                    .call_static_method(
+                        jni_str!("android/content/Intent"),
+                        jni_str!("createChooser"),
+                        jni_sig!(
+                            "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"
+                        ),
+                        &[JValue::Object(&intent), JValue::Object(title)],
+                    )?
+                    .l()?,
+                None => {
+                    let null_title = JObject::null();
+                    env.call_static_method(
+                        jni_str!("android/content/Intent"),
+                        jni_str!("createChooser"),
+                        jni_sig!(
+                            "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"
+                        ),
+                        &[JValue::Object(&intent), JValue::Object(&null_title)],
+                    )?
+                    .l()?
+                }
+            };
+            env.call_method(
+                &*activity,
+                jni_str!("startActivity"),
+                jni_sig!("(Landroid/content/Intent;)V"),
+                &[JValue::Object(&chooser)],
+            )?;
+            Ok(())
+        })();
+        if outcome.is_err() {
+            // Leave no pending Java exception on the attached event-loop thread.
+            env.exception_clear();
+        }
+        outcome
+    })
+    .map_err(|error| error.0)
 }
 
 /// Shares `payload` and reports completion through `on_complete` via `backend`.
@@ -163,11 +395,11 @@ pub fn share_with(payload: &SharePayload, backend: &dyn ShareSheetBackend) -> Re
 /// Returns the default platform share backend for the current target.
 #[must_use]
 pub fn default_share_sheet_backend() -> &'static (dyn ShareSheetBackend + Sync) {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
     {
         &NativeShareSheetBackend
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     {
         &NoopShareSheetBackend
     }
@@ -215,5 +447,30 @@ mod tests {
         };
         assert!(validate_share_payload(&file).is_ok());
         assert!(macos_share_jxa_script().contains("NSSharingService"));
+    }
+
+    #[test]
+    fn android_share_helpers_combine_text_and_url() {
+        assert_eq!(android_share_mime_type(), "text/plain");
+        assert_eq!(android_share_text(&SharePayload::default()), None);
+        assert_eq!(android_share_text(&SharePayload::text_only("  ")), None);
+        assert_eq!(
+            android_share_text(&SharePayload::text_only(" hello ")).as_deref(),
+            Some("hello")
+        );
+        assert_eq!(
+            android_share_text(&SharePayload::url("https://example.com")).as_deref(),
+            Some("https://example.com")
+        );
+        let combined = SharePayload {
+            title: Some("report".into()),
+            text: Some("see attached".into()),
+            url: Some("https://example.com/report".into()),
+            file_path: None,
+        };
+        assert_eq!(
+            android_share_text(&combined).as_deref(),
+            Some("see attached\nhttps://example.com/report")
+        );
     }
 }
