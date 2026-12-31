@@ -43,7 +43,7 @@ app RemainingFeaturesProbe {
         )
     })
     .expect("Surface on_tap wraps the card in a tap target");
-    assert!(matches!(
+    assert!(
         find_node(hit, &|node| matches!(
             node.kind,
             crate::view::ViewKind::CardStyled {
@@ -51,9 +51,9 @@ app RemainingFeaturesProbe {
                 border: Some(false),
                 ..
             }
-        )),
-        Some(_)
-    ));
+        ))
+        .is_some()
+    );
     assert!(
         find_node(&tree.root, &|node| matches!(
             node.kind,

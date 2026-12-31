@@ -72,7 +72,6 @@ impl AmeRuntime {
     }
 
     /// Remove a previously registered `(id, revision)` asset entry, freeing
-    /// Remove a previously registered `(id, revision)` asset entry, freeing
     /// host-supplied image bytes when thumbnails leave the active window.
     /// Returns `true` if an entry was removed.
     pub fn remove_asset(
@@ -387,12 +386,12 @@ impl AmeRuntime {
         &self.action_metadata
     }
 
-    /// Returns list of actions configured for command palette discovery.
     /// Returns whether this runtime has any registered global shortcuts.
     pub fn has_shortcuts(&self) -> bool {
         !self.shortcuts.is_empty()
     }
 
+    /// Returns list of actions configured for command palette discovery.
     pub fn palette_actions(&self) -> Vec<(&str, &ActionMetadata)> {
         self.action_metadata
             .iter()

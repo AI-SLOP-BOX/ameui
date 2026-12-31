@@ -44,6 +44,46 @@ pub(super) fn numeric_value(value: Option<&Value>) -> Option<f64> {
     }
 }
 
+/// Named argument of a built-in component call, as parsed into a
+/// `Widget::ComponentCall`.
+pub(super) fn argument<'a>(arguments: &'a [(String, Expr)], name: &str) -> Option<&'a Expr> {
+    arguments
+        .iter()
+        .find(|(argument_name, _)| argument_name == name)
+        .map(|(_, expression)| expression)
+}
+
+/// String argument that also accepts a bare identifier (`preset: bounce`,
+/// `kind: glass`).
+pub(super) fn literal_string(expression: &Expr) -> Option<String> {
+    match expression {
+        Expr::Literal(Value::String(text)) => Some(text.clone()),
+        Expr::Variable(name) | Expr::EnumCase { value: name, .. } => Some(name.clone()),
+        _ => None,
+    }
+}
+
+pub(super) fn literal_number(expression: &Expr) -> Option<f64> {
+    match expression {
+        Expr::Literal(Value::Int(value)) => Some(*value as f64),
+        Expr::Literal(Value::Float(value)) => Some(*value),
+        _ => None,
+    }
+}
+
+pub(super) fn number_argument(
+    arguments: &[(String, Expr)],
+    name: &str,
+    default: f64,
+) -> Result<f64, String> {
+    match argument(arguments, name) {
+        None => Ok(default),
+        Some(expression) => literal_number(expression).ok_or_else(|| {
+            format!("`{name}` must be a numeric literal, not a binding or expression")
+        }),
+    }
+}
+
 const MAX_MARKDOWN_CHARACTERS: usize = 32_768;
 const MAX_MARKDOWN_SPANS: usize = 2_048;
 
