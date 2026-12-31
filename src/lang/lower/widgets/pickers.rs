@@ -369,16 +369,25 @@ pub(super) fn lower_pickers(
                 }
             };
             states.remember_select(unit_binding, &selected_id);
+            let value_label = value_binding.replace(['_', '.'], " ");
+            let unit_label = unit_binding.replace(['_', '.'], " ");
             View::Stack {
                 axis: StackAxis::Horizontal,
                 spacing: 8,
                 children: vec![
-                    DragValueView::new(value as f32, *min as f32, *max as f32)
-                        .action_id(resolve_action_id(states, value_action))
-                        .into(),
-                    View::Select(
-                        SelectView::new(selected_id, localized)
-                            .action_id(resolve_action_id(states, unit_action)),
+                    View::accessible(
+                        DragValueView::new(value as f32, *min as f32, *max as f32)
+                            .action_id(resolve_action_id(states, value_action)),
+                        crate::view::AccessibilityRole::Slider,
+                        value_label,
+                    ),
+                    View::accessible(
+                        View::Select(
+                            SelectView::new(selected_id, localized)
+                                .action_id(resolve_action_id(states, unit_action)),
+                        ),
+                        crate::view::AccessibilityRole::Select,
+                        unit_label,
                     ),
                 ],
             }
