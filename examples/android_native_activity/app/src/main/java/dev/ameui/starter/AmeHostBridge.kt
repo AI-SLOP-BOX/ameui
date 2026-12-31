@@ -7,6 +7,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Reference Android host bridge for the Ame UI starter (#2566).
@@ -89,8 +91,8 @@ object AmeHostBridge {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val leases = mutableMapOf<Int, Runnable>()
-    private var nextLease = 1
+    private val leases = ConcurrentHashMap<Int, Runnable>()
+    private val nextLease = AtomicInteger(1)
 
     /**
      * Android has no direct equivalent of `UIApplication.beginBackgroundTask`.
@@ -100,10 +102,13 @@ object AmeHostBridge {
      */
     @JvmStatic
     fun beginBackgroundTask(activity: Activity, name: String): Int {
-        val handle = nextLease++
+        val handle = nextLease.getAndIncrement()
         val timeout = Runnable { endBackgroundTask(handle) }
         leases[handle] = timeout
         mainHandler.postDelayed(timeout, 30_000L)
+        if (leases[handle] !== timeout) {
+            mainHandler.removeCallbacks(timeout)
+        }
         return handle
     }
 

@@ -7,7 +7,12 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
+import android.os.Handler
 import android.os.Looper
+import android.os.ParcelUuid
+import java.util.UUID
+import java.util.concurrent.Executor
 
 /**
  * Optional Android starter templates for the Tier 3 mobile contracts listed
@@ -31,21 +36,52 @@ class AmeInAppPurchaseStarter {
 
 /** CoreBluetooth-equivalent BLE reference using the framework Bluetooth stack. */
 class AmeBleStarter(private val context: Context) {
-    @Suppress("UNUSED_PARAMETER")
-    fun startScan(serviceUuids: Array<java.util.UUID> = emptyArray()): Boolean {
+    var onScanResult: ((android.bluetooth.le.ScanResult) -> Unit)? = null
+
+    private var scanCallback: android.bluetooth.le.ScanCallback? = null
+
+    @Synchronized
+    fun startScan(serviceUuids: Array<UUID> = emptyArray()): Boolean {
+        if (Build.VERSION.SDK_INT >= 31 &&
+            (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) !=
+                PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) !=
+                PackageManager.PERMISSION_GRANTED)
+        ) {
+            return false
+        }
+        if (scanCallback != null) return true
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE)
             as? android.bluetooth.BluetoothManager ?: return false
         val adapter = manager.adapter ?: return false
         if (!adapter.isEnabled) return false
         val scanner = adapter.bluetoothLeScanner ?: return false
-        scanner.startScan(null)
+        val filters = serviceUuids.map { uuid ->
+            android.bluetooth.le.ScanFilter.Builder()
+                .setServiceUuid(ParcelUuid(uuid))
+                .build()
+        }
+        val callback = object : android.bluetooth.le.ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: android.bluetooth.le.ScanResult) {
+                onScanResult?.invoke(result)
+            }
+        }
+        scanCallback = callback
+        scanner.startScan(
+            filters,
+            android.bluetooth.le.ScanSettings.Builder().build(),
+            callback,
+        )
         return true
     }
 
+    @Synchronized
     fun stopScan() {
+        val callback = scanCallback ?: return
+        scanCallback = null
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE)
             as? android.bluetooth.BluetoothManager ?: return
-        manager.adapter?.bluetoothLeScanner?.stopScan(null)
+        manager.adapter?.bluetoothLeScanner?.stopScan(callback)
     }
 }
 
@@ -61,24 +97,50 @@ class AmeGeolocationStarter(private val context: Context) {
         }
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
             ?: return false
-        val provider = manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        onLocation?.invoke(provider)
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                onLocation?.invoke(location)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
-
-            override fun onProviderEnabled(provider: String) {}
-
-            override fun onProviderDisabled(provider: String) {
+        val provider = when {
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
+                LocationManager.NETWORK_PROVIDER
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
+                LocationManager.GPS_PROVIDER
+            else -> {
                 onLocation?.invoke(null)
+                return false
             }
         }
-        manager.requestSingleUpdate(LocationManager.NETWORK_PROVIDER, listener, Looper.getMainLooper())
+        manager.getLastKnownLocation(provider)?.let { onLocation?.invoke(it) }
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mainHandler = Handler(Looper.getMainLooper())
+            val executor = Executor { command -> mainHandler.post(command) }
+            manager.getCurrentLocation(provider, null, executor) { location ->
+                onLocation?.invoke(location)
+            }
+        } else {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    onLocation?.invoke(location)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+
+                override fun onProviderEnabled(provider: String) {}
+
+                override fun onProviderDisabled(provider: String) {
+                    onLocation?.invoke(null)
+                }
+            }
+            requestSingleUpdateLegacy(manager, provider, listener)
+        }
         return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestSingleUpdateLegacy(
+        manager: LocationManager,
+        provider: String,
+        listener: LocationListener,
+    ) {
+        manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
     }
 }
 

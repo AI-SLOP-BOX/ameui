@@ -1,6 +1,7 @@
 package dev.ameui.starter
 
 import android.content.Context
+import android.os.Looper
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -142,10 +143,17 @@ class AmeImeOverlay(context: Context) : View(context) {
  * input and whenever its cursor rectangle moves.
  */
 object AmeImeBridge {
+    @Volatile
     private var overlay: AmeImeOverlay? = null
 
     fun attach(view: AmeImeOverlay) {
         overlay = view
+    }
+
+    fun detach(view: AmeImeOverlay) {
+        if (overlay === view) {
+            overlay = null
+        }
     }
 
     @JvmStatic
@@ -158,10 +166,17 @@ object AmeImeBridge {
         hasArea: Boolean,
     ) {
         val view = overlay ?: return
-        if (allowed) {
-            view.requestIme(if (hasArea) floatArrayOf(x, y, width, height) else null)
+        val apply = Runnable {
+            if (allowed) {
+                view.requestIme(if (hasArea) floatArrayOf(x, y, width, height) else null)
+            } else {
+                view.releaseIme()
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            apply.run()
         } else {
-            view.releaseIme()
+            view.post(apply)
         }
     }
 }
