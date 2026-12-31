@@ -1,12 +1,13 @@
 //! REQ-505: pure modular Cargo-feature resolver + dependency-delta estimate.
 //!
-//! The crate ships one minimal core (`aot-runtime`) and six opt-in capability
-//! flags (`compiler`, `watch`, `svg`, `tray`, `ffi`, `motion-fx`). Three named
-//! presets expand to those flags so a host can pick a whole configuration at
-//! project creation (`amec new --preset ...`) or switch one later:
+//! The crate ships one minimal core (`aot-runtime`) and seven opt-in capability
+//! flags (`compiler`, `watch`, `svg`, `clipboard`, `tray`, `ffi`, `motion-fx`).
+//! Three named presets expand to those flags so a host can pick a whole
+//! configuration at project creation (`amec new --preset ...`) or switch one
+//! later:
 //!
 //! * `minimal` — core only (`--no-default-features --features aot-runtime`).
-//! * `desktop` — core + compiler, svg, tray, ffi.
+//! * `desktop` — core + compiler, svg, clipboard, tray, ffi.
 //! * `studio`  — every flag (the historical full configuration).
 //!
 //! This module is deliberately **pure**: no filesystem, environment, cargo or
@@ -43,17 +44,19 @@ pub enum Feature {
     Compiler,
     Watch,
     Svg,
+    Clipboard,
     Tray,
     Ffi,
     MotionFx,
 }
 
 /// All opt-in flags in canonical order (the core flag included).
-pub const ALL_FEATURES: [Feature; 7] = [
+pub const ALL_FEATURES: [Feature; 8] = [
     Feature::AotRuntime,
     Feature::Compiler,
     Feature::Watch,
     Feature::Svg,
+    Feature::Clipboard,
     Feature::Tray,
     Feature::Ffi,
     Feature::MotionFx,
@@ -67,6 +70,7 @@ impl Feature {
             Self::Compiler => "compiler",
             Self::Watch => "watch",
             Self::Svg => "svg",
+            Self::Clipboard => "clipboard",
             Self::Tray => "tray",
             Self::Ffi => "ffi",
             Self::MotionFx => "motion-fx",
@@ -98,8 +102,10 @@ impl Feature {
             Self::Watch => &["notify"],
             // Vector rasterisation.
             Self::Svg => &["resvg"],
-            // OS tray, native menus and desktop clipboard integration.
-            Self::Tray => &["arboard", "muda", "tray-icon"],
+            // Desktop clipboard integration.
+            Self::Clipboard => &["arboard"],
+            // OS tray and native menus.
+            Self::Tray => &["muda", "tray-icon"],
             // Host bindings: raw handles, wasm bindgen stack and wasm RNG.
             Self::Ffi => &[
                 "getrandom",
@@ -188,6 +194,7 @@ impl Preset {
                 Feature::AotRuntime,
                 Feature::Compiler,
                 Feature::Svg,
+                Feature::Clipboard,
                 Feature::Tray,
                 Feature::Ffi,
             ],
@@ -445,6 +452,7 @@ mod tests {
                 Feature::Compiler => vec!["dep:toml_edit".to_owned()],
                 Feature::Watch => vec!["dep:notify".to_owned()],
                 Feature::Svg => vec!["dep:resvg".to_owned()],
+                Feature::Clipboard => vec!["dep:arboard".to_owned()],
                 Feature::Tray => vec!["dep:muda".to_owned(), "dep:tray-icon".to_owned()],
                 Feature::MotionFx => vec!["ameui-motion/morph-fx".to_owned()],
                 Feature::AotRuntime | Feature::Ffi => Vec::new(),
@@ -476,13 +484,7 @@ mod tests {
                 .iter()
                 .map(|feature| feature.as_str().to_owned())
                 .collect();
-            let actual: Option<Vec<String>> = declared.get(preset.as_str()).map(|items| {
-                items
-                    .iter()
-                    .filter(|item| item.as_str() != "clipboard")
-                    .cloned()
-                    .collect()
-            });
+            let actual: Option<Vec<String>> = declared.get(preset.as_str()).cloned();
             assert_eq!(actual.as_ref(), Some(&expected), "preset {preset}");
         }
     }
@@ -502,6 +504,7 @@ mod tests {
         assert!(!config.has(Feature::Compiler));
         assert!(!config.has(Feature::Watch));
         assert!(!config.has(Feature::Svg));
+        assert!(!config.has(Feature::Clipboard));
         assert!(!config.has(Feature::Tray));
         assert!(!config.has(Feature::Ffi));
         assert!(!config.has(Feature::MotionFx));
@@ -535,7 +538,7 @@ mod tests {
         assert!(medium.features.is_subset(&large.features));
         assert!(small.dependency_count() < medium.dependency_count());
         assert!(medium.dependency_count() < large.dependency_count());
-        assert_eq!(medium.features.len(), 5);
+        assert_eq!(medium.features.len(), 6);
         assert_eq!(large.features.len(), ALL_FEATURES.len());
     }
 

@@ -181,9 +181,8 @@ The first implementation slice is available in schema v40:
    siblings remain above it.
 4. `WidgetRenderer::draw_with_canvas` exposes the same hook for offscreen
    renderers and previews.
-5. `examples/after_effects_studio.ame` uses a canvas for its viewport, while
-   the sample Rust host draws the perspective grid, emitter guides, and
-   particles. `examples/gpu_canvas.rs` demonstrates a same-device wgpu texture.
+5. `examples/motion_studio.ame` uses a canvas for its viewport and timeline,
+   and `examples/gpu_canvas.rs` demonstrates a same-device wgpu texture.
 6. `App::on_canvas_pointer_event` receives logical slot-relative mouse/touch
    events with modifiers and pointer identity. Consuming `Down` captures that
    pointer through `Up` or cancellation.

@@ -10,6 +10,7 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  artifact-metadata: write
 
 jobs:
   build:
@@ -83,9 +84,14 @@ jobs:
         if: github.event_name == 'push' && github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: |
-            amec-${{ matrix.target }}.${{ matrix.archive }}
-            bom.json
+          subject-path: amec-${{ matrix.target }}.${{ matrix.archive }}
+
+      - name: Attest release SBOM
+        if: matrix.os == 'ubuntu-latest' && github.event_name == 'push' && github.event.repository.private == false
+        uses: actions/attest@v4
+        with:
+          subject-path: amec-${{ matrix.target }}.${{ matrix.archive }}
+          sbom-path: bom.json
 
       - name: Upload release SBOM
         if: matrix.os == 'ubuntu-latest'

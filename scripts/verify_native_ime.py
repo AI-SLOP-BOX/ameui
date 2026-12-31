@@ -100,9 +100,27 @@ def run_self_test() -> int:
     return 0
 
 
+def free_xvfb_display() -> str:
+    for number in range(99, 200):
+        if not Path(f"/tmp/.X11-unix/X{number}").exists():
+            return f":{number}"
+    raise RuntimeError("could not find a free Xvfb display")
+
+
+def target_debug_dir(repo_root: Path) -> Path:
+    target_root = Path(os.environ.get("CARGO_TARGET_DIR") or (repo_root / "target"))
+    if not target_root.is_absolute():
+        target_root = repo_root / target_root
+    return target_root / "debug"
+
+
 def run_live(args: argparse.Namespace) -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    amec_bin = Path(args.amec) if args.amec else repo_root / "target" / "debug" / "amec"
+    if args.amec:
+        amec_bin = Path(args.amec)
+    else:
+        name = "amec.exe" if platform.system() == "Windows" else "amec"
+        amec_bin = target_debug_dir(repo_root) / name
     if not amec_bin.exists():
         raise FileNotFoundError(f"amec binary not found: {amec_bin}")
 
@@ -121,7 +139,7 @@ def run_live(args: argparse.Namespace) -> int:
         if sys_name == "Linux" and not env.get("DISPLAY"):
             if not shutil.which("Xvfb"):
                 raise RuntimeError("DISPLAY is unset and Xvfb is not installed")
-            display = ":99"
+            display = free_xvfb_display()
             xvfb_proc = subprocess.Popen(
                 ["Xvfb", display, "-screen", "0", "800x600x24"],
                 stdout=subprocess.DEVNULL,
@@ -234,7 +252,11 @@ def run_live(args: argparse.Namespace) -> int:
                 _, stderr = proc.communicate()
             if xvfb_proc is not None:
                 xvfb_proc.terminate()
-                xvfb_proc.wait(timeout=3)
+                try:
+                    xvfb_proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    xvfb_proc.kill()
+                    xvfb_proc.wait()
 
         events = parse_ime_trace(stderr.splitlines())
         summary = assert_ime_trace(
