@@ -248,6 +248,25 @@ pub(crate) fn dom_to_logical(
     (client_x - rect_x, client_y - rect_y)
 }
 
+/// Whether a host `resize` should override the canvas's CSS box size.
+///
+/// Host pages call `resize` with the logical size they read back from
+/// `getBoundingClientRect()`. Writing that same size back as inline CSS would
+/// pin a responsive `max-width: 100%` clamp forever: once the viewport narrows
+/// the inline width records the smaller size and the canvas can never grow
+/// again. Only write inline CSS when the caller explicitly asks for a logical
+/// size that differs from the element's current CSS box.
+pub(crate) fn resize_should_write_css_style(
+    requested_width: u32,
+    requested_height: u32,
+    css_width: f64,
+    css_height: f64,
+) -> bool {
+    let matches =
+        |css: f64, requested: u32| css.is_finite() && (css - f64::from(requested)).abs() <= 0.5;
+    !(matches(css_width, requested_width) && matches(css_height, requested_height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,6 +391,20 @@ mod tests {
         for dpr in [1.0, 2.0, 3.0, f64::NAN] {
             assert_eq!(dom_to_logical(120.0, 90.0, 20.0, 10.0, dpr), (100.0, 80.0));
         }
+    }
+
+    #[test]
+    fn resize_only_overrides_css_when_the_requested_logical_size_differs() {
+        // Reading the CSS box back and passing it to resize must not write
+        // inline width/height, or a max-width clamp becomes permanent.
+        assert!(!resize_should_write_css_style(360, 240, 360.0, 240.0));
+        assert!(!resize_should_write_css_style(360, 240, 360.4, 239.7));
+        // An explicit logical size different from the CSS box does update it.
+        assert!(resize_should_write_css_style(480, 240, 300.0, 150.0));
+        assert!(resize_should_write_css_style(480, 240, 480.0, 150.0));
+        // Layout-less / hidden elements have no finite CSS box to preserve.
+        assert!(resize_should_write_css_style(480, 240, 0.0, 0.0));
+        assert!(resize_should_write_css_style(480, 240, f64::NAN, 240.0));
     }
 }
 
