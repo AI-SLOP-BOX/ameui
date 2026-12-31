@@ -594,6 +594,7 @@ mod ios {
     use super::{
         LocalNotification, LocalNotificationPermission, local_notification_status_from_raw,
     };
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::NSString;
     use std::sync::mpsc;
@@ -673,15 +674,15 @@ mod ios {
         unsafe {
             let content: *mut AnyObject = objc2::msg_send![content_cls, alloc];
             let content: *mut AnyObject = objc2::msg_send![content, init];
-            if content.is_null() {
+            let Some(content) = Retained::<AnyObject>::from_raw(content) else {
                 return Err("failed to create UNMutableNotificationContent".to_string());
-            }
-            let _: () = objc2::msg_send![content, setTitle: &*title];
-            let _: () = objc2::msg_send![content, setBody: &*body];
+            };
+            let _: () = objc2::msg_send![&*content, setTitle: &*title];
+            let _: () = objc2::msg_send![&*content, setBody: &*body];
             let request: *mut AnyObject = objc2::msg_send![
                 request_cls,
                 requestWithIdentifier: &*identifier,
-                content: content,
+                content: &*content,
                 trigger: std::ptr::null_mut::<AnyObject>()
             ];
             if request.is_null() {
