@@ -226,7 +226,6 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
-
 use application::PointerDispatchProfile;
 #[cfg(any(target_os = "android", target_os = "ios"))]
 use touch::TwoFingerTouchGestures;

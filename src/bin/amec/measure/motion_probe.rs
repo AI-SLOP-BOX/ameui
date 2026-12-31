@@ -151,7 +151,7 @@ fn save_motion_frame(
     }
     let filename = format!("motion_frame_{frame_idx:03}.png");
     let path = dir.join(&filename);
-    image.save(&path).ok()?;
+    ame_ui::testing::save_snapshot_png(image, &path).ok()?;
     Some(path.display().to_string())
 }
 

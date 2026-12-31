@@ -291,7 +291,6 @@ mod tests {
         ];
         assert_eq!(find_overlapping_targets(&entries), vec![(1, 2)]);
     }
-
 }
 
 impl AuditTargetSummary {

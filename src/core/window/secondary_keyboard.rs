@@ -169,9 +169,7 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
                 .on_typing_activity();
             if state.widgets.context_menu_open() {
                 state.widgets.jump_context_menu_by_prefix(text);
-            } else if !state.ime_composing
-                && state.widgets.searchable_select_open()
-            {
+            } else if !state.ime_composing && state.widgets.searchable_select_open() {
                 if state.widgets.select_search_append(text) {
                     state.widgets.reset_caret_blink();
                 }
