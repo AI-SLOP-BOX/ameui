@@ -342,13 +342,18 @@ pub(super) fn run_measure_interactions(
                 let end_y = start_y;
                 pointer_position = Some((end_x, end_y));
                 let trace = harness
-                    .drag_pointer_timed(
+                    .drag_pointer_timed_with_modifiers(
                         start_x,
                         start_y,
                         end_x,
                         end_y,
                         ctx.drag_steps,
                         ctx.gpu_probe,
+                        ame_ui::event::KeyModifiers {
+                            shift: *shift,
+                            alt: *alt,
+                            ..Default::default()
+                        },
                     )
                     .map_err(|error| error.to_string())?;
                 push_drag_timing(

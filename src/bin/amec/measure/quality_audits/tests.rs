@@ -568,3 +568,96 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         "gpu p95 above budget must fail the benchmark"
     );
 }
+
+fn simple_harness() -> (
+    UiTestHarness<ame_ui::lang::AmeRuntime>,
+    ame_ui::app::Viewport,
+) {
+    let source = r#"
+app QualityAuditProbe {
+  window { title: "Quality" size: 200, 120 min_size: 100, 80 }
+  view { Text("Hello") }
+}
+"#;
+    let runtime = ame_ui::lang::compile("quality_audit_test.ame", source).unwrap();
+    let viewport = ame_ui::app::Viewport {
+        width: 200,
+        height: 120,
+    };
+    let harness =
+        UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+    (harness, viewport)
+}
+
+#[test]
+fn media_ink_without_snapshot_fails_loudly() {
+    let (mut harness, viewport) = simple_harness();
+    let report = harness.measurement_report().unwrap();
+    let opts = QualityAuditOptions {
+        assert_media_ink: true,
+        ..Default::default()
+    };
+    let (json, passed, failed_kinds) =
+        evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+    assert!(!passed);
+    assert!(failed_kinds.iter().any(|kind| kind == "media_ink"));
+    assert_eq!(json["quality_assertions"][0]["passed"], false);
+}
+
+#[test]
+fn text_contrast_without_snapshot_fails_loudly() {
+    let (mut harness, viewport) = simple_harness();
+    let report = harness.measurement_report().unwrap();
+    let opts = QualityAuditOptions {
+        max_low_contrast_texts: Some(0),
+        ..Default::default()
+    };
+    let (json, passed, failed_kinds) =
+        evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+    assert!(!passed);
+    assert!(failed_kinds.iter().any(|kind| kind == "text_contrast"));
+    assert_eq!(json["quality_assertions"][0]["passed"], false);
+}
+
+#[test]
+fn annotate_without_snapshot_returns_error() {
+    let (mut harness, viewport) = simple_harness();
+    let report = harness.measurement_report().unwrap();
+    let opts = QualityAuditOptions {
+        annotate_path: Some(std::env::temp_dir().join("amec-annotate-missing.png")),
+        ..Default::default()
+    };
+    let err = evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None)
+        .expect_err("annotate without snapshot must fail");
+    assert!(err.contains("annotate"), "unexpected error: {err}");
+}
+
+#[test]
+fn no_jitter_reports_measurement_error_as_failure() {
+    let (mut harness, _viewport) = simple_harness();
+    let report = harness.measurement_report().unwrap();
+    let (assertion, passed) =
+        no_jitter_assertion(&report, Err("measurement failed".to_owned()));
+    assert!(!passed);
+    assert_eq!(assertion["passed"], false);
+    assert_eq!(assertion["error"], "measurement failed");
+}
+
+#[test]
+fn focus_sweep_fails_when_focus_rings_are_invisible() {
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[0.0, 0.0]);
+    assert!(!visible);
+    assert!(!passed);
+
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[]);
+    assert!(!visible);
+    assert!(!passed);
+
+    let (visible, passed) = focus_sweep_verdict(false, true, 0, &[0.01, 0.25]);
+    assert!(visible);
+    assert!(passed);
+
+    let (visible, passed) = focus_sweep_verdict(true, false, 0, &[]);
+    assert!(visible);
+    assert!(passed);
+}

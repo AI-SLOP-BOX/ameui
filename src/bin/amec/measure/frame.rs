@@ -87,6 +87,7 @@ impl MeasureFrameFailures {
             (self.gap_failed, "assert_gap"),
             (self.centering_failed, "assert_centered"),
             (self.bounds_failed, "assert_bounds"),
+            (self.region_color_failed, "assert_region_color"),
             (self.visual_center_failed, "assert_visual_center"),
             (self.regression_failed, "quality_audits"),
         ] {
@@ -101,6 +102,14 @@ impl MeasureFrameFailures {
 pub(super) struct MeasureFrameOutcome {
     pub frame: serde_json::Value,
     pub failures: MeasureFrameFailures,
+}
+
+fn masked_baseline_matches(
+    compared_pixels: u64,
+    changed_ratio: f64,
+    max_changed_ratio: f64,
+) -> bool {
+    compared_pixels > 0 && changed_ratio <= max_changed_ratio
 }
 
 pub(super) fn measure_frame(
@@ -388,6 +397,7 @@ pub(super) fn measure_frame(
         || baseline_path.is_some()
         || approve_baseline_path.is_some()
         || quality_options.max_low_contrast_texts.is_some()
+        || quality_options.assert_media_ink
         || quality_options.annotate_path.is_some()
         || !region_color_requests.is_empty()
     {
@@ -466,7 +476,11 @@ pub(super) fn measure_frame(
                         Ok::<_, String>(path.display().to_string())
                     })
                     .transpose()?;
-                let matches = masked.changed_ratio <= max_changed_ratio;
+                let matches = masked_baseline_matches(
+                    masked.compared_pixels,
+                    masked.changed_ratio,
+                    max_changed_ratio,
+                );
                 *regression_failed |= !matches;
                 snapshot_result = Some(serde_json::json!({
                     "baseline": path.display().to_string(),
@@ -554,4 +568,25 @@ pub(super) fn measure_frame(
         frame: payload,
         failures,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_names_includes_region_color() {
+        let failures = MeasureFrameFailures {
+            region_color_failed: true,
+            ..Default::default()
+        };
+        assert_eq!(failures.failed_names(), vec!["assert_region_color".to_owned()]);
+    }
+
+    #[test]
+    fn masked_baseline_requires_compared_pixels() {
+        assert!(!masked_baseline_matches(0, 0.0, 1.0));
+        assert!(masked_baseline_matches(10, 0.5, 1.0));
+        assert!(!masked_baseline_matches(10, 1.5, 1.0));
+    }
 }

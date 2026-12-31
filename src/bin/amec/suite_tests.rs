@@ -260,3 +260,56 @@ fn suite_arg_parser_rejects_missing_option_values() {
     .unwrap_err();
     assert!(err.contains("--jobs requires"), "{err}");
 }
+
+#[test]
+fn suite_reports_panicking_worker_as_failed_case() {
+    let dir = temp_dir("panic");
+    let cases_path = dir.join("cases.json");
+    fs::write(
+        &cases_path,
+        r#"[
+  { "name": "panics", "file": "bad.ame", "viewport": "320x240" },
+  { "name": "succeeds", "file": "good.ame", "viewport": "320x240" }
+]"#,
+    )
+    .unwrap();
+    let options = SuiteOptions {
+        manifest_path: cases_path,
+        jobs: 2,
+        format: OutputFormat::Json,
+        artifacts_dir: None,
+    };
+    struct PanickingRunner;
+    impl CommandRunner for PanickingRunner {
+        fn run_amec(&self, args: &[String]) -> Result<CommandOutcome, String> {
+            if args.get(1).is_some_and(|path| path.ends_with("bad.ame")) {
+                panic!("simulated worker panic");
+            }
+            Ok(CommandOutcome {
+                success: true,
+                stdout: "{}".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+    let report = execute_suite(&options, &PanickingRunner).expect("suite executes");
+    assert_eq!(report.total, 2);
+    assert_eq!(report.cases.len(), 2);
+    let panicked = report
+        .cases
+        .iter()
+        .find(|case| case.name == "panics")
+        .expect("panicked case present");
+    assert!(!panicked.passed);
+    assert!(
+        panicked
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("panicked"),
+        "{:?}",
+        panicked.error
+    );
+    assert!(report.failed >= 1);
+    let _ = fs::remove_dir_all(&dir);
+}

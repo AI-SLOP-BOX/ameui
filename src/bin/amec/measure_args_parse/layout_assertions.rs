@@ -258,19 +258,8 @@ pub(super) fn try_parse_layout_assertion(
         "--assert-stationary" => parsed.stationary_labels.push(value.to_owned()),
         "--assert-motion" => parsed.motion_labels.push(value.to_owned()),
         "--assert-settled" => parsed.settled_labels.push(value.to_owned()),
-        "--center-tolerance" => {
-            parsed.center_tolerance = value
-                .parse()
-                .map_err(|_| "center tolerance must be a finite non-negative number")?
-        }
-        "--bounds-tolerance" => {
-            parsed.bounds_tolerance = value
-                .parse()
-                .map_err(|_| "bounds tolerance must be a finite non-negative number")?;
-            if !parsed.bounds_tolerance.is_finite() || parsed.bounds_tolerance < 0.0 {
-                return Err("bounds tolerance must be a finite non-negative number".into());
-            }
-        }
+        "--center-tolerance" => parsed.center_tolerance = parse_tol(value, "center")?,
+        "--bounds-tolerance" => parsed.bounds_tolerance = parse_tol(value, "bounds")?,
         "--alignment-tolerance" => parsed.alignment_tolerance = parse_tol(value, "alignment")?,
         "--overlap-tolerance" => parsed.overlap_tolerance = parse_tol(value, "overlap")?,
         "--gap-tolerance" => parsed.gap_tolerance = parse_tol(value, "gap")?,

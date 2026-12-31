@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::measure_args::parse_arguments;
-use super::measure_helpers::MeasureInteraction;
+use super::measure_helpers::{MeasureInteraction, TextMatchMode, TextRequest};
 
 const MAX_PROBE_LINE_BYTES: usize = 16 * 1024 * 1024;
 const PROBE_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -109,6 +109,44 @@ impl Drop for ProbeClient {
             kill_and_reap(&mut self.child);
             self.reaped = true;
         }
+    }
+}
+
+fn text_assertion_passed(texts: &[String], request: &TextRequest) -> bool {
+    match request.match_mode {
+        TextMatchMode::Exact => texts.iter().any(|text| text == &request.expected),
+        TextMatchMode::Contains => texts
+            .iter()
+            .any(|text| text.contains(&request.expected)),
+    }
+}
+
+fn interaction_name(interaction: &MeasureInteraction) -> &'static str {
+    match interaction {
+        MeasureInteraction::AppMessage(_) => "message",
+        MeasureInteraction::Action(_) => "action",
+        MeasureInteraction::Click(_) => "click",
+        MeasureInteraction::Type { .. } => "type",
+        MeasureInteraction::KeyPress { .. } => "key-press",
+        MeasureInteraction::Tab { .. } => "tab",
+        MeasureInteraction::PointerMove { .. } => "pointer",
+        MeasureInteraction::Hover(_) => "hover",
+        MeasureInteraction::Scrub { .. } => "scrub",
+        MeasureInteraction::Drag { .. } => "drag",
+        MeasureInteraction::DragCanvas { .. } => "drag-canvas",
+        MeasureInteraction::DragWidget { .. } => "drag-widget",
+        MeasureInteraction::ScaleChange { .. } => "change-scale",
+        MeasureInteraction::SystemThemeChange { .. } => "system-theme",
+        MeasureInteraction::WindowFocusChange { .. } => "window-focused",
+        MeasureInteraction::AssertCursor(_) => "assert-cursor",
+        MeasureInteraction::AssertImeCursorArea(_) => "assert-ime-cursor-area",
+        MeasureInteraction::AssertImeWithinCanvas(_) => "assert-ime-within-canvas",
+        MeasureInteraction::AssertEscapeDelivery => "assert-escape-delivery",
+        MeasureInteraction::ImePreedit { .. } => "ime-preedit",
+        MeasureInteraction::DropFile(_) => "drop-file",
+        MeasureInteraction::AssertImeAllowed(_) => "assert-ime-allowed",
+        MeasureInteraction::AssertImePurpose(_) => "assert-ime-purpose",
+        MeasureInteraction::PinchZoom { .. } => "pinch-zoom",
     }
 }
 
@@ -225,7 +263,12 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                 }))?;
                 drag_timings.push(data);
             }
-            _ => {}
+            other => {
+                return Err(format!(
+                    "host app probe does not support interaction `{}`",
+                    interaction_name(other)
+                ));
+            }
         }
     }
 
@@ -299,13 +342,16 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         .unwrap_or_default();
     let mut text_assertions = Vec::new();
     for req in &parsed.text_requests {
-        let joined = texts.join("\n");
-        let passed = joined.contains(&req.expected);
+        let passed = text_assertion_passed(&texts, req);
         if !passed {
             text_failed = true;
         }
         text_assertions.push(json!({
             "expected": req.expected,
+            "match_mode": match req.match_mode {
+                TextMatchMode::Exact => "exact",
+                TextMatchMode::Contains => "contains",
+            },
             "passed": passed,
         }));
     }
@@ -438,6 +484,38 @@ mod tests {
         let pid = client.child.id();
         drop(client);
         assert!(!process_alive(pid), "child {pid} survived drop");
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn text_assertions_honor_exact_atomically() {
+        let texts = vec!["Hello world".to_owned(), "Other".to_owned()];
+        let exact = TextRequest {
+            expected: "Hello".to_owned(),
+            match_mode: TextMatchMode::Exact,
+        };
+        let exact_full = TextRequest {
+            expected: "Hello world".to_owned(),
+            match_mode: TextMatchMode::Exact,
+        };
+        let contains = TextRequest {
+            expected: "Hello".to_owned(),
+            match_mode: TextMatchMode::Contains,
+        };
+        assert!(!text_assertion_passed(&texts, &exact));
+        assert!(text_assertion_passed(&texts, &exact_full));
+        assert!(text_assertion_passed(&texts, &contains));
+    }
+
+    #[test]
+    fn rejects_unsupported_interaction() {
+        let script = write_probe_script(
+            "unsupported",
+            "while read line; do echo '{\"ok\":true,\"data\":{}}'; done",
+        );
+        let err = run_host_app_probe(script.clone(), vec!["--tab".into(), "next".into()])
+            .unwrap_err();
+        assert!(err.contains("does not support"), "unexpected error: {err}");
         let _ = std::fs::remove_file(script);
     }
 }
