@@ -107,9 +107,26 @@ impl OrientationBackend for NativeOrientationBackend {
     }
 }
 
+/// Returns `Ok(())` only when the iOS 16+ geometry API is available at runtime.
+#[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+pub(crate) fn require_ios_geometry_api(
+    class_available: bool,
+    selector_available: bool,
+) -> Result<(), String> {
+    if class_available && selector_available {
+        Ok(())
+    } else {
+        Err(
+            "orientation changes require iOS 16.0 or later (UIWindowSceneGeometryPreferencesIOS is unavailable)"
+                .to_string(),
+        )
+    }
+}
+
 #[cfg(target_os = "ios")]
 fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
-    use objc2::ClassType;
+    use objc2::runtime::{AnyClass, NSObjectProtocol};
+    use objc2::{ClassType, sel};
     use objc2_foundation::MainThreadMarker;
     use objc2_ui_kit::{
         UIApplication, UIInterfaceOrientationMask, UIWindowSceneGeometryPreferencesIOS,
@@ -127,6 +144,10 @@ fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
             unsafe { window.windowScene() }
         })
         .ok_or_else(|| "no connected UIWindowScene is available".to_string())?;
+    require_ios_geometry_api(
+        AnyClass::get("UIWindowSceneGeometryPreferencesIOS").is_some(),
+        scene.respondsToSelector(sel!(requestGeometryUpdateWithPreferences:errorHandler:)),
+    )?;
     let mask = match orientation {
         ScreenOrientation::Auto => UIInterfaceOrientationMask::All,
         ScreenOrientation::Portrait => UIInterfaceOrientationMask::Portrait,
@@ -134,7 +155,7 @@ fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
         ScreenOrientation::LandscapeLeft => UIInterfaceOrientationMask::LandscapeLeft,
         ScreenOrientation::LandscapeRight => UIInterfaceOrientationMask::LandscapeRight,
     };
-    // SAFETY: geometry preferences are constructed and applied on the main thread.
+    // SAFETY: the geometry API is available (checked above) and runs on the main thread.
     unsafe {
         let prefs = UIWindowSceneGeometryPreferencesIOS::initWithInterfaceOrientations(
             UIWindowSceneGeometryPreferencesIOS::alloc(),
@@ -229,6 +250,16 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(ScreenOrientation::Auto, &b), Ok(true));
         assert_eq!(b.calls.get(), 3);
+    }
+
+    #[test]
+    fn ios_geometry_api_requires_class_and_selector() {
+        assert!(require_ios_geometry_api(true, true).is_ok());
+        let missing_class = require_ios_geometry_api(false, true).unwrap_err();
+        assert!(missing_class.contains("iOS 16.0"));
+        let missing_selector = require_ios_geometry_api(true, false).unwrap_err();
+        assert!(missing_selector.contains("iOS 16.0"));
+        assert!(require_ios_geometry_api(false, false).is_err());
     }
 
     #[test]

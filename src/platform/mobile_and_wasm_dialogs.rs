@@ -6,7 +6,7 @@ use std::sync::{Arc, RwLock};
 use std::sync::{Condvar, Mutex};
 
 use super::DialogOutcome;
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(any(target_arch = "wasm32", target_os = "android", test))]
 use super::FileDialogFilter;
 use super::{NativeFileDialog, NativeMessageDialog};
 
@@ -72,6 +72,54 @@ pub(crate) enum AndroidDialogKind {
 
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 type PendingDialogSlot = Arc<(Mutex<Option<DialogOutcome>>, Condvar)>;
+
+/// Maximum time `run_file_dialog` waits for the host's `onActivityResult`.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) const ANDROID_DIALOG_WAIT_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(300);
+
+/// Rejects calling `run_file_dialog` on the Android main thread, where
+/// `onActivityResult` could never be delivered while the wait holds it.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn require_background_dialog_thread(on_main_thread: bool) -> Result<(), String> {
+    if on_main_thread {
+        Err(
+            "Android file dialogs must be opened from a background thread; calling run_file_dialog on the Android main thread would deadlock waiting for Activity.onActivityResult"
+                .to_string(),
+        )
+    } else {
+        Ok(())
+    }
+}
+
+/// Waits up to `timeout` for `onActivityResult` to resolve `slot`.
+///
+/// Returns `Ok(None)` when the timeout expires before a result arrives so the
+/// caller can drop the pending request and avoid leaking it.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn wait_for_android_dialog(
+    slot: &PendingDialogSlot,
+    timeout: std::time::Duration,
+) -> Result<Option<DialogOutcome>, String> {
+    let (lock, cvar) = &**slot;
+    let mut guard = lock
+        .lock()
+        .map_err(|_| "Android dialog mutex poisoned".to_owned())?;
+    let deadline = std::time::Instant::now() + timeout;
+    while guard.is_none() {
+        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            return Ok(None);
+        };
+        let (next, wait) = cvar
+            .wait_timeout(guard, remaining)
+            .map_err(|_| "Android dialog condvar poisoned".to_owned())?;
+        guard = next;
+        if wait.timed_out() && guard.is_none() {
+            return Ok(None);
+        }
+    }
+    Ok(guard.take())
+}
 
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 static PENDING_ANDROID_DIALOGS: std::sync::LazyLock<Mutex<HashMap<i32, PendingDialogSlot>>> =
@@ -209,9 +257,10 @@ pub(crate) use mobile_dialog_mime::*;
 #[cfg(target_os = "android")]
 pub(crate) mod android {
     use super::{
-        AndroidDialogKind, DialogOutcome, PENDING_ANDROID_DIALOGS, allocate_android_request_code,
-        android_activity_result_bridge_enabled, android_mime_spec_for_filters,
-        register_pending_android_dialog,
+        ANDROID_DIALOG_WAIT_TIMEOUT, AndroidDialogKind, DialogOutcome, PENDING_ANDROID_DIALOGS,
+        allocate_android_request_code, android_activity_result_bridge_enabled,
+        android_mime_spec_for_filters, register_pending_android_dialog,
+        require_background_dialog_thread, wait_for_android_dialog,
     };
     use crate::platform::NativeFileDialog;
     use jni::objects::{JObject, JValue};
@@ -332,6 +381,52 @@ pub(crate) mod android {
         .map_err(|error| error.0)
     }
 
+    fn android_caller_is_main_thread() -> Result<bool, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        if vm_ptr.is_null() {
+            return Err("Android JVM pointer is null".to_owned());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        struct JniErr(String);
+        impl From<jni::errors::Error> for JniErr {
+            fn from(error: jni::errors::Error) -> Self {
+                Self(error.to_string())
+            }
+        }
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, JniErr> {
+            let result = (|| -> Result<bool, JniErr> {
+                let main_looper = env
+                    .call_static_method(
+                        jni_str!("android/os/Looper"),
+                        jni_str!("getMainLooper"),
+                        jni_sig!("()Landroid/os/Looper;"),
+                        &[],
+                    )?
+                    .l()?;
+                let current_looper = env
+                    .call_static_method(
+                        jni_str!("android/os/Looper"),
+                        jni_str!("myLooper"),
+                        jni_sig!("()Landroid/os/Looper;"),
+                        &[],
+                    )?
+                    .l()?;
+                if main_looper.is_null() || current_looper.is_null() {
+                    return Ok(false);
+                }
+                Ok(env.is_same_object(&main_looper, &current_looper)?)
+            })();
+            if result.is_err() {
+                // Leave no pending Java exception on the attached event-loop thread.
+                env.exception_clear();
+            }
+            result
+        })
+        .map_err(|error| error.0)
+    }
+
     pub(crate) fn run_file_dialog(
         dialog: &NativeFileDialog,
         kind: AndroidDialogKind,
@@ -342,6 +437,7 @@ pub(crate) mod android {
                     .to_owned(),
             );
         }
+        require_background_dialog_thread(android_caller_is_main_thread()?)?;
         let request_code = allocate_android_request_code();
         let slot = register_pending_android_dialog(request_code);
         if let Err(err) = launch_saf_intent(dialog, kind, request_code) {
@@ -350,16 +446,18 @@ pub(crate) mod android {
             }
             return Err(err);
         }
-        let (lock, cvar) = &*slot;
-        let mut guard = lock
-            .lock()
-            .map_err(|_| "Android dialog mutex poisoned".to_owned())?;
-        while guard.is_none() {
-            guard = cvar
-                .wait(guard)
-                .map_err(|_| "Android dialog condvar poisoned".to_owned())?;
+        match wait_for_android_dialog(&slot, ANDROID_DIALOG_WAIT_TIMEOUT)? {
+            Some(outcome) => Ok(outcome),
+            None => {
+                if let Ok(mut map) = PENDING_ANDROID_DIALOGS.lock() {
+                    map.remove(&request_code);
+                }
+                Err(format!(
+                    "Android file dialog timed out after {}s waiting for Activity.onActivityResult",
+                    ANDROID_DIALOG_WAIT_TIMEOUT.as_secs()
+                ))
+            }
         }
-        Ok(guard.take().unwrap_or(DialogOutcome::Cancelled))
     }
 
     pub(crate) fn outcome_to_single(outcome: DialogOutcome) -> Result<Option<PathBuf>, String> {
