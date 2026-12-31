@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, TryRecvError};
 use std::time::{Duration, Instant};
 
-use crate::net_image::{NetFetchError, NetFetcher};
+use crate::net_image::{NetFetchError, NetFetcher, parse_url_authority as parse_http_authority};
 
 /// Limits applied to one network-image request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,46 +94,6 @@ const META_SLACK_BYTES: usize = 8 * 1024;
 /// Largest per-hop `--max-time` handed to curl (one year in milliseconds).
 const MAX_CURL_TIMEOUT_MS: u64 = 365 * 24 * 60 * 60 * 1000;
 
-fn parse_http_authority(url: &str) -> Option<(&str, u16)> {
-    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return None;
-    }
-    let (rest, default_port) = if let Some(rest) = url.strip_prefix("http://") {
-        (rest, 80)
-    } else if let Some(rest) = url.strip_prefix("https://") {
-        (rest, 443)
-    } else {
-        return None;
-    };
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    if authority.is_empty() {
-        return None;
-    }
-    if let Some(bracketed) = authority.strip_prefix('[') {
-        let (host, tail) = bracketed.split_once(']')?;
-        host.parse::<Ipv6Addr>().ok()?;
-        let port = match tail {
-            "" => default_port,
-            suffix => suffix.strip_prefix(':')?.parse::<u16>().ok()?,
-        };
-        if port == 0 {
-            return None;
-        }
-        return Some((host, port));
-    }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse::<u16>().ok()?),
-        None => (authority, default_port),
-    };
-    if host.is_empty() || host.contains([':', '[', ']']) || port == 0 {
-        return None;
-    }
-    Some((host, port))
-}
-
 fn is_blocked_ip(ip: IpAddr) -> bool {
     let ip = ip.to_canonical();
     match ip {
@@ -164,28 +124,53 @@ fn is_blocked_ipv6(ip: Ipv6Addr) -> bool {
     ip.is_unspecified()
         || ip.is_loopback()
         || ip.is_multicast()
+        || segments[..6] == [0; 6]
+        || (segments[..5] == [0, 0, 0, 0, 0xffff] && segments[5] == 0)
         || (segments[0] & 0xfe00) == 0xfc00
         || (segments[0] & 0xffc0) == 0xfe80
         || (segments[0] & 0xffc0) == 0xfec0
-        || (segments[0] == 0x2001 && segments[1] == 0x0db8)
+        || segments[0] == 0x0100 && segments[1] == 0 // 100::/64 discard-only
+        || (segments[0] == 0x2001 && (segments[1] == 0x0db8 || segments[1] == 0x0000))
+        || segments[0] == 0x2002
         || (segments[0] == 0x0064 && segments[1] == 0xff9b)
 }
 
-/// Resolves `host` and rejects the request when any resolved address is
-/// loopback, private, link-local, or reserved. Returns the validated
-/// addresses so curl can be pinned to exactly those (`--resolve`), closing
-/// the DNS-rebinding window between validation and connection.
-fn resolve_public_addresses(host: &str, port: u16) -> Result<Vec<IpAddr>, NetFetchError> {
-    let mut addresses = Vec::new();
-    for addr in (host, port)
-        .to_socket_addrs()
-        .map_err(|_| NetFetchError::Transport)?
-    {
-        if is_blocked_ip(addr.ip()) {
+/// Resolves `host` within `time_left` and rejects the request when any
+/// resolved address is loopback, private, link-local, or reserved. Returns the
+/// validated addresses so curl can be pinned to exactly those (`--resolve`),
+/// closing the DNS-rebinding window between validation and connection. The
+/// system resolver is blocking and has its own retry schedule, so it runs on a
+/// helper thread that is abandoned at the request deadline.
+fn resolve_public_addresses(
+    host: &str,
+    port: u16,
+    time_left: Duration,
+) -> Result<Vec<IpAddr>, NetFetchError> {
+    let resolved = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![ip]
+    } else {
+        if time_left.is_zero() {
             return Err(NetFetchError::Transport);
         }
-        if !addresses.contains(&addr.ip()) {
-            addresses.push(addr.ip());
+        let (tx, rx) = mpsc::channel();
+        let owned_host = host.to_owned();
+        std::thread::spawn(move || {
+            let result = (owned_host.as_str(), port)
+                .to_socket_addrs()
+                .map(|addrs| addrs.map(|addr| addr.ip()).collect::<Vec<_>>())
+                .map_err(|_| NetFetchError::Transport);
+            let _ = tx.send(result);
+        });
+        rx.recv_timeout(time_left)
+            .map_err(|_| NetFetchError::Transport)??
+    };
+    let mut addresses = Vec::new();
+    for ip in resolved {
+        if is_blocked_ip(ip) {
+            return Err(NetFetchError::Transport);
+        }
+        if !addresses.contains(&ip) {
+            addresses.push(ip);
         }
     }
     if addresses.is_empty() {
@@ -360,7 +345,7 @@ fn fetch_hop(
 /// memory. The wall-clock timeout covers the whole redirect chain.
 fn fetch_with_validator(
     request: &HttpImageRequest,
-    mut validate: impl FnMut(&str) -> Result<Vec<IpAddr>, NetFetchError>,
+    mut validate: impl FnMut(&str, Duration) -> Result<Vec<IpAddr>, NetFetchError>,
 ) -> Result<Vec<u8>, NetFetchError> {
     let started = Instant::now();
     let total_timeout = Duration::from_millis(request.limits.timeout_ms.max(1));
@@ -368,7 +353,11 @@ fn fetch_with_validator(
     let mut redirects = 0u32;
     loop {
         let (host, port) = parse_http_authority(&url).ok_or(NetFetchError::Transport)?;
-        let addresses = validate(&url)?;
+        let elapsed = started.elapsed();
+        if elapsed >= total_timeout {
+            return Err(NetFetchError::Transport);
+        }
+        let addresses = validate(&url, total_timeout - elapsed)?;
         let resolve_args = pinned_resolve_args(host, port, &addresses);
         let elapsed = started.elapsed();
         if elapsed >= total_timeout {
@@ -405,29 +394,39 @@ fn fetch_with_validator(
 /// cannot redirect the fetcher into internal networks. Validated addresses
 /// are pinned for curl with `--resolve` against DNS rebinding.
 pub fn fetch_http_image(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
-    fetch_with_validator(request, |url| {
+    fetch_with_validator(request, |url, time_left| {
         let (host, port) = parse_http_authority(url).ok_or(NetFetchError::Transport)?;
-        resolve_public_addresses(host, port)
+        resolve_public_addresses(host, port, time_left)
     })
 }
 
 /// Runs the redirect-validated fetch without the address blocklist; only
 /// tests may call this with a loopback fixture server.
 fn fetch_http_image_unchecked(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
-    fetch_with_validator(request, |url| {
+    fetch_with_validator(request, |url, time_left| {
         let (host, port) = parse_http_authority(url).ok_or(NetFetchError::Transport)?;
-        if let Ok(address) = host.parse::<IpAddr>() {
-            return Ok(vec![address]);
-        }
-        let addresses: Vec<IpAddr> = (host, port)
-            .to_socket_addrs()
-            .map_err(|_| NetFetchError::Transport)?
-            .map(|addr| addr.ip())
-            .collect();
-        if addresses.is_empty() {
+        let resolved = if let Ok(address) = host.parse::<IpAddr>() {
+            vec![address]
+        } else {
+            if time_left.is_zero() {
+                return Err(NetFetchError::Transport);
+            }
+            let (tx, rx) = mpsc::channel();
+            let owned_host = host.to_owned();
+            std::thread::spawn(move || {
+                let result = (owned_host.as_str(), port)
+                    .to_socket_addrs()
+                    .map(|addrs| addrs.map(|addr| addr.ip()).collect::<Vec<_>>())
+                    .map_err(|_| NetFetchError::Transport);
+                let _ = tx.send(result);
+            });
+            rx.recv_timeout(time_left)
+                .map_err(|_| NetFetchError::Transport)??
+        };
+        if resolved.is_empty() {
             return Err(NetFetchError::Transport);
         }
-        Ok(addresses)
+        Ok(resolved)
     })
 }
 
@@ -652,6 +651,15 @@ mod tests {
         assert!(is_blocked_ip("fe80::1".parse().unwrap()));
         assert!(is_blocked_ip("fc00::1".parse().unwrap()));
         assert!(is_blocked_ip("::ffff:127.0.0.1".parse().unwrap()));
+        // IPv4-compatible, IPv4-translated, 6to4, Teredo, and discard prefixes
+        // embed or tunnel IPv4 and must not escape the blocklist.
+        assert!(is_blocked_ip("::7f00:1".parse().unwrap()));
+        assert!(is_blocked_ip("::127.0.0.1".parse().unwrap()));
+        assert!(is_blocked_ip("::ffff:0:7f00:1".parse().unwrap()));
+        assert!(is_blocked_ip("2002:7f00:1::".parse().unwrap()));
+        assert!(is_blocked_ip("2001::1".parse().unwrap()));
+        assert!(is_blocked_ip("100::1".parse().unwrap()));
+        assert!(is_blocked_ip("64:ff9b::7f00:1".parse().unwrap()));
         assert!(!is_blocked_ip("8.8.8.8".parse().unwrap()));
         assert!(!is_blocked_ip("1.1.1.1".parse().unwrap()));
         assert!(!is_blocked_ip("2606:4700:4700::1111".parse().unwrap()));
@@ -669,12 +677,27 @@ mod tests {
             Some(("::1", 8080))
         );
         assert_eq!(
-            parse_http_authority("https://user@example.com/"),
+            parse_http_authority("http://127.0.0.1/a"),
+            Some(("127.0.0.1", 80))
+        );
+        assert_eq!(
+            parse_http_authority("https://example.com/a@b"),
             Some(("example.com", 443))
         );
+        // Userinfo can leak credentials and lets a URL name one host while
+        // another parser reads a different one, so it is rejected outright.
+        assert_eq!(parse_http_authority("https://user@example.com/"), None);
+        assert_eq!(parse_http_authority("https://user:pass@example.com/"), None);
+        assert_eq!(parse_http_authority("https://example.com@127.0.0.1/"), None);
+        assert_eq!(parse_http_authority("https://a@b@example.com/"), None);
+        assert_eq!(parse_http_authority("https://example.com\\@127.0.0.1/"), None);
         assert_eq!(parse_http_authority("file:///etc/passwd"), None);
         assert_eq!(parse_http_authority("https://example.com/a b"), None);
         assert_eq!(parse_http_authority("https://[::1/a"), None);
+        assert_eq!(parse_http_authority("https://example.com:0/a"), None);
+        assert_eq!(parse_http_authority("https://example.com:70000/a"), None);
+        assert_eq!(parse_http_authority("https://example..com/a"), None);
+        assert_eq!(parse_http_authority("https://example.com./a"), None);
 
         let local = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\npng!", 0);
         let blocked = fetch_http_image(&HttpImageRequest::new(local, HttpImageLimits::default()));
@@ -690,6 +713,40 @@ mod tests {
                 fetch_http_image(&HttpImageRequest::new(url, HttpImageLimits::default())).is_err()
             );
         }
+    }
+
+    #[test]
+    fn rejects_numeric_host_forms_curl_reads_as_ip_literals() {
+        // libcurl accepts legacy octal/hex/decimal IPv4 forms; e.g. it reads
+        // `0177.0.0.1` as 127.0.0.1, while the system resolver hands Rust
+        // 177.0.0.1, so the address check alone sees a public host and curl
+        // bypasses --resolve for IP literals. Every such form must be rejected
+        // before validation or fetch.
+        for host in [
+            "0177.0.0.1",
+            "0x7f000001",
+            "0X7F000001",
+            "0x7f.0.0.1",
+            "2130706433",
+            "127.1",
+            "127.0.1",
+            "017700000001",
+        ] {
+            let url = format!("http://{host}:80/a");
+            assert_eq!(parse_http_authority(&url), None, "{host} must be rejected");
+            assert_eq!(
+                fetch_http_image_unchecked(&HttpImageRequest::new(
+                    &url,
+                    HttpImageLimits::default()
+                )),
+                Err(NetFetchError::Transport),
+                "{host} must never reach curl"
+            );
+        }
+        assert_eq!(
+            parse_http_authority("http://8.8.8.8/a"),
+            Some(("8.8.8.8", 80))
+        );
     }
 
     #[test]
@@ -746,7 +803,7 @@ mod tests {
         let redirect_url = serve_redirect_once(final_url.clone());
         let request = HttpImageRequest::new(redirect_url.clone(), HttpImageLimits::default());
         let mut hops = Vec::new();
-        let result = fetch_with_validator(&request, |url| {
+        let result = fetch_with_validator(&request, |url, _| {
             hops.push(url.to_owned());
             if url == redirect_url {
                 Ok(vec!["127.0.0.1".parse().unwrap()])
