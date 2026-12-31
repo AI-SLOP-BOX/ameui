@@ -165,7 +165,6 @@ pub fn linux_secret_tool_clear_args(service: &str, key: &str) -> Vec<String> {
 
 #[cfg(target_os = "linux")]
 mod linux_secret_service {
-    use super::*;
 
     fn run(args: Vec<String>, stdin: Option<&str>) -> Result<std::process::Output, String> {
         let mut command = super::super::cli_runner::CliCommand::new("secret-tool");
@@ -222,7 +221,6 @@ mod linux_secret_service {
 
 #[cfg(target_os = "macos")]
 mod macos_keychain {
-    use super::*;
 
     fn run(args: &[&str], stdin: Option<&str>) -> Result<std::process::Output, String> {
         let mut command = super::super::cli_runner::CliCommand::new("/usr/bin/security");
@@ -281,7 +279,6 @@ mod macos_keychain {
 
 #[cfg(target_os = "windows")]
 mod windows_credential {
-    use super::*;
 
     fn run_script(script: &str, secret: Option<&str>) -> Result<std::process::Output, String> {
         let mut command = super::super::cli_runner::powershell_command(script);
