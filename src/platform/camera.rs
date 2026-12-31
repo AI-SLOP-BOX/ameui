@@ -146,15 +146,18 @@ impl CameraBackend for NoopCameraBackend {
 
 #[cfg(target_os = "ios")]
 mod ios {
-    use super::{CameraError, CameraFacing, CameraState, ios_capture_position_for_facing};
+    use super::{
+        CameraError, CameraFacing, CameraState, ios_capture_position_for_facing,
+    };
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{
-        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
-        mutability,
+        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
+        ProtocolType,
     };
     use objc2_foundation::NSString;
-    use std::sync::Mutex;
     use std::sync::mpsc::{SyncSender, sync_channel};
+    use std::sync::Mutex;
     use std::time::Duration;
 
     #[link(name = "AVFoundation", kind = "framework")]
@@ -163,7 +166,8 @@ mod ios {
     static SESSION: Mutex<Option<usize>> = Mutex::new(None);
     static OUTPUT: Mutex<Option<usize>> = Mutex::new(None);
     static PHOTO_DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
-    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> = Mutex::new(None);
+    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> =
+        Mutex::new(None);
 
     extern_protocol!(
         unsafe trait PhotoCaptureDelegateProtocol: NSObjectProtocol {
@@ -275,6 +279,14 @@ mod ios {
         }
     }
 
+    fn new_object(cls: &AnyClass) -> Option<Retained<AnyObject>> {
+        unsafe {
+            let raw: *mut AnyObject = msg_send![cls, alloc];
+            let raw: *mut AnyObject = msg_send![raw, init];
+            Retained::from_raw(raw)
+        }
+    }
+
     pub(super) fn start_preview(facing: CameraFacing) -> Result<CameraState, CameraError> {
         if authorization_status() != 3 {
             return Err(CameraError::PermissionDenied);
@@ -291,49 +303,41 @@ mod ios {
         let Some(output_cls) = AnyClass::get("AVCapturePhotoOutput") else {
             return Err(CameraError::DeviceUnavailable);
         };
+        let Some(input_cls) = AnyClass::get("AVCaptureDeviceInput") else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let Some(session) = new_object(session_cls) else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let input: *mut AnyObject = unsafe {
+            msg_send![input_cls, deviceInputWithDevice: device, error: &mut error]
+        };
+        if input.is_null() {
+            return Err(CameraError::DeviceUnavailable);
+        }
+        let Some(output) = new_object(output_cls) else {
+            return Err(CameraError::DeviceUnavailable);
+        };
         unsafe {
-            let session: *mut AnyObject = msg_send![session_cls, alloc];
-            let session: *mut AnyObject = msg_send![session, init];
-            if session.is_null() {
-                return Err(CameraError::DeviceUnavailable);
-            }
-            let input_cls = AnyClass::get("AVCaptureDeviceInput");
-            let Some(input_cls) = input_cls else {
-                return Err(CameraError::DeviceUnavailable);
-            };
-            let mut error: *mut AnyObject = std::ptr::null_mut();
-            let input: *mut AnyObject = msg_send![
-                input_cls,
-                deviceInputWithDevice: device,
-                error: &mut error
-            ];
-            if input.is_null() {
-                return Err(CameraError::DeviceUnavailable);
-            }
-            let _: () = msg_send![session, beginConfiguration];
-            let added: Bool = msg_send![session, canAddInput: input];
+            let _: () = msg_send![&*session, beginConfiguration];
+            let added: Bool = msg_send![&*session, canAddInput: input];
             if !added.as_bool() {
-                let _: () = msg_send![session, commitConfiguration];
+                let _: () = msg_send![&*session, commitConfiguration];
                 return Err(CameraError::DeviceUnavailable);
             }
-            let _: () = msg_send![session, addInput: input];
-            let output: *mut AnyObject = msg_send![output_cls, alloc];
-            let output: *mut AnyObject = msg_send![output, init];
-            if output.is_null() {
-                let _: () = msg_send![session, commitConfiguration];
-                return Err(CameraError::DeviceUnavailable);
-            }
-            let can_add_output: Bool = msg_send![session, canAddOutput: output];
+            let _: () = msg_send![&*session, addInput: input];
+            let can_add_output: Bool = msg_send![&*session, canAddOutput: &*output];
             if can_add_output.as_bool() {
-                let _: () = msg_send![session, addOutput: output];
+                let _: () = msg_send![&*session, addOutput: &*output];
             }
-            let _: () = msg_send![session, commitConfiguration];
-            let _: () = msg_send![session, startRunning];
+            let _: () = msg_send![&*session, commitConfiguration];
+            let _: () = msg_send![&*session, startRunning];
             if let Ok(mut slot) = SESSION.lock() {
-                *slot = Some(session as usize);
+                *slot = Some(Retained::into_raw(session) as usize);
             }
             if let Ok(mut slot) = OUTPUT.lock() {
-                *slot = Some(output as usize);
+                *slot = Some(Retained::into_raw(output) as usize);
             }
         }
         Ok(CameraState::Previewing)
@@ -349,23 +353,26 @@ mod ios {
         let Some(settings_cls) = AnyClass::get("AVCapturePhotoSettings") else {
             return Err(CameraError::DeviceUnavailable);
         };
+        let settings: *mut AnyObject = unsafe { msg_send![settings_cls, photoSettings] };
+        if settings.is_null() {
+            return Err(CameraError::DeviceUnavailable);
+        }
         let _ = AmePhotoDelegate::class();
+        let Some(delegate_cls) = AnyClass::get("AmeCameraPhotoDelegate") else {
+            return Err(CameraError::DeviceUnavailable);
+        };
+        let delegate: *mut AnyObject = unsafe { msg_send![delegate_cls, new] };
+        if delegate.is_null() {
+            return Err(CameraError::DeviceUnavailable);
+        }
         let (tx, rx) = sync_channel::<Result<Vec<u8>, CameraError>>(1);
         if let Ok(mut slot) = PHOTO_SENDER.lock() {
             *slot = Some(tx);
         }
-        let delegate: *mut AnyObject = unsafe {
-            let cls = AnyClass::get("AmeCameraPhotoDelegate").unwrap_or(settings_cls);
-            msg_send![cls, new]
-        };
         if let Ok(mut slot) = PHOTO_DELEGATE.lock() {
             *slot = Some(delegate as usize);
         }
         unsafe {
-            let settings: *mut AnyObject = msg_send![settings_cls, photoSettings];
-            if settings.is_null() {
-                return Err(CameraError::DeviceUnavailable);
-            }
             let _: () = msg_send![
                 output,
                 capturePhotoWithSettings: settings,
@@ -375,7 +382,14 @@ mod ios {
         let result = rx
             .recv_timeout(Duration::from_secs(10))
             .unwrap_or(Err(CameraError::DeviceUnavailable));
-        if let Some(ptr) = PHOTO_DELEGATE.lock().ok().and_then(|mut slot| slot.take()) {
+        if let Ok(mut slot) = PHOTO_SENDER.lock() {
+            slot.take();
+        }
+        if let Some(ptr) = PHOTO_DELEGATE
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+        {
             unsafe {
                 let _: () = msg_send![ptr as *mut AnyObject, release];
             }
@@ -389,13 +403,21 @@ mod ios {
             .ok()
             .and_then(|mut slot| slot.take())
             .map(|ptr| ptr as *mut AnyObject);
+        let output = OUTPUT
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+            .map(|ptr| ptr as *mut AnyObject);
         if let Some(session) = session {
             unsafe {
                 let _: () = msg_send![session, stopRunning];
+                drop(Retained::from_raw(session));
             }
         }
-        if let Ok(mut slot) = OUTPUT.lock() {
-            *slot = None;
+        if let Some(output) = output {
+            unsafe {
+                drop(Retained::from_raw(output));
+            }
         }
         CameraState::Stopped
     }

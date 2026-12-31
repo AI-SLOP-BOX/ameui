@@ -387,10 +387,11 @@ mod ios {
         BleAdapterState, BleDevice, BleError, BleEvent, ble_adapter_state_from_cb_raw,
         ble_scan_error_for_state,
     };
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
     use objc2::{
-        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
-        mutability,
+        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
+        ProtocolType,
     };
     use objc2_foundation::NSString;
     use std::collections::VecDeque;
@@ -511,21 +512,23 @@ mod ios {
 
     struct CreateContext {
         result: *mut AnyObject,
+        delegate: *mut AnyObject,
     }
 
     extern "C" fn create_central_on_main(context: *mut c_void) {
         unsafe {
             let ctx = &mut *(context as *mut CreateContext);
+            ctx.result = std::ptr::null_mut();
+            ctx.delegate = std::ptr::null_mut();
             let Some(delegate_cls) = AnyClass::get("AmeBleCentralDelegate") else {
-                ctx.result = std::ptr::null_mut();
                 return;
             };
             let delegate: *mut AnyObject = msg_send![delegate_cls, new];
-            if let Ok(mut slot) = DELEGATE.lock() {
-                *slot = Some(delegate as usize);
+            if delegate.is_null() {
+                return;
             }
             let Some(central_cls) = AnyClass::get("CBCentralManager") else {
-                ctx.result = std::ptr::null_mut();
+                let _: () = msg_send![delegate, release];
                 return;
             };
             let allocated: *mut AnyObject = msg_send![central_cls, alloc];
@@ -535,37 +538,69 @@ mod ios {
                 queue: std::ptr::null_mut::<AnyObject>(),
                 options: std::ptr::null_mut::<AnyObject>()
             ];
+            if central.is_null() {
+                let _: () = msg_send![delegate, release];
+                return;
+            }
+            ctx.delegate = delegate;
             ctx.result = central;
         }
     }
 
     fn central_ptr() -> Option<*mut AnyObject> {
-        if let Ok(mut slot) = CENTRAL.lock() {
+        if let Ok(slot) = CENTRAL.lock() {
             if let Some(ptr) = *slot {
                 return Some(ptr as *mut AnyObject);
             }
-            let _ = AmeCentralDelegate::class();
-            let mut ctx = CreateContext {
-                result: std::ptr::null_mut(),
-            };
-            if objc2_foundation::MainThreadMarker::new().is_some() {
-                create_central_on_main((&mut ctx as *mut CreateContext).cast());
-            } else {
-                unsafe {
-                    dispatch_sync_f(
-                        dispatch_get_main_queue(),
-                        (&mut ctx as *mut CreateContext).cast(),
-                        create_central_on_main,
-                    );
-                }
-            }
-            if ctx.result.is_null() {
-                return None;
-            }
-            *slot = Some(ctx.result as usize);
-            return Some(ctx.result);
         }
-        None
+        let _ = AmeCentralDelegate::class();
+        let mut ctx = CreateContext {
+            result: std::ptr::null_mut(),
+            delegate: std::ptr::null_mut(),
+        };
+        if objc2_foundation::MainThreadMarker::new().is_some() {
+            create_central_on_main((&mut ctx as *mut CreateContext).cast());
+        } else {
+            unsafe {
+                dispatch_sync_f(
+                    dispatch_get_main_queue(),
+                    (&mut ctx as *mut CreateContext).cast(),
+                    create_central_on_main,
+                );
+            }
+        }
+        if ctx.result.is_null() {
+            return None;
+        }
+        let stored = if let Ok(mut slot) = CENTRAL.lock() {
+            if slot.is_some() {
+                None
+            } else {
+                *slot = Some(ctx.result as usize);
+                if let Ok(mut delegate_slot) = DELEGATE.lock() {
+                    if let Some(old) = delegate_slot.replace(ctx.delegate as usize) {
+                        unsafe {
+                            let _: () = msg_send![old as *mut AnyObject, release];
+                        }
+                    }
+                }
+                Some(ctx.result)
+            }
+        } else {
+            None
+        };
+        if stored.is_none() {
+            unsafe {
+                let _: () = msg_send![ctx.result, release];
+                let _: () = msg_send![ctx.delegate, release];
+            }
+            return CENTRAL
+                .lock()
+                .ok()
+                .and_then(|slot| *slot)
+                .map(|ptr| ptr as *mut AnyObject);
+        }
+        stored
     }
 
     pub(super) fn adapter_state() -> BleAdapterState {
@@ -588,35 +623,43 @@ mod ios {
         let Some(central) = central_ptr() else {
             return Err(BleError::Unsupported);
         };
-        unsafe {
-            let services: *mut AnyObject = if service_uuids.is_empty() {
-                std::ptr::null_mut()
-            } else {
-                let array_cls = AnyClass::get("NSMutableArray");
-                let uuid_cls = AnyClass::get("CBUUID");
-                match (array_cls, uuid_cls) {
-                    (Some(array_cls), Some(uuid_cls)) => {
-                        let array: *mut AnyObject = msg_send![array_cls, alloc];
-                        let array: *mut AnyObject = msg_send![array, init];
+        let services = if service_uuids.is_empty() {
+            None
+        } else {
+            match (
+                AnyClass::get("NSMutableArray"),
+                AnyClass::get("CBUUID"),
+            ) {
+                (Some(array_cls), Some(uuid_cls)) => unsafe {
+                    let raw: *mut AnyObject = msg_send![array_cls, alloc];
+                    let raw: *mut AnyObject = msg_send![raw, init];
+                    Retained::from_raw(raw).map(|array| {
                         for uuid in service_uuids {
                             let text = NSString::from_str(uuid);
                             let cb_uuid: *mut AnyObject =
                                 msg_send![uuid_cls, UUIDWithString: &*text];
                             if !cb_uuid.is_null() {
-                                let _: () = msg_send![array, addObject: cb_uuid];
+                                let _: () = msg_send![&*array, addObject: cb_uuid];
                             }
                         }
                         array
-                    }
-                    _ => std::ptr::null_mut(),
-                }
-            };
+                    })
+                },
+                _ => None,
+            }
+        };
+        unsafe {
+            let services_ptr: *mut AnyObject = services
+                .as_ref()
+                .map(|array| &**array as *const AnyObject as *mut AnyObject)
+                .unwrap_or(std::ptr::null_mut());
             let _: () = msg_send![
                 central,
-                scanForPeripheralsWithServices: services,
+                scanForPeripheralsWithServices: services_ptr,
                 options: std::ptr::null_mut::<AnyObject>()
             ];
         }
+        drop(services);
         Ok(())
     }
 
@@ -631,10 +674,11 @@ mod ios {
     }
 
     pub(super) fn poll_event() -> Option<BleEvent> {
-        EVENTS
-            .lock()
-            .ok()
-            .and_then(|mut guard| guard.as_mut().and_then(|events| events.pop_front()))
+        EVENTS.lock().ok().and_then(|mut guard| {
+            guard
+                .as_mut()
+                .and_then(|events| events.pop_front())
+        })
     }
 
     pub(super) fn set_state_callback(callback: Option<super::BleStateCallback>) {
@@ -1022,7 +1066,10 @@ mod tests {
         use crate::platform::ble::{
             android_ble_scan_permission, ble_adapter_state_from_cb_raw, ble_scan_error_for_state,
         };
-        assert_eq!(ble_adapter_state_from_cb_raw(5), BleAdapterState::PoweredOn);
+        assert_eq!(
+            ble_adapter_state_from_cb_raw(5),
+            BleAdapterState::PoweredOn
+        );
         assert_eq!(
             ble_adapter_state_from_cb_raw(2),
             BleAdapterState::Unsupported
@@ -1032,10 +1079,7 @@ mod tests {
             BleAdapterState::Unauthorized
         );
         assert_eq!(ble_adapter_state_from_cb_raw(0), BleAdapterState::Unknown);
-        assert_eq!(
-            android_ble_scan_permission(31),
-            "android.permission.BLUETOOTH_SCAN"
-        );
+        assert_eq!(android_ble_scan_permission(31), "android.permission.BLUETOOTH_SCAN");
         assert_eq!(
             android_ble_scan_permission(30),
             "android.permission.ACCESS_FINE_LOCATION"

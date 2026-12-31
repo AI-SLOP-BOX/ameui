@@ -160,6 +160,7 @@ impl CalendarStoreBackend for NativeCalendarStoreBackend {
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple {
     use super::{CalendarAccessStatus, CalendarEventDraft, calendar_status_from_raw};
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::NSString;
     use std::sync::mpsc;
@@ -176,11 +177,13 @@ mod apple {
         calendar_status_from_raw(raw)
     }
 
-    fn new_store() -> Option<*mut AnyObject> {
+    fn new_store() -> Option<Retained<AnyObject>> {
         let cls = AnyClass::get("EKEventStore")?;
-        let store: *mut AnyObject = unsafe { objc2::msg_send![cls, alloc] };
-        let store: *mut AnyObject = unsafe { objc2::msg_send![store, init] };
-        (!store.is_null()).then_some(store)
+        unsafe {
+            let store: *mut AnyObject = objc2::msg_send![cls, alloc];
+            let store: *mut AnyObject = objc2::msg_send![store, init];
+            Retained::from_raw(store)
+        }
     }
 
     pub(super) fn request() -> CalendarAccessStatus {
@@ -197,19 +200,19 @@ mod apple {
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
         let has_full_access: Bool = unsafe {
             objc2::msg_send![
-                store,
+                &*store,
                 respondsToSelector: objc2::sel!(requestFullAccessToEventsWithCompletion:)
             ]
         };
         unsafe {
             if has_full_access.as_bool() {
                 let _: () = objc2::msg_send![
-                    store,
+                    &*store,
                     requestFullAccessToEventsWithCompletion: block_ref
                 ];
             } else {
                 let _: () = objc2::msg_send![
-                    store,
+                    &*store,
                     requestAccessToEntityType: 0isize,
                     completionHandler: block_ref
                 ];
@@ -238,7 +241,7 @@ mod apple {
             return Err("EKEvent is unavailable".to_string());
         };
         let event: *mut AnyObject =
-            unsafe { objc2::msg_send![event_cls, eventWithEventStore: store] };
+            unsafe { objc2::msg_send![event_cls, eventWithEventStore: &*store] };
         if event.is_null() {
             return Err("could not allocate EKEvent".to_string());
         }
@@ -255,15 +258,15 @@ mod apple {
             let _: () = objc2::msg_send![event, setAllDay: Bool::from(draft.all_day)];
         }
         let mut error: *mut AnyObject = std::ptr::null_mut();
-        let saved: bool = unsafe {
+        let saved: Bool = unsafe {
             objc2::msg_send![
-                store,
+                &*store,
                 saveEvent: event,
                 span: 0isize,
                 error: &mut error
             ]
         };
-        if !saved {
+        if !saved.as_bool() {
             return Err("saving the calendar event failed".to_string());
         }
         let identifier: *mut AnyObject = unsafe { objc2::msg_send![event, eventIdentifier] };
@@ -293,7 +296,7 @@ mod apple {
         }
         let predicate: *mut AnyObject = unsafe {
             objc2::msg_send![
-                store,
+                &*store,
                 predicateForEventsWithStartDate: start,
                 endDate: end,
                 calendars: std::ptr::null_mut::<AnyObject>()
@@ -303,7 +306,7 @@ mod apple {
             return Ok(Vec::new());
         }
         let events: *mut AnyObject =
-            unsafe { objc2::msg_send![store, eventsMatchingPredicate: predicate] };
+            unsafe { objc2::msg_send![&*store, eventsMatchingPredicate: predicate] };
         if events.is_null() {
             return Ok(Vec::new());
         }
@@ -475,22 +478,23 @@ mod android {
                 jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
                 &[JValue::Object(&data)],
             )?;
-            let title = env.new_string(&draft.title)?;
+            let title: JObject = env.new_string(&draft.title)?.into();
+            let key_title: JObject = env.new_string("title")?.into();
+            let key_begin: JObject = env.new_string("beginTime")?.into();
+            let key_end: JObject = env.new_string("endTime")?.into();
+            let key_all_day: JObject = env.new_string("allDay")?.into();
             env.call_method(
                 &intent,
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
-                &[
-                    JValue::Object(&env.new_string("title")?),
-                    JValue::Object(&title),
-                ],
+                &[JValue::Object(&key_title), JValue::Object(&title)],
             )?;
             env.call_method(
                 &intent,
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;J)Landroid/content/Intent;"),
                 &[
-                    JValue::Object(&env.new_string("beginTime")?),
+                    JValue::Object(&key_begin),
                     JValue::Long(draft.start_epoch_ms),
                 ],
             )?;
@@ -499,7 +503,7 @@ mod android {
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;J)Landroid/content/Intent;"),
                 &[
-                    JValue::Object(&env.new_string("endTime")?),
+                    JValue::Object(&key_end),
                     JValue::Long(draft.end_epoch_ms),
                 ],
             )?;
@@ -508,8 +512,8 @@ mod android {
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;Z)Landroid/content/Intent;"),
                 &[
-                    JValue::Object(&env.new_string("allDay")?),
-                    JValue::Bool(draft.all_day as u8),
+                    JValue::Object(&key_all_day),
+                    JValue::Bool(draft.all_day),
                 ],
             )?;
             env.call_method(
@@ -577,69 +581,74 @@ mod android {
             if cursor.is_null() {
                 return Ok(Vec::new());
             }
-            let mut events = Vec::new();
-            let count: i32 = env
-                .call_method(&cursor, jni_str!("getCount"), jni_sig!("()I"), &[])?
-                .i()?;
-            let max = (count.max(0) as usize).min(limit);
-            for _ in 0..max {
-                let has_next: bool = env
-                    .call_method(&cursor, jni_str!("moveToNext"), jni_sig!("()Z"), &[])?
-                    .z()?;
-                if !has_next {
-                    break;
+            let rows = (|| -> Result<Vec<CalendarEventDraft>, JniError> {
+                let mut events = Vec::new();
+                let count: i32 = env
+                    .call_method(&cursor, jni_str!("getCount"), jni_sig!("()I"), &[])?
+                    .i()?;
+                let max = (count.max(0) as usize).min(limit);
+                for _ in 0..max {
+                    let has_next: bool = env
+                        .call_method(&cursor, jni_str!("moveToNext"), jni_sig!("()Z"), &[])?
+                        .z()?;
+                    if !has_next {
+                        break;
+                    }
+                    let mut title = String::new();
+                    let title_obj: JObject = env
+                        .call_method(
+                            &cursor,
+                            jni_str!("getString"),
+                            jni_sig!("(I)Ljava/lang/String;"),
+                            &[JValue::Int(0)],
+                        )?
+                        .l()?;
+                    if !title_obj.is_null() {
+                        let title_string =
+                            jni::objects::JString::cast_local(env, title_obj)?;
+                        title = env.get_string(&title_string)?.into();
+                    }
+                    let start = env
+                        .call_method(
+                            &cursor,
+                            jni_str!("getLong"),
+                            jni_sig!("(I)J"),
+                            &[JValue::Int(1)],
+                        )?
+                        .j()?;
+                    let end = env
+                        .call_method(
+                            &cursor,
+                            jni_str!("getLong"),
+                            jni_sig!("(I)J"),
+                            &[JValue::Int(2)],
+                        )?
+                        .j()?;
+                    let all_day = env
+                        .call_method(
+                            &cursor,
+                            jni_str!("getInt"),
+                            jni_sig!("(I)I"),
+                            &[JValue::Int(3)],
+                        )?
+                        .i()?
+                        != 0;
+                    if !title.trim().is_empty() {
+                        events.push(CalendarEventDraft {
+                            title,
+                            start_epoch_ms: start,
+                            end_epoch_ms: end,
+                            all_day,
+                        });
+                    }
                 }
-                let mut title = String::new();
-                let mut start = 0i64;
-                let mut end = 0i64;
-                let mut all_day = false;
-                let title_obj: JObject = env
-                    .call_method(
-                        &cursor,
-                        jni_str!("getString"),
-                        jni_sig!("(I)Ljava/lang/String;"),
-                        &[JValue::Int(0)],
-                    )?
-                    .l()?;
-                if !title_obj.is_null() {
-                    title = env.get_string(title_obj.as_ref())?.into();
-                }
-                start = env
-                    .call_method(
-                        &cursor,
-                        jni_str!("getLong"),
-                        jni_sig!("(I)J"),
-                        &[JValue::Int(1)],
-                    )?
-                    .j()?;
-                end = env
-                    .call_method(
-                        &cursor,
-                        jni_str!("getLong"),
-                        jni_sig!("(I)J"),
-                        &[JValue::Int(2)],
-                    )?
-                    .j()?;
-                all_day = env
-                    .call_method(
-                        &cursor,
-                        jni_str!("getInt"),
-                        jni_sig!("(I)I"),
-                        &[JValue::Int(3)],
-                    )?
-                    .i()?
-                    != 0;
-                if !title.trim().is_empty() {
-                    events.push(CalendarEventDraft {
-                        title,
-                        start_epoch_ms: start,
-                        end_epoch_ms: end,
-                        all_day,
-                    });
-                }
+                Ok(events)
+            })();
+            let closed = env.call_method(&cursor, jni_str!("close"), jni_sig!("()V"), &[]);
+            if rows.is_ok() {
+                closed?;
             }
-            env.call_method(&cursor, jni_str!("close"), jni_sig!("()V"), &[])?;
-            Ok(events)
+            rows
         })
     }
 }

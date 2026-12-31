@@ -102,6 +102,11 @@ pub trait GeolocationBackend {
     -> Result<GeoPosition, GeolocationError>;
 
     /// Starts watching location updates.
+    ///
+    /// On Android the requested `accuracy` selects the `LocationManager`
+    /// provider used by [`poll_position`](Self::poll_position); `poll_position`
+    /// reads that provider's cached location rather than registering a live
+    /// `LocationListener`.
     fn start_watching(&self, accuracy: LocationAccuracy) -> Result<(), GeolocationError>;
 
     /// Stops watching location updates.
@@ -734,9 +739,11 @@ mod android {
     use jni::objects::{JObject, JValue};
     use jni::{Env, JavaVM, jni_sig, jni_str};
     use std::mem::ManuallyDrop;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static WATCHING: AtomicBool = AtomicBool::new(false);
+    static WATCH_ACCURACY: Mutex<Option<LocationAccuracy>> = Mutex::new(None);
 
     struct JniError(String);
 
@@ -875,8 +882,10 @@ mod android {
         let permitted = attach(|env, activity| check_permission(env, activity));
         match permitted {
             Ok(true) => {
+                if let Ok(mut slot) = WATCH_ACCURACY.lock() {
+                    *slot = Some(accuracy);
+                }
                 WATCHING.store(true, Ordering::SeqCst);
-                let _ = accuracy;
                 Ok(())
             }
             Ok(false) => Err(GeolocationError::PermissionDenied),
@@ -886,14 +895,26 @@ mod android {
 
     pub(super) fn stop_watching() -> Result<(), GeolocationError> {
         WATCHING.store(false, Ordering::SeqCst);
+        if let Ok(mut slot) = WATCH_ACCURACY.lock() {
+            *slot = None;
+        }
         Ok(())
     }
 
+    /// Reads the most recent cached location from the provider matching the
+    /// accuracy requested in [`start_watching`]. Android's `LocationManager`
+    /// update stream is not registered, so this returns `None` until the OS
+    /// has a cached fix for that provider.
     pub(super) fn poll_position() -> Option<GeoPosition> {
         if !WATCHING.load(Ordering::SeqCst) {
             return None;
         }
-        api_current_position(LocationAccuracy::Balanced).ok()
+        let accuracy = WATCH_ACCURACY
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .unwrap_or(LocationAccuracy::Balanced);
+        api_current_position(accuracy).ok()
     }
 
     pub(super) fn permission_status() -> PermissionStatus {
@@ -1248,14 +1269,9 @@ mod timeout_regression_tests {
 
     #[test]
     fn mobile_geolocation_helpers_map_platform_values() {
-        use crate::platform::geolocation::{
-            android_location_provider, ios_location_accuracy_value,
-        };
+        use crate::platform::geolocation::{android_location_provider, ios_location_accuracy_value};
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::Low), 1000.0);
-        assert_eq!(
-            ios_location_accuracy_value(LocationAccuracy::Balanced),
-            100.0
-        );
+        assert_eq!(ios_location_accuracy_value(LocationAccuracy::Balanced), 100.0);
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::High), -1.0);
         assert_eq!(android_location_provider(LocationAccuracy::High), "gps");
         assert_eq!(android_location_provider(LocationAccuracy::Low), "network");
