@@ -44,44 +44,11 @@ pub(super) fn is_builtin_paint_effect(name: &str) -> bool {
     BUILTIN_NAMES.contains(&name)
 }
 
-fn literal_string(expression: &Expr) -> Option<String> {
-    match expression {
-        Expr::Literal(Value::String(text)) => Some(text.clone()),
-        // `kind: glass` parses as a bare identifier, not a string literal.
-        Expr::Variable(name) | Expr::EnumCase { value: name, .. } => Some(name.clone()),
-        _ => None,
-    }
-}
-
-fn literal_number(expression: &Expr) -> Option<f64> {
-    match expression {
-        Expr::Literal(Value::Int(value)) => Some(*value as f64),
-        Expr::Literal(Value::Float(value)) => Some(*value),
-        _ => None,
-    }
-}
-
-fn argument<'a>(arguments: &'a [(String, Expr)], name: &str) -> Option<&'a Expr> {
-    arguments
-        .iter()
-        .find(|(argument_name, _)| argument_name == name)
-        .map(|(_, expression)| expression)
-}
-
 fn non_negative_u32(value: f64, name: &str) -> Result<u32, String> {
     if !value.is_finite() || value < 0.0 || value > f64::from(u32::MAX) {
         return Err(format!("{name} must be a non-negative 32-bit integer"));
     }
     Ok(value as u32)
-}
-
-fn number_argument(arguments: &[(String, Expr)], name: &str, default: f64) -> Result<f64, String> {
-    match argument(arguments, name) {
-        None => Ok(default),
-        Some(expression) => literal_number(expression).ok_or_else(|| {
-            format!("`{name}` must be a numeric literal, not a binding or expression")
-        }),
-    }
 }
 
 /// Translate the named arguments of a built-in call into a wire-safe spec.

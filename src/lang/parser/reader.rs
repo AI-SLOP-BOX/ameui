@@ -321,9 +321,7 @@ impl Parser {
             matches!(
                 &token.kind,
                 TokenKind::String(source)
-                    if super::localization_references(source)
-                        .iter()
-                        .any(|reference| *reference == key)
+                    if super::localization_references(source).contains(&key)
             )
         }) {
             return self.error_at(token.line, token.column, message);

@@ -253,8 +253,8 @@ impl FfiCanvas {
         }
         let sa = f32::from(src[3]) / 255.0;
         let inv = 1.0 - sa;
-        for c in 0..3 {
-            let blended = f32::from(src[c]) * sa + f32::from(self.rgba[idx + c]) * inv;
+        for (c, channel) in src.iter().take(3).enumerate() {
+            let blended = f32::from(*channel) * sa + f32::from(self.rgba[idx + c]) * inv;
             self.rgba[idx + c] = blended.round().clamp(0.0, 255.0) as u8;
         }
         let da = f32::from(self.rgba[idx + 3]) / 255.0;
