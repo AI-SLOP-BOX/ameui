@@ -222,8 +222,9 @@ pub fn screencast_select_sources_args(
         "org.freedesktop.portal.ScreenCast.SelectSources",
     );
     args.push(format!("@o {}", gvariant_string(session_handle)));
-    args.push(format!("uint32 {source_types}"));
-    args.push("{'multiple': <false>}".to_string());
+    args.push(format!(
+        "{{'types': <uint32 {source_types}>, 'multiple': <false>}}"
+    ));
     Ok(args)
 }
 
@@ -499,7 +500,10 @@ mod tests {
         let select =
             screencast_select_sources_args("/session/1", SCREENCAST_MONITOR | SCREENCAST_WINDOW)
                 .unwrap();
-        assert!(select.iter().any(|a| a.contains("uint32 3")));
+        assert_eq!(select.len(), 10, "SelectSources takes (session, options)");
+        assert_eq!(select[8], "@o '/session/1'");
+        assert_eq!(select[9], "{'types': <uint32 3>, 'multiple': <false>}");
+        assert!(!select.iter().any(|a| a == "uint32 3"));
         assert!(screencast_select_sources_args("/session/1", 0).is_err());
         assert!(screencast_select_sources_args("/session/1", 99).is_err());
         assert_eq!(

@@ -67,22 +67,17 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
 fn native_set_content_protected(protected: bool) -> Result<(), String> {
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn GetForegroundWindow() -> *mut std::ffi::c_void;
         fn SetWindowDisplayAffinity(hwnd: *mut std::ffi::c_void, affinity: u32) -> i32;
     }
     const WDA_NONE: u32 = 0x0000_0000;
     const WDA_EXCLUDEFROMCAPTURE: u32 = 0x0000_0011;
-    // SAFETY: GetForegroundWindow has no preconditions.
-    let hwnd = unsafe { GetForegroundWindow() };
-    if hwnd.is_null() {
-        return Err("no active Windows window is available".to_string());
-    }
+    let hwnd = super::window_opacity::win32_owned_foreground_window()?;
     let affinity = if protected {
         WDA_EXCLUDEFROMCAPTURE
     } else {
         WDA_NONE
     };
-    // SAFETY: `hwnd` came from GetForegroundWindow and the affinity constants
+    // SAFETY: `hwnd` is an owned foreground window and the affinity constants
     // are documented values for the current thread's window station.
     let ok = unsafe { SetWindowDisplayAffinity(hwnd, affinity) };
     if ok == 0 {

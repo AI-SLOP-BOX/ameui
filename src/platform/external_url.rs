@@ -262,24 +262,24 @@ impl ExternalUrlBackend for NativeExternalUrlBackend {
     }
 }
 
-#[cfg(target_os = "linux")]
-fn native_open_url(url: &str) -> Result<(), String> {
-    let mut command = super::cli_runner::CliCommand::new("xdg-open");
-    command.arg(url);
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn run_url_handler(program: &str, args: &[&str]) -> Result<(), String> {
+    let mut command = super::cli_runner::CliCommand::new(program);
+    command.args(args.iter().map(|arg| (*arg).to_string()));
     command
         .run_checked()
         .map(|_| ())
         .map_err(|_| "could not launch the default URL handler".to_string())
 }
 
+#[cfg(target_os = "linux")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    run_url_handler("xdg-open", &[url])
+}
+
 #[cfg(target_os = "macos")]
 fn native_open_url(url: &str) -> Result<(), String> {
-    let mut command = super::cli_runner::CliCommand::new("/usr/bin/open");
-    command.arg("--").arg(url);
-    command
-        .run_checked()
-        .map(|_| ())
-        .map_err(|_| "could not launch the default URL handler".to_string())
+    run_url_handler("/usr/bin/open", &["--", url])
 }
 
 #[cfg(target_os = "windows")]
@@ -499,6 +499,13 @@ mod tests {
         assert!(
             validate_allowed_url("https://example.com", ALLOWED_URL_SCHEMES, "portal uri").is_ok()
         );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn url_handler_propagates_nonzero_exit_status() {
+        assert!(run_url_handler("false", &[]).is_err());
+        assert!(run_url_handler("true", &[]).is_ok());
     }
 
     #[test]

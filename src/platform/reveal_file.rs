@@ -74,11 +74,11 @@ pub fn reveal_in_file_manager_with(
 }
 
 fn file_uri_for_path(path: &Path) -> Option<String> {
+    if !path.is_absolute() {
+        return None;
+    }
     let text = path.to_str()?;
     let mut encoded = String::from("file://");
-    if !text.starts_with('/') {
-        encoded.push('/');
-    }
     for byte in text.bytes() {
         let keep = byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
         if keep {
@@ -95,6 +95,7 @@ fn file_uri_for_path(path: &Path) -> Option<String> {
 pub fn file_manager_show_items_args(uri: &str) -> Vec<String> {
     vec![
         "--session".to_string(),
+        "--print-reply".to_string(),
         "--dest=org.freedesktop.FileManager1".to_string(),
         "--type=method_call".to_string(),
         "/org/freedesktop/FileManager1".to_string(),
@@ -202,11 +203,18 @@ mod tests {
                 .unwrap_err();
         assert!(!noop_error.contains("/tmp/a.txt"));
         let args = file_manager_show_items_args("file:///tmp/a%20b.txt");
+        assert!(args.iter().any(|arg| arg == "--print-reply"));
         assert!(
             args.iter()
                 .any(|arg| arg.contains("FileManager1.ShowItems"))
         );
         assert!(args.iter().any(|arg| arg.contains("a%20b.txt")));
+
+        assert_eq!(file_uri_for_path(Path::new("relative/a.txt")), None);
+        assert_eq!(
+            file_uri_for_path(Path::new("/tmp/a b.txt")).as_deref(),
+            Some("file:///tmp/a%20b.txt")
+        );
 
         let backend = RecordingRevealBackend(RefCell::new(Vec::new()));
         reveal_in_file_manager_with(Path::new("/tmp/a.txt"), &backend).unwrap();

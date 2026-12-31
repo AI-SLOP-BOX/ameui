@@ -88,37 +88,43 @@ pub(super) fn software_present_x11(ctx: SoftwarePresentX11Ctx<'_>) -> Result<(),
 
     let raw = img.as_raw();
     let strip_rows = 64u32;
-    let mut y = 0u32;
-    while y < height {
-        let rows = strip_rows.min(height - y);
-        let start = (y * width * 4) as usize;
-        let end = ((y + rows) * width * 4) as usize;
-        let mut bgra = Vec::with_capacity(end - start);
-        for px in raw[start..end].as_chunks::<4>().0 {
-            bgra.push(px[2]);
-            bgra.push(px[1]);
-            bgra.push(px[0]);
-            bgra.push(255);
+    let upload = (|| -> Result<(), String> {
+        let mut y = 0u32;
+        while y < height {
+            let rows = strip_rows.min(height - y);
+            let start = (y * width * 4) as usize;
+            let end = ((y + rows) * width * 4) as usize;
+            let mut bgra = Vec::with_capacity(end - start);
+            for px in raw[start..end].as_chunks::<4>().0 {
+                bgra.push(px[2]);
+                bgra.push(px[1]);
+                bgra.push(px[0]);
+                bgra.push(255);
+            }
+            conn.put_image(
+                ImageFormat::Z_PIXMAP,
+                win_id,
+                gc,
+                width as u16,
+                rows as u16,
+                0,
+                y as i16,
+                0,
+                depth,
+                &bgra,
+            )
+            .map_err(|e| e.to_string())?
+            .check()
+            .map_err(|e| format!("put_image: {e}"))?;
+            y += rows;
         }
-        conn.put_image(
-            ImageFormat::Z_PIXMAP,
-            win_id,
-            gc,
-            width as u16,
-            rows as u16,
-            0,
-            y as i16,
-            0,
-            depth,
-            &bgra,
-        )
-        .map_err(|e| e.to_string())?
-        .check()
-        .map_err(|e| format!("put_image: {e}"))?;
-        y += rows;
-    }
-    conn.free_gc(gc).map_err(|e| e.to_string())?;
-    conn.flush().map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    let free_result = conn.free_gc(gc).map_err(|e| e.to_string());
+    let flush_result = conn.flush().map_err(|e| e.to_string());
+    upload?;
+    free_result?;
+    flush_result?;
     Ok(())
 }
 

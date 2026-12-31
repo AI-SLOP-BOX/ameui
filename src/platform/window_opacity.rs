@@ -186,11 +186,44 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
     }
 }
 
+/// Returns `true` when a window's owning process id matches the current process.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn win32_window_owned_by_current_process(window_pid: u32, current_pid: u32) -> bool {
+    window_pid != 0 && window_pid == current_pid
+}
+
+/// Returns the foreground window only when it belongs to the current process.
+#[cfg(target_os = "windows")]
+pub(crate) fn win32_owned_foreground_window() -> Result<*mut std::ffi::c_void, String> {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowThreadProcessId(hwnd: *mut std::ffi::c_void, process_id: *mut u32) -> u32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcessId() -> u32;
+    }
+    // SAFETY: GetForegroundWindow has no preconditions.
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_null() {
+        return Err("no active window".to_string());
+    }
+    let mut window_pid = 0u32;
+    // SAFETY: `window_pid` is a valid out pointer for GetWindowThreadProcessId.
+    unsafe { GetWindowThreadProcessId(hwnd, &mut window_pid) };
+    // SAFETY: GetCurrentProcessId has no preconditions.
+    let current_pid = unsafe { GetCurrentProcessId() };
+    if !win32_window_owned_by_current_process(window_pid, current_pid) {
+        return Err("foreground window is not owned by this process".to_string());
+    }
+    Ok(hwnd)
+}
+
 #[cfg(target_os = "windows")]
 fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), WindowOpacityError> {
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn GetForegroundWindow() -> *mut std::ffi::c_void;
         fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
         fn SetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32, value: isize) -> isize;
         fn SetLayeredWindowAttributes(
@@ -216,12 +249,7 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
             handle as usize as *mut c_void
         }
         NativeWindowTarget::Main => {
-            // SAFETY: GetForegroundWindow has no preconditions.
-            let hwnd = unsafe { GetForegroundWindow() };
-            if hwnd.is_null() {
-                return Err(WindowOpacityError::Backend("no active window".to_string()));
-            }
-            hwnd
+            win32_owned_foreground_window().map_err(WindowOpacityError::Backend)?
         }
     };
     const GWL_EXSTYLE: i32 = -20;
@@ -403,6 +431,13 @@ mod tests {
             }
             other => panic!("expected backend error, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn win32_window_ownership_requires_matching_nonzero_pid() {
+        assert!(win32_window_owned_by_current_process(42, 42));
+        assert!(!win32_window_owned_by_current_process(42, 43));
+        assert!(!win32_window_owned_by_current_process(0, 0));
     }
 
     #[cfg(target_os = "windows")]
