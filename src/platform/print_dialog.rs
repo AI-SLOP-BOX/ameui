@@ -239,6 +239,29 @@ fn powershell_print_command(path: &Path) -> String {
     )
 }
 
+#[cfg(any(target_os = "windows", test))]
+fn classify_windows_print_result(
+    success: bool,
+    stdout: &str,
+    stderr: &str,
+) -> Result<(), PrintError> {
+    let out = stdout.trim();
+    if out.eq_ignore_ascii_case("SUBMITTED") || (success && out.is_empty()) {
+        return Ok(());
+    }
+    if out.eq_ignore_ascii_case("CANCELLED") {
+        return Err(PrintError::Cancelled);
+    }
+    let detail = if stderr.trim().is_empty() {
+        if out.is_empty() { "no output" } else { out }
+    } else {
+        stderr.trim()
+    };
+    Err(PrintError::Failed(format!(
+        "Windows print verb failed: {detail}"
+    )))
+}
+
 fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
@@ -272,19 +295,11 @@ fn submit_print(request: &PrintRequest, path: &Path) -> Result<(), PrintError> {
         let _ = request;
         let script = powershell_print_command(path);
         match super::cli_runner::powershell_command(&script).run() {
-            Ok(output) if output.status.success() => Ok(()),
-            Ok(output) => {
-                let text = String::from_utf8_lossy(&output.stdout);
-                if text.trim().eq_ignore_ascii_case("CANCELLED") {
-                    Err(PrintError::Cancelled)
-                } else {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    Err(PrintError::Failed(format!(
-                        "Windows print verb failed: {}",
-                        stderr.trim()
-                    )))
-                }
-            }
+            Ok(output) => classify_windows_print_result(
+                output.status.success(),
+                &String::from_utf8_lossy(&output.stdout),
+                &String::from_utf8_lossy(&output.stderr),
+            ),
             Err(super::cli_runner::CliError::Missing { .. }) => Err(PrintError::Unavailable(
                 "powershell is not available on this host".to_string(),
             )),
@@ -441,6 +456,23 @@ mod tests {
         let hostile = powershell_print_command(Path::new("/tmp/it\u{2019}s.pdf"));
         assert!(hostile.contains("it''s.pdf"));
         assert!(!hostile.contains('\u{2019}'));
+
+        assert!(classify_windows_print_result(true, "SUBMITTED\r\n", "").is_ok());
+        assert!(classify_windows_print_result(true, "", "").is_ok());
+        assert_eq!(
+            classify_windows_print_result(true, "FAILED\r\n", ""),
+            Err(PrintError::Failed(
+                "Windows print verb failed: FAILED".to_string()
+            ))
+        );
+        assert_eq!(
+            classify_windows_print_result(false, "CANCELLED", ""),
+            Err(PrintError::Cancelled)
+        );
+        assert!(matches!(
+            classify_windows_print_result(false, "", "boom"),
+            Err(PrintError::Failed(message)) if message.contains("boom")
+        ));
     }
 
     #[test]
