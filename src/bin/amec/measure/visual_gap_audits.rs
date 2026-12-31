@@ -10,6 +10,8 @@ use ame_ui::view::{TextOverflow, ViewId, ViewKind, ViewNode, ViewTree};
 use serde_json::json;
 use std::collections::HashMap;
 
+use super::touch_target_audit::rects_overlap;
+
 /// Check each rendered `svg` and `asset_image` node inside `report` for at least
 /// one pixel that differs from the sampled corner background color.
 pub(super) fn audit_media_ink(
@@ -418,10 +420,6 @@ pub(super) fn audit_unexpected_multiline(
         "issues": issues,
         "passed": multiline_count <= max_allowed,
     })
-}
-
-fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
-    a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
 }
 
 fn hex_color_alpha(hex: &str) -> Option<f32> {

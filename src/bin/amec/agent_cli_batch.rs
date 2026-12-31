@@ -18,36 +18,37 @@ pub(super) fn check_multiple_files(
     let mut failed = 0usize;
     let mut text_errors = Vec::new();
     for path in paths {
-        let single_res =
-            check_single_file_result(path, sources, strict_locales, strict_lint, lib_mode);
-        match single_res {
-            Ok((app_name, window_title, edition, locale_warnings, icon_warnings)) => {
+        match check_single_file_result(path, sources, strict_locales, strict_lint, lib_mode) {
+            Ok(checked) => {
                 if format == "json" {
                     results.push(json!({
                         "source": path,
                         "status": "ok",
-                        "app_name": app_name,
-                        "window_title": window_title,
-                        "edition": edition,
+                        "app_name": checked.app_name,
+                        "window_title": checked.window_title,
+                        "edition": checked.edition,
                         "diagnostics": [],
-                        "locale_warnings": locale_warnings,
-                        "icon_contrast_warnings": icon_warnings,
+                        "locale_warnings": checked.locale_warnings,
+                        "icon_contrast_warnings": checked.icon_warnings,
                     }));
                 } else {
-                    println!("{path}: ok ({app_name}, {window_title}, Ame edition {edition})");
+                    println!(
+                        "{path}: ok ({}, {}, Ame edition {})",
+                        checked.app_name, checked.window_title, checked.edition
+                    );
                 }
             }
-            Err((diagnostics, summary)) => {
+            Err(failure) => {
                 failed += 1;
                 if format == "json" {
                     results.push(json!({
                         "source": path,
                         "status": "error",
-                        "diagnostics": diagnostics,
+                        "diagnostics": failure.diagnostics,
                     }));
                 } else {
-                    eprintln!("{path}: error: {summary}");
-                    text_errors.push(format!("{path}: {summary}"));
+                    eprintln!("{path}: error: {}", failure.summary);
+                    text_errors.push(format!("{path}: {}", failure.summary));
                 }
             }
         }
@@ -76,41 +77,54 @@ pub(super) fn check_multiple_files(
     Ok(())
 }
 
-type BatchCheckOk = (String, String, String, Vec<Value>, Vec<Value>);
-type BatchCheckErr = (Vec<Value>, String);
+pub(super) struct CheckedFile {
+    pub(super) source: String,
+    pub(super) runtime: Option<ame_ui::lang::AmeRuntime>,
+    pub(super) app_name: String,
+    pub(super) window_title: String,
+    pub(super) edition: String,
+    pub(super) module_fragment: bool,
+    pub(super) locale_warnings: Vec<Value>,
+    pub(super) icon_warnings: Vec<Value>,
+}
 
-fn check_single_file_result(
+pub(super) struct CheckFailure {
+    pub(super) diagnostics: Vec<Value>,
+    pub(super) summary: String,
+}
+
+pub(super) fn check_single_file_result(
     path: &str,
     sources: &ExternalTranslationSources,
     strict_locales: bool,
     strict_lint: bool,
     lib_mode: bool,
-) -> Result<BatchCheckOk, BatchCheckErr> {
+) -> Result<CheckedFile, CheckFailure> {
     if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > super::MAX_AGENT_CLI_BYTES {
         let message = format!("{path}: file exceeds 16 MiB limit");
-        return Err((
-            vec![json!({
+        return Err(CheckFailure {
+            diagnostics: vec![json!({
                 "source": path,
                 "line": 1,
                 "column": 1,
                 "code": "io_error",
                 "message": message,
             })],
-            message,
-        ));
+            summary: message,
+        });
     }
     let source = std::fs::read_to_string(path).map_err(|error| {
         let message = format!("{path}: {error}");
-        (
-            vec![json!({
+        CheckFailure {
+            diagnostics: vec![json!({
                 "source": path,
                 "line": 1,
                 "column": 1,
                 "code": "io_error",
                 "message": message,
             })],
-            message,
-        )
+            summary: message,
+        }
     })?;
     let mut runtime = match if lib_mode {
         compile_library_file(path, sources)
@@ -122,27 +136,30 @@ fn check_single_file_result(
             if diagnostic.message == "expected `app`"
                 && crate::doctor::is_valid_module_fragment(&source) =>
         {
-            return Ok((
-                path.to_owned(),
-                "module".to_owned(),
-                "module".to_owned(),
-                Vec::new(),
-                Vec::new(),
-            ));
+            return Ok(CheckedFile {
+                source,
+                runtime: None,
+                app_name: path.to_owned(),
+                window_title: "module".to_owned(),
+                edition: "module".to_owned(),
+                module_fragment: true,
+                locale_warnings: Vec::new(),
+                icon_warnings: Vec::new(),
+            });
         }
         Err(diagnostic) => {
-            return Err((
-                vec![diagnostic_json(&diagnostic, &source)],
-                diagnostic.to_string(),
-            ));
+            return Err(CheckFailure {
+                diagnostics: vec![diagnostic_json(&diagnostic, &source)],
+                summary: diagnostic.to_string(),
+            });
         }
     };
     runtime.initialize_lazy_windows_for_headless();
     if let Err(diagnostic) = runtime.view_tree() {
-        return Err((
-            vec![diagnostic_json(&diagnostic, &source)],
-            diagnostic.to_string(),
-        ));
+        return Err(CheckFailure {
+            diagnostics: vec![diagnostic_json(&diagnostic, &source)],
+            summary: diagnostic.to_string(),
+        });
     }
     let gui_lints = runtime.check_gui_lints(strict_lint);
     if !gui_lints.is_empty() {
@@ -163,7 +180,10 @@ fn check_single_file_result(
             .map(|lint| format!("[{}] {}", lint.code, lint.message))
             .collect::<Vec<_>>()
             .join(" | ");
-        return Err((diagnostics, format!("gui lint check failed: {summary}")));
+        return Err(CheckFailure {
+            diagnostics,
+            summary: format!("gui lint check failed: {summary}"),
+        });
     }
     let parity_issues = runtime.check_locale_parity();
     if strict_locales && !parity_issues.is_empty() {
@@ -184,10 +204,10 @@ fn check_single_file_result(
             .map(|issue| issue.summary())
             .collect::<Vec<_>>()
             .join(" | ");
-        return Err((
+        return Err(CheckFailure {
             diagnostics,
-            format!("locale parity check failed: {summary}"),
-        ));
+            summary: format!("locale parity check failed: {summary}"),
+        });
     }
     let locale_warnings = parity_issues
         .iter()
@@ -202,13 +222,16 @@ fn check_single_file_result(
         })
         .collect();
     let icon_warnings = icon_contrast_warnings(&ame_ui::app::App::theme(&runtime));
-    Ok((
-        runtime.app_name.clone(),
-        runtime.rendered_window_title(),
-        runtime.language_edition().label().to_owned(),
+    Ok(CheckedFile {
+        source,
+        app_name: runtime.app_name.clone(),
+        window_title: runtime.rendered_window_title(),
+        edition: runtime.language_edition().label().to_owned(),
+        runtime: Some(runtime),
+        module_fragment: false,
         locale_warnings,
         icon_warnings,
-    ))
+    })
 }
 
 /// WCAG 2.1 non-text UI contrast floor (3.0:1) for icon/glyph tokens vs surface.

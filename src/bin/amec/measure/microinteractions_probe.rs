@@ -5,21 +5,10 @@
 
 use ame_ui::testing::{HeadlessMeasurementReport, UiTestHarness};
 
+use super::motion_probe::snapshot_changed_pixels;
+
 const MAX_AUDITED_TARGETS: usize = 32;
 const JITTER_TOLERANCE_PX: f32 = 0.5;
-
-fn snapshot_changed_pixels(a: &image::RgbaImage, b: &image::RgbaImage) -> u64 {
-    if a.dimensions() != b.dimensions() {
-        return u64::from(a.width()).saturating_mul(u64::from(a.height()));
-    }
-    a.as_raw()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(b.as_raw().as_chunks::<4>().0.iter())
-        .filter(|(pa, pb)| pa != pb)
-        .count() as u64
-}
 
 fn layout_bounds_by_id(
     report: &HeadlessMeasurementReport,
