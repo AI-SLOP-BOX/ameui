@@ -56,21 +56,16 @@ impl WidgetRenderer {
                 Ok(true)
             }
             ViewKind::Canvas { canvas_id } => {
-                let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
-                    (x, y, bounds.size.width, bounds.size.height),
-                    |(left, top, width, height), clip| {
-                        let right = (left + width).min(clip.x + clip.width);
-                        let bottom = (top + height).min(clip.y + clip.height);
-                        let next_left = left.max(clip.x);
-                        let next_top = top.max(clip.y);
-                        (
-                            next_left,
-                            next_top,
-                            (right - next_left).max(0.0),
-                            (bottom - next_top).max(0.0),
-                        )
-                    },
-                );
+                let clipped_bounds = self.intersect_with_active_clips(Rect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                ));
+                let clip_x = clipped_bounds.x0 as f32;
+                let clip_y = clipped_bounds.y0 as f32;
+                let clip_width = clipped_bounds.width() as f32;
+                let clip_height = clipped_bounds.height() as f32;
                 if clip_width > 0.0 && clip_height > 0.0 {
                     let canvas_bounds = crate::app::CanvasBounds {
                         x,

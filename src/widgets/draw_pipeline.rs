@@ -12,33 +12,55 @@ pub mod effect_dispatch;
 #[path = "render/media_dispatch.rs"]
 pub mod media_dispatch;
 
+/// Maps one recorded clip rectangle into the coordinate space of the node
+/// currently being painted. Clips record the paint transform that was active
+/// when they were pushed, which can differ from a descendant's transform when
+/// an intermediate `.scale()`/`.rotate()` sits between the clip and the node.
+pub(crate) fn active_clip_rect_in_node_space(
+    clip: &ClipBounds,
+    node_transform: vello::kurbo::Affine,
+) -> Option<vello::kurbo::Rect> {
+    let corners = [
+        (f64::from(clip.x), f64::from(clip.y)),
+        (
+            f64::from(clip.x + clip.width),
+            f64::from(clip.y),
+        ),
+        (
+            f64::from(clip.x),
+            f64::from(clip.y + clip.height),
+        ),
+        (
+            f64::from(clip.x + clip.width),
+            f64::from(clip.y + clip.height),
+        ),
+    ]
+    .map(|(x, y)| {
+        let world = clip.paint_transform * vello::kurbo::Point::new(x, y);
+        crate::widgets::hit_test::paint_local_point(node_transform, world.x, world.y)
+    });
+    if corners.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+        return None;
+    }
+    let xs = corners.iter().map(|(x, _)| *x);
+    let ys = corners.iter().map(|(_, y)| *y);
+    Some(vello::kurbo::Rect::new(
+        xs.clone().fold(f64::INFINITY, f64::min),
+        ys.clone().fold(f64::INFINITY, f64::min),
+        xs.fold(f64::NEG_INFINITY, f64::max),
+        ys.fold(f64::NEG_INFINITY, f64::max),
+    ))
+}
+
 impl WidgetRenderer {
     pub(crate) fn intersect_with_active_clips(
         &self,
         rect: vello::kurbo::Rect,
     ) -> vello::kurbo::Rect {
         self.active_clips.iter().fold(rect, |acc, clip| {
-            let clip_rect = {
-                let local = vello::kurbo::Rect::new(
-                    f64::from(clip.x),
-                    f64::from(clip.y),
-                    f64::from(clip.x + clip.width),
-                    f64::from(clip.y + clip.height),
-                );
-                let corners = [
-                    clip.paint_transform * vello::kurbo::Point::new(local.x0, local.y0),
-                    clip.paint_transform * vello::kurbo::Point::new(local.x1, local.y0),
-                    clip.paint_transform * vello::kurbo::Point::new(local.x0, local.y1),
-                    clip.paint_transform * vello::kurbo::Point::new(local.x1, local.y1),
-                ];
-                let xs = corners.iter().map(|p| p.x);
-                let ys = corners.iter().map(|p| p.y);
-                vello::kurbo::Rect::new(
-                    xs.clone().fold(f64::INFINITY, f64::min),
-                    ys.clone().fold(f64::INFINITY, f64::min),
-                    xs.fold(f64::NEG_INFINITY, f64::max),
-                    ys.fold(f64::NEG_INFINITY, f64::max),
-                )
+            let Some(clip_rect) = active_clip_rect_in_node_space(clip, self.paint_transform)
+            else {
+                return vello::kurbo::Rect::new(acc.x0, acc.y0, acc.x0, acc.y0);
             };
             let x0 = acc.x0.max(clip_rect.x0);
             let y0 = acc.y0.max(clip_rect.y0);
@@ -791,5 +813,40 @@ app RtlProbe {
             renderer.button_bounds[0].x > renderer.button_bounds[1].x,
             "RTL layout must place the first button on the right"
         );
+    }
+}
+
+#[cfg(test)]
+mod clip_transform_tests {
+    use super::*;
+
+    #[test]
+    fn active_clips_are_mapped_into_the_current_node_transform_space() {
+        let mut renderer = WidgetRenderer::new();
+        let transform = vello::kurbo::Affine::translate((50.0, 0.0));
+        renderer.paint_transform = transform;
+        renderer.active_clips.push(ClipBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            paint_transform: transform,
+        });
+        let clipped = renderer.intersect_with_active_clips(vello::kurbo::Rect::new(
+            0.0, 0.0, 100.0, 100.0,
+        ));
+        assert_eq!(clipped, vello::kurbo::Rect::new(0.0, 0.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn singular_node_transform_yields_empty_clip() {
+        let clip = ClipBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        };
+        assert!(active_clip_rect_in_node_space(&clip, vello::kurbo::Affine::scale(0.0)).is_none());
     }
 }
