@@ -23,10 +23,16 @@
 //! in the renderer consults these helpers yet — only the unit tests below do.
 #![allow(dead_code)] // DSL / paint / font-feature wiring pending; tests consume this today
 
+/// Upper bound on roll interpolation steps so a hostile step count cannot
+/// allocate an unbounded frame list (or overflow `steps as usize + 1` on
+/// 32-bit targets).
+pub(crate) const MAX_ROLL_STEPS: u32 = 1024;
+
 /// Width-shaped frames for one numeric roll from `from` to `to`.
 ///
-/// Returns exactly `steps + 1` strings: one per position of the interpolation
-/// parameter `t = 0, 1/steps, ..., 1`. Therefore both endpoints are present —
+/// Returns `steps + 1` strings (steps clamped to [`MAX_ROLL_STEPS`]): one per
+/// position of the interpolation parameter `t = 0, 1/steps, ..., 1`. Therefore
+/// both endpoints are present —
 /// frame `0` is `from` and the last frame is `to`, pinned to the exact input
 /// values rather than reconstructed through floating-point arithmetic.
 ///
@@ -52,6 +58,7 @@ pub(crate) fn roll_digit_frames(from: f64, to: f64, steps: u32) -> Vec<String> {
     if steps == 0 {
         return vec![pad_numeric(format_value(to), 0)];
     }
+    let steps = steps.min(MAX_ROLL_STEPS);
 
     let steps_f = steps as f64;
     let mut frames = Vec::with_capacity(steps as usize + 1);
@@ -191,6 +198,15 @@ mod tests {
                 .iter()
                 .all(|f| f.parse::<f64>().is_ok_and(|v| v.is_finite())),
             "no NaN/inf: {extremes:?}"
+        );
+
+        // Hostile step counts are clamped before the frame vector is allocated.
+        let capped = roll_digit_frames(0.0, 10.0, u32::MAX);
+        assert_eq!(capped.len(), MAX_ROLL_STEPS as usize + 1);
+        assert_eq!(capped[0].parse::<f64>(), Ok(0.0));
+        assert_eq!(
+            capped.last().and_then(|frame| frame.parse::<f64>().ok()),
+            Some(10.0)
         );
     }
 

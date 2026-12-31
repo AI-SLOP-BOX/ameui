@@ -310,11 +310,11 @@ fn point_at_distance(points: &[Point], seg_lens: &[f32], target: f32) -> Point {
     points[0]
 }
 
-/// Resample `points` into exactly `max(n, 2)` points equally spaced by arc
-/// length. Degenerate inputs (empty, single point, zero total length) repeat a
-/// finite point rather than emitting NaNs.
+/// Resample `points` into `clamp(n, 2, MAX_SAMPLES)` points equally spaced by
+/// arc length. Degenerate inputs (empty, single point, zero total length) repeat
+/// a finite point rather than emitting NaNs.
 pub fn resample(points: &[Point], n: usize) -> Polyline {
-    let n = n.max(2);
+    let n = n.clamp(2, MAX_SAMPLES);
     if points.is_empty() {
         return Polyline {
             points: vec![Point::new(0.0, 0.0); n],
@@ -347,6 +347,10 @@ pub fn resample(points: &[Point], n: usize) -> Polyline {
 /// Default number of arc-length samples used for a morph.
 pub const DEFAULT_SAMPLES: usize = 32;
 
+/// Hard cap on resampled polyline length so hostile sample counts cannot
+/// request an unbounded allocation.
+pub const MAX_SAMPLES: usize = 65_536;
+
 /// A linear morph between two path strings at a normalized `progress`.
 ///
 /// Both paths are resampled to the same [`Self::samples`] points first, so
@@ -371,7 +375,7 @@ impl PathMorph {
     }
 
     pub fn with_samples(mut self, n: usize) -> Self {
-        self.samples = n.max(2);
+        self.samples = n.clamp(2, MAX_SAMPLES);
         self
     }
 
@@ -749,6 +753,17 @@ mod tests {
         let poly = polyline_from_cubic_beziers(&[seg], 0.5, 32);
         assert_eq!(poly.points.len(), 32);
         assert!(poly.len() > 100.0);
+    }
+
+    #[test]
+    fn hostile_sample_counts_are_capped_before_allocation() {
+        let pts = parse_path("M 0 0 L 10 0").unwrap();
+        assert_eq!(resample(&pts, usize::MAX).points.len(), MAX_SAMPLES);
+        let morph = PathMorph::new("M 0 0 L 10 0", "M 0 0 L 10 0", 0.5)
+            .unwrap()
+            .with_samples(usize::MAX);
+        assert_eq!(morph.samples, MAX_SAMPLES);
+        assert_eq!(morph.interpolated_points().len(), MAX_SAMPLES);
     }
 }
 

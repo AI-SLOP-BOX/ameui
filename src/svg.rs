@@ -186,6 +186,7 @@ impl SvgRasterizer {
             };
             let tree = resvg::usvg::Tree::from_str(source, &options, &resolvers)
                 .map_err(|error| format!("invalid SVG: {error:?}"))?;
+            validate_embedded_images(&tree)?;
             let size = tree.size();
             if !size.width().is_finite()
                 || !size.height().is_finite()
@@ -198,6 +199,9 @@ impl SvgRasterizer {
             }
             let sx = width as f32 / size.width();
             let sy = height as f32 / size.height();
+            if !sx.is_finite() || !sy.is_finite() || sx <= 0.0 || sy <= 0.0 {
+                return Err("SVG logical dimensions are too small to rasterize".to_owned());
+            }
             let transform = match fit {
                 ImageFit::Contain => {
                     let scale = sx.min(sy);
@@ -348,6 +352,54 @@ impl SvgRasterizer {
             Ok(SvgVectorOrRaster::Raster(image))
         }
     }
+}
+
+#[cfg(feature = "svg")]
+fn validate_embedded_images(tree: &resvg::usvg::Tree) -> Result<(), String> {
+    fn visit_group(group: &resvg::usvg::Group) -> Result<(), String> {
+        for node in group.children() {
+            match node {
+                resvg::usvg::Node::Group(sub) => visit_group(sub)?,
+                resvg::usvg::Node::Image(image) => {
+                    if let resvg::usvg::ImageKind::SVG(sub) = image.kind() {
+                        visit_tree(sub)?;
+                    }
+                    let size = image.size();
+                    let width = size.width();
+                    let height = size.height();
+                    if !width.is_finite()
+                        || !height.is_finite()
+                        || width <= 0.0
+                        || height <= 0.0
+                        || width > crate::image::MAX_DIMENSION as f32
+                        || height > crate::image::MAX_DIMENSION as f32
+                        || f64::from(width) * f64::from(height) > crate::image::MAX_PIXELS as f64
+                    {
+                        return Err(
+                            "SVG embedded image exceeds the 4096 pixel / 16 megapixel limit"
+                                .to_owned(),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+    fn visit_tree(tree: &resvg::usvg::Tree) -> Result<(), String> {
+        visit_group(tree.root())?;
+        for pattern in tree.patterns() {
+            visit_group(pattern.root())?;
+        }
+        for clip_path in tree.clip_paths() {
+            visit_group(clip_path.root())?;
+        }
+        for mask in tree.masks() {
+            visit_group(mask.root())?;
+        }
+        Ok(())
+    }
+    visit_tree(tree)
 }
 
 #[cfg(feature = "svg")]
@@ -617,6 +669,49 @@ app DuotonePin {
             .render_vector_or_raster(svg, 24.0, 24.0, 2.0, ImageFit::Contain, None, None)
             .expect("gradient svg falls back cleanly");
         assert!(matches!(rendered, SvgVectorOrRaster::Raster(_)));
+    }
+
+    #[test]
+    fn embedded_raster_images_are_bounded_before_decode() {
+        use base64::Engine as _;
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            4,
+            2,
+            image::Rgba([255, 0, 0, 255]),
+        ))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .expect("encode png fixture");
+        let valid = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><image width="4" height="2" href="data:image/png;base64,{}"/></svg>"##,
+            base64::engine::general_purpose::STANDARD.encode(&png)
+        );
+        SvgRasterizer::default()
+            .rasterize(&valid, 8, 8, ImageFit::Contain)
+            .expect("bounded embedded image rasterizes");
+
+        png[16..20].copy_from_slice(&5000u32.to_be_bytes());
+        png[20..24].copy_from_slice(&1u32.to_be_bytes());
+        let oversized = format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 2"><image width="4" height="2" href="data:image/png;base64,{}"/></svg>"##,
+            base64::engine::general_purpose::STANDARD.encode(&png)
+        );
+        let mut rasterizer = SvgRasterizer::default();
+        let error = rasterizer
+            .rasterize(&oversized, 8, 8, ImageFit::Contain)
+            .expect_err("oversized embedded raster must be rejected before decoding");
+        assert!(error.contains("embedded image"), "{error}");
+        assert_eq!(rasterizer.cache_stats().0, 0);
+    }
+
+    #[test]
+    fn tiny_logical_svg_size_cannot_produce_a_non_finite_scale() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1e-40" height="1e-40" viewBox="0 0 1 1"><rect width="1" height="1" fill="#ff0000"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        let error = rasterizer
+            .rasterize(svg, 32, 32, ImageFit::Fill)
+            .expect_err("an underflowing scale must be rejected");
+        assert!(error.contains("too small"), "{error}");
     }
 
     #[test]
