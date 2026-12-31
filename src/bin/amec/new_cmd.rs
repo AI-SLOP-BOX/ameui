@@ -364,7 +364,6 @@ mod tests {
 
 /// Maps explicit opt-in project capabilities to Android `<uses-permission>` names (#1372).
 /// Returns an error for unknown capability identifiers so typos never silently drop declarations.
-#[allow(dead_code)]
 pub(crate) fn android_permissions_for_capabilities(
     capabilities: &[String],
 ) -> Result<Vec<&'static str>, String> {
@@ -392,7 +391,6 @@ pub(crate) fn android_permissions_for_capabilities(
 }
 
 /// Inserts `<uses-permission>` declarations into an `AndroidManifest.xml` string before `<application` (#1372).
-#[allow(dead_code)]
 pub(crate) fn inject_manifest_permissions(manifest: &str, permissions: &[&str]) -> String {
     if permissions.is_empty() {
         return manifest.to_string();
@@ -555,64 +553,4 @@ fn scaffold_web_project(
     println!("Created Web project at {}", output.display());
     println!("Build web/pkg from an AmeUI checkout, then serve web/; see README.md.");
     Ok(())
-}
-
-/// Recursively copies project image/font resources from `src_dir` into `dst_dir` (#1294).
-#[allow(dead_code)]
-pub(crate) fn copy_asset_resources(
-    src_dir: &std::path::Path,
-    dst_dir: &std::path::Path,
-) -> Result<usize, String> {
-    if !src_dir.is_dir() {
-        return Err(format!("assets directory not found: {}", src_dir.display()));
-    }
-    fs::create_dir_all(dst_dir).map_err(|e| format!("{}: {e}", dst_dir.display()))?;
-    let mut copied = 0usize;
-    for entry in fs::read_dir(src_dir).map_err(|e| format!("{}: {e}", src_dir.display()))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        let target = dst_dir.join(entry.file_name());
-        if path.is_dir() {
-            copied += copy_asset_resources(&path, &target)?;
-        } else if path.is_file() {
-            let ext = path
-                .extension()
-                .and_then(|e| e.to_str())
-                .map(|e| e.to_ascii_lowercase())
-                .unwrap_or_default();
-            if matches!(
-                ext.as_str(),
-                "png" | "jpg" | "jpeg" | "webp" | "svg" | "ttf" | "otf" | "woff" | "woff2"
-            ) {
-                fs::copy(&path, &target)
-                    .map_err(|e| format!("{} -> {}: {e}", path.display(), target.display()))?;
-                copied += 1;
-            }
-        }
-    }
-    Ok(copied)
-}
-
-#[cfg(test)]
-mod asset_bundling_tests {
-    use super::*;
-
-    #[test]
-    fn copies_supported_image_and_font_assets_only() {
-        let base = std::env::temp_dir().join(format!("amec_assets_{}", std::process::id()));
-        let src = base.join("src");
-        let dst = base.join("dst");
-        let _ = fs::remove_dir_all(&base);
-        fs::create_dir_all(src.join("fonts")).unwrap();
-        fs::write(src.join("logo.png"), b"png").unwrap();
-        fs::write(src.join("fonts/inter.ttf"), b"ttf").unwrap();
-        fs::write(src.join("ignore.txt"), b"txt").unwrap();
-
-        let count = copy_asset_resources(&src, &dst).unwrap();
-        assert_eq!(count, 2);
-        assert!(dst.join("logo.png").is_file());
-        assert!(dst.join("fonts/inter.ttf").is_file());
-        assert!(!dst.join("ignore.txt").exists());
-        let _ = fs::remove_dir_all(&base);
-    }
 }

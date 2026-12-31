@@ -30,7 +30,6 @@ pub(crate) struct ParsedArgs {
     pub(crate) diff_path: Option<PathBuf>,
     pub(crate) pixel_threshold: u8,
     pub(crate) max_changed_ratio: f64,
-    pub(crate) app_bin: Option<PathBuf>,
     pub(crate) assert_visual_changed: bool,
     pub(crate) min_changed_ratio: Option<f64>,
     pub(crate) max_click_dispatch_ms: Option<f64>,
@@ -128,7 +127,6 @@ impl Default for ParsedArgs {
             diff_path: None,
             pixel_threshold: 2,
             max_changed_ratio: 0.0,
-            app_bin: None,
             assert_visual_changed: false,
             min_changed_ratio: None,
             max_click_dispatch_ms: None,
@@ -438,12 +436,6 @@ fn try_parse_runtime_flag(
         "--scale" => parsed
             .scales
             .push(value.parse().map_err(|_| "invalid scale")?),
-        "--app-bin" => {
-            if value.trim().is_empty() {
-                return Err("--app-bin path cannot be empty".into());
-            }
-            parsed.app_bin = Some(PathBuf::from(value));
-        }
         "--min-changed-ratio" => {
             let ratio: f64 = value
                 .parse()
@@ -718,10 +710,8 @@ mod tests {
     }
 
     #[test]
-    fn parses_host_app_probe_and_relative_drag_flags() {
+    fn parses_relative_drag_flags_and_visual_changed_thresholds() {
         let parsed = parse_arguments(vec![
-            "--app-bin".into(),
-            "/tmp/my_host_app".into(),
             "--drag-canvas".into(),
             "probe.timeline:80,0@10".into(),
             "--drag-widget".into(),
@@ -730,11 +720,7 @@ mod tests {
             "--min-changed-ratio".into(),
             "0.02".into(),
         ])
-        .expect("parses host app probe and relative drag flags");
-        assert_eq!(
-            parsed.app_bin.as_deref(),
-            Some(std::path::Path::new("/tmp/my_host_app"))
-        );
+        .expect("parses relative drag flags");
         assert!(parsed.assert_visual_changed);
         assert_eq!(parsed.min_changed_ratio, Some(0.02));
         assert!(matches!(

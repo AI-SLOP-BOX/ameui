@@ -15,9 +15,7 @@
 //! are returned as an empty `Err` so `main` keeps the non-zero exit status but
 //! does not add a second, unstructured line to stderr.
 
-use ame_ui::lang::{
-    ExternalTranslationSources, compile_file_with_translations, compile_library_file,
-};
+use ame_ui::lang::ExternalTranslationSources;
 use ame_ui::view::{AccessibilityRole, ViewKind, ViewNode, ViewTree};
 use serde_json::{Value, json};
 
@@ -30,7 +28,6 @@ mod agent_cli_targets;
 use agent_cli_catalog::{
     ACCESSIBILITY_KEYS, MODIFIERS, THEME_KEYS, WIDGET_NAMES, WIDGET_SIGNATURES,
 };
-use agent_cli_diagnostics::diagnostic_json;
 pub(crate) use agent_cli_dry_run::dry_run_command;
 pub(crate) use agent_cli_targets::build_list_targets_payload;
 pub(crate) use agent_cli_targets::collect_targets_with_state;
@@ -188,156 +185,46 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
 
-    if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > MAX_AGENT_CLI_BYTES {
-        let message = format!("{path}: file exceeds 16 MiB limit");
-        if format == "json" {
-            print_json(&json!({
-                "status": "error",
-                "format": "json",
-                "diagnostics": [{
-                    "source": path,
-                    "line": 1,
-                    "column": 1,
-                    "code": "io_error",
-                    "message": message,
-                }],
-            }));
-            return Err(String::new());
-        }
-        return Err(message);
-    }
-    let source = match std::fs::read_to_string(&path) {
-        Ok(source) => source,
-        Err(error) => {
-            let message = format!("{path}: {error}");
+    let checked = match agent_cli_batch::check_single_file_result(
+        &path,
+        &sources,
+        strict_locales,
+        strict_lint,
+        lib_mode,
+    ) {
+        Ok(checked) => checked,
+        Err(failure) => {
             if format == "json" {
                 print_json(&json!({
                     "status": "error",
                     "format": "json",
-                    "diagnostics": [{
-                        "source": path,
-                        "line": 1,
-                        "column": 1,
-                        "code": "io_error",
-                        "message": message,
-                    }],
+                    "diagnostics": failure.diagnostics,
                 }));
                 return Err(String::new());
             }
-            return Err(message);
+            return Err(failure.summary);
         }
     };
-    let mut runtime = match if lib_mode {
-        compile_library_file(&path, &sources)
-    } else {
-        compile_file_with_translations(&path, &sources)
-    } {
-        Ok(runtime) => runtime,
-        Err(diagnostic)
-            if diagnostic.message == "expected `app`"
-                && crate::doctor::is_valid_module_fragment(&source) =>
-        {
-            if format == "json" {
-                print_json(&json!({
-                    "status": "ok",
-                    "format": "json",
-                    "app_name": path,
-                    "window_title": "module",
-                    "edition": "module",
-                    "diagnostics": [],
-                    "locale_warnings": [],
-                    "icon_contrast_warnings": [],
-                }));
-            } else {
-                println!("{path}: ok (module)");
-            }
-            return Ok(());
-        }
-        Err(diagnostic) => {
-            if format == "json" {
-                print_json(&json!({
-                    "status": "error",
-                    "format": "json",
-                    "diagnostics": [diagnostic_json(&diagnostic, &source)],
-                }));
-                return Err(String::new());
-            }
-            return Err(diagnostic.to_string());
-        }
-    };
-    runtime.initialize_lazy_windows_for_headless();
-    if let Err(diagnostic) = runtime.view_tree() {
+    if checked.module_fragment {
         if format == "json" {
             print_json(&json!({
-                "status": "error",
+                "status": "ok",
                 "format": "json",
-                "diagnostics": [diagnostic_json(&diagnostic, &source)],
+                "app_name": path,
+                "window_title": "module",
+                "edition": "module",
+                "diagnostics": [],
+                "locale_warnings": [],
+                "icon_contrast_warnings": [],
             }));
-            return Err(String::new());
+        } else {
+            println!("{path}: ok (module)");
         }
-        return Err(diagnostic.to_string());
+        return Ok(());
     }
-
-    let gui_lints = runtime.check_gui_lints(strict_lint);
-    if !gui_lints.is_empty() {
-        let diagnostics: Vec<serde_json::Value> = gui_lints
-            .iter()
-            .map(|lint| {
-                json!({
-                    "source": path,
-                    "line": 1,
-                    "column": 1,
-                    "code": lint.code,
-                    "message": lint.message,
-                })
-            })
-            .collect();
-        if format == "json" {
-            print_json(&json!({
-                "status": "error",
-                "format": "json",
-                "diagnostics": diagnostics,
-            }));
-            return Err(String::new());
-        }
-        let summary = gui_lints
-            .iter()
-            .map(|lint| format!("[{}] {}", lint.code, lint.message))
-            .collect::<Vec<_>>()
-            .join(" | ");
-        return Err(format!("gui lint check failed: {summary}"));
-    }
-
-    let parity_issues = runtime.check_locale_parity();
-    if strict_locales && !parity_issues.is_empty() {
-        let diagnostics: Vec<serde_json::Value> = parity_issues
-            .iter()
-            .map(|issue| {
-                json!({
-                    "source": path,
-                    "line": 1,
-                    "column": 1,
-                    "code": "locale_parity",
-                    "message": issue.summary(),
-                })
-            })
-            .collect();
-        if format == "json" {
-            print_json(&json!({
-                "status": "error",
-                "format": "json",
-                "diagnostics": diagnostics,
-            }));
-            return Err(String::new());
-        }
-        let summary = parity_issues
-            .iter()
-            .map(|issue| issue.summary())
-            .collect::<Vec<_>>()
-            .join(" | ");
-        return Err(format!("locale parity check failed: {summary}"));
-    }
-
+    let runtime = checked
+        .runtime
+        .expect("non-module check always returns a compiled runtime");
     if dry_run {
         if scenario.is_none() {
             let message = "--dry-run requires --scenario SCENARIO.json".to_owned();
@@ -357,52 +244,44 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             }
             return Err(message);
         }
-        return dry_run_command(&source, &runtime, scenario.as_deref());
+        return dry_run_command(&checked.source, &runtime, scenario.as_deref());
     }
-    let locale_warnings: Vec<serde_json::Value> = parity_issues
-        .iter()
-        .map(|issue| {
-            json!({
-                "locale": issue.locale,
-                "missing_keys": issue.missing_keys,
-                "extra_keys": issue.extra_keys,
-                "kind_mismatches": issue.kind_mismatches,
-                "placeholder_mismatches": issue.placeholder_mismatches,
-            })
-        })
-        .collect();
-    let icon_contrast_warnings =
-        agent_cli_batch::icon_contrast_warnings(&ame_ui::app::App::theme(&runtime));
     if format == "json" {
         print_json(&json!({
             "status": "ok",
             "format": "json",
-            "app_name": runtime.app_name,
-            "window_title": runtime.rendered_window_title(),
-            "edition": runtime.language_edition().label(),
+            "app_name": checked.app_name,
+            "window_title": checked.window_title,
+            "edition": checked.edition,
             "diagnostics": [],
-            "locale_warnings": locale_warnings,
-            "icon_contrast_warnings": icon_contrast_warnings,
+            "locale_warnings": checked.locale_warnings,
+            "icon_contrast_warnings": checked.icon_warnings,
         }));
         return Ok(());
     }
-    for warning in &icon_contrast_warnings {
+    for warning in &checked.icon_warnings {
         if let Some(message) = warning["message"].as_str() {
             eprintln!("warning: {message}");
         }
     }
-    for issue in &parity_issues {
+    for warning in &checked.locale_warnings {
+        let missing = warning["missing_keys"]
+            .as_array()
+            .map(|keys| {
+                keys.iter()
+                    .filter_map(|key| key.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
         eprintln!(
-            "warning: locale `{}` is missing translation key(s): {}",
-            issue.locale,
-            issue.missing_keys.join(", ")
+            "warning: locale `{}` is missing translation key(s): {missing}",
+            warning["locale"].as_str().unwrap_or("")
         );
     }
     println!(
-        "{}: ok ({}, Ame edition {})",
-        runtime.app_name,
-        runtime.rendered_window_title(),
-        runtime.language_edition().label(),
+        "{path}: ok ({}, Ame edition {})",
+        checked.window_title, checked.edition,
     );
     Ok(())
 }
