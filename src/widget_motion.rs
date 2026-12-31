@@ -34,6 +34,20 @@ pub struct WidgetSpring {
 impl WidgetSpring {
     #[must_use]
     pub fn new(initial: f32, params: WidgetSpringParams, reduced_motion: bool) -> Self {
+        let initial = if initial.is_finite() { initial } else { 0.0 };
+        let defaults = WidgetSpringParams::default();
+        let params = WidgetSpringParams {
+            stiffness: if params.stiffness.is_finite() {
+                params.stiffness.max(1.0)
+            } else {
+                defaults.stiffness
+            },
+            damping: if params.damping.is_finite() {
+                params.damping.max(0.0)
+            } else {
+                defaults.damping
+            },
+        };
         Self {
             value: initial,
             velocity: 0.0,
@@ -88,15 +102,25 @@ impl WidgetSpring {
         if !dt_secs.is_finite() || dt_secs <= 0.0 {
             return !self.is_settled();
         }
-        let mut remaining = dt_secs.min(2.0);
-        while remaining > 0.0 {
-            let dt = remaining.min(1.0 / 120.0);
-            let accel = -self.params.stiffness * (self.value - self.target)
-                - self.params.damping * self.velocity;
-            self.velocity += accel * dt;
-            self.value += self.velocity * dt;
-            remaining -= dt;
-        }
+        let defaults = WidgetSpringParams::default();
+        let stiffness = if self.params.stiffness.is_finite() {
+            self.params.stiffness.max(1.0)
+        } else {
+            defaults.stiffness
+        };
+        let damping = if self.params.damping.is_finite() {
+            self.params.damping.max(0.0)
+        } else {
+            defaults.damping
+        };
+        advance_damped_spring(
+            &mut self.value,
+            &mut self.velocity,
+            self.target,
+            stiffness,
+            damping,
+            dt_secs,
+        );
         if self.is_settled() {
             self.value = self.target;
             self.velocity = 0.0;
@@ -104,6 +128,62 @@ impl WidgetSpring {
         } else {
             true
         }
+    }
+}
+
+/// Advances a unit-mass damped spring by `dt_secs` using the closed-form
+/// solution, which stays stable for every finite tuning and frame delta.
+fn advance_damped_spring(
+    value: &mut f32,
+    velocity: &mut f32,
+    target: f32,
+    stiffness: f32,
+    damping: f32,
+    dt: f32,
+) {
+    let k = f64::from(stiffness.max(1e-6));
+    let c = f64::from(damping.max(0.0));
+    let x0 = f64::from(*value) - f64::from(target);
+    let v0 = f64::from(*velocity);
+    let t = f64::from(dt);
+    let omega = k.sqrt();
+    let zeta = c / (2.0 * omega);
+
+    let (x, v) = if zeta < 1.0 - 1e-4 {
+        let omega_d = omega * (1.0 - zeta * zeta).sqrt();
+        let decay = (-zeta * omega * t).exp();
+        let (sin, cos) = (omega_d * t).sin_cos();
+        let a = x0;
+        let b = (v0 + zeta * omega * x0) / omega_d;
+        let base = a * cos + b * sin;
+        let d_base = -a * omega_d * sin + b * omega_d * cos;
+        (decay * base, decay * (-zeta * omega * base + d_base))
+    } else if (zeta - 1.0).abs() <= 1e-4 {
+        let a = x0;
+        let b = v0 + omega * x0;
+        let envelope = (-omega * t).exp();
+        (envelope * (a + b * t), envelope * (b - omega * (a + b * t)))
+    } else {
+        let disc = (c * c - 4.0 * k).max(0.0).sqrt();
+        let r1 = -2.0 * k / (c + disc);
+        let r2 = (-c - disc) / 2.0;
+        let rate_gap = r1 - r2;
+        let e1 = (r1 * t).exp();
+        let decay = (-rate_gap * t).exp();
+        let blend = -(-rate_gap * t).exp_m1() / rate_gap;
+        let velocity_coeff = v0 - r1 * x0;
+        let relative = e1 * (x0 + velocity_coeff * blend);
+        (relative, r1 * relative + e1 * velocity_coeff * decay)
+    };
+
+    let next_value = (f64::from(target) + x) as f32;
+    let next_velocity = v as f32;
+    if next_value.is_finite() && next_velocity.is_finite() {
+        *value = next_value;
+        *velocity = next_velocity;
+    } else {
+        *value = target;
+        *velocity = 0.0;
     }
 }
 
@@ -247,5 +327,42 @@ mod tests {
         assert!(!btn.step(1.0 / 60.0));
         assert_eq!(btn.hover_amount(), 1.0);
         assert!((btn.scale() - 0.96).abs() < 1e-5);
+    }
+}
+
+#[cfg(test)]
+mod spring_sanitization_tests {
+    use super::*;
+
+    #[test]
+    fn non_finite_params_never_poison_state() {
+        let mut s = WidgetSpring::new(
+            0.0,
+            WidgetSpringParams {
+                stiffness: f32::NAN,
+                damping: 32.0,
+            },
+            false,
+        );
+        s.set_target(1.0);
+        for _ in 0..100 {
+            s.step(1.0 / 60.0);
+        }
+        assert!(s.value().is_finite(), "value={}", s.value());
+    }
+
+    #[test]
+    fn stiff_spring_first_frame_stays_bounded() {
+        let mut s = WidgetSpring::new(
+            0.0,
+            WidgetSpringParams {
+                stiffness: 10_000.0,
+                damping: 200.0,
+            },
+            false,
+        );
+        s.set_target(1.0);
+        s.step(1.0 / 60.0);
+        assert!(s.value() > 0.0 && s.value() < 2.0, "value={}", s.value());
     }
 }

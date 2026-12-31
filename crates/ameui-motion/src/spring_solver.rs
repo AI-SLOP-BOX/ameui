@@ -36,29 +36,51 @@ impl Spring1D {
         let velocity = finite_or(self.velocity, 0.0);
         let stiffness = finite_or(self.stiffness, 1.0).max(1.0);
         let damping = finite_or(self.damping, 0.1).max(0.1);
-        let mut value = value;
-        let mut velocity = velocity;
-        // Cap salvage work for absurd frame deltas; a spring has long settled.
-        let mut remaining = dt_sec.min(2.0);
-        while remaining > 0.0 {
-            let dt = remaining.min(0.05);
-            let force = -stiffness * (value - target) - damping * velocity;
-            let next_velocity = velocity + force * dt;
-            let next_value = value + next_velocity * dt;
-            if !next_velocity.is_finite() || !next_value.is_finite() {
-                velocity = 0.0;
-                value = target;
-                break;
-            }
-            velocity = next_velocity;
-            value = next_value;
-            remaining -= dt;
+        let k = f64::from(stiffness);
+        let c = f64::from(damping);
+        let t = f64::from(dt_sec);
+        let omega = k.sqrt();
+        let zeta = c / (2.0 * omega);
+        let x0 = f64::from(value) - f64::from(target);
+        let v0 = f64::from(velocity);
+        let (x, v) = if zeta < 1.0 - 1e-4 {
+            let omega_d = omega * (1.0 - zeta * zeta).sqrt();
+            let decay = (-zeta * omega * t).exp();
+            let (sin, cos) = (omega_d * t).sin_cos();
+            let a = x0;
+            let b = (v0 + zeta * omega * x0) / omega_d;
+            let base = a * cos + b * sin;
+            let d_base = -a * omega_d * sin + b * omega_d * cos;
+            (decay * base, decay * (-zeta * omega * base + d_base))
+        } else if (zeta - 1.0).abs() <= 1e-4 {
+            let a = x0;
+            let b = v0 + omega * x0;
+            let envelope = (-omega * t).exp();
+            (envelope * (a + b * t), envelope * (b - omega * (a + b * t)))
+        } else {
+            let disc = (c * c - 4.0 * k).max(0.0).sqrt();
+            let r1 = -2.0 * k / (c + disc);
+            let r2 = (-c - disc) / 2.0;
+            let rate_gap = r1 - r2;
+            let e1 = (r1 * t).exp();
+            let decay = (-rate_gap * t).exp();
+            let blend = -(-rate_gap * t).exp_m1() / rate_gap;
+            let velocity_coeff = v0 - r1 * x0;
+            let relative = e1 * (x0 + velocity_coeff * blend);
+            (relative, r1 * relative + e1 * velocity_coeff * decay)
+        };
+        let next_value = (f64::from(target) + x) as f32;
+        let next_velocity = v as f32;
+        if next_value.is_finite() && next_velocity.is_finite() {
+            self.value = next_value;
+            self.velocity = next_velocity;
+        } else {
+            self.value = target;
+            self.velocity = 0.0;
         }
         self.target = target;
         self.stiffness = stiffness;
         self.damping = damping;
-        self.velocity = velocity;
-        self.value = value;
     }
 
     pub fn is_settled(&self, epsilon: f32) -> bool {
@@ -373,5 +395,19 @@ mod overdamped_cancellation_tests {
         let s = AnalyticSpring1D::new(0.0, 1.0, 100.0, 1e8);
         let (p, v) = s.sample(1e8);
         assert!(p > 0.9 && p < 1.0 && v.is_finite());
+    }
+}
+
+#[cfg(test)]
+mod stiff_spring_stability_tests {
+    use super::*;
+
+    #[test]
+    fn stiff_spring_first_frame_does_not_overshoot() {
+        let mut s = Spring1D::new(0.0, 10_000.0, 28.0);
+        s.target = 100.0;
+        s.step(1.0 / 60.0);
+        assert!(s.value > 0.0 && s.value < 100.0, "value={}", s.value);
+        assert!(s.velocity.is_finite());
     }
 }
