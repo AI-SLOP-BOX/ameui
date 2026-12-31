@@ -8,11 +8,18 @@ backend, so the same `App` / Ame program runs on desktop, Android, and iOS.
 ## Files
 
 - `ame.toml` + `rust/src/main.ame` — the embedded Ame program.
-- `rust/src/lib.rs` — `main` entry point that registers host adapters and runs
-  the embedded program.
+- `rust/src/lib.rs` — registers the host adapters and exports the C entry
+  point `ame_ios_main()` that the Xcode app target calls from Swift.
 - `rust/Cargo.toml.template` — crate manifest kept as a template because the
   Ame UI crate excludes nested package roots when published. Copy it to
   `rust/Cargo.toml` before building (just like the Android starter).
+- `swift/AmeHostBridge.swift` — reference Swift bridge implementing the UIKit
+  side of the starter's C ABI: `UIScene` phases, status bar appearance,
+  runtime permissions, `UIApplication.beginBackgroundTask`, and VoiceOver
+  announcements.
+- `swift/AmeOptionalStarters.swift` — minimal StoreKit, CoreBluetooth,
+  CoreLocation, and AuthenticationServices references for the optional
+  contracts.
 
 ## Build and run
 
@@ -34,7 +41,26 @@ Link the produced `libame_ios_starter.a` from an Xcode app target (or scaffold
 the project with [`cargo-mobile2`](https://github.com/taiki-e/cargo-mobile2)
 `cargo mobile init` and point its Rust library at this crate). Declare a launch
 screen (`UILaunchScreen`) and the supported orientations in `Info.plist`. See
-[`docs/ios.md`](../../docs/ios.md) for the full host integration notes.
+[`docs/ios.md`](../../docs/ios.md) for the full host integration notes and the
+minimal Xcode wiring steps.
+
+## Entry point
+
+The crate is a `staticlib`, so it has no `main`. Call the exported C entry
+point from Swift once the window exists:
+
+```swift
+@_silgen_name("ame_ios_main")
+private func ameIosMain() -> Int32
+
+let status = AmeHostBridge.shared.runStarter() // returns 0 on success
+```
+
+Add `swift/AmeHostBridge.swift` to the target so the Swift half of the ABI
+(`ame_ios_request_permission`, `ame_ios_begin_background_task`,
+`ame_ios_end_background_task`, `ame_ios_accessibility_announce`) is present,
+and wire `AmeSceneDelegate` / `AmeRootViewController` as described in
+[`docs/ios.md`](../../docs/ios.md).
 
 ## Safe area and keyboard inset
 
@@ -63,9 +89,11 @@ usually needs at startup and shows the exact call sequence:
 | Splash screen | `register_host_splash_screen_backend` | Launch storyboard splash view |
 | Runtime permissions | `register_host_permission_backend` | `AVCaptureDevice` / `PHPhotoLibrary` / `CLLocationManager` / `UNUserNotificationCenter` |
 | Background tasks | `register_host_background_task_backend` | `UIApplication.beginBackgroundTask` |
+| VoiceOver | `register_host_talkback_bridge` | `UIAccessibility.post(.announcement)` |
 
-Replace the placeholder structs in `rust/src/lib.rs` with adapters that call
-into your Swift shims (or forward through an FFI layer). Other Tier 3 contracts
+`rust/src/lib.rs` already forwards these hooks to the Swift reference bridge
+through the C ABI described above; replace the placeholder splash adapter with
+your launch storyboard handling. Other Tier 3 contracts
 — `register_host_webauthn_backend`, `register_host_picture_in_picture_backend`,
 `register_host_display_capture_backend`, `register_host_gamepad_nav_backend` —
 use the same `Some(Arc::new(adapter))` / `None` registration shape.

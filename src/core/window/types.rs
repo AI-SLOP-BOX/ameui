@@ -52,6 +52,9 @@ pub(crate) enum RuntimeEvent {
     },
     WindowCommand(crate::app::WindowCommand),
     SmokeStep,
+    /// A text-input overlay forwarded preedit/commit event; replayed as a
+    /// `WindowEvent::Ime` so the shared editing pipeline handles it.
+    ImeInput(crate::platform::AndroidImeEvent),
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {

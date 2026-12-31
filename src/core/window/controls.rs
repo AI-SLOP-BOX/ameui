@@ -300,6 +300,7 @@ impl<A: App> AmeApplication<A> {
             }
             super::event_handler::trace_ime_allowed(focused, source);
             window.set_ime_allowed(focused);
+            crate::platform::report_platform_ime_allowed(focused);
             self.last_ime_allowed = Some(focused);
             // A focus change may invalidate the cursor area; force a re-push.
             self.last_ime_cursor_area = None;
@@ -372,6 +373,12 @@ impl<A: App> AmeApplication<A> {
             let os_height = height + 4.0 * scale;
             if self.last_ime_cursor_area != Some((x, y, width, os_height)) {
                 super::event_handler::trace_ime_cursor_area(x, y, width, os_height);
+                crate::platform::report_platform_ime_cursor_area(
+                    x as f32,
+                    y as f32,
+                    width as f32,
+                    os_height as f32,
+                );
                 window.set_ime_cursor_area(
                     PhysicalPosition::new(x, y),
                     PhysicalSize::new(width, os_height),
