@@ -209,7 +209,13 @@ pub fn build_packaging_plan(
                 step(
                     "build-msi",
                     "Build a WiX MSI installer",
-                    &["wix", "build", "-o", &format!("{out_dir}/{app}.msi"), &format!("{out_dir}/{app}.wxs")],
+                    &[
+                        "wix",
+                        "build",
+                        "-o",
+                        &format!("{out_dir}/{app}.msi"),
+                        &format!("{out_dir}/{app}.wxs"),
+                    ],
                 ),
                 step(
                     "build-msix",
@@ -251,22 +257,40 @@ pub fn build_packaging_plan(
                 step(
                     "build-deb",
                     "Build a Debian package from the staged AppDir",
-                    &["dpkg-deb", "--build", &format!("{out_dir}/deb-root"), &format!("{out_dir}/{app}_amd64.deb")],
+                    &[
+                        "dpkg-deb",
+                        "--build",
+                        &format!("{out_dir}/deb-root"),
+                        &format!("{out_dir}/{app}_amd64.deb"),
+                    ],
                 ),
                 step(
                     "build-appimage",
                     "Bundle the staged AppDir into an AppImage",
-                    &["appimagetool", &format!("{out_dir}/AppDir"), &format!("{out_dir}/{app}.AppImage")],
+                    &[
+                        "appimagetool",
+                        &format!("{out_dir}/AppDir"),
+                        &format!("{out_dir}/{app}.AppImage"),
+                    ],
                 ),
                 step(
                     "build-flatpak",
                     "Build a Flatpak using the generated manifest",
-                    &["flatpak-builder", "--force-clean", &format!("{out_dir}/flatpak-build"), &format!("{out_dir}/{app}.flatpak.json")],
+                    &[
+                        "flatpak-builder",
+                        "--force-clean",
+                        &format!("{out_dir}/flatpak-build"),
+                        &format!("{out_dir}/{app}.flatpak.json"),
+                    ],
                 ),
             ],
         ),
         BundlePlatform::Android => (
-            vec![format!("{app}.apk"), format!("{app}.aab"), "build.gradle.kts".into()],
+            vec![
+                format!("{app}.apk"),
+                format!("{app}.aab"),
+                "build.gradle.kts".into(),
+            ],
             vec![
                 step(
                     "gradle-assemble",
@@ -335,7 +359,13 @@ pub fn build_packaging_plan(
                 step(
                     "codesign-verify",
                     "Verify the IPA signature",
-                    &["codesign", "--verify", "--deep", "--strict", &format!("{out_dir}/{app}.ipa")],
+                    &[
+                        "codesign",
+                        "--verify",
+                        "--deep",
+                        "--strict",
+                        &format!("{out_dir}/{app}.ipa"),
+                    ],
                 ),
             ],
         ),
@@ -351,8 +381,7 @@ pub fn build_packaging_plan(
 fn write_relative(out: &Path, relative: &str, contents: &[u8]) -> Result<(), String> {
     let dest = out.join(relative);
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|error| format!("{}: {error}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
     atomic_write(&dest, contents).map_err(|error| format!("{}: {error}", dest.display()))
 }
@@ -420,8 +449,22 @@ fn upgrade_code(bundle_id: &str) -> String {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     format!(
         "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
     )
 }
 
@@ -443,7 +486,11 @@ pub(super) fn write_platform_manifests(
             let plist = format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>{bundle_id_xml}</string>\n  <key>CFBundleName</key>\n  <string>{app_name_xml}</string>\n  <key>CFBundleShortVersionString</key>\n  <string>{version_xml}</string>\n  <key>CFBundleExecutable</key>\n  <string>{app}</string>\n  <key>NSSupportsLiveActivities</key>\n  <true/>\n</dict>\n</plist>\n"
             );
-            write_relative(out, &format!("{app}.app/Contents/Info.plist"), plist.as_bytes())?;
+            write_relative(
+                out,
+                &format!("{app}.app/Contents/Info.plist"),
+                plist.as_bytes(),
+            )?;
             let entitlements = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.cs.allow-jit</key>\n  <true/>\n</dict>\n</plist>\n";
             write_relative(out, &format!("{app}.entitlements"), entitlements.as_bytes())?;
             written.push(format!("{app}.app/Contents/Info.plist"));
@@ -510,21 +557,34 @@ mod tests {
 
     #[test]
     fn parses_bundle_platforms_and_rejects_unknown() {
-        assert_eq!(BundlePlatform::parse("macOS").unwrap(), BundlePlatform::Macos);
-        assert_eq!(BundlePlatform::parse("win").unwrap(), BundlePlatform::Windows);
-        assert_eq!(BundlePlatform::parse("linux").unwrap(), BundlePlatform::Linux);
-        assert_eq!(BundlePlatform::parse("android").unwrap(), BundlePlatform::Android);
+        assert_eq!(
+            BundlePlatform::parse("macOS").unwrap(),
+            BundlePlatform::Macos
+        );
+        assert_eq!(
+            BundlePlatform::parse("win").unwrap(),
+            BundlePlatform::Windows
+        );
+        assert_eq!(
+            BundlePlatform::parse("linux").unwrap(),
+            BundlePlatform::Linux
+        );
+        assert_eq!(
+            BundlePlatform::parse("android").unwrap(),
+            BundlePlatform::Android
+        );
         assert_eq!(BundlePlatform::parse("ios").unwrap(), BundlePlatform::Ios);
-        assert_eq!(BundlePlatform::parse("desktop").unwrap(), BundlePlatform::Desktop);
+        assert_eq!(
+            BundlePlatform::parse("desktop").unwrap(),
+            BundlePlatform::Desktop
+        );
         assert!(BundlePlatform::parse("solaris").is_err());
     }
 
     #[test]
     fn packaged_manifests_escape_xml_json_and_gradle_metadata() {
-        let dir = std::env::temp_dir().join(format!(
-            "amec_bundle_plan_escape_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("amec_bundle_plan_escape_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let app = "A\"<&'";
@@ -563,17 +623,27 @@ mod tests {
 
     #[test]
     fn windows_upgrade_code_is_unique_and_kotlin_escapes_dollar() {
-        let dir = std::env::temp_dir().join(format!(
-            "amec_bundle_plan_windows_{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("amec_bundle_plan_windows_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        write_platform_manifests(&dir, BundlePlatform::Windows, "App", "com.example.one", "1.0")
-            .unwrap();
+        write_platform_manifests(
+            &dir,
+            BundlePlatform::Windows,
+            "App",
+            "com.example.one",
+            "1.0",
+        )
+        .unwrap();
         let one = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
-        write_platform_manifests(&dir, BundlePlatform::Windows, "App", "com.example.two", "1.0")
-            .unwrap();
+        write_platform_manifests(
+            &dir,
+            BundlePlatform::Windows,
+            "App",
+            "com.example.two",
+            "1.0",
+        )
+        .unwrap();
         let two = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
         assert!(!one.contains("00000000-0000-0000-0000-000000000000"));
         assert_ne!(one, two);
@@ -587,8 +657,14 @@ mod tests {
         assert_eq!(upgrade_one.len(), 36);
         assert_eq!(&upgrade_one[14..15], "5");
 
-        write_platform_manifests(&dir, BundlePlatform::Android, "App", "com.example.$id", "1.0")
-            .unwrap();
+        write_platform_manifests(
+            &dir,
+            BundlePlatform::Android,
+            "App",
+            "com.example.$id",
+            "1.0",
+        )
+        .unwrap();
         let gradle = std::fs::read_to_string(dir.join("build.gradle.kts")).unwrap();
         assert!(gradle.contains("\"com.example.\\$id\""), "{gradle}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -604,18 +680,39 @@ mod tests {
 
     #[test]
     fn packaging_plans_cover_each_platform_toolchain() {
-        let mac = build_packaging_plan(BundlePlatform::Macos, "My App", "1.0.0", "out", Some("Developer ID"));
+        let mac = build_packaging_plan(
+            BundlePlatform::Macos,
+            "My App",
+            "1.0.0",
+            "out",
+            Some("Developer ID"),
+        );
         assert!(mac.artifacts.iter().any(|a| a.ends_with(".dmg")));
         assert!(mac.steps.iter().any(|s| s.name == "codesign-app"));
         assert!(mac.steps.iter().any(|s| s.name == "notarize"));
-        assert!(mac.steps.iter().flat_map(|s| &s.command).any(|c| c == "notarytool"));
-        assert!(mac.steps.iter().flat_map(|s| &s.command).any(|c| c == "Developer ID"));
+        assert!(
+            mac.steps
+                .iter()
+                .flat_map(|s| &s.command)
+                .any(|c| c == "notarytool")
+        );
+        assert!(
+            mac.steps
+                .iter()
+                .flat_map(|s| &s.command)
+                .any(|c| c == "Developer ID")
+        );
 
         let win = build_packaging_plan(BundlePlatform::Windows, "My App", "1.0.0", "out", None);
         assert!(win.artifacts.iter().any(|a| a.ends_with(".msi")));
         assert!(win.artifacts.iter().any(|a| a.ends_with(".msix")));
         assert!(win.steps.iter().any(|s| s.name == "sign"));
-        assert!(win.steps.iter().flat_map(|s| &s.command).any(|c| c == "signtool"));
+        assert!(
+            win.steps
+                .iter()
+                .flat_map(|s| &s.command)
+                .any(|c| c == "signtool")
+        );
 
         let linux = build_packaging_plan(BundlePlatform::Linux, "My App", "1.0.0", "out", None);
         assert!(linux.artifacts.iter().any(|a| a.ends_with(".AppImage")));
@@ -625,11 +722,22 @@ mod tests {
         let android = build_packaging_plan(BundlePlatform::Android, "My App", "1.0.0", "out", None);
         assert!(android.artifacts.iter().any(|a| a.ends_with(".apk")));
         assert!(android.artifacts.iter().any(|a| a.ends_with(".aab")));
-        assert!(android.steps.iter().flat_map(|s| &s.command).any(|c| c == "apksigner"));
+        assert!(
+            android
+                .steps
+                .iter()
+                .flat_map(|s| &s.command)
+                .any(|c| c == "apksigner")
+        );
 
         let ios = build_packaging_plan(BundlePlatform::Ios, "My App", "1.0.0", "out", None);
         assert!(ios.artifacts.iter().any(|a| a.ends_with(".ipa")));
-        assert!(ios.steps.iter().flat_map(|s| &s.command).any(|c| c == "xcodebuild"));
+        assert!(
+            ios.steps
+                .iter()
+                .flat_map(|s| &s.command)
+                .any(|c| c == "xcodebuild")
+        );
         assert!(ios.steps.iter().any(|s| s.name == "codesign-verify"));
     }
 }

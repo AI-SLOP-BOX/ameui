@@ -121,12 +121,15 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                 masks.push(value);
             }
             "--scale" => {
-                let value = crate::require_option_value(iter.next(), "--scale", "a positive number")?;
+                let value =
+                    crate::require_option_value(iter.next(), "--scale", "a positive number")?;
                 scale = value
                     .parse::<f32>()
                     .map_err(|error| format!("--scale `{value}`: {error}"))?;
                 if !scale.is_finite() || scale <= 0.0 {
-                    return Err(format!("--scale must be a finite positive number, got `{value}`"));
+                    return Err(format!(
+                        "--scale must be a finite positive number, got `{value}`"
+                    ));
                 }
             }
             "--allow-missing-mask" => allow_missing_mask = true,
@@ -539,9 +542,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
         .collect();
     let masks_ok = args.allow_missing_mask || mask_diagnostics.is_empty();
     let compared_ok = masked.compared_pixels > 0;
-    let passed = compared_ok
-        && masks_ok
-        && masked.changed_pixels <= args.max_changed_pixels;
+    let passed = compared_ok && masks_ok && masked.changed_pixels <= args.max_changed_pixels;
     let status = if passed { "PASS" } else { "FAIL" };
     let reason = if !compared_ok {
         "no pixels compared: every pixel is masked out".to_owned()

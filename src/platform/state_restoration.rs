@@ -110,19 +110,14 @@ impl StateRestorationBackend for FileStateRestorationBackend {
     }
 
     fn load_state_checked(&self) -> Result<Option<Vec<u8>>, String> {
-        use std::io::Read;
-        let file = match std::fs::File::open(&self.path) {
-            Ok(file) => file,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => {
-                return Err(format!("cannot read restoration state: {error}"));
-            }
-        };
-        let mut bytes = Vec::new();
-        file.take((MAX_STATE_RESTORATION_BYTES as u64).saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(|error| format!("cannot read restoration state: {error}"))?;
-        Ok(Some(bytes))
+        match crate::atomic_file::read_file_bounded(
+            &self.path,
+            MAX_STATE_RESTORATION_BYTES as usize,
+        ) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("cannot read restoration state: {error}")),
+        }
     }
 }
 

@@ -16,8 +16,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use super::bundle_plan::{build_packaging_plan, sanitize_identifier, write_platform_manifests};
 pub use super::bundle_plan::{BundleOptions, BundlePlatform};
+use super::bundle_plan::{build_packaging_plan, sanitize_identifier, write_platform_manifests};
 use super::plugin_manifest;
 
 /// Desktop target kept for backwards compatibility with earlier bundles.
@@ -91,8 +91,11 @@ pub fn run_with_options(
         let plugin_json = merged.to_json()?;
         let plugin_text =
             serde_json::to_string_pretty(&plugin_json).map_err(|error| error.to_string())?;
-        atomic_write(&out.join("plugin-manifest.json"), format!("{plugin_text}\n").as_bytes())
-            .map_err(|error| format!("plugin-manifest.json: {error}"))?;
+        atomic_write(
+            &out.join("plugin-manifest.json"),
+            format!("{plugin_text}\n").as_bytes(),
+        )
+        .map_err(|error| format!("plugin-manifest.json: {error}"))?;
         atomic_write(
             &out.join("plugin-ios-Info.plist.entries"),
             merged.render_ios_info_plist_entries().as_bytes(),
@@ -123,13 +126,8 @@ pub fn run_with_options(
         .map_err(|error| format!("{}: {error}", manifest_dest.display()))?;
 
     // 3. Platform packaging manifests and command plan (#2660).
-    let generated = write_platform_manifests(
-        out,
-        platform,
-        &runtime.app_name,
-        &bundle_id,
-        version,
-    )?;
+    let generated =
+        write_platform_manifests(out, platform, &runtime.app_name, &bundle_id, version)?;
     let plan = build_packaging_plan(
         platform,
         &runtime.app_name,
@@ -137,10 +135,13 @@ pub fn run_with_options(
         out_dir,
         options.sign_identity.as_deref(),
     );
-    let plan_text = serde_json::to_string_pretty(&plan.to_json())
-        .map_err(|error| error.to_string())?;
-    atomic_write(&out.join("packaging-plan.json"), format!("{plan_text}\n").as_bytes())
-        .map_err(|error| format!("packaging-plan.json: {error}"))?;
+    let plan_text =
+        serde_json::to_string_pretty(&plan.to_json()).map_err(|error| error.to_string())?;
+    atomic_write(
+        &out.join("packaging-plan.json"),
+        format!("{plan_text}\n").as_bytes(),
+    )
+    .map_err(|error| format!("packaging-plan.json: {error}"))?;
 
     // 4. One-line run instruction plus the generated packaging summary.
     let mut readme = String::from("Run with: amec run app.ame\n");
@@ -159,13 +160,16 @@ pub fn run_with_options(
         .map_err(|error| format!("{}: {error}", readme_dest.display()))?;
 
     if options.dry_run {
-        eprintln!("dry-run packaging plan for {} written to {}", platform.as_str(), out.display());
+        eprintln!(
+            "dry-run packaging plan for {} written to {}",
+            platform.as_str(),
+            out.display()
+        );
     } else {
         eprintln!("wrote bundle to {}", out.display());
     }
     Ok(())
 }
-
 
 /// Extract the set of imported module *file names* from `import "…";` lines.
 /// `compile_file` above is the authoritative import resolver; this only records

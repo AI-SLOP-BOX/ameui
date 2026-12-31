@@ -302,11 +302,7 @@ fn suite_reports_panicking_worker_as_failed_case() {
         .expect("panicked case present");
     assert!(!panicked.passed);
     assert!(
-        panicked
-            .error
-            .as_deref()
-            .unwrap_or("")
-            .contains("panicked"),
+        panicked.error.as_deref().unwrap_or("").contains("panicked"),
         "{:?}",
         panicked.error
     );

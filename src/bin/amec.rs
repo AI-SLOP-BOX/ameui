@@ -75,7 +75,28 @@ use usage_and_tests::{measure_usage, usage};
 
 /// Compile an `.ame` source for headless tooling. Lazy virtual lists need a
 /// host-supplied window; seed an empty one so CLI commands can build a tree.
-pub(crate) fn compile_headless(path: &str) -> Result<AmeRuntime, String> {
+pub(crate) const MAX_AMEC_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_AMEC_BYTES: u64 = 64 * 1024 * 1024;
+
+fn read_bounded_file(path: &str, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
+    let mut bytes = Vec::new();
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("{path}: {error}"))?;
+    if bytes.len() as u64 > limit {
+        return Err(format!("{path}: file exceeds {limit} byte limit"));
+    }
+    Ok(bytes)
+}
+
+fn read_source_text(path: &str) -> Result<String, String> {
+    let bytes = read_bounded_file(path, MAX_AMEC_SOURCE_BYTES)?;
+    String::from_utf8(bytes).map_err(|error| format!("{path}: {error}"))
+}
+
+fn compile_headless(path: &str) -> Result<AmeRuntime, String> {
     compile_headless_with_translations(path, &ExternalTranslationSources::default())
 }
 
@@ -295,7 +316,7 @@ fn run() -> Result<(), String> {
                 println!("{}", measure_usage());
                 return Ok(());
             }
-            let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+            let source = read_source_text(&path)?;
             let (translation_sources, strict_locales) =
                 bundle::extract_measure_translation_sources(&arguments);
             let compile_started = std::time::Instant::now();
@@ -322,13 +343,13 @@ fn run() -> Result<(), String> {
             if args.next().is_some() {
                 return Err(usage());
             }
-            let blob = fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+            let blob = read_bounded_file(&path, MAX_AMEC_BYTES)?;
             return ame_ui::lang::run_amec_blob(&blob);
         }
         _ => {}
     }
 
-    let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
+    let source = read_source_text(&path)?;
     let mut runtime = compile_headless(&path)?;
     match command.as_str() {
         "tree" => {

@@ -25,11 +25,15 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
             }
             "--dry-run" => options.dry_run = true,
             "--version" => {
-                options.version = crate::require_option_value(iter.next(), "--version", "a version")?;
+                options.version =
+                    crate::require_option_value(iter.next(), "--version", "a version")?;
             }
             "--bundle-id" => {
-                options.bundle_id =
-                    Some(crate::require_option_value(iter.next(), "--bundle-id", "a bundle id")?);
+                options.bundle_id = Some(crate::require_option_value(
+                    iter.next(),
+                    "--bundle-id",
+                    "a bundle id",
+                )?);
             }
             "--sign-identity" => {
                 options.sign_identity = Some(crate::require_option_value(
@@ -344,15 +348,9 @@ mod tests {
         assert!(err.contains("unknown --target"));
 
         let err = run_build(
-            [
-                "app.ame",
-                "--target",
-                "bytecode",
-                "--emit-app",
-                "out",
-            ]
-            .into_iter()
-            .map(str::to_owned),
+            ["app.ame", "--target", "bytecode", "--emit-app", "out"]
+                .into_iter()
+                .map(str::to_owned),
         )
         .expect_err("bytecode plus --emit-app must error");
         assert!(err.contains("--emit-app cannot be combined with --target bytecode"));

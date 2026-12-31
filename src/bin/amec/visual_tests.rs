@@ -83,16 +83,10 @@ fn visual_parser_accepts_expected_args() {
     assert!(!minimal.allow_missing_mask);
 
     let scaled = visual::parse_visual_args(
-        [
-            "a.png",
-            "b.png",
-            "--scale",
-            "2.0",
-            "--allow-missing-mask",
-        ]
-        .into_iter()
-        .map(str::to_owned)
-        .collect(),
+        ["a.png", "b.png", "--scale", "2.0", "--allow-missing-mask"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
     )
     .expect("scale and allow-missing-mask parse");
     assert_eq!(scaled.scale, 2.0);
@@ -512,13 +506,9 @@ fn visual_decode_rejects_oversized_png_dimensions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-
 #[test]
 fn visual_masked_comparison_fails_when_every_pixel_is_masked() {
-    let dir = std::env::temp_dir().join(format!(
-        "amec-visual-all-masked-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("amec-visual-all-masked-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let base_path = dir.join("base.png");
@@ -551,10 +541,7 @@ fn visual_masked_comparison_fails_when_every_pixel_is_masked() {
 
 #[test]
 fn visual_missing_selector_mask_fails_unless_allowed() {
-    let dir = std::env::temp_dir().join(format!(
-        "amec-visual-missing-mask-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("amec-visual-missing-mask-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let base_path = dir.join("base.png");
