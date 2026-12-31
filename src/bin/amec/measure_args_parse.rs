@@ -221,7 +221,6 @@ fn normalize_arguments(remaining: Vec<String>) -> Vec<String> {
                 | "--full-bleed"
                 | "--inspect"
                 | "--inspect-hud"
-                | "--strict-locales"
                 | "--list-targets"
                 | "--probe-focus-order"
                 | "--assert-visual-changed"
@@ -393,7 +392,6 @@ fn try_parse_runtime_flag(
             .translation_sources
             .locales_dirs
             .push(PathBuf::from(value)),
-        "--strict-locales" => {}
         "--list-targets" => {
             if value != "true" {
                 return Err("--list-targets expects `true`".into());
@@ -578,21 +576,35 @@ fn try_parse_runtime_flag(
                 .map_err(|_| "pixel threshold must be an integer from 0 to 255")?
         }
         "--max-changed-ratio" => {
-            parsed.max_changed_ratio = value
+            let ratio: f64 = value
                 .parse()
-                .map_err(|_| "maximum changed ratio must be between 0 and 1")?
+                .map_err(|_| "maximum changed ratio must be a finite number between 0 and 1")?;
+            if !ratio.is_finite() || !(0.0..=1.0).contains(&ratio) {
+                return Err("maximum changed ratio must be a finite number between 0 and 1".into());
+            }
+            parsed.max_changed_ratio = ratio;
         }
         "--max-click-dispatch-ms" => {
-            parsed.max_click_dispatch_ms =
-                Some(value.parse().map_err(
-                    |_| "maximum click dispatch time must be a finite non-negative number",
-                )?)
+            let budget: f64 = value.parse().map_err(
+                |_| "maximum click dispatch time must be a finite non-negative number",
+            )?;
+            if !budget.is_finite() || budget < 0.0 {
+                return Err(
+                    "maximum click dispatch time must be a finite non-negative number".into(),
+                );
+            }
+            parsed.max_click_dispatch_ms = Some(budget);
         }
         "--max-headless-frame-ms" => {
-            parsed.max_headless_frame_ms =
-                Some(value.parse().map_err(
-                    |_| "maximum headless frame time must be a finite non-negative number",
-                )?)
+            let budget: f64 = value.parse().map_err(
+                |_| "maximum headless frame time must be a finite non-negative number",
+            )?;
+            if !budget.is_finite() || budget < 0.0 {
+                return Err(
+                    "maximum headless frame time must be a finite non-negative number".into(),
+                );
+            }
+            parsed.max_headless_frame_ms = Some(budget);
         }
         "--max-overflows" => {
             parsed.max_overflows = Some(
@@ -754,5 +766,37 @@ mod tests {
             parsed.full_bleed,
             "measure must render the root edge-to-edge without implicit chrome margins"
         );
+    }
+
+    #[test]
+    fn strict_locales_is_rejected_in_measure() {
+        let err = match parse_arguments(vec!["--strict-locales".into()]) {
+            Ok(_) => panic!("--strict-locales must be rejected"),
+            Err(err) => err,
+        };
+        assert!(err.contains("usage"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn numeric_ranges_report_flag_specific_errors() {
+        let cases = [
+            ("--max-changed-ratio", "NaN", "maximum changed ratio"),
+            ("--max-changed-ratio", "1.5", "maximum changed ratio"),
+            ("--max-click-dispatch-ms", "NaN", "maximum click dispatch time"),
+            ("--max-click-dispatch-ms", "-1", "maximum click dispatch time"),
+            ("--max-headless-frame-ms", "NaN", "maximum headless frame time"),
+            ("--center-tolerance", "NaN", "center tolerance"),
+            ("--center-tolerance", "-1", "center tolerance"),
+        ];
+        for (flag, value, expected) in cases {
+            let err = match parse_arguments(vec![flag.into(), value.into()]) {
+                Ok(_) => panic!("{flag} {value} must be rejected"),
+                Err(err) => err,
+            };
+            assert!(
+                err.contains(expected),
+                "{flag} {value}: unexpected error: {err}"
+            );
+        }
     }
 }
