@@ -127,11 +127,11 @@ impl WidgetRenderer {
             return;
         };
         use vello::kurbo::{Affine, Rect};
-        use vello::peniko::{Color, Fill};
+        use vello::peniko::Fill;
         scene.fill(
             Fill::NonZero,
             Affine::IDENTITY,
-            Color::from_rgb8(10, 132, 255),
+            self.theme.accent,
             None,
             &Rect::new(
                 f64::from(left),

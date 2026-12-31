@@ -220,7 +220,7 @@ mod tests {
 }
 
 /// Minimum WCAG AA contrast ratio for normal body and accent text.
-pub const MIN_CONTRAST_RATIO: f64 = 4.5;
+pub const MIN_CONTRAST_RATIO: f64 = crate::oklch::MIN_CONTRAST;
 
 /// Shared motion tokens: one deceleration curve and three durations.
 pub const MOTION_EASE_OUT: [f32; 4] = [0.22, 1.0, 0.36, 1.0];

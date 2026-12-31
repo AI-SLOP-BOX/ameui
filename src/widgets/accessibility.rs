@@ -293,11 +293,6 @@ pub(crate) fn stable_accesskit_id(identity: &crate::view::NodePath) -> accesskit
     accesskit::NodeId(raw.max(1))
 }
 
-#[allow(dead_code)]
-pub(super) fn accesskit_id(id: ViewId) -> accesskit::NodeId {
-    accesskit::NodeId(id.0.saturating_add(1))
-}
-
 pub(super) fn password_reveal_accesskit_id(id: ViewId) -> accesskit::NodeId {
     // Reserve the high-bit namespace for synthetic controls so they cannot
     // collide with ViewIds emitted by the declarative tree.

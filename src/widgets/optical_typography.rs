@@ -17,75 +17,31 @@ pub(crate) enum TextScriptProfile {
     Cjk,
 }
 
-/// Optical typography recommendation derived from text content and font size.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct OpticalTypographySpec {
-    pub(crate) script: TextScriptProfile,
-    /// Recommended line-height multiplier for balanced vertical rhythm.
-    pub(crate) line_height_multiplier: f32,
-    /// Subtle vertical Y offset in logical pixels to optically center CJK/Latin
-    /// glyphs against a shared baseline.
-    pub(crate) baseline_offset_px: f32,
-    /// Whether live numeric updates should enable `tnum` (tabular numerals).
-    pub(crate) tabular_nums: bool,
-}
-
-impl OpticalTypographySpec {
-    /// Computes the resolved line height in logical pixels, returning `0.0` for
-    /// non-finite or non-positive font sizes.
-    pub(crate) fn line_height_px(self, font_size_px: f32) -> f32 {
-        if !font_size_px.is_finite() || font_size_px <= 0.0 {
-            return 0.0;
-        }
-        font_size_px * self.line_height_multiplier
-    }
-
-    /// Forwards to [`open_type_features`] for this spec's `tabular_nums` flag.
-    pub(crate) fn open_type_features(self) -> &'static [(&'static str, u16)] {
-        open_type_features(self.tabular_nums)
-    }
-}
-
-/// Returns `true` for common CJK Unified Ideographs, Hiragana, Katakana,
-/// Hangul syllables, and fullwidth punctuation/forms.
-pub(crate) fn is_cjk_char(ch: char) -> bool {
-    matches!(
-        ch as u32,
-        0x3000..=0x303F // CJK Symbols and Punctuation
-            | 0x3040..=0x309F // Hiragana
-            | 0x30A0..=0x30FF // Katakana
-            | 0x3400..=0x4DBF // CJK Extension A
-            | 0x4E00..=0x9FFF // CJK Unified Ideographs
-            | 0xAC00..=0xD7AF // Hangul Syllables
-            | 0xF900..=0xFAFF // CJK Compatibility Ideographs
-            | 0xFF00..=0xFFEF // Halfwidth and Fullwidth Forms
-    )
-}
-
 /// Classifies the script balance of `text` for optical typography adjustments.
 pub(crate) fn script_profile(text: &str) -> TextScriptProfile {
-    let mut cjk = 0usize;
-    let mut latin = 0usize;
+    use crate::theme::typography::is_cjk_char;
+    let mut cjk = false;
+    let mut latin = false;
     for ch in text.chars() {
         if is_cjk_char(ch) {
-            cjk += 1;
+            cjk = true;
         } else if ch.is_ascii_alphanumeric() {
-            latin += 1;
+            latin = true;
         }
     }
     match (cjk, latin) {
-        (0, _) => TextScriptProfile::Latin,
-        (_, 0) => TextScriptProfile::Cjk,
-        _ => TextScriptProfile::MixedCjkLatin,
+        (false, _) => TextScriptProfile::Latin,
+        (true, false) => TextScriptProfile::Cjk,
+        (true, true) => TextScriptProfile::MixedCjkLatin,
     }
 }
 
 /// Computes an optical line-height multiplier for `script`.
 pub(crate) const fn optical_line_height_multiplier(script: TextScriptProfile) -> f32 {
     match script {
-        TextScriptProfile::Latin => 1.35,
-        TextScriptProfile::MixedCjkLatin => 1.45,
-        TextScriptProfile::Cjk => 1.50,
+        TextScriptProfile::Latin => crate::theme::typography::LATIN_LINE_HEIGHT,
+        TextScriptProfile::MixedCjkLatin => crate::theme::typography::MIXED_LINE_HEIGHT,
+        TextScriptProfile::Cjk => crate::theme::typography::CJK_LINE_HEIGHT,
     }
 }
 
@@ -96,67 +52,20 @@ pub(crate) fn optical_baseline_offset_px(script: TextScriptProfile, font_size_px
         return 0.0;
     }
     let size = font_size_px.max(0.0);
+    let shift = size * crate::theme::typography::CJK_LATIN_BASELINE_SHIFT_EM;
     match script {
         TextScriptProfile::Latin => 0.0,
         // Slightly lower mixed/CJK runs so Latin cap-height and CJK em-box
         // share a visually centered axis inside buttons, pills, and rows.
-        TextScriptProfile::MixedCjkLatin => (size * 0.04).clamp(0.0, 1.5),
-        TextScriptProfile::Cjk => (size * 0.05).clamp(0.0, 2.0),
+        TextScriptProfile::MixedCjkLatin => shift.clamp(0.0, 1.5),
+        TextScriptProfile::Cjk => shift.clamp(0.0, 2.0),
     }
 }
 
 /// Returns `true` when `text` looks like a numeric readout (timer, counter,
 /// percentage, ratio, currency, or measurement) that benefits from `tabular-nums`.
 pub(crate) fn looks_like_numeric_readout(text: &str) -> bool {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-
-    let mut digits = 0usize;
-    let mut non_readout_alpha = 0usize;
-
-    for ch in trimmed.chars() {
-        if ch.is_ascii_digit() {
-            digits += 1;
-        } else if ch.is_ascii_alphabetic() {
-            non_readout_alpha += 1;
-        } else if matches!(
-            ch,
-            ' ' | ':' | '.' | ',' | '%' | '/' | '-' | '+' | '$' | '€' | '£' | '¥' | '×' | '~'
-        ) {
-            continue;
-        } else {
-            return false;
-        }
-    }
-
-    if digits == 0 {
-        return false;
-    }
-
-    // Allow short unit suffixes such as "px", "ms", "GB", "FPS", "x", "h", "m", "s".
-    non_readout_alpha <= 3
-}
-
-/// Returns the combined optical typography recommendation for `text`.
-pub(crate) fn optical_typography_for(text: &str, font_size_px: f32) -> OpticalTypographySpec {
-    let script = script_profile(text);
-    OpticalTypographySpec {
-        script,
-        line_height_multiplier: optical_line_height_multiplier(script),
-        baseline_offset_px: optical_baseline_offset_px(script, font_size_px),
-        tabular_nums: looks_like_numeric_readout(text),
-    }
-}
-
-/// OpenType feature settings (`tag`, `value`) for tabular lining numerals.
-pub(crate) fn open_type_features(tabular_nums: bool) -> &'static [(&'static str, u16)] {
-    if tabular_nums {
-        &[("tnum", 1), ("lnum", 1)]
-    } else {
-        &[]
-    }
+    crate::theme::is_numeric_readout(text)
 }
 
 #[cfg(test)]
@@ -175,26 +84,18 @@ mod tests {
 
     #[test]
     fn computes_optical_line_height_and_baseline_offset() {
-        let latin = optical_typography_for("Hello", 14.0);
-        let mixed = optical_typography_for("出力 Output", 14.0);
-        let cjk = optical_typography_for("出力", 14.0);
+        let latin = script_profile("Hello");
+        let mixed = script_profile("出力 Output");
+        let cjk = script_profile("出力");
 
-        assert_eq!(latin.baseline_offset_px, 0.0);
-        assert!(mixed.line_height_multiplier > latin.line_height_multiplier);
-        assert!(cjk.line_height_multiplier > mixed.line_height_multiplier);
-        assert!(mixed.baseline_offset_px > 0.0 && mixed.baseline_offset_px <= 1.5);
-        assert!(cjk.baseline_offset_px >= mixed.baseline_offset_px);
-        assert_eq!(
-            optical_baseline_offset_px(TextScriptProfile::Cjk, f32::NAN),
-            0.0
-        );
-        assert!((cjk.line_height_px(14.0) - 21.0).abs() < 1e-5);
-        assert_eq!(cjk.line_height_px(f32::NAN), 0.0);
-        assert!(latin.open_type_features().is_empty());
-        assert_eq!(
-            optical_typography_for("99.5%", 14.0).open_type_features(),
-            &[("tnum", 1), ("lnum", 1)]
-        );
+        assert_eq!(optical_baseline_offset_px(latin, 14.0), 0.0);
+        assert!(optical_line_height_multiplier(mixed) > optical_line_height_multiplier(latin));
+        assert!(optical_line_height_multiplier(cjk) > optical_line_height_multiplier(mixed));
+        let mixed_offset = optical_baseline_offset_px(mixed, 14.0);
+        assert!(mixed_offset > 0.0 && mixed_offset <= 1.5);
+        assert!(optical_baseline_offset_px(cjk, 14.0) >= mixed_offset);
+        assert_eq!(optical_baseline_offset_px(cjk, f32::NAN), 0.0);
+        assert!((14.0 * optical_line_height_multiplier(cjk) - 21.0).abs() < 1e-5);
     }
 
     #[test]
@@ -214,11 +115,5 @@ mod tests {
                 "expected non-numeric text for {sample:?}"
             );
         }
-    }
-
-    #[test]
-    fn returns_tnum_and_lnum_features_when_enabled() {
-        assert_eq!(open_type_features(true), &[("tnum", 1), ("lnum", 1)]);
-        assert!(open_type_features(false).is_empty());
     }
 }
