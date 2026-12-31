@@ -1248,9 +1248,14 @@ mod timeout_regression_tests {
 
     #[test]
     fn mobile_geolocation_helpers_map_platform_values() {
-        use crate::platform::geolocation::{android_location_provider, ios_location_accuracy_value};
+        use crate::platform::geolocation::{
+            android_location_provider, ios_location_accuracy_value,
+        };
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::Low), 1000.0);
-        assert_eq!(ios_location_accuracy_value(LocationAccuracy::Balanced), 100.0);
+        assert_eq!(
+            ios_location_accuracy_value(LocationAccuracy::Balanced),
+            100.0
+        );
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::High), -1.0);
         assert_eq!(android_location_provider(LocationAccuracy::High), "gps");
         assert_eq!(android_location_provider(LocationAccuracy::Low), "network");

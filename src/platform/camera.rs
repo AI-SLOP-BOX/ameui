@@ -146,17 +146,15 @@ impl CameraBackend for NoopCameraBackend {
 
 #[cfg(target_os = "ios")]
 mod ios {
-    use super::{
-        CameraError, CameraFacing, CameraState, ios_capture_position_for_facing,
-    };
+    use super::{CameraError, CameraFacing, CameraState, ios_capture_position_for_facing};
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{
-        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
-        ProtocolType,
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
     };
     use objc2_foundation::NSString;
-    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::sync::Mutex;
+    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::time::Duration;
 
     #[link(name = "AVFoundation", kind = "framework")]
@@ -165,8 +163,7 @@ mod ios {
     static SESSION: Mutex<Option<usize>> = Mutex::new(None);
     static OUTPUT: Mutex<Option<usize>> = Mutex::new(None);
     static PHOTO_DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
-    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> =
-        Mutex::new(None);
+    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> = Mutex::new(None);
 
     extern_protocol!(
         unsafe trait PhotoCaptureDelegateProtocol: NSObjectProtocol {
@@ -378,11 +375,7 @@ mod ios {
         let result = rx
             .recv_timeout(Duration::from_secs(10))
             .unwrap_or(Err(CameraError::DeviceUnavailable));
-        if let Some(ptr) = PHOTO_DELEGATE
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take())
-        {
+        if let Some(ptr) = PHOTO_DELEGATE.lock().ok().and_then(|mut slot| slot.take()) {
             unsafe {
                 let _: () = msg_send![ptr as *mut AnyObject, release];
             }

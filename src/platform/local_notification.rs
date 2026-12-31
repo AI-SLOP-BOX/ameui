@@ -610,8 +610,7 @@ mod ios {
 
     fn center() -> Option<*mut AnyObject> {
         let cls = AnyClass::get("UNUserNotificationCenter")?;
-        let center: *mut AnyObject =
-            unsafe { objc2::msg_send![cls, currentNotificationCenter] };
+        let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         (!center.is_null()).then_some(center)
     }
 
@@ -667,7 +666,8 @@ mod ios {
     }
 
     pub(super) fn send(notification: &LocalNotification) -> Result<(), String> {
-        let center = center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
+        let center =
+            center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
         let content_cls = AnyClass::get("UNMutableNotificationContent")
             .ok_or_else(|| "UNMutableNotificationContent is unavailable".to_string())?;
         let request_cls = AnyClass::get("UNNotificationRequest")
@@ -697,8 +697,7 @@ mod ios {
                 let message = if error.is_null() {
                     None
                 } else {
-                    let text: *mut NSString =
-                        objc2::msg_send![error, localizedDescription];
+                    let text: *mut NSString = objc2::msg_send![error, localizedDescription];
                     if text.is_null() {
                         Some("UNUserNotificationCenter rejected the notification".to_string())
                     } else {
@@ -722,13 +721,13 @@ mod ios {
     }
 
     pub(super) fn cancel(id: &str) -> Result<(), String> {
-        let center = center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
-        let array_cls = AnyClass::get("NSArray")
-            .ok_or_else(|| "NSArray is unavailable".to_string())?;
+        let center =
+            center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
+        let array_cls =
+            AnyClass::get("NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
         let identifier = NSString::from_str(id);
         unsafe {
-            let array: *mut AnyObject =
-                objc2::msg_send![array_cls, arrayWithObject: &*identifier];
+            let array: *mut AnyObject = objc2::msg_send![array_cls, arrayWithObject: &*identifier];
             if array.is_null() {
                 return Err("failed to build notification identifier list".to_string());
             }
@@ -864,7 +863,8 @@ mod android {
     }
 
     pub(super) fn send(notification: &LocalNotification) -> Result<(), String> {
-        let channel_id = android_notification_channel_id(notification.channel.as_deref()).to_string();
+        let channel_id =
+            android_notification_channel_id(notification.channel.as_deref()).to_string();
         attach(|env, activity| {
             let manager_raw = notification_manager(env, activity)?;
             if manager_raw.is_null() {
@@ -1002,7 +1002,6 @@ mod android {
     }
 }
 
-
 /// Button shown on an interactive Windows toast notification.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToastButton {
@@ -1046,7 +1045,9 @@ fn xml_escape_toast(value: &str) -> String {
 fn validate_toast_id(id: &str) -> Result<(), String> {
     if id.is_empty()
         || id.len() > 16
-        || !id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
     {
         return Err("toast action id must be 1-16 ASCII letters, digits, '_' or '-'".to_string());
     }
@@ -1103,7 +1104,11 @@ pub fn windows_toast_xml(
             if !seen.insert(button.id.as_str()) {
                 return Err("duplicate toast action id".to_string());
             }
-            let mut attrs = format!("content=\"{}\" arguments=\"{}\"", xml_escape_toast(&button.label), button.id);
+            let mut attrs = format!(
+                "content=\"{}\" arguments=\"{}\"",
+                xml_escape_toast(&button.label),
+                button.id
+            );
             if let Some(uri) = &button.activation_uri {
                 super::external_url::validate_external_url(uri)?;
                 attrs.push_str(&format!(" activationType=\"protocol\""));
@@ -1431,8 +1436,16 @@ mod tests {
         assert!(windows_toast_xml("T", "B", Some(&bad_id)).is_err());
         let dup = ToastActions {
             buttons: vec![
-                ToastButton { id: "a".into(), label: "A".into(), activation_uri: None },
-                ToastButton { id: "a".into(), label: "B".into(), activation_uri: None },
+                ToastButton {
+                    id: "a".into(),
+                    label: "A".into(),
+                    activation_uri: None,
+                },
+                ToastButton {
+                    id: "a".into(),
+                    label: "B".into(),
+                    activation_uri: None,
+                },
             ],
             input: None,
         };
@@ -1445,13 +1458,17 @@ mod tests {
         })
         .unwrap();
         assert!(script.contains("History.Remove('msg', 'chat')"));
-        assert!(windows_toast_history_script(&ToastHistoryOp::Clear)
-            .unwrap()
-            .contains("History.Clear()"));
-        assert!(windows_toast_history_script(&ToastHistoryOp::RemoveGroup {
-            group: "a'b".into()
-        })
-        .is_err());
+        assert!(
+            windows_toast_history_script(&ToastHistoryOp::Clear)
+                .unwrap()
+                .contains("History.Clear()")
+        );
+        assert!(
+            windows_toast_history_script(&ToastHistoryOp::RemoveGroup {
+                group: "a'b".into()
+            })
+            .is_err()
+        );
     }
 
     #[test]
@@ -1482,6 +1499,9 @@ mod tests {
         );
         assert_eq!(android_notification_channel_id(None), "default");
         assert_eq!(android_notification_channel_id(Some("  ")), "default");
-        assert_eq!(android_notification_channel_id(Some("downloads")), "downloads");
+        assert_eq!(
+            android_notification_channel_id(Some("downloads")),
+            "downloads"
+        );
     }
 }
