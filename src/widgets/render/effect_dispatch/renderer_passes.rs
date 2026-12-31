@@ -30,6 +30,8 @@ impl WidgetRenderer {
         tree: &ViewTree,
         effects: &[NodeEffect],
     ) {
+        let elapsed_ms = self.effect_elapsed_ms();
+        let pointer = self.pointer_position;
         for request in effects {
             if let Some((bounds, clips, transform)) =
                 self.painted_effect_media_bounds.get(&request.target)
@@ -37,6 +39,56 @@ impl WidgetRenderer {
                 if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
                     continue;
                 }
+                let (phase, pointer_uv) = match &request.effect {
+                    ViewPaintEffect::BorderBeam(beam) => {
+                        let p = if self.reduced_motion || beam.duration_ms == 0 {
+                            0.25
+                        } else {
+                            (elapsed_ms / beam.duration_ms as f32).rem_euclid(1.0)
+                        };
+                        let uv = pointer.and_then(|(px, py)| {
+                            if bounds
+                                .inflate(32.0, 32.0)
+                                .contains(vello::kurbo::Point::new(px, py))
+                            {
+                                Some([
+                                    ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                    ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                                ])
+                            } else {
+                                None
+                            }
+                        });
+                        (p, uv)
+                    }
+                    ViewPaintEffect::GpuEffect(GpuEffectKind::Shader(node)) => {
+                        let uses_time = node.uniforms.iter().any(|u| {
+                            matches!(
+                                u.source,
+                                crate::shader_effect::UniformSource::Builtin(
+                                    crate::shader_effect::BuiltinUniform::Time
+                                )
+                            )
+                        });
+                        let time_secs = if uses_time && !self.reduced_motion {
+                            elapsed_ms / 1000.0
+                        } else {
+                            0.0
+                        };
+                        let uv = pointer.and_then(|(px, py)| {
+                            if bounds.contains(vello::kurbo::Point::new(px, py)) {
+                                Some([
+                                    ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                    ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                                ])
+                            } else {
+                                None
+                            }
+                        });
+                        (time_secs, uv)
+                    }
+                    _ => (0.25, None),
+                };
                 for clip in clips {
                     let clip_rect = Rect::new(
                         f64::from(clip.x),
@@ -51,10 +103,24 @@ impl WidgetRenderer {
                     );
                 }
                 if *transform == vello::kurbo::Affine::IDENTITY {
-                    paint_effect(scene, *bounds, &request.effect);
+                    paint_effect_at_with_gpu(
+                        scene,
+                        *bounds,
+                        &request.effect,
+                        phase,
+                        pointer_uv,
+                        self.gpu_shader_hook.as_deref(),
+                    );
                 } else {
                     let mut sub = Scene::new();
-                    paint_effect(&mut sub, *bounds, &request.effect);
+                    paint_effect_at_with_gpu(
+                        &mut sub,
+                        *bounds,
+                        &request.effect,
+                        phase,
+                        pointer_uv,
+                        self.gpu_shader_hook.as_deref(),
+                    );
                     scene.append(&sub, Some(*transform));
                 }
                 for _ in clips {
@@ -68,7 +134,64 @@ impl WidgetRenderer {
             if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
                 continue;
             }
-            paint_effect(scene, bounds, &request.effect);
+            let (phase, pointer_uv) = match &request.effect {
+                ViewPaintEffect::BorderBeam(beam) => {
+                    let p = if self.reduced_motion || beam.duration_ms == 0 {
+                        0.25
+                    } else {
+                        (elapsed_ms / beam.duration_ms as f32).rem_euclid(1.0)
+                    };
+                    let uv = pointer.and_then(|(px, py)| {
+                        if bounds
+                            .inflate(32.0, 32.0)
+                            .contains(vello::kurbo::Point::new(px, py))
+                        {
+                            Some([
+                                ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                            ])
+                        } else {
+                            None
+                        }
+                    });
+                    (p, uv)
+                }
+                ViewPaintEffect::GpuEffect(GpuEffectKind::Shader(node)) => {
+                    let uses_time = node.uniforms.iter().any(|u| {
+                        matches!(
+                            u.source,
+                            crate::shader_effect::UniformSource::Builtin(
+                                crate::shader_effect::BuiltinUniform::Time
+                            )
+                        )
+                    });
+                    let time_secs = if uses_time && !self.reduced_motion {
+                        elapsed_ms / 1000.0
+                    } else {
+                        0.0
+                    };
+                    let uv = pointer.and_then(|(px, py)| {
+                        if bounds.contains(vello::kurbo::Point::new(px, py)) {
+                            Some([
+                                ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                                ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+                            ])
+                        } else {
+                            None
+                        }
+                    });
+                    (time_secs, uv)
+                }
+                _ => (0.25, None),
+            };
+            paint_effect_at_with_gpu(
+                scene,
+                bounds,
+                &request.effect,
+                phase,
+                pointer_uv,
+                self.gpu_shader_hook.as_deref(),
+            );
         }
     }
 
