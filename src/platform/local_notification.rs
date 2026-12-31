@@ -389,6 +389,18 @@ fn native_request_permission() -> LocalNotificationPermission {
     }
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
+        LocalNotificationPermission::NotDetermined
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        LocalNotificationPermission::Denied
+    }
+}
+
+/// Desktop hosts do not gate notification delivery behind a prompt.
+fn native_request_permission() -> LocalNotificationPermission {
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    {
         LocalNotificationPermission::Granted
     }
     #[cfg(not(any(
@@ -1111,7 +1123,7 @@ pub fn windows_toast_xml(
             );
             if let Some(uri) = &button.activation_uri {
                 super::external_url::validate_external_url(uri)?;
-                attrs.push_str(&format!(" activationType=\"protocol\""));
+                attrs.push_str(" activationType=\"protocol\"");
             }
             xml.push_str(&format!("<action {attrs}/>"));
         }
