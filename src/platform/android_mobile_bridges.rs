@@ -109,7 +109,7 @@ pub extern "system" fn Java_ui_ame_AmePushNotifications_nativeDeliverPayload<'lo
     let Some(c_id) = c_string(&id) else {
         return;
     };
-    let launch_kind = if cold_start == 0 { 1 } else { 0 };
+    let launch_kind = if cold_start { 0 } else { 1 };
     crate::platform::ame_push_deliver_payload(
         c_id.as_ptr(),
         route.as_ref().map_or(std::ptr::null(), |value| value.as_ptr()),
