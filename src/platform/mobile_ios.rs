@@ -1,0 +1,557 @@
+//! Native iOS framework bindings (#2599, #2600, #2601).
+//!
+//! Uses dynamic Objective-C dispatch through `objc2` so the crate keeps a
+//! single iOS dependency set without pulling additional binding crates. Every
+//! entry point is compiled only for `target_os = "ios"`.
+
+use objc2::msg_send;
+use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2_foundation::MainThreadMarker;
+
+fn class(name: &str) -> Option<&'static AnyClass> {
+    AnyClass::get(name)
+}
+
+fn responds_to(obj: *mut AnyObject, selector: &'static objc2::runtime::Sel) -> bool {
+    unsafe { msg_send![obj, respondsToSelector: selector] }
+}
+
+pub(crate) mod sensors {
+    //! `CoreMotion` accelerometer/gyroscope/magnetometer backend.
+
+    use super::*;
+    use crate::platform::device_sensors::{SensorError, SensorKind, SensorReading};
+    use std::sync::Mutex;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CmAcceleration {
+        x: f64,
+        y: f64,
+        z: f64,
+    }
+
+    unsafe impl objc2::encode::Encode for CmAcceleration {
+        const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
+            "CMAcceleration",
+            &[f64::ENCODING, f64::ENCODING, f64::ENCODING],
+        );
+    }
+
+    static READINGS: Mutex<Vec<(SensorKind, SensorReading)>> = Mutex::new(Vec::new());
+    static MANAGER: Mutex<Option<usize>> = Mutex::new(None);
+
+    fn cm_acceleration(data: *mut AnyObject) -> CmAcceleration {
+        unsafe { msg_send![data, acceleration] }
+    }
+
+    fn store(kind: SensorKind, reading: SensorReading) {
+        if !reading.is_finite() {
+            return;
+        }
+        if let Ok(mut readings) = READINGS.lock() {
+            readings.retain(|(existing, _)| *existing != kind);
+            readings.push((kind, reading));
+        }
+    }
+
+    fn manager_ptr() -> Option<*mut AnyObject> {
+        let Ok(mut guard) = MANAGER.lock() else {
+            return None;
+        };
+        if let Some(ptr) = *guard {
+            return Some(ptr as *mut AnyObject);
+        }
+        let cls = class("CMMotionManager")?;
+        // SAFETY: CMMotionManager is allocated/initialized on the calling thread.
+        let manager: *mut AnyObject = unsafe { msg_send![cls, new] };
+        if manager.is_null() {
+            return None;
+        }
+        *guard = Some(manager as usize);
+        Some(manager)
+    }
+
+    const UPDATE_INTERVAL_SECS: f64 = 1.0 / 60.0;
+
+    /// Starts CoreMotion updates for `kind`. Ambient light has no public iOS
+    /// lux API, so it deterministically returns `Unsupported`.
+    pub(crate) fn subscribe(kind: SensorKind) -> Result<(), SensorError> {
+        if matches!(kind, SensorKind::AmbientLight) {
+            return Err(SensorError::Unsupported);
+        }
+        let Some(manager) = manager_ptr() else {
+            return Err(SensorError::Unsupported);
+        };
+        let Some(queue_cls) = class("NSOperationQueue") else {
+            return Err(SensorError::Backend(
+                "NSOperationQueue unavailable".to_owned(),
+            ));
+        };
+        let queue: *mut AnyObject = unsafe { msg_send![queue_cls, mainQueue] };
+        if queue.is_null() {
+            return Err(SensorError::Backend("main queue unavailable".to_owned()));
+        }
+        unsafe {
+            match kind {
+                SensorKind::Accelerometer => {
+                    let available: Bool = msg_send![manager, isAccelerometerAvailable];
+                    if !available.as_bool() {
+                        return Err(SensorError::Unsupported);
+                    }
+                    msg_send![manager, setAccelerometerUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let block = block2::RcBlock::new(|data: *mut AnyObject| {
+                        if !data.is_null() {
+                            let a = cm_acceleration(data);
+                            store(
+                                SensorKind::Accelerometer,
+                                SensorReading::Vec3 {
+                                    x: a.x as f32,
+                                    y: a.y as f32,
+                                    z: a.z as f32,
+                                },
+                            );
+                        }
+                    });
+                    msg_send![manager, startAccelerometerUpdatesToQueue: queue, withHandler: &*block];
+                }
+                SensorKind::Gyroscope => {
+                    let available: Bool = msg_send![manager, isGyroAvailable];
+                    if !available.as_bool() {
+                        return Err(SensorError::Unsupported);
+                    }
+                    msg_send![manager, setGyroUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let block = block2::RcBlock::new(|data: *mut AnyObject| {
+                        if !data.is_null() {
+                            let r = cm_acceleration(data);
+                            store(
+                                SensorKind::Gyroscope,
+                                SensorReading::Vec3 {
+                                    x: r.x as f32,
+                                    y: r.y as f32,
+                                    z: r.z as f32,
+                                },
+                            );
+                        }
+                    });
+                    msg_send![manager, startGyroUpdatesToQueue: queue, withHandler: &*block];
+                }
+                SensorKind::Magnetometer => {
+                    let available: Bool = msg_send![manager, isMagnetometerAvailable];
+                    if !available.as_bool() {
+                        return Err(SensorError::Unsupported);
+                    }
+                    msg_send![manager, setMagnetometerUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let block = block2::RcBlock::new(|data: *mut AnyObject| {
+                        if !data.is_null() {
+                            let m = cm_acceleration(data);
+                            store(
+                                SensorKind::Magnetometer,
+                                SensorReading::Vec3 {
+                                    x: m.x as f32,
+                                    y: m.y as f32,
+                                    z: m.z as f32,
+                                },
+                            );
+                        }
+                    });
+                    msg_send![manager, startMagnetometerUpdatesToQueue: queue, withHandler: &*block];
+                }
+                SensorKind::AmbientLight => return Err(SensorError::Unsupported),
+            }
+        }
+        Ok(())
+    }
+
+    /// Stops CoreMotion updates for `kind` (used for pause and unsubscribe).
+    pub(crate) fn pause(kind: SensorKind) -> Result<(), SensorError> {
+        if matches!(kind, SensorKind::AmbientLight) {
+            return Err(SensorError::Unsupported);
+        }
+        let Some(manager) = manager_ptr() else {
+            return Err(SensorError::Unsupported);
+        };
+        unsafe {
+            match kind {
+                SensorKind::Accelerometer => msg_send![manager, stopAccelerometerUpdates],
+                SensorKind::Gyroscope => msg_send![manager, stopGyroUpdates],
+                SensorKind::Magnetometer => msg_send![manager, stopMagnetometerUpdates],
+                SensorKind::AmbientLight => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Restarts CoreMotion updates after a pause.
+    pub(crate) fn resume(kind: SensorKind) -> Result<(), SensorError> {
+        subscribe(kind)
+    }
+
+    /// Returns the most recent finite reading for `kind`.
+    pub(crate) fn latest(kind: SensorKind) -> Option<SensorReading> {
+        READINGS
+            .lock()
+            .ok()?
+            .iter()
+            .find(|(existing, _)| *existing == kind)
+            .map(|(_, reading)| *reading)
+            .filter(SensorReading::is_finite)
+    }
+}
+
+pub(crate) mod speech {
+    //! `SFSpeechRecognizer` + `AVAudioEngine` streaming recognition.
+
+    use super::*;
+    use crate::platform::PermissionStatus;
+    use crate::platform::speech_recognition::{SpeechError, SpeechEvent};
+    use std::sync::Mutex;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    static EVENTS: Mutex<Vec<SpeechEvent>> = Mutex::new(Vec::new());
+    static SESSION: Mutex<Option<Session>> = Mutex::new(None);
+
+    struct Session {
+        engine: usize,
+        request: usize,
+        task: usize,
+    }
+
+    fn push_event(event: SpeechEvent) {
+        if let Ok(mut queue) = EVENTS.lock() {
+            queue.push(event);
+        }
+    }
+
+    fn speech_status() -> i64 {
+        let Some(cls) = class("SFSpeechRecognizer") else {
+            return 0;
+        };
+        unsafe { msg_send![cls, authorizationStatus] }
+    }
+
+    fn microphone_status() -> i64 {
+        let Some(cls) = class("AVAudioSession") else {
+            return 0;
+        };
+        unsafe {
+            let session: *mut AnyObject = msg_send![cls, sharedInstance];
+            if session.is_null() {
+                0
+            } else {
+                msg_send![session, recordPermission]
+            }
+        }
+    }
+
+    /// Maps `SFSpeechRecognizerAuthorizationStatus` + microphone permission.
+    pub(crate) fn permission_status() -> PermissionStatus {
+        let speech = speech_status();
+        let mic = microphone_status();
+        if speech == 3 && mic == 2 {
+            PermissionStatus::Granted
+        } else if speech == 1 || speech == 2 || mic == 1 {
+            PermissionStatus::Denied
+        } else {
+            PermissionStatus::NotDetermined
+        }
+    }
+
+    /// Requests speech-recognition and microphone permission, blocking briefly
+    /// for the OS callbacks when called off the main thread.
+    pub(crate) fn request_permission() -> PermissionStatus {
+        let (tx, rx) = mpsc::channel();
+        let tx = std::sync::Arc::new(Mutex::new(Some(tx)));
+        if let Some(cls) = class("SFSpeechRecognizer") {
+            let tx = std::sync::Arc::clone(&tx);
+            let block = block2::RcBlock::new(move |_status: i64| {
+                if let Some(sender) = tx.lock().ok().and_then(|mut slot| slot.take()) {
+                    let _ = sender.send(());
+                }
+            });
+            unsafe {
+                msg_send![cls, requestAuthorization: &*block];
+            }
+        }
+        if let Some(cls) = class("AVAudioSession") {
+            let tx = std::sync::Arc::clone(&tx);
+            let block = block2::RcBlock::new(move |_granted: Bool| {
+                if let Some(sender) = tx.lock().ok().and_then(|mut slot| slot.take()) {
+                    let _ = sender.send(());
+                }
+            });
+            unsafe {
+                let session: *mut AnyObject = msg_send![cls, sharedInstance];
+                if !session.is_null() {
+                    msg_send![session, requestRecordPermission: &*block];
+                }
+            }
+        }
+        if MainThreadMarker::new().is_none() {
+            let _ = rx.recv_timeout(Duration::from_secs(3));
+        }
+        permission_status()
+    }
+
+    fn make_locale(identifier: &str) -> *mut AnyObject {
+        let Some(cls) = class("NSLocale") else {
+            return std::ptr::null_mut();
+        };
+        let ns = objc2_foundation::NSString::from_str(identifier);
+        unsafe { msg_send![cls, localeWithLocaleIdentifier: &*ns] }
+    }
+
+    /// Starts a streaming recognition session.
+    pub(crate) fn start(locale: Option<&str>) -> Result<(), SpeechError> {
+        if !permission_status().is_granted() {
+            return Err(SpeechError::PermissionDenied);
+        }
+        let Some(recognizer_cls) = class("SFSpeechRecognizer") else {
+            return Err(SpeechError::Unsupported);
+        };
+        let recognizer: *mut AnyObject = unsafe {
+            let alloc: *mut AnyObject = msg_send![recognizer_cls, alloc];
+            match locale.filter(|value| !value.trim().is_empty()) {
+                Some(identifier) => {
+                    let ns_locale = make_locale(identifier);
+                    if ns_locale.is_null() {
+                        msg_send![alloc, init]
+                    } else {
+                        msg_send![alloc, initWithLocale: ns_locale]
+                    }
+                }
+                None => msg_send![alloc, init],
+            }
+        };
+        if recognizer.is_null() {
+            return Err(SpeechError::Backend(
+                "SFSpeechRecognizer unavailable".to_owned(),
+            ));
+        }
+        unsafe {
+            let available: Bool = msg_send![recognizer, isAvailable];
+            if !available.as_bool() {
+                return Err(SpeechError::Backend(
+                    "speech recognizer is not available".to_owned(),
+                ));
+            }
+        }
+        let Some(request_cls) = class("SFSpeechAudioBufferRecognitionRequest") else {
+            return Err(SpeechError::Unsupported);
+        };
+        let request: *mut AnyObject = unsafe { msg_send![request_cls, new] };
+        if request.is_null() {
+            return Err(SpeechError::Backend(
+                "cannot create speech request".to_owned(),
+            ));
+        }
+        unsafe {
+            msg_send![request, setShouldReportPartialResults: Bool::YES];
+        }
+        let handler = block2::RcBlock::new(|result: *mut AnyObject, error: *mut AnyObject| {
+            if !error.is_null() {
+                push_event(SpeechEvent::Error("speech recognition failed".to_owned()));
+                return;
+            }
+            if result.is_null() {
+                return;
+            }
+            unsafe {
+                let transcription: *mut AnyObject = msg_send![result, bestTranscription];
+                if transcription.is_null() {
+                    return;
+                }
+                let formatted: *mut AnyObject = msg_send![transcription, formattedString];
+                if formatted.is_null() {
+                    return;
+                }
+                let text = (*(formatted as *const objc2_foundation::NSString)).to_string();
+                let is_final: Bool = msg_send![result, isFinal];
+                if is_final.as_bool() {
+                    push_event(SpeechEvent::FinalTranscript(text));
+                } else {
+                    push_event(SpeechEvent::PartialTranscript(text));
+                }
+            }
+        });
+        let task: *mut AnyObject = unsafe {
+            msg_send![recognizer, recognitionTaskWithRequest: request, resultHandler: &*handler]
+        };
+        if task.is_null() {
+            return Err(SpeechError::Backend("cannot start speech task".to_owned()));
+        }
+        let Some(engine_cls) = class("AVAudioEngine") else {
+            return Err(SpeechError::Unsupported);
+        };
+        let engine: *mut AnyObject = unsafe { msg_send![engine_cls, new] };
+        if engine.is_null() {
+            return Err(SpeechError::Backend(
+                "cannot create audio engine".to_owned(),
+            ));
+        }
+        unsafe {
+            if let Some(session_cls) = class("AVAudioSession") {
+                let session: *mut AnyObject = msg_send![session_cls, sharedInstance];
+                if !session.is_null() {
+                    let category =
+                        objc2_foundation::NSString::from_str("AVAudioSessionCategoryPlayAndRecord");
+                    let mut error: *mut AnyObject = std::ptr::null_mut();
+                    let _: Bool = msg_send![session, setCategory: &*category, error: &mut error];
+                    let _: Bool = msg_send![session, setActive: Bool::YES, error: &mut error];
+                }
+            }
+            let input: *mut AnyObject = msg_send![engine, inputNode];
+            if input.is_null() {
+                return Err(SpeechError::Backend(
+                    "audio input node unavailable".to_owned(),
+                ));
+            }
+            let format: *mut AnyObject = msg_send![input, outputFormatForBus: 0u32];
+            let tap = block2::RcBlock::new(|buffer: *mut AnyObject, _when: *mut AnyObject| {
+                if !buffer.is_null() && !request.is_null() {
+                    let _: () = msg_send![request, appendAudioPCMBuffer: buffer];
+                }
+            });
+            let _: () = msg_send![
+                input,
+                installTapOnBus: 0u32,
+                bufferSize: 1024u32,
+                format: format,
+                block: &*tap
+            ];
+            let _: () = msg_send![engine, prepare];
+            let mut error: *mut AnyObject = std::ptr::null_mut();
+            let started: Bool = msg_send![engine, startAndReturnError: &mut error];
+            if !started.as_bool() {
+                return Err(SpeechError::Backend(
+                    "audio engine failed to start".to_owned(),
+                ));
+            }
+        }
+        if let Ok(mut session) = SESSION.lock() {
+            *session = Some(Session {
+                engine: engine as usize,
+                request: request as usize,
+                task: task as usize,
+            });
+        }
+        Ok(())
+    }
+
+    /// Stops the active recognition session and releases audio resources.
+    pub(crate) fn stop() -> Result<(), SpeechError> {
+        let Some(session) = SESSION.lock().ok().and_then(|mut slot| slot.take()) else {
+            return Err(SpeechError::Backend("no active session".to_owned()));
+        };
+        let engine = session.engine as *mut AnyObject;
+        let request = session.request as *mut AnyObject;
+        let task = session.task as *mut AnyObject;
+        unsafe {
+            if !engine.is_null() {
+                msg_send![engine, stop];
+                let input: *mut AnyObject = msg_send![engine, inputNode];
+                if !input.is_null() {
+                    let _: () = msg_send![input, removeTapOnBus: 0u32];
+                }
+            }
+            if !request.is_null() {
+                let _: () = msg_send![request, endAudio];
+            }
+            if !task.is_null() {
+                let _: () = msg_send![task, cancel];
+            }
+            if let Some(session_cls) = class("AVAudioSession") {
+                let audio_session: *mut AnyObject = msg_send![session_cls, sharedInstance];
+                if !audio_session.is_null() {
+                    let mut error: *mut AnyObject = std::ptr::null_mut();
+                    let _: Bool = msg_send![audio_session, setActive: Bool::NO, error: &mut error];
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Pops the next queued recognition event.
+    pub(crate) fn poll_event() -> Option<SpeechEvent> {
+        let mut queue = EVENTS.lock().ok()?;
+        if queue.is_empty() {
+            None
+        } else {
+            Some(queue.remove(0))
+        }
+    }
+}
+
+pub(crate) mod review {
+    //! `SKStoreReviewController` in-app review prompt.
+
+    use super::*;
+
+    fn foreground_window_scene() -> *mut AnyObject {
+        let Some(app_cls) = class("UIApplication") else {
+            return std::ptr::null_mut();
+        };
+        let Some(scene_cls) = class("UIWindowScene") else {
+            return std::ptr::null_mut();
+        };
+        unsafe {
+            let app: *mut AnyObject = msg_send![app_cls, sharedApplication];
+            if app.is_null() {
+                return std::ptr::null_mut();
+            }
+            let scenes: *mut AnyObject = msg_send![app, connectedScenes];
+            if scenes.is_null() {
+                return std::ptr::null_mut();
+            }
+            let enumerator: *mut AnyObject = msg_send![scenes, objectEnumerator];
+            if enumerator.is_null() {
+                return std::ptr::null_mut();
+            }
+            loop {
+                let scene: *mut AnyObject = msg_send![enumerator, nextObject];
+                if scene.is_null() {
+                    return std::ptr::null_mut();
+                }
+                let is_scene: Bool = msg_send![scene, isKindOfClass: scene_cls as *const AnyClass as *const AnyObject];
+                if !is_scene.as_bool() {
+                    continue;
+                }
+                let state: i64 = msg_send![scene, activationState];
+                // UISceneActivationStateForegroundActive == 0
+                if state == 0 {
+                    return scene;
+                }
+            }
+        }
+    }
+
+    /// Requests an in-app review prompt. Returns `false` when not on the main
+    /// thread or when StoreKit is unavailable.
+    pub(crate) fn request_review() -> bool {
+        if MainThreadMarker::new().is_none() {
+            return false;
+        }
+        let Some(cls) = class("SKStoreReviewController") else {
+            return false;
+        };
+        let scene = foreground_window_scene();
+        let scene_selector = objc2::sel!(requestReviewInScene:);
+        unsafe {
+            if !scene.is_null() {
+                let cls_obj: *mut AnyObject = cls as *const AnyClass as *mut AnyObject;
+                if responds_to(cls_obj, scene_selector) {
+                    let _: () = msg_send![cls, requestReviewInScene: scene];
+                    return true;
+                }
+            }
+            let legacy_selector = objc2::sel!(requestReview);
+            let cls_obj: *mut AnyObject = cls as *const AnyClass as *mut AnyObject;
+            if responds_to(cls_obj, legacy_selector) {
+                let _: () = msg_send![cls, requestReview];
+                return true;
+            }
+        }
+        false
+    }
+}

@@ -91,3 +91,31 @@ bridge instead of switching to GameActivity:
 `soft_keyboard_inset`. The Android emulator/device smoke checklist, including
 CJK composition, rotation, file-picker, and background/resume checks, lives in
 [`docs/mobile-smoke-tests.md`](mobile-smoke-tests.md).
+
+## Native mobile framework adapters
+
+Android relies on host bridges registered from the activity/Kotlin side
+(`set_*_host_backend`). Reference adapters live in `kotlin/mobile/ame/`:
+
+- `AmeDeviceSensors.kt` (`#2599`): `android.hardware.SensorManager`
+  (`TYPE_ACCELEROMETER`, `TYPE_GYROSCOPE`, `TYPE_MAGNETIC_FIELD`, `TYPE_LIGHT`),
+  pause/resume listeners to avoid battery drain, and `getDefaultSensor`
+  returning null maps to `SensorError::Unsupported`.
+- `AmeSpeechRecognition.kt` (`#2600`): `android.speech.SpeechRecognizer`
+  (`RecognitionListener`) forwarding `onPartialResults` / `onResults` /
+  `onError`. Requires `RECORD_AUDIO` in `AndroidManifest.xml`; missing
+  permission maps to `SpeechError::PermissionDenied`. Create/start recognition
+  on the UI thread.
+- `AmeInAppReview.kt` (`#2601`): Play In-App Review
+  (`ReviewManagerFactory.create(activity).requestReviewFlow()`). Play Core is an
+  optional host Gradle dependency; Rust does not depend on Play Services.
+- `AmePlayBilling.kt` (`#2602`): Google Play Billing Library (`BillingClient`,
+  `queryProductDetailsAsync`, `launchBillingFlow`, `acknowledgePurchase`,
+  `queryPurchasesAsync`). Verify purchase tokens server-side before
+  `confirmPending(transactionId)`.
+- `AmePasskeys.kt` (`#2603`): Android Credential Manager
+  (`CreatePublicKeyCredentialRequest`, `GetPublicKeyCredentialOption`); user
+  cancellation maps to `PasskeyError::Cancelled`. Host
+  `/.well-known/assetlinks.json` for the relying party domain.
+- `AmeVideoPlayer.kt` (`#2604`): Media3 `ExoPlayer` with HLS/DASH/MP4, track
+  selection, and `SurfaceView` / `TextureView` / overlay-rect surface handles.

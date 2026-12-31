@@ -5,6 +5,10 @@
 
 use std::sync::{Arc, RwLock};
 
+#[cfg(target_os = "ios")]
+#[path = "mobile_ios.rs"]
+pub(crate) mod mobile_ios;
+
 /// Supported motion and environmental sensor kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SensorKind {
@@ -169,7 +173,41 @@ pub const fn device_sensors_platform_supported() -> bool {
     cfg!(any(target_os = "ios", target_os = "android"))
 }
 
-/// Native device sensor backend delegating to a registered host bridge.
+/// Returns `true` when `kind` has a native platform implementation on the
+/// current target. iOS exposes `CoreMotion` for the three motion sensors but
+/// has no public ambient-light (lux) API; Android `SensorManager` supports all
+/// four kinds (via the reference `AmeDeviceSensors` host adapter).
+/// Returns `true` when iOS `CoreMotion` exposes this sensor kind. iOS has no
+/// public lux API, so `AmbientLight` is unsupported on iOS targets.
+#[must_use]
+pub const fn ios_core_motion_supports(kind: SensorKind) -> bool {
+    !matches!(kind, SensorKind::AmbientLight)
+}
+
+#[must_use]
+pub const fn sensor_kind_native_supported(kind: SensorKind) -> bool {
+    #[cfg(target_os = "ios")]
+    {
+        ios_core_motion_supports(kind)
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = kind;
+        true
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = kind;
+        false
+    }
+}
+
+/// Native device sensor backend.
+///
+/// - iOS: `CoreMotion` (`CMMotionManager`) for accelerometer, gyroscope, and
+///   magnetometer; `AmbientLight` returns [`SensorError::Unsupported`].
+/// - Android: delegates to the registered `SensorManager` host bridge.
+/// - Desktop/web: returns [`SensorError::Unsupported`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeDeviceSensorBackend;
 
@@ -178,37 +216,88 @@ impl DeviceSensorBackend for NativeDeviceSensorBackend {
         if let Some(host) = device_sensor_host_backend() {
             return host.subscribe(kind);
         }
-        if device_sensors_platform_supported() {
-            Err(SensorError::Backend(
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::sensors::subscribe(kind);
+        }
+        #[cfg(target_os = "android")]
+        {
+            if !sensor_kind_native_supported(kind) {
+                return Err(SensorError::Unsupported);
+            }
+            return Err(SensorError::Backend(
                 "device sensor host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(SensorError::Unsupported)
+            ));
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if sensor_kind_native_supported(kind) {
+                Err(SensorError::Backend(
+                    "device sensor host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(SensorError::Unsupported)
+            }
         }
     }
 
     fn pause(&self, kind: SensorKind) -> Result<(), SensorError> {
-        match device_sensor_host_backend() {
-            Some(host) => host.pause(kind),
-            None => Err(SensorError::Unsupported),
+        if let Some(host) = device_sensor_host_backend() {
+            return host.pause(kind);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::sensors::pause(kind);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = kind;
+            Err(SensorError::Unsupported)
         }
     }
 
     fn resume(&self, kind: SensorKind) -> Result<(), SensorError> {
-        match device_sensor_host_backend() {
-            Some(host) => host.resume(kind),
-            None => Err(SensorError::Unsupported),
+        if let Some(host) = device_sensor_host_backend() {
+            return host.resume(kind);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::sensors::resume(kind);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = kind;
+            Err(SensorError::Unsupported)
         }
     }
 
     fn latest(&self, kind: SensorKind) -> Option<SensorReading> {
-        device_sensor_host_backend().and_then(|host| host.latest(kind))
+        if let Some(reading) = device_sensor_host_backend().and_then(|host| host.latest(kind)) {
+            return Some(reading);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::sensors::latest(kind);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = kind;
+            None
+        }
     }
 
     fn unsubscribe(&self, kind: SensorKind) -> Result<(), SensorError> {
-        match device_sensor_host_backend() {
-            Some(host) => host.unsubscribe(kind),
-            None => Err(SensorError::Unsupported),
+        if let Some(host) = device_sensor_host_backend() {
+            return host.unsubscribe(kind);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::sensors::pause(kind);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = kind;
+            Err(SensorError::Unsupported)
         }
     }
 }
@@ -695,5 +784,13 @@ mod throttle_regression_tests {
                 .sample(SensorKind::Accelerometer, 1_150, &backend)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn ios_core_motion_maps_three_vector_sensors_and_rejects_ambient_light() {
+        assert!(ios_core_motion_supports(SensorKind::Accelerometer));
+        assert!(ios_core_motion_supports(SensorKind::Gyroscope));
+        assert!(ios_core_motion_supports(SensorKind::Magnetometer));
+        assert!(!ios_core_motion_supports(SensorKind::AmbientLight));
     }
 }

@@ -1,7 +1,11 @@
 //! Best-effort mobile in-app review prompt hook.
 //!
-//! Covers iOS `SKStoreReviewController` and Android Play In-App Review API.
-//! No-op on desktop and web platforms.
+//! - iOS: native `SKStoreReviewController` (`requestReviewInScene:` on iOS 14+,
+//!   `requestReview` fallback) guarded by the main thread.
+//! - Android: register the reference Play In-App Review adapter
+//!   (`kotlin/mobile/ame/AmeInAppReview.kt`) with
+//!   [`set_in_app_review_host_backend`].
+//! - No-op (`Unsupported`) on desktop and web platforms.
 
 use std::sync::{Arc, RwLock};
 
@@ -84,6 +88,12 @@ pub struct NativeInAppReviewBackend;
 
 impl InAppReviewBackend for NativeInAppReviewBackend {
     fn request_review(&self) -> InAppReviewOutcome {
+        #[cfg(target_os = "ios")]
+        {
+            if crate::platform::device_sensors::mobile_ios::review::request_review() {
+                return InAppReviewOutcome::Requested;
+            }
+        }
         match in_app_review_host_backend() {
             Some(host) => host.request_review(),
             None => InAppReviewOutcome::Unsupported,
