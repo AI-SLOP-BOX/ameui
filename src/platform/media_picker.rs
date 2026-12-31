@@ -469,7 +469,11 @@ mod android {
     #[must_use]
     pub fn complete_android_media_picker(request_code: i32, uris: Vec<String>) -> bool {
         let resolved = resolve_result_uris(request_code, &uris);
-        let Some(slot) = pending().lock().ok().and_then(|mut map| map.remove(&request_code)) else {
+        let Some(slot) = pending()
+            .lock()
+            .ok()
+            .and_then(|mut map| map.remove(&request_code))
+        else {
             return false;
         };
         if let Ok(mut guard) = slot.0.lock() {
@@ -551,10 +555,7 @@ mod android {
         Ok(env.is_same_object(&main_looper, &current)?)
     }
 
-    fn launch_picker(
-        request: &MediaPickerRequest,
-        request_code: i32,
-    ) -> Result<(), String> {
+    fn launch_picker(request: &MediaPickerRequest, request_code: i32) -> Result<(), String> {
         attach(|env, activity| {
             if caller_is_main_thread(env)? {
                 return Err(JniError(
@@ -673,7 +674,12 @@ mod android {
                 return Ok(std::env::temp_dir().to_string_lossy().into_owned());
             }
             let path = env
-                .call_method(&dir, jni_str!("getAbsolutePath"), jni_sig!("()Ljava/lang/String;"), &[])?
+                .call_method(
+                    &dir,
+                    jni_str!("getAbsolutePath"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
                 .l()?;
             let java_string = unsafe { jni::objects::JString::from_raw(env, path.as_raw()) };
             let text = java_string
@@ -693,8 +699,8 @@ mod android {
                 out.push(path.to_string());
                 continue;
             }
-            let destination = std::path::Path::new(&cache)
-                .join(format!("ameui_picker_{request_code}_{idx}.bin"));
+            let destination =
+                std::path::Path::new(&cache).join(format!("ameui_picker_{request_code}_{idx}.bin"));
             let resolved = attach(|env, activity| {
                 let resolver = env
                     .call_method(
@@ -795,17 +801,21 @@ mod android {
 
 #[cfg(target_os = "ios")]
 mod ios {
-    use super::{MediaPickerRequest, PickerFilterKind, ios_extension_for_type_identifier, phpicker_filter_kind};
+    use super::{
+        MediaPickerRequest, PickerFilterKind, ios_extension_for_type_identifier,
+        phpicker_filter_kind,
+    };
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{
-        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass, ProtocolType,
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
     };
     use objc2_foundation::{MainThreadMarker, NSString};
     use objc2_ui_kit::UIApplication;
     use std::ffi::c_void;
-    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::sync::Mutex;
+    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::time::Duration;
 
     #[link(name = "PhotosUI", kind = "framework")]
@@ -930,32 +940,30 @@ mod ios {
             };
             let extension = ios_extension_for_type_identifier(&type_identifier).to_string();
             let type_ns = NSString::from_str(&type_identifier);
-            let block = block2::RcBlock::new(
-                move |data: *mut AnyObject, error: *mut AnyObject| {
-                    if !error.is_null() || data.is_null() {
-                        record_failure("failed to load picked media data".to_string());
-                        return;
-                    }
-                    let bytes: *const u8 = unsafe { msg_send![data, bytes] };
-                    let length: usize = unsafe { msg_send![data, length] };
-                    if bytes.is_null() {
-                        record_failure("picked media data was empty".to_string());
-                        return;
-                    }
-                    let slice = unsafe { std::slice::from_raw_parts(bytes, length) };
-                    let path = std::env::temp_dir().join(format!(
-                        "ameui_pick_{}_{}.{}",
-                        std::process::id(),
-                        index,
-                        extension
-                    ));
-                    if let Err(error) = std::fs::write(&path, slice) {
-                        record_failure(format!("failed to copy picked media: {error}"));
-                        return;
-                    }
-                    record_success(path.to_string_lossy().into_owned());
-                },
-            );
+            let block = block2::RcBlock::new(move |data: *mut AnyObject, error: *mut AnyObject| {
+                if !error.is_null() || data.is_null() {
+                    record_failure("failed to load picked media data".to_string());
+                    return;
+                }
+                let bytes: *const u8 = unsafe { msg_send![data, bytes] };
+                let length: usize = unsafe { msg_send![data, length] };
+                if bytes.is_null() {
+                    record_failure("picked media data was empty".to_string());
+                    return;
+                }
+                let slice = unsafe { std::slice::from_raw_parts(bytes, length) };
+                let path = std::env::temp_dir().join(format!(
+                    "ameui_pick_{}_{}.{}",
+                    std::process::id(),
+                    index,
+                    extension
+                ));
+                if let Err(error) = std::fs::write(&path, slice) {
+                    record_failure(format!("failed to copy picked media: {error}"));
+                    return;
+                }
+                record_success(path.to_string_lossy().into_owned());
+            });
             let block_ref: &block2::Block<dyn Fn(*mut AnyObject, *mut AnyObject)> = &block;
             unsafe {
                 let _: () = msg_send![
@@ -1264,8 +1272,14 @@ mod tests {
         );
         assert_eq!(ios_extension_for_type_identifier("public.jpeg"), "jpg");
         assert_eq!(ios_extension_for_type_identifier("public.mpeg-4"), "mp4");
-        assert_eq!(android_picker_action(33), "android.provider.action.PICK_IMAGES");
-        assert_eq!(android_picker_action(32), "android.intent.action.GET_CONTENT");
+        assert_eq!(
+            android_picker_action(33),
+            "android.provider.action.PICK_IMAGES"
+        );
+        assert_eq!(
+            android_picker_action(32),
+            "android.intent.action.GET_CONTENT"
+        );
         assert_eq!(android_picker_selection_limit(true), 100);
         assert_eq!(android_picker_selection_limit(false), 1);
     }

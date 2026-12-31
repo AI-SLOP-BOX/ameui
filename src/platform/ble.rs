@@ -389,8 +389,8 @@ mod ios {
     };
     use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
     use objc2::{
-        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
-        ProtocolType,
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
     };
     use objc2_foundation::NSString;
     use std::collections::VecDeque;
@@ -631,11 +631,10 @@ mod ios {
     }
 
     pub(super) fn poll_event() -> Option<BleEvent> {
-        EVENTS.lock().ok().and_then(|mut guard| {
-            guard
-                .as_mut()
-                .and_then(|events| events.pop_front())
-        })
+        EVENTS
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.as_mut().and_then(|events| events.pop_front()))
     }
 
     pub(super) fn set_state_callback(callback: Option<super::BleStateCallback>) {
@@ -1023,10 +1022,7 @@ mod tests {
         use crate::platform::ble::{
             android_ble_scan_permission, ble_adapter_state_from_cb_raw, ble_scan_error_for_state,
         };
-        assert_eq!(
-            ble_adapter_state_from_cb_raw(5),
-            BleAdapterState::PoweredOn
-        );
+        assert_eq!(ble_adapter_state_from_cb_raw(5), BleAdapterState::PoweredOn);
         assert_eq!(
             ble_adapter_state_from_cb_raw(2),
             BleAdapterState::Unsupported
@@ -1036,7 +1032,10 @@ mod tests {
             BleAdapterState::Unauthorized
         );
         assert_eq!(ble_adapter_state_from_cb_raw(0), BleAdapterState::Unknown);
-        assert_eq!(android_ble_scan_permission(31), "android.permission.BLUETOOTH_SCAN");
+        assert_eq!(
+            android_ble_scan_permission(31),
+            "android.permission.BLUETOOTH_SCAN"
+        );
         assert_eq!(
             android_ble_scan_permission(30),
             "android.permission.ACCESS_FINE_LOCATION"
