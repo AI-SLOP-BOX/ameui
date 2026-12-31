@@ -183,8 +183,10 @@ impl WidgetRenderer {
         });
         self.machines.selection.abort();
         let after = field.editor.get();
-        let changed =
-            before.cursor != after.cursor || before.cursor_affinity != after.cursor_affinity;
+        let changed = before.cursor != after.cursor
+            || before.cursor_affinity != after.cursor_affinity
+            || before.block_selection != after.block_selection
+            || before.block_selection_anchor != after.block_selection_anchor;
         if changed {
             // The next frame must repaint to show the new selection.
             self.invalidate_paint_cache();
@@ -234,6 +236,9 @@ impl WidgetRenderer {
         field.editor.update(|editor| {
             editor.anchor = cursor;
             editor.cursor = cursor;
+            editor.preferred_x = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
             editor.block_selection_anchor = Some((x, y));
             editor.block_selection = Some(std::iter::once(cursor..cursor).collect());
         });
@@ -458,7 +463,11 @@ impl WidgetRenderer {
             editor.last_insert_cursor = None;
         });
         let after = field.editor.get();
-        before.anchor != after.anchor || before.cursor != after.cursor
+        let changed = before.anchor != after.anchor || before.cursor != after.cursor;
+        if changed {
+            self.invalidate_paint_cache();
+        }
+        changed
     }
 
     pub(crate) fn select_text_unit_at(&mut self, x: f64, y: f64, unit: TextSelectionUnit) -> bool {
@@ -507,6 +516,24 @@ impl WidgetRenderer {
             return index;
         }
         let editor = field.editor.get();
+        let masked = field.password && !editor.password_revealed;
+        let display_value = if masked {
+            crate::widgets::mask_password_value(&field.value)
+        } else {
+            field.value.clone()
+        };
+        let map_to_value = |display_index: usize| -> usize {
+            if !masked {
+                return clamp_boundary(&field.value, display_index);
+            }
+            let clamped = clamp_boundary(&display_value, display_index);
+            let graphemes = display_value[..clamped].graphemes(true).count();
+            field
+                .value
+                .grapheme_indices(true)
+                .nth(graphemes)
+                .map_or(field.value.len(), |(index, _)| index)
+        };
         let icon = self
             .leading_icon_by_identity
             .get(&field.identity)
@@ -519,34 +546,30 @@ impl WidgetRenderer {
         // selection spans; the old prefix-measure path mapped pure-RTL
         // fields onto visual-left-to-right coordinates.
         if let Some((index, affinity)) =
-            self.single_line_hit_test(&field.value, field.font_size, content_width, text_x)
+            self.single_line_hit_test(&display_value, field.font_size, content_width, text_x)
         {
             field.editor.update(|editor| {
                 editor.cursor_affinity = affinity;
                 editor.anchor_affinity = affinity;
             });
-            return index;
+            return map_to_value(index);
         }
         // Fall back to the prefix-measure path for pathological shapes the
         // buffer cannot hit-test (e.g. zero-width fields or empty strings).
-        let line_start = 0;
-        let Some(content) = field.value.get(line_start..) else {
-            return field.value.len();
-        };
         let font_size = field.font_size;
-        let content = content.split('\n').next().unwrap_or_default();
-        let mut nearest = line_start;
+        let content = display_value.split('\n').next().unwrap_or_default();
+        let mut nearest = 0;
         for (byte_index, _) in content
             .grapheme_indices(true)
             .chain(std::iter::once((content.len(), "")))
         {
             if self.measure_text(&content[..byte_index], font_size).0 <= text_x {
-                nearest = line_start + byte_index;
+                nearest = byte_index;
             } else {
                 break;
             }
         }
-        nearest
+        map_to_value(nearest)
     }
 
     pub(crate) fn text_area_cursor_hit_at_local(

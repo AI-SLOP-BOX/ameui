@@ -207,7 +207,7 @@ impl WidgetRenderer {
                 editor_font_size,
                 content_width,
                 caret_index,
-                editor_value.cursor_affinity,
+                preedit_affinity,
             )
             .unwrap_or_else(|| {
                 self.measure_text(

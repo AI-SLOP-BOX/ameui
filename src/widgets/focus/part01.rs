@@ -334,6 +334,9 @@ impl WidgetRenderer {
         {
             let nearest = self.cursor_index_at(&field, x, y);
             let keep_anchor = extend_selection && !changed;
+            let had_block_selection = field.editor.with(|editor| {
+                editor.block_selection.is_some() || editor.block_selection_anchor.is_some()
+            });
             field.editor.update(|editor| {
                 editor.cursor = nearest;
                 if !keep_anchor {
@@ -344,7 +347,13 @@ impl WidgetRenderer {
                 editor.preedit_cursor = None;
                 editor.last_insert = None;
                 editor.last_insert_cursor = None;
+                editor.block_selection = None;
+                editor.block_selection_anchor = None;
             });
+            self.machines.selection.abort();
+            if had_block_selection {
+                self.invalidate_paint_cache();
+            }
         }
         changed
     }
