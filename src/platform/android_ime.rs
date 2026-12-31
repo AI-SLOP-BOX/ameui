@@ -188,10 +188,11 @@ pub fn ime_utf16_offset_to_utf8(text: &str, utf16_offset: i32) -> usize {
     let target = usize::try_from(utf16_offset).unwrap_or(usize::MAX);
     let mut utf16_seen = 0usize;
     for (byte_index, ch) in text.char_indices() {
-        if utf16_seen >= target {
+        let next = utf16_seen + ch.len_utf16();
+        if target < next {
             return byte_index;
         }
-        utf16_seen += ch.len_utf16();
+        utf16_seen = next;
     }
     text.len()
 }
