@@ -1,3 +1,4 @@
+#[cfg(test)]
 use super::*;
 
 #[path = "safe_area_events.rs"]
