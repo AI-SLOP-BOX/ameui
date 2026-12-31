@@ -345,11 +345,15 @@ fn safe_ts_name(name: &str) -> String {
             }
         })
         .collect::<String>();
-    if sanitized.is_empty() || sanitized.as_bytes()[0].is_ascii_digit() {
+    let mut sanitized = if sanitized.is_empty() || sanitized.as_bytes()[0].is_ascii_digit() {
         format!("Ame_{sanitized}")
     } else {
         sanitized
+    };
+    if typescript_reserved_words().contains(&sanitized.as_str()) {
+        sanitized.push('_');
     }
+    sanitized
 }
 
 fn safe_python_name(name: &str) -> String {
@@ -366,7 +370,102 @@ fn safe_python_name(name: &str) -> String {
     if sanitized.is_empty() || sanitized.as_bytes()[0].is_ascii_digit() {
         sanitized.insert_str(0, "Ame_");
     }
+    if python_reserved_words().contains(&sanitized.as_str()) {
+        sanitized.push('_');
+    }
     sanitized
+}
+
+fn typescript_reserved_words() -> &'static [&'static str] {
+    &[
+        "break",
+        "case",
+        "catch",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "default",
+        "delete",
+        "do",
+        "else",
+        "enum",
+        "export",
+        "extends",
+        "false",
+        "finally",
+        "for",
+        "function",
+        "if",
+        "import",
+        "in",
+        "instanceof",
+        "new",
+        "null",
+        "return",
+        "super",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "var",
+        "void",
+        "while",
+        "with",
+        "as",
+        "implements",
+        "interface",
+        "let",
+        "package",
+        "private",
+        "protected",
+        "public",
+        "static",
+        "yield",
+        "await",
+    ]
+}
+
+fn python_reserved_words() -> &'static [&'static str] {
+    &[
+        "False",
+        "None",
+        "True",
+        "and",
+        "as",
+        "assert",
+        "async",
+        "await",
+        "break",
+        "class",
+        "continue",
+        "def",
+        "del",
+        "elif",
+        "else",
+        "except",
+        "finally",
+        "for",
+        "from",
+        "global",
+        "if",
+        "import",
+        "in",
+        "is",
+        "lambda",
+        "nonlocal",
+        "not",
+        "or",
+        "pass",
+        "raise",
+        "return",
+        "try",
+        "while",
+        "with",
+        "yield",
+    ]
 }
 
 fn is_identifier(name: &str) -> bool {
@@ -409,5 +508,31 @@ app Codegen {
         assert!(python.contains("class Track(TypedDict)"));
         assert!(python.contains("query: str"));
         assert!(python.contains("Mode = Literal["));
+    }
+
+    #[test]
+    fn generated_declarations_escape_host_language_keywords() {
+        let runtime = compile(
+            "codegen-keywords.ame",
+            r#"
+app CodegenKeywords {
+    state import: Int = 0;
+    record class { from: String; }
+    enum return { True, None }
+    bind class_items: List<class> = [];
+    window { title: "Keywords" size: 320, 240 min_size: 200, 160 }
+    view { Text("Keywords") }
+}
+"#,
+        )
+        .expect("keyword-named declarations compile");
+        let typescript = runtime.typescript_declarations();
+        assert!(typescript.contains("export interface class_ {"), "{typescript}");
+        assert!(typescript.contains("from: string;"), "{typescript}");
+        assert!(typescript.contains("export type return_ ="), "{typescript}");
+        let python = runtime.python_declarations();
+        assert!(python.contains("class class_(TypedDict):"), "{python}");
+        assert!(python.contains("    from_: str"), "{python}");
+        assert!(python.contains("return_ = Literal["), "{python}");
     }
 }

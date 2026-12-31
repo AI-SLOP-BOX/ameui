@@ -139,12 +139,13 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         );
     }
     let slug = name.to_ascii_lowercase().replace('-', "_");
+    let app_ident = name.replace('-', "_");
     let package = package_override.unwrap_or_else(|| format!("dev.ameui.{slug}"));
     let display_name = display_name_override.unwrap_or_else(|| name.to_owned());
     let library = format!("ame_{slug}");
 
     if web {
-        return scaffold_web_project(name, &output, &temp, &display_name);
+        return scaffold_web_project(name, &app_ident, &output, &temp, &display_name);
     }
 
     let files = [
@@ -214,6 +215,33 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         ),
     ];
     fs::create_dir(&temp).map_err(|error| format!("{}: {error}", temp.display()))?;
+    let kotlin_package_path = package.replace('.', "/");
+    let kotlin_jni_package = package.replace('.', "_");
+    let render_template = |template: &str| {
+        template
+            .replace("AmeAndroidStarter", name)
+            .replace("dev.ameui.starter", &package)
+            .replace("dev/ameui/starter", &kotlin_package_path)
+            .replace("dev_ameui_starter", &kotlin_jni_package)
+            .replace("ame_android_starter", &library)
+            .replace("ame-android-starter", &slug.replace('_', "-"))
+            .replace("path = \"../../..\"", &format!("path = {ame_ui_path}"))
+            .replace(
+                "Android NativeActivity starter",
+                &format!("{name} Android app"),
+            )
+            .replace(
+                "android:label=\"Ame UI\"",
+                &format!("android:label=\"{display_name}\""),
+            )
+            .replace("versionCode = 1", &format!("versionCode = {version_code}"))
+            .replace(
+                "versionName = \"1.0\"",
+                &format!("versionName = \"{version_name}\""),
+            )
+            .replace("Ame UI Android", name)
+            .replace("app Starter {", &format!("app {app_ident} {{"))
+    };
     let result = (|| {
         for (relative, template) in files {
             let destination = temp.join(relative);
@@ -221,33 +249,46 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
                 fs::create_dir_all(parent)
                     .map_err(|error| format!("{}: {error}", parent.display()))?;
             }
-            let contents = template
-                .replace("AmeAndroidStarter", name)
-                .replace("dev.ameui.starter", &package)
-                .replace("ame_android_starter", &library)
-                .replace("ame-android-starter", &slug.replace('_', "-"))
-                .replace("path = \"../../..\"", &format!("path = {ame_ui_path}"))
-                .replace(
-                    "Android NativeActivity starter",
-                    &format!("{name} Android app"),
-                )
-                .replace(
-                    "android:label=\"Ame UI\"",
-                    &format!("android:label=\"{display_name}\""),
-                )
-                .replace("versionCode = 1", &format!("versionCode = {version_code}"))
-                .replace(
-                    "versionName = \"1.0\"",
-                    &format!("versionName = \"{version_name}\""),
-                )
-                .replace("Ame UI Android", name)
-                .replace("app Starter {", &format!("app {name} {{"));
+            let contents = render_template(template);
             let contents = if relative == "app/src/main/AndroidManifest.xml" {
                 inject_manifest_permissions(&contents, &permissions)
             } else {
                 contents
             };
             fs::write(&destination, contents)
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        let kotlin_directory = temp.join("app/src/main/java").join(&kotlin_package_path);
+        fs::create_dir_all(&kotlin_directory)
+            .map_err(|error| format!("{}: {error}", kotlin_directory.display()))?;
+        for (file_name, template) in [
+            (
+                "AmeHostBridge.kt",
+                include_str!(
+                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt"
+                ),
+            ),
+            (
+                "AmeImeOverlay.kt",
+                include_str!(
+                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt"
+                ),
+            ),
+            (
+                "AmeOptionalStarters.kt",
+                include_str!(
+                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt"
+                ),
+            ),
+            (
+                "MainActivity.kt",
+                include_str!(
+                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/MainActivity.kt"
+                ),
+            ),
+        ] {
+            let destination = kotlin_directory.join(file_name);
+            fs::write(&destination, render_template(template))
                 .map_err(|error| format!("{}: {error}", destination.display()))?;
         }
         fs::write(
@@ -464,6 +505,79 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn new_android_project_scaffolds_kotlin_sources_and_hyphenated_app_identifier() {
+        let dir = std::env::temp_dir().join(format!("amec_new_kotlin_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("my-app");
+        super::new_project(vec![
+            "my-app".to_owned(),
+            "--android".to_owned(),
+            "--output".to_owned(),
+            project.to_string_lossy().into_owned(),
+        ])
+        .expect("android scaffold succeeds");
+        for name in [
+            "AmeHostBridge.kt",
+            "AmeImeOverlay.kt",
+            "AmeOptionalStarters.kt",
+            "MainActivity.kt",
+        ] {
+            let path = project
+                .join("app/src/main/java/dev/ameui/my_app")
+                .join(name);
+            assert!(path.is_file(), "missing scaffolded Kotlin source {}", path.display());
+        }
+        let main = std::fs::read_to_string(project.join("rust/src/main.ame")).unwrap();
+        assert!(main.contains("app my_app {"), "{main}");
+        ame_ui::lang::compile("scaffold_main.ame", &main)
+            .expect("scaffolded main.ame must parse");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_android_project_custom_package_moves_kotlin_and_jni_paths() {
+        let dir =
+            std::env::temp_dir().join(format!("amec_new_package_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("PkgDemo");
+        super::new_project(vec![
+            "PkgDemo".to_owned(),
+            "--android".to_owned(),
+            "--package".to_owned(),
+            "com.example.demo".to_owned(),
+            "--output".to_owned(),
+            project.to_string_lossy().into_owned(),
+        ])
+        .expect("android scaffold succeeds");
+        let main = project.join("app/src/main/java/com/example/demo/MainActivity.kt");
+        assert!(main.is_file(), "missing custom-package Kotlin source");
+        let main_text = std::fs::read_to_string(&main).unwrap();
+        assert!(main_text.contains("package com.example.demo"), "{main_text}");
+        let lib = std::fs::read_to_string(project.join("rust/src/lib.rs")).unwrap();
+        assert!(lib.contains("Java_com_example_demo_AmeHostBridge_"), "{lib}");
+        assert!(lib.contains("com/example/demo/AmeHostBridge"), "{lib}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_web_project_uses_valid_identifier_for_hyphenated_name() {
+        let dir = std::env::temp_dir().join(format!("amec_new_web_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("my-web-app");
+        super::new_project(vec![
+            "my-web-app".to_owned(),
+            "--web".to_owned(),
+            "--output".to_owned(),
+            project.to_string_lossy().into_owned(),
+        ])
+        .expect("web scaffold succeeds");
+        let main = std::fs::read_to_string(project.join("web/main.ame")).unwrap();
+        assert!(main.contains("app my_web_app {"), "{main}");
+        ame_ui::lang::compile("web_main.ame", &main).expect("scaffolded web main.ame must parse");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn format_file_rejects_symlink_destination_without_following_it() {
@@ -593,8 +707,9 @@ fn scaffold_ios_project(
     let info_plist = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n  <key>CFBundleExecutable</key><string>{name}</string>\n  <key>CFBundleIdentifier</key><string>{bundle_id}</string>\n  <key>CFBundleName</key><string>{display_name}</string>\n  <key>CFBundleDisplayName</key><string>{display_name}</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>CFBundleShortVersionString</key><string>{version_name}</string>\n  <key>CFBundleVersion</key><string>{build_number}</string>\n  <key>UILaunchScreen</key><dict/>\n  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>\n</dict></plist>\n"
     );
+    let app_ident = name.replace('-', "_");
     let main_ame = format!(
-        "app {name} {{\n  window {{ title: \"{display_name}\" size: 390, 844 }}\n  view {{ Text(\"Hello from AmeUI on iOS\") }}\n}}\n"
+        "app {app_ident} {{\n  window {{ title: \"{display_name}\" size: 390, 844 }}\n  view {{ Text(\"Hello from AmeUI on iOS\") }}\n}}\n"
     );
     let slug = name.to_ascii_lowercase().replace('-', "_");
     let cargo = include_str!("../../../examples/ios_app/rust/Cargo.toml.template")
@@ -641,12 +756,13 @@ fn scaffold_ios_project(
 
 fn scaffold_web_project(
     name: &str,
+    app_ident: &str,
     output: &std::path::Path,
     temp: &std::path::Path,
     display_name: &str,
 ) -> Result<(), String> {
     let main_ame = format!(
-        "app {name} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
+        "app {app_ident} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
     );
     let index_html =
         include_str!("../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);

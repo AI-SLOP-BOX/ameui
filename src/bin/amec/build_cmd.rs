@@ -117,6 +117,9 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
     if emit_app_dir.is_some() && output_path.is_some() {
         return Err("--emit-app cannot be combined with --output/-o".to_owned());
     }
+    if bytecode && output_path.is_none() {
+        return Err("--target bytecode requires -o OUT.amec (the blob is binary)".to_owned());
+    }
     let runtime = compile_headless(&source_path)?;
     // Emit the resolved profile before the target-specific early returns so
     // every build mode gets the same manifest treatment.
@@ -136,11 +139,7 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
                     .map_err(|error| format!("{path}: {error}"))?;
                 eprintln!("wrote {} bytes to {path}", blob.len());
             }
-            None => {
-                return Err(
-                    "--target bytecode requires -o OUT.amec (the blob is binary)".to_owned(),
-                );
-            }
+            None => unreachable!("bytecode output path was validated before compiling"),
         }
         return Ok(());
     }
@@ -373,6 +372,37 @@ mod tests {
         )
         .expect_err("--emit-app plus -o must error");
         assert!(err.contains("--emit-app cannot be combined with --output/-o"));
+    }
+
+    #[test]
+    fn failed_bytecode_build_does_not_write_manifest() {
+        let dir = std::env::temp_dir().join(format!("amec_build_manifest_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("app.ame");
+        std::fs::write(
+            &source,
+            "app ManifestSideEffect {\n  window { title: \"M\" size: 320, 240 min_size: 200, 160 }\n  view { Text(\"ok\") }\n}\n",
+        )
+        .unwrap();
+        let manifest = dir.join("build-manifest.json");
+        let err = run_build(
+            [
+                source.to_string_lossy().into_owned(),
+                "--target".to_owned(),
+                "bytecode".to_owned(),
+                "--manifest".to_owned(),
+                manifest.to_string_lossy().into_owned(),
+            ]
+            .into_iter(),
+        )
+        .expect_err("bytecode build without -o must fail");
+        assert!(err.contains("requires -o"), "{err}");
+        assert!(
+            !manifest.exists(),
+            "a failed build must not leave a stale manifest behind"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
