@@ -224,3 +224,39 @@ app ValidSuiteApp {
     // broken_case only ran `check` (1 call), valid_case ran `check` + `measure` (2 calls) => 3 total.
     assert_eq!(calls.load(Ordering::Relaxed), 3);
 }
+
+#[test]
+fn resolve_case_path_prefers_manifest_dir_and_neutralizes_option_like_paths() {
+    let manifest_dir = Path::new("/tmp/suite-manifest-dir");
+    assert_eq!(
+        resolve_case_path(manifest_dir, "app.ame"),
+        manifest_dir.join("app.ame")
+    );
+    assert_eq!(
+        resolve_case_path(Path::new("."), "-app.ame"),
+        PathBuf::from("./-app.ame")
+    );
+    assert_eq!(
+        resolve_case_path(manifest_dir, "/abs/app.ame"),
+        PathBuf::from("/abs/app.ame")
+    );
+}
+
+#[test]
+fn suite_arg_parser_rejects_missing_option_values() {
+    let err = parse_args(&[
+        "cases.json".to_owned(),
+        "--artifacts".to_owned(),
+        "--jobs".to_owned(),
+    ])
+    .unwrap_err();
+    assert!(err.contains("--artifacts requires"), "{err}");
+
+    let err = parse_args(&[
+        "cases.json".to_owned(),
+        "--jobs".to_owned(),
+        "--format".to_owned(),
+    ])
+    .unwrap_err();
+    assert!(err.contains("--jobs requires"), "{err}");
+}

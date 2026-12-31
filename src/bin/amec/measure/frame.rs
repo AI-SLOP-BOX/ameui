@@ -425,9 +425,7 @@ pub(super) fn measure_frame(
                     .as_ref()
                     .map(|path| {
                         let path = measurement_output_path(path, viewport, scale, sample_ms);
-                        diff.image
-                            .save(&path)
-                            .map_err(|error| format!("{}: {error}", path.display()))?;
+                        ame_ui::testing::save_snapshot_png(&diff.image, &path)?;
                         Ok::<_, String>(path.display().to_string())
                     })
                     .transpose()?;
@@ -464,10 +462,7 @@ pub(super) fn measure_frame(
                     .as_ref()
                     .map(|path| {
                         let path = measurement_output_path(path, viewport, scale, sample_ms);
-                        masked
-                            .diff_image
-                            .save(&path)
-                            .map_err(|error| format!("{}: {error}", path.display()))?;
+                        ame_ui::testing::save_snapshot_png(&masked.diff_image, &path)?;
                         Ok::<_, String>(path.display().to_string())
                     })
                     .transpose()?;

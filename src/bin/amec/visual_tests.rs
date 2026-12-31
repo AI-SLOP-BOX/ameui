@@ -10,6 +10,27 @@ use serde_json::json;
 use crate::{snapshot, visual};
 
 #[test]
+fn visual_parser_rejects_flag_value_swallowing() {
+    let err = visual::parse_visual_args(
+        ["--output", "--ignore-alpha", "baseline.png", "actual.png"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+    )
+    .unwrap_err();
+    assert!(err.contains("--output requires"), "{err}");
+
+    let err = visual::parse_visual_args(
+        ["--diff-image", "--output", "baseline.png", "actual.png"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+    )
+    .unwrap_err();
+    assert!(err.contains("--diff-image requires"), "{err}");
+}
+
+#[test]
 fn visual_parser_accepts_expected_args() {
     let args = visual::parse_visual_args(
         [

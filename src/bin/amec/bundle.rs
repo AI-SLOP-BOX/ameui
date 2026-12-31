@@ -54,12 +54,12 @@ pub fn run(source_path: &str, out_dir: &str) -> Result<(), String> {
     let manifest_text =
         serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
     let manifest_dest = out.join("manifest.json");
-    fs::write(&manifest_dest, format!("{manifest_text}\n"))
+    atomic_write(&manifest_dest, format!("{manifest_text}\n").as_bytes())
         .map_err(|error| format!("{}: {error}", manifest_dest.display()))?;
 
     // 3. One-line run instruction.
     let readme_dest = out.join("README.txt");
-    fs::write(&readme_dest, "Run with: amec run app.ame\n")
+    atomic_write(&readme_dest, b"Run with: amec run app.ame\n")
         .map_err(|error| format!("{}: {error}", readme_dest.display()))?;
 
     eprintln!("wrote bundle to {}", out.display());
@@ -244,6 +244,40 @@ mod tests {
         assert!(out.join("parts/sub.ame").is_file());
         assert!(out.join("manifest.json").is_file());
         assert!(!has_temp_artifact(&out));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bundle_refuses_symlink_manifest_destination() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_bundle_manifest_symlink_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let src = dir.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(
+            src.join("main.ame"),
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  view { Text(\"ok\") }\n}\n",
+        )
+        .unwrap();
+        let out = dir.join("out");
+        fs::create_dir_all(&out).unwrap();
+        let real = dir.join("real.json");
+        fs::write(&real, b"keep").unwrap();
+        let link = out.join("manifest.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let err = run(
+            src.join("main.ame").to_str().unwrap(),
+            out.to_str().unwrap(),
+        )
+        .unwrap_err();
+
+        assert!(err.contains("manifest.json"), "{err}");
+        assert_eq!(fs::read(&real).unwrap(), b"keep");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
         let _ = fs::remove_dir_all(&dir);
     }
 
