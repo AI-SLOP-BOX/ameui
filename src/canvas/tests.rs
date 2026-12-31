@@ -28,6 +28,19 @@ fn singular_object_transform_has_no_inverse() {
 }
 
 #[test]
+fn inverse_of_tiny_uniform_scale_stays_finite_and_exact() {
+    let scale = 1.0e-157_f64;
+    let transform = Transform2D::from_scale(scale, scale);
+    let inverse = transform
+        .inverse()
+        .expect("a small invertible scale must have an inverse");
+    let point = Point2::new(3.0, -4.0);
+    let restored = inverse.transform_point(transform.transform_point(point));
+    close(restored.x, point.x);
+    close(restored.y, point.y);
+}
+
+#[test]
 fn object_transform_around_pivot_keeps_anchor_fixed() {
     let pivot = Point2::new(24.0, -17.0);
     let transform = Transform2D::around(

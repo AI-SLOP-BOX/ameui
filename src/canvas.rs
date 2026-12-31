@@ -129,14 +129,16 @@ impl Transform2D {
     pub fn inverse(self) -> Option<Self> {
         let [a, b, c, d, tx, ty] = self.coefficients;
         let determinant = a * d - b * c;
-        if !determinant.is_finite() || determinant.abs() <= f64::MIN_POSITIVE {
+        if !determinant.is_finite() || determinant == 0.0 {
             return None;
         }
-        let inverse_determinant = 1.0 / determinant;
-        let ia = finite_mul(d, inverse_determinant);
-        let ib = finite_mul(-b, inverse_determinant);
-        let ic = finite_mul(-c, inverse_determinant);
-        let id = finite_mul(a, inverse_determinant);
+        let ia = d / determinant;
+        let ib = -b / determinant;
+        let ic = -c / determinant;
+        let id = a / determinant;
+        if ![ia, ib, ic, id].iter().all(|value| value.is_finite()) {
+            return None;
+        }
         Some(Self {
             coefficients: [
                 ia,
