@@ -545,3 +545,176 @@ app BothSelect {
         "got: {both_err}"
     );
 }
+
+#[test]
+fn parent_binding_update_bumps_descendant_generations_and_refreshes_arena() {
+    let source = r#"
+app NestedGenerationApp {
+  window { title: "Nested Gen" size: 320, 200 min_size: 200, 120 }
+  record Name { first: String; last: String }
+  record Profile { name: Name; age: Int }
+  bind profile: Profile = { name: { first: "A", last: "Z" }, age: 10 };
+  view { Text("{profile.name.first}") }
+}
+"#;
+    let mut runtime = compile("nested_generation.ame", source).expect("compiles");
+    let before_first = *runtime
+        .binding_generations()
+        .get("profile.name.first")
+        .unwrap_or(&0);
+    let before_name = *runtime
+        .binding_generations()
+        .get("profile.name")
+        .unwrap_or(&0);
+    let resolved = runtime
+        .resolve_state_path(&crate::retained_tree::StatePath::from_dotted(
+            "profile.name.first",
+        ))
+        .expect("nested state path resolves through its root binding");
+    let first_handle = runtime
+        .binding_handle("profile.name.first")
+        .expect("nested binding handle");
+    assert_eq!(first_handle, resolved);
+    assert_eq!(
+        runtime.get_binding_by_handle(first_handle),
+        Some(&crate::lang::Value::String("A".to_owned()))
+    );
+
+    let next_name = crate::lang::Value::Record(std::collections::BTreeMap::from([
+        (
+            "first".to_owned(),
+            crate::lang::Value::String("B".to_owned()),
+        ),
+        (
+            "last".to_owned(),
+            crate::lang::Value::String("Z".to_owned()),
+        ),
+    ]));
+    runtime
+        .set_binding("profile.name", next_name)
+        .expect("nested record binding accepts the replacement");
+
+    assert!(
+        *runtime
+            .binding_generations()
+            .get("profile.name.first")
+            .unwrap_or(&0)
+            > before_first,
+        "changing a parent record must bump descendant generations"
+    );
+    assert!(
+        *runtime
+            .binding_generations()
+            .get("profile.name")
+            .unwrap_or(&0)
+            > before_name
+    );
+    assert_eq!(
+        runtime.get_binding_by_handle(first_handle),
+        Some(&crate::lang::Value::String("B".to_owned())),
+        "descendant binding arena handles must refresh after a parent update"
+    );
+
+    let root_handle = runtime.binding_handle("profile").expect("root handle");
+    let before_first_again = *runtime
+        .binding_generations()
+        .get("profile.name.first")
+        .unwrap_or(&0);
+    runtime
+        .set_binding(
+            "profile",
+            crate::lang::Value::Record(std::collections::BTreeMap::from([
+                (
+                    "name".to_owned(),
+                    crate::lang::Value::Record(std::collections::BTreeMap::from([
+                        (
+                            "first".to_owned(),
+                            crate::lang::Value::String("C".to_owned()),
+                        ),
+                        (
+                            "last".to_owned(),
+                            crate::lang::Value::String("Z".to_owned()),
+                        ),
+                    ])),
+                ),
+                ("age".to_owned(), crate::lang::Value::Int(11)),
+            ])),
+        )
+        .expect("root record binding accepts the replacement");
+    assert!(
+        *runtime
+            .binding_generations()
+            .get("profile.name.first")
+            .unwrap_or(&0)
+            > before_first_again
+    );
+    assert_eq!(
+        runtime.get_binding_by_handle(first_handle),
+        Some(&crate::lang::Value::String("C".to_owned()))
+    );
+    assert_eq!(
+        runtime.get_binding_by_handle(root_handle),
+        runtime.binding("profile"),
+        "root arena handle stays in sync with state"
+    );
+}
+
+#[test]
+fn nested_component_calls_hit_the_component_memo() {
+    let source = r#"
+app NestedMemoApp {
+  window { title: "Nested Memo" size: 320, 200 min_size: 200, 120 }
+  bind tick: Int = 0;
+  bind label: String = "stable";
+  component Inner() { Text("{label}") }
+  component Outer() {
+    VStack(spacing: 4) {
+      Inner()
+      Text("tick {tick}")
+    }
+  }
+  view { Outer() }
+}
+"#;
+    let mut runtime = compile("nested_memo.ame", source).expect("compiles");
+    runtime.view_tree().expect("first build");
+    let hits_before = runtime.component_memo_hits.get();
+    runtime
+        .set_binding("tick", crate::lang::Value::Int(1))
+        .expect("tick accepts Int");
+    runtime.view_tree().expect("rebuild");
+    assert!(
+        runtime.component_memo_hits.get() > hits_before,
+        "inner component memo must stay reusable across outer rebuilds"
+    );
+}
+
+#[test]
+fn component_memo_is_used_inside_list_rows() {
+    let source = r#"
+app ListMemoApp {
+  window { title: "List Memo" size: 320, 200 min_size: 200, 120 }
+  bind tick: Int = 0;
+  record Row { id: Int; label: String }
+  bind rows: List<Row> = [{ id: 1, label: "alpha" }, { id: 2, label: "beta" }];
+  component RowLabel(text: String) { Text("{text}") }
+  view {
+    VStack(spacing: 4) {
+      ForEach(rows, row, key: id) { RowLabel(text: row.label) }
+      Text("tick {tick}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("list_memo.ame", source).expect("compiles");
+    runtime.view_tree().expect("first build");
+    let hits_before = runtime.component_memo_hits.get();
+    runtime
+        .set_binding("tick", crate::lang::Value::Int(1))
+        .expect("tick accepts Int");
+    runtime.view_tree().expect("rebuild");
+    assert!(
+        runtime.component_memo_hits.get() > hits_before,
+        "component calls inside ForEach rows must share the memo"
+    );
+}

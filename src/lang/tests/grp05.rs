@@ -501,6 +501,33 @@ fn shortcut_bindings_export_import_round_trip_through_preferences() {
 }
 
 #[test]
+fn shortcut_import_rejects_non_string_binding_without_partial_edits() {
+    let source = include_str!("../../../examples/shortcut_editor.ame");
+    let mut runtime = compile("shortcut_editor_type.ame", source).expect("compiles");
+    runtime
+        .binding_types
+        .insert("open_shortcut".to_owned(), AmeType::Int);
+    let error = runtime
+        .import_shortcut_bindings(
+            r#"{"version":1,"bindings":{"save_shortcut":"Primary+Shift+S","open_shortcut":"Primary+E"}}"#,
+        )
+        .expect_err("non-String shortcut binding must be rejected");
+    assert!(
+        error.message.contains("must be a String binding"),
+        "got: {error}"
+    );
+    assert_eq!(
+        runtime.state("save_shortcut").cloned(),
+        Some(Value::String("Primary+S".to_owned())),
+        "rejected import must not apply earlier rows"
+    );
+    assert_eq!(
+        runtime.state("open_shortcut").cloned(),
+        Some(Value::String("Primary+O".to_owned()))
+    );
+}
+
+#[test]
 fn branch_virtual_list_uses_the_matching_range() {
     let source = r#"
 "#;
