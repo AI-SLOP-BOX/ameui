@@ -57,8 +57,10 @@ impl HttpImageRequest {
     /// first URL was validated against. [`fetch_http_image`] evaluates each
     /// hop itself.
     ///
-    /// `-q` disables local `.curlrc` overrides and must come first; `--`
-    /// terminates options so a hostile URL can never be parsed as a flag.
+    /// `-q` disables local `.curlrc` overrides and must come first; `-g`
+    /// disables URL globbing so `{a,b}` or `[1-2]` in a URL cannot expand into
+    /// extra requests; `--` terminates options so a hostile URL can never be
+    /// parsed as a flag.
     pub fn curl_args(&self) -> Vec<String> {
         // curl rejects `--max-time` values that overflow its millisecond
         // parser, so absurd host timeouts are clamped here while the caller's
@@ -67,6 +69,7 @@ impl HttpImageRequest {
         let timeout_secs = format!("{:.3}", timeout_ms as f64 / 1000.0);
         vec![
             "-q".into(),
+            "-g".into(),
             "-sS".into(),
             "--fail".into(),
             "--max-time".into(),
@@ -597,6 +600,9 @@ mod tests {
         assert!(args.windows(2).any(|w| w == ["--max-time", "1.500"]));
         assert!(args.contains(&"--fail".to_owned()));
         assert_eq!(args.first().map(String::as_str), Some("-q"));
+        // URL globbing must be disabled so `{a,b}` / `[1-2]` cannot expand
+        // one validated URL into extra curl requests.
+        assert!(args.contains(&"-g".to_owned()));
         assert!(args.windows(2).any(|w| w == ["--proto", "=http,https"]));
         // Redirects are followed and validated in Rust, never by curl's -L.
         assert!(!args.iter().any(|arg| arg == "-L" || arg == "--location"));

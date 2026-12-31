@@ -314,6 +314,16 @@ mod tests {
     }
 
     #[test]
+    fn animated_gif_accepts_uppercase_mime_in_data_uri() {
+        let source = gif_uri_two_frames().replacen("data:image/gif;", "data:image/GIF;", 1);
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&source, 1, 1, ImageFit::Fill)
+            .expect("uppercase GIF data URI decodes")
+            .expect("uppercase GIF is recognized as animated");
+        assert_eq!(frame.data.as_ref().len(), 4);
+    }
+
+    #[test]
     fn animated_apng_decodes_bounded_frames() {
         let source = apng_uri_two_frames();
         let frame = ImageDecoder::default()
