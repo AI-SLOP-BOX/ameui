@@ -37,22 +37,61 @@ public final class AmePushNotifications: NSObject, UNUserNotificationCenterDeleg
         UNUserNotificationCenter.current().delegate = self
     }
 
+    private final class PermissionProbe {
+        private let lock = NSLock()
+        private let completion = DispatchSemaphore(value: 0)
+        private var result: Int32 = 0
+        private var finished = false
+
+        func complete(_ code: Int32) {
+            lock.lock()
+            if !finished {
+                result = code
+                finished = true
+                lock.unlock()
+                completion.signal()
+            } else {
+                lock.unlock()
+            }
+        }
+
+        var value: Int32 {
+            lock.lock()
+            defer { lock.unlock() }
+            return result
+        }
+
+        var isFinished: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return finished
+        }
+
+        func wait(_ timeout: TimeInterval) {
+            if Thread.isMainThread {
+                let deadline = Date().addingTimeInterval(timeout)
+                while !isFinished && Date() < deadline {
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+                }
+            } else {
+                _ = completion.wait(timeout: .now() + timeout)
+            }
+        }
+    }
+
     /// Bridges the synchronous Rust call onto `UNUserNotificationCenter`.
     /// Returns 0 while the OS prompt is still pending (the callback later
     /// reports the final permission through `ame_push_report_permission`).
     public func requestPermissionSynchronously() -> Int32 {
         let center = UNUserNotificationCenter.current()
-        var finished = false
-        var result: Int32 = 0
+        let probe = PermissionProbe()
         center.getNotificationSettings { settings in
             switch settings.authorizationStatus {
             case .authorized, .provisional, .ephemeral:
-                result = 1
-                finished = true
+                probe.complete(1)
                 ame_push_report_permission(1)
             case .denied:
-                result = 2
-                finished = true
+                probe.complete(2)
                 ame_push_report_permission(2)
             default:
                 center.requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
@@ -64,14 +103,12 @@ public final class AmePushNotifications: NSObject, UNUserNotificationCenterDeleg
                         }
                     }
                 }
+                probe.complete(0)
             }
         }
-        // Give the settings callback a brief chance to complete synchronously.
-        let deadline = Date().addingTimeInterval(0.1)
-        while !finished && Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-        }
-        return result
+        // Give an already-resolved settings callback a brief chance to finish.
+        probe.wait(0.1)
+        return probe.value
     }
 
     public func didRegisterForRemoteNotifications(deviceToken: Data) {

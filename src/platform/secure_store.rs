@@ -421,14 +421,22 @@ impl SecureStore for AndroidKeystoreSecureStore {
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
         validate_secure_store_key(key)?;
         validate_secure_store_value(value)?;
-        let _ = keystore_call("set", Some(key), Some(value))?;
-        Ok(())
+        let error = keystore_call("set", Some(key), Some(value))?;
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(error)
+        }
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {
         validate_secure_store_key(key)?;
-        let _ = keystore_call("delete", Some(key), None)?;
-        Ok(())
+        let error = keystore_call("delete", Some(key), None)?;
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(error)
+        }
     }
 }
 
@@ -451,23 +459,39 @@ fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result
     let value = value.map(str::to_owned);
     let result =
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, jni::errors::Error> {
-            let class = env.find_class(ANDROID_KEYSTORE_BRIDGE_CLASS)?;
-            let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
-            let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
-            let returned = env
-                .call_static_method(
-                    &class,
-                    method,
-                    "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                    &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                )?
-                .l()?;
-            if returned.is_null() {
-                return Ok(String::new());
+            let outcome = (|| -> Result<String, jni::errors::Error> {
+                let class = env.find_class(ANDROID_KEYSTORE_BRIDGE_CLASS)?;
+                let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
+                let returned = if method == "delete" {
+                    env.call_static_method(
+                        &class,
+                        method,
+                        "(Ljava/lang/String;)Ljava/lang/String;",
+                        &[JValue::Object(&key_string)],
+                    )?
+                    .l()?
+                } else {
+                    let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
+                    env.call_static_method(
+                        &class,
+                        method,
+                        "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                    )?
+                    .l()?
+                };
+                if returned.is_null() {
+                    return Ok(String::new());
+                }
+                let java_string: &mut jni::objects::JString<'_> =
+                    unsafe { &mut *returned.cast_mut() };
+                let text = env.get_string(java_string)?.into();
+                Ok(text)
+            })();
+            if outcome.is_err() {
+                env.exception_clear();
             }
-            let java_string: &mut jni::objects::JString<'_> = unsafe { &mut *returned.cast_mut() };
-            let text = env.get_string(java_string)?.into();
-            Ok(text)
+            outcome
         });
     result.map_err(|_| "secure_store bridge call failed".to_string())
 }

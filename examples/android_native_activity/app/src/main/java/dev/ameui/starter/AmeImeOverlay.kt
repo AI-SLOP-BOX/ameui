@@ -125,9 +125,13 @@ class AmeImeOverlay(context: Context) : View(context) {
             System.loadLibrary("ame_android_starter")
         }
 
+        @JvmStatic
         external fun nativePreedit(text: String, cursorStart: Int, cursorEnd: Int)
+        @JvmStatic
         external fun nativeCommit(text: String)
+        @JvmStatic
         external fun nativeCancel()
+        @JvmStatic
         external fun nativeBackspace(count: Int)
     }
 }

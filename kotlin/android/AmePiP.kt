@@ -42,8 +42,10 @@ object AmePiP {
         return activity.enterPictureInPictureMode(builder.build())
     }
 
-    fun exit(activity: Activity): Boolean = activity.isInPictureInPictureMode &&
-        runCatching { activity.finishAndRemoveTask().let { true } }.getOrDefault(false)
+    fun exit(activity: Activity): Boolean {
+        if (!activity.isInPictureInPictureMode) return false
+        return runCatching { activity.moveTaskToBack(true) }.getOrDefault(false)
+    }
 
     /** Call from `Activity.onPictureInPictureModeChanged`. */
     fun onModeChanged(isInPip: Boolean) {

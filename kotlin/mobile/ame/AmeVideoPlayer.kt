@@ -19,6 +19,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
@@ -59,6 +60,10 @@ class AmeVideoPlayer(context: Context) {
     private var surface: AmeVideoSurfaceHandle? = null
     private var audioTracks: List<AmeMediaTrack> = emptyList()
     private var subtitleTracks: List<AmeMediaTrack> = emptyList()
+    private var audioOverrides: Map<String, Pair<TrackGroup, Int>> = emptyMap()
+    private var subtitleOverrides: Map<String, Pair<TrackGroup, Int>> = emptyMap()
+    private var volume: Float = 1f
+    private var muted: Boolean = false
 
     val player: ExoPlayer = ExoPlayer.Builder(context).build().also { exo ->
         exo.addListener(object : Player.Listener {
@@ -111,14 +116,16 @@ class AmeVideoPlayer(context: Context) {
     fun positionMs(): Long = player.currentPosition.coerceAtLeast(0)
     fun durationMs(): Long = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0
 
-    fun setVolume(volume: Float): Boolean {
-        if (!volume.isFinite() || volume !in 0f..1f) return false
-        player.volume = volume
+    fun setVolume(value: Float): Boolean {
+        if (!value.isFinite() || value !in 0f..1f) return false
+        volume = value
+        player.volume = if (muted) 0f else volume
         return true
     }
 
-    fun setMuted(muted: Boolean) {
-        player.volume = if (muted) 0f else player.volume
+    fun setMuted(value: Boolean) {
+        muted = value
+        player.volume = if (muted) 0f else volume
     }
 
     fun setPlaybackRate(rate: Float): Boolean {
@@ -135,13 +142,9 @@ class AmeVideoPlayer(context: Context) {
     fun subtitleTracks(): List<AmeMediaTrack> = subtitleTracks
 
     fun selectAudioTrack(id: String): Boolean {
-        val group = player.currentTracks.groups.firstOrNull { group ->
-            group.type == C.TRACK_TYPE_AUDIO && group.mediaTrackGroup.length > 0
-        } ?: return false
-        val index = id.removePrefix("audio-").toIntOrNull() ?: return false
-        if (index !in 0 until group.mediaTrackGroup.length) return false
+        val (group, index) = audioOverrides[id] ?: return false
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+            .setOverrideForType(TrackSelectionOverride(group, index))
             .build()
         return true
     }
@@ -153,14 +156,10 @@ class AmeVideoPlayer(context: Context) {
                 .build()
             return true
         }
-        val group = player.currentTracks.groups.firstOrNull { group ->
-            group.type == C.TRACK_TYPE_TEXT && group.mediaTrackGroup.length > 0
-        } ?: return false
-        val index = id.removePrefix("subtitle-").toIntOrNull() ?: return false
-        if (index !in 0 until group.mediaTrackGroup.length) return false
+        val (group, index) = subtitleOverrides[id] ?: return false
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+            .setOverrideForType(TrackSelectionOverride(group, index))
             .build()
         return true
     }
@@ -185,22 +184,38 @@ class AmeVideoPlayer(context: Context) {
     private fun refreshTracks(tracks: Tracks) {
         val audio = mutableListOf<AmeMediaTrack>()
         val subtitle = mutableListOf<AmeMediaTrack>()
-        tracks.groups.forEachIndexed { _, group ->
+        val nextAudio = mutableMapOf<String, Pair<TrackGroup, Int>>()
+        val nextSubtitle = mutableMapOf<String, Pair<TrackGroup, Int>>()
+        for (group in tracks.groups) {
             for (i in 0 until group.mediaTrackGroup.length) {
                 val format = group.mediaTrackGroup.getFormat(i)
-                val track = AmeMediaTrack(
-                    id = "",
-                    label = format.label ?: format.language ?: "Track $i",
-                    language = format.language,
-                    selected = group.isTrackSelected(i)
-                )
                 when (group.type) {
-                    C.TRACK_TYPE_AUDIO -> audio += track.copy(id = "audio-${audio.size}")
-                    C.TRACK_TYPE_TEXT -> subtitle += track.copy(id = "subtitle-${subtitle.size}")
+                    C.TRACK_TYPE_AUDIO -> {
+                        val id = "audio-${audio.size}"
+                        nextAudio[id] = group.mediaTrackGroup to i
+                        audio += AmeMediaTrack(
+                            id = id,
+                            label = format.label ?: format.language ?: "Track $i",
+                            language = format.language,
+                            selected = group.isTrackSelected(i)
+                        )
+                    }
+                    C.TRACK_TYPE_TEXT -> {
+                        val id = "subtitle-${subtitle.size}"
+                        nextSubtitle[id] = group.mediaTrackGroup to i
+                        subtitle += AmeMediaTrack(
+                            id = id,
+                            label = format.label ?: format.language ?: "Track $i",
+                            language = format.language,
+                            selected = group.isTrackSelected(i)
+                        )
+                    }
                 }
             }
         }
         audioTracks = audio
         subtitleTracks = subtitle
+        audioOverrides = nextAudio
+        subtitleOverrides = nextSubtitle
     }
 }

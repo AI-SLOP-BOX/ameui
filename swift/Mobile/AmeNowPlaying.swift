@@ -51,7 +51,19 @@ public final class AmeNowPlaying {
     ]
     private var activated = false
 
+    private func onMain(_ work: @escaping () -> Void) {
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
+    }
+
     public func activate() {
+        if !Thread.isMainThread {
+            onMain { [weak self] in self?.activate() }
+            return
+        }
         guard !activated else { return }
         activated = true
         let center = MPRemoteCommandCenter.shared()
@@ -91,6 +103,12 @@ public final class AmeNowPlaying {
     }
 
     public func setMetadata(title: String, artist: String?, album: String?, durationMs: Int64?) {
+        if !Thread.isMainThread {
+            onMain { [weak self] in
+                self?.setMetadata(title: title, artist: artist, album: album, durationMs: durationMs)
+            }
+            return
+        }
         info[MPMediaItemPropertyTitle] = title
         if let artist { info[MPMediaItemPropertyArtist] = artist } else { info.removeValue(forKey: MPMediaItemPropertyArtist) }
         if let album { info[MPMediaItemPropertyAlbumTitle] = album } else { info.removeValue(forKey: MPMediaItemPropertyAlbumTitle) }
@@ -103,6 +121,10 @@ public final class AmeNowPlaying {
     }
 
     public func setState(_ state: MPNowPlayingPlaybackState, positionMs: Int64?) {
+        if !Thread.isMainThread {
+            onMain { [weak self] in self?.setState(state, positionMs: positionMs) }
+            return
+        }
         if let positionMs {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(positionMs) / 1000.0
         }
