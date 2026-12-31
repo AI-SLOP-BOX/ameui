@@ -145,6 +145,10 @@ impl WidgetRenderer {
         if vy.is_finite() { vy } else { 0.0 }
     }
 
+    pub(crate) fn bottom_sheet_bounds(&self) -> &[BottomSheetPanelBounds] {
+        &self.bottom_sheet_bounds
+    }
+
     pub(crate) fn cancel_bottom_sheet_drag(&mut self) {
         let Some((identity, _, _)) = self.active_bottom_sheet.take() else {
             return;

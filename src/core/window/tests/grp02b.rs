@@ -636,3 +636,55 @@ fn accessibility_expand_collapse_and_custom_actions_dispatch_action_invoked() {
             if *target == label_id && action_id == "inspect_row"
     )));
 }
+
+#[test]
+fn secondary_text_capture_uses_accepts_text_input_for_palette_focus() {
+    struct PaletteShortcutApp;
+    impl App for PaletteShortcutApp {
+        fn view(&mut self) -> View {
+            View::CommandPalette(
+                crate::view::CommandPaletteView::new([
+                    crate::view::CommandEntry::new("cut", "Cut"),
+                    crate::view::CommandEntry::new("export", "Export"),
+                ])
+                .placeholder("Search"),
+            )
+        }
+        fn has_global_shortcuts(&self) -> bool {
+            true
+        }
+    }
+
+    let ctx = StateContext::default();
+    let vs = ctx.view_state_store();
+    let mut app = AmeApplication::new(PaletteShortcutApp, ctx, vs);
+    let built = app.app.view().build().unwrap();
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            Viewport {
+                width: 640,
+                height: 360,
+            },
+            &mut app.view_state,
+            &crate::Theme::dark(),
+            1.0,
+        )
+        .unwrap();
+    let palette_id = built.tree.root.id;
+    let (qx, qy) = app.widgets.palette_query_center(palette_id).unwrap();
+    app.widgets
+        .palette_pointer_down(&mut app.view_state, qx, qy);
+    assert!(app.widgets.palette_focused());
+    assert!(app.widgets.accepts_text_input());
+    assert!(
+        !crate::core::window::logical_events::text_input_is_captured(
+            false,
+            false,
+            app.widgets.accepts_text_input(),
+            true
+        ),
+        "a focused palette must keep receiving text input even with global shortcuts"
+    );
+}
