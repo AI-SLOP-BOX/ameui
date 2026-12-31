@@ -67,6 +67,32 @@ impl BatteryStatusBackend for NoopBatteryStatusBackend {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeBatteryStatusBackend;
 
+/// Maps a raw `UIDevice.batteryLevel` value (`-1.0` means unknown) to a fraction.
+#[allow(dead_code)]
+fn ios_battery_level(raw: f32) -> Option<f32> {
+    if raw.is_finite() && raw >= 0.0 {
+        Some(raw)
+    } else {
+        None
+    }
+}
+
+/// Maps a raw `UIDevice.batteryState` code (`2` charging, `3` full) to charging.
+#[allow(dead_code)]
+fn ios_battery_charging(state: i64) -> bool {
+    matches!(state, 2 | 3)
+}
+
+/// Maps `BatteryManager.BATTERY_PROPERTY_CAPACITY` (`0..=100`) to a fraction.
+#[allow(dead_code)]
+fn android_battery_level(capacity: i32) -> Option<f32> {
+    if (0..=100).contains(&capacity) {
+        Some(capacity as f32 / 100.0)
+    } else {
+        None
+    }
+}
+
 impl BatteryStatusBackend for NativeBatteryStatusBackend {
     fn battery_status(&self) -> Option<BatteryStatus> {
         #[cfg(target_os = "linux")]
@@ -95,11 +121,94 @@ impl BatteryStatusBackend for NativeBatteryStatusBackend {
             }
             None
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::MainThreadMarker;
+            use objc2_ui_kit::UIDevice;
+            let marker = MainThreadMarker::new()?;
+            let device = UIDevice::currentDevice(marker);
+            // SAFETY: battery monitoring is a main-thread UIDevice property.
+            unsafe {
+                device.setBatteryMonitoringEnabled(true);
+                let level = ios_battery_level(device.batteryLevel());
+                let charging = ios_battery_charging(device.batteryState().0);
+                Some(BatteryStatus { level, charging }.sanitized())
+            }
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_battery_status()
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
         {
             None
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_battery_status() -> Option<BatteryStatus> {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let app = crate::platform::android::android_app()?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Option<BatteryStatus>, JniErr> {
+            let result = (|| -> Result<Option<BatteryStatus>, JniErr> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let service = env.new_string("batterymanager")?;
+                let manager = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getSystemService"),
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&service)],
+                    )?
+                    .l()?;
+                if manager.is_null() {
+                    return Ok(None);
+                }
+                // BatteryManager.BATTERY_PROPERTY_CAPACITY == 4.
+                let capacity = env
+                    .call_method(
+                        &manager,
+                        jni_str!("getIntProperty"),
+                        jni_sig!("(I)I"),
+                        &[JValue::Int(4)],
+                    )?
+                    .i()?;
+                let charging = env
+                    .call_method(&manager, jni_str!("isCharging"), jni_sig!("()Z"), &[])?
+                    .z()?;
+                Ok(Some(
+                    BatteryStatus {
+                        level: android_battery_level(capacity),
+                        charging,
+                    }
+                    .sanitized(),
+                ))
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        },
+    )
+    .ok()
+    .flatten()
 }
 
 /// Queries battery status using the native platform backend.
@@ -172,5 +281,18 @@ mod tests {
             charging: true,
         };
         assert!(!charging_low.is_low(0.2));
+    }
+
+    #[test]
+    fn maps_raw_ios_and_android_battery_values() {
+        assert_eq!(ios_battery_level(-1.0), None);
+        assert_eq!(ios_battery_level(0.75), Some(0.75));
+        assert!(!ios_battery_charging(1));
+        assert!(ios_battery_charging(2));
+        assert!(ios_battery_charging(3));
+        assert_eq!(android_battery_level(-1), None);
+        assert_eq!(android_battery_level(101), None);
+        assert_eq!(android_battery_level(0), Some(0.0));
+        assert_eq!(android_battery_level(42), Some(0.42));
     }
 }

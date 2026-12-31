@@ -74,6 +74,105 @@ impl ScreenReaderBackend for NoopScreenReaderBackend {
     }
 }
 
+/// Native screen-reader backend.
+///
+/// - iOS: queries `UIAccessibilityIsVoiceOverRunning()`.
+/// - Android: queries `AccessibilityManager.isEnabled()` and
+///   `isTouchExplorationEnabled()` via JNI.
+/// - Other platforms: reports [`ScreenReaderState::Unknown`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeScreenReaderBackend;
+
+/// Maps Android `AccessibilityManager` flags to a screen-reader state.
+#[allow(dead_code)]
+fn android_accessibility_state(enabled: bool, touch_exploration: bool) -> ScreenReaderState {
+    ScreenReaderState::from_bool(enabled && touch_exploration)
+}
+
+impl ScreenReaderBackend for NativeScreenReaderBackend {
+    fn state(&self) -> ScreenReaderState {
+        #[cfg(target_os = "ios")]
+        {
+            // SAFETY: UIAccessibilityIsVoiceOverRunning is a thread-safe
+            // UIKit accessibility query with no preconditions.
+            let active = unsafe { objc2_ui_kit::UIAccessibilityIsVoiceOverRunning() };
+            ScreenReaderState::from_bool(active)
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_screen_reader_state().unwrap_or(ScreenReaderState::Unknown)
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            ScreenReaderState::Unknown
+        }
+    }
+}
+
+/// Returns `true` when the native platform reports an active screen reader.
+#[must_use]
+pub fn is_native_screen_reader_active() -> bool {
+    NativeScreenReaderBackend.is_screen_reader_active()
+}
+
+#[cfg(target_os = "android")]
+fn android_screen_reader_state() -> Option<ScreenReaderState> {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let app = crate::platform::android::android_app()?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Option<ScreenReaderState>, JniErr> {
+            let result = (|| -> Result<Option<ScreenReaderState>, JniErr> {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let service = env.new_string("accessibility")?;
+                let manager = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getSystemService"),
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&service)],
+                    )?
+                    .l()?;
+                if manager.is_null() {
+                    return Ok(None);
+                }
+                let enabled = env
+                    .call_method(&manager, jni_str!("isEnabled"), jni_sig!("()Z"), &[])?
+                    .z()?;
+                let touch = env
+                    .call_method(
+                        &manager,
+                        jni_str!("isTouchExplorationEnabled"),
+                        jni_sig!("()Z"),
+                        &[],
+                    )?
+                    .z()?;
+                Ok(Some(android_accessibility_state(enabled, touch)))
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        },
+    )
+    .ok()
+    .flatten()
+}
+
 /// Queries whether a screen reader is currently active via `backend`.
 #[must_use]
 pub fn is_screen_reader_active(backend: &dyn ScreenReaderBackend) -> bool {
@@ -177,5 +276,25 @@ mod tests {
             .expect("expected active event");
         assert!(ev.is_active());
         assert_eq!(tracker.poll(&FixedBackend(ScreenReaderState::Active)), None);
+    }
+
+    #[test]
+    fn maps_android_accessibility_flags_and_native_backend_fallback() {
+        assert_eq!(
+            android_accessibility_state(true, true),
+            ScreenReaderState::Active
+        );
+        assert_eq!(
+            android_accessibility_state(true, false),
+            ScreenReaderState::Inactive
+        );
+        assert_eq!(
+            android_accessibility_state(false, true),
+            ScreenReaderState::Inactive
+        );
+        let state = NativeScreenReaderBackend.state();
+        assert_eq!(is_native_screen_reader_active(), state.is_active());
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        assert_eq!(state, ScreenReaderState::Unknown);
     }
 }
