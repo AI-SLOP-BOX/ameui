@@ -2,6 +2,42 @@
 //!
 //! Provides a key-value snapshot store contract (App Group `UserDefaults` /
 //! Android `SharedPreferences`) and timeline reload trigger.
+//!
+//! Reference adapters: `swift/Mobile/AmeHomeWidget.swift` (App Group
+//! `UserDefaults` + `WidgetCenter.reloadTimelines`) and
+//! `kotlin/android/AmeHomeWidget.kt` (`SharedPreferences` +
+//! `AppWidgetManager.ACTION_APPWIDGET_UPDATE`).
+
+/// Maximum snapshot key length in bytes.
+pub const MAX_HOME_WIDGET_KEY_BYTES: usize = 128;
+
+/// Maximum snapshot value length in bytes.
+pub const MAX_HOME_WIDGET_VALUE_BYTES: usize = 64 * 1024;
+
+/// Validates a home-widget snapshot key.
+pub fn validate_home_widget_key(key: &str) -> Result<(), HomeWidgetError> {
+    if key.is_empty() || key.len() > MAX_HOME_WIDGET_KEY_BYTES {
+        return Err(HomeWidgetError::Backend(
+            "home widget key must be 1..=128 bytes".to_string(),
+        ));
+    }
+    if key.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(HomeWidgetError::Backend(
+            "home widget key must not contain whitespace or control characters".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Validates a home-widget snapshot value.
+pub fn validate_home_widget_value(value: &str) -> Result<(), HomeWidgetError> {
+    if value.len() > MAX_HOME_WIDGET_VALUE_BYTES {
+        return Err(HomeWidgetError::Backend(
+            "home widget value exceeds 64 KiB".to_string(),
+        ));
+    }
+    Ok(())
+}
 
 /// Errors returned by a home-screen widget data bridge.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,5 +255,20 @@ mod host_callback_tests {
         assert_eq!(native.set_value("k", "v"), Ok(()));
         assert!(native.get_value("k").unwrap_err().is_unsupported());
         register_host_home_widget_bridge(None);
+    }
+}
+
+#[cfg(test)]
+mod validation_tests {
+    use super::*;
+
+    #[test]
+    fn validates_widget_snapshot_keys_and_values() {
+        assert!(validate_home_widget_key("headline").is_ok());
+        assert!(validate_home_widget_key("").is_err());
+        assert!(validate_home_widget_key("bad key").is_err());
+        assert!(validate_home_widget_key(&"k".repeat(MAX_HOME_WIDGET_KEY_BYTES + 1)).is_err());
+        assert!(validate_home_widget_value("ok").is_ok());
+        assert!(validate_home_widget_value(&"v".repeat(MAX_HOME_WIDGET_VALUE_BYTES + 1)).is_err());
     }
 }

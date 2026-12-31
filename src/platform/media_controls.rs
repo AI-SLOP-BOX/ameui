@@ -275,6 +275,380 @@ pub fn native_media_controls_backend() -> HostMediaControlsBackend {
     HostMediaControlsBackend::new()
 }
 
+static NATIVE_MEDIA_SESSION: std::sync::OnceLock<HostMediaControlsBackend> =
+    std::sync::OnceLock::new();
+
+/// Returns the process-wide native media session state.
+pub fn native_media_session() -> &'static HostMediaControlsBackend {
+    NATIVE_MEDIA_SESSION.get_or_init(HostMediaControlsBackend::new)
+}
+
+/// Encodes a [`MediaCommand`] as a stable integer for the C-ABI / JNI bridge.
+#[must_use]
+pub const fn media_command_to_code(command: MediaCommand) -> i32 {
+    match command {
+        MediaCommand::Play => 1,
+        MediaCommand::Pause => 2,
+        MediaCommand::TogglePlayPause => 3,
+        MediaCommand::Next => 4,
+        MediaCommand::Previous => 5,
+        MediaCommand::SeekToMs(ms) => {
+            // Seek commands are encoded as `1000 + ms` by the bridge helpers.
+            let _ = ms;
+            6
+        }
+    }
+}
+
+/// Decodes a transport command code produced by the native Swift/Kotlin bridge.
+#[must_use]
+pub const fn media_command_from_code(code: i32, seek_ms: i64) -> Option<MediaCommand> {
+    match code {
+        1 => Some(MediaCommand::Play),
+        2 => Some(MediaCommand::Pause),
+        3 => Some(MediaCommand::TogglePlayPause),
+        4 => Some(MediaCommand::Next),
+        5 => Some(MediaCommand::Previous),
+        6 if seek_ms >= 0 => Some(MediaCommand::SeekToMs(seek_ms as u64)),
+        _ => None,
+    }
+}
+
+/// Pushes a remote transport command received by the native media session.
+pub fn push_media_command(command: MediaCommand) {
+    native_media_session().push_command(command);
+}
+
+/// Native media controls backend selected for mobile hosts.
+///
+/// - iOS: forwards published metadata/state to the Swift `MPNowPlayingInfoCenter`
+///   adapter (`swift/Mobile/AmeNowPlaying.swift`) and queues remote commands
+///   coming back from `MPRemoteCommandCenter`.
+/// - Android: publishes metadata and playback state to a platform `MediaSession`
+///   through JNI and queues commands forwarded by the host adapter.
+/// - Other targets: keeps the in-process queue only.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeMediaControlsBackend;
+
+impl MediaControlsBackend for NativeMediaControlsBackend {
+    fn set_metadata(&self, metadata: &MediaMetadata) {
+        native_media_session().set_metadata(metadata);
+        publish_native_metadata(metadata);
+    }
+
+    fn set_playback_state(&self, state: MediaPlaybackState, position_ms: Option<u64>) {
+        native_media_session().set_playback_state(state, position_ms);
+        publish_native_playback(state, position_ms);
+    }
+
+    fn poll_command(&self) -> Option<MediaCommand> {
+        native_media_session().poll_command()
+    }
+}
+
+fn publish_native_metadata(metadata: &MediaMetadata) {
+    #[cfg(target_os = "ios")]
+    {
+        ios_now_playing_apply(metadata);
+    }
+    #[cfg(target_os = "android")]
+    {
+        android_publish_metadata(metadata);
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = metadata;
+    }
+}
+
+fn publish_native_playback(state: MediaPlaybackState, position_ms: Option<u64>) {
+    #[cfg(target_os = "ios")]
+    {
+        let metadata = native_media_session().last_metadata();
+        let _ = metadata;
+        let raw = match state {
+            MediaPlaybackState::Stopped => 0,
+            MediaPlaybackState::Playing => 1,
+            MediaPlaybackState::Paused => 2,
+        };
+        // SAFETY: implemented by the Swift Now Playing helper.
+        unsafe {
+            ame_ios_now_playing_set_state(raw, position_ms.map(|v| v as i64).unwrap_or(-1));
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        android_publish_playback(state, position_ms);
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let _ = (state, position_ms);
+    }
+}
+
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    fn ame_ios_now_playing_set_metadata(
+        title: *const std::os::raw::c_char,
+        artist: *const std::os::raw::c_char,
+        album: *const std::os::raw::c_char,
+        duration_ms: i64,
+    );
+    fn ame_ios_now_playing_set_state(state: i32, position_ms: i64);
+}
+
+#[cfg(target_os = "ios")]
+fn ios_now_playing_apply(metadata: &MediaMetadata) {
+    let c_title = std::ffi::CString::new(metadata.title.as_str()).unwrap_or_default();
+    let c_artist = metadata
+        .artist
+        .as_deref()
+        .and_then(|v| std::ffi::CString::new(v).ok());
+    let c_album = metadata
+        .album
+        .as_deref()
+        .and_then(|v| std::ffi::CString::new(v).ok());
+    // SAFETY: all pointers are valid for the duration of the call.
+    unsafe {
+        ame_ios_now_playing_set_metadata(
+            c_title.as_ptr(),
+            c_artist.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+            c_album.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+            metadata.duration_ms.map(|v| v as i64).unwrap_or(-1),
+        );
+    }
+}
+
+#[cfg(target_os = "android")]
+static ANDROID_MEDIA_SESSION: std::sync::OnceLock<
+    std::sync::Mutex<Option<jni::objects::GlobalRef>>,
+> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+fn android_media_session(env: &mut jni::Env<'_>) -> Option<jni::objects::GlobalRef> {
+    use jni::jni_str;
+    use jni::objects::{JObject, JValue};
+
+    let slot = ANDROID_MEDIA_SESSION.get_or_init(|| std::sync::Mutex::new(None));
+    if let Some(existing) = slot.lock().ok().and_then(|g| g.clone()) {
+        return Some(existing);
+    }
+    let app = crate::platform::android::android_app()?;
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if act_ptr.is_null() {
+        return None;
+    }
+    let activity = unsafe { JObject::from_raw(&*env, act_ptr) };
+    let session = env
+        .new_object(
+            jni_str!("android/media/session/MediaSession"),
+            jni_str!("(Landroid/content/Context;Ljava/lang/String;)V"),
+            &[
+                JValue::Object(&activity),
+                JValue::Object(&env.new_string("ame-ui").ok()?),
+            ],
+        )
+        .ok()?;
+    if session.is_null() {
+        return None;
+    }
+    let _ = env.call_method(
+        &session,
+        jni_str!("setActive"),
+        jni_str!("(Z)V"),
+        &[JValue::Bool(1)],
+    );
+    let global = env.new_global_ref(&session).ok()?;
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(global.clone());
+    }
+    Some(global)
+}
+
+#[cfg(target_os = "android")]
+fn android_publish_metadata(metadata: &MediaMetadata) {
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+
+    let Some(app) = crate::platform::android::android_app() else {
+        return;
+    };
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    let title = metadata.title.clone();
+    let artist = metadata.artist.clone().unwrap_or_default();
+    let album = metadata.album.clone().unwrap_or_default();
+    let duration_ms = metadata.duration_ms.map(|v| v as i64).unwrap_or(-1);
+    let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+        let result = (|| -> Result<(), JniErr> {
+            let _activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let Some(session) = android_media_session(env) else {
+                return Ok(());
+            };
+            let builder = env.new_object(
+                jni_str!("android/media/MediaMetadata$Builder"),
+                jni_sig!("()V"),
+                &[],
+            )?;
+            let title = env.new_string(title)?;
+            env.call_method(
+                &builder,
+                jni_str!("putString"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
+                &[
+                    JValue::Object(&env.new_string("android.media.metadata.TITLE")?),
+                    JValue::Object(&title),
+                ],
+            )?;
+            if !artist.is_empty() {
+                env.call_method(
+                    &builder,
+                    jni_str!("putString"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
+                    &[
+                        JValue::Object(&env.new_string("android.media.metadata.ARTIST")?),
+                        JValue::Object(&env.new_string(artist)?),
+                    ],
+                )?;
+            }
+            if !album.is_empty() {
+                env.call_method(
+                    &builder,
+                    jni_str!("putString"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
+                    &[
+                        JValue::Object(&env.new_string("android.media.metadata.ALBUM")?),
+                        JValue::Object(&env.new_string(album)?),
+                    ],
+                )?;
+            }
+            if duration_ms >= 0 {
+                env.call_method(
+                    &builder,
+                    jni_str!("putLong"),
+                    jni_sig!("(Ljava/lang/String;J)Landroid/media/MediaMetadata$Builder;"),
+                    &[
+                        JValue::Object(&env.new_string("android.media.metadata.DURATION")?),
+                        JValue::Long(duration_ms),
+                    ],
+                )?;
+            }
+            let built = env.call_method(&builder, jni_str!("build"), jni_sig!("()Landroid/media/MediaMetadata;"), &[])?.l()?;
+            env.call_method(
+                &session,
+                jni_str!("setMetadata"),
+                jni_sig!("(Landroid/media/MediaMetadata;)V"),
+                &[JValue::Object(&built)],
+            )?;
+            Ok(())
+        })();
+        let _ = env.exception_clear();
+        result
+    });
+}
+
+#[cfg(target_os = "android")]
+fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>) {
+    use jni::objects::JValue;
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+
+    let Some(app) = crate::platform::android::android_app() else {
+        return;
+    };
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    if vm_ptr.is_null() {
+        return;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    struct JniErr;
+    impl From<jni::errors::Error> for JniErr {
+        fn from(_: jni::errors::Error) -> Self {
+            Self
+        }
+    }
+    // android.media.session.PlaybackState constants:
+    // STATE_PLAYING = 3, STATE_PAUSED = 2, STATE_STOPPED = 1.
+    let jni_state: i64 = match state {
+        MediaPlaybackState::Playing => 3,
+        MediaPlaybackState::Paused => 2,
+        MediaPlaybackState::Stopped => 1,
+    };
+    let position = position_ms.map(|v| v as i64).unwrap_or(-1);
+    let actions: i64 = 0x0000_0001 | 0x0000_0002 | 0x0000_0010 | 0x0000_0020 | 0x0000_0100;
+    let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+        let result = (|| -> Result<(), JniErr> {
+            let Some(session) = android_media_session(env) else {
+                return Ok(());
+            };
+            let builder = env.new_object(
+                jni_str!("android/media/session/PlaybackState$Builder"),
+                jni_sig!("()V"),
+                &[],
+            )?;
+            env.call_method(
+                &builder,
+                jni_str!("setState"),
+                jni_sig!("(IJJF)Landroid/media/session/PlaybackState$Builder;"),
+                &[
+                    JValue::Long(jni_state),
+                    JValue::Long(position.max(0)),
+                    JValue::Float(if state.is_playing() { 1.0 } else { 0.0 }),
+                ],
+            )?;
+            env.call_method(
+                &builder,
+                jni_str!("setActions"),
+                jni_sig!("(J)Landroid/media/session/PlaybackState$Builder;"),
+                &[JValue::Long(actions)],
+            )?;
+            let built = env
+                .call_method(
+                    &builder,
+                    jni_str!("build"),
+                    jni_sig!("()Landroid/media/session/PlaybackState;"),
+                    &[],
+                )?
+                .l()?;
+            env.call_method(
+                &session,
+                jni_str!("setPlaybackState"),
+                jni_sig!("(Landroid/media/session/PlaybackState;)V"),
+                &[JValue::Object(&built)],
+            )?;
+            Ok(())
+        })();
+        let _ = env.exception_clear();
+        result
+    });
+}
+
+/// C-ABI bridge used by native adapters to queue a remote transport command.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_media_controls_push_command(code: i32, seek_ms: i64) {
+    if let Some(command) = media_command_from_code(code, seek_ms) {
+        push_media_command(command);
+    }
+}
+
+/// C-ABI bridge used by native adapters to pop the next queued command code.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_media_controls_poll_command() -> i32 {
+    native_media_session()
+        .poll_command()
+        .map_or(0, media_command_to_code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,5 +735,55 @@ mod tests {
         noop.set_metadata(&meta);
         noop.set_playback_state(MediaPlaybackState::Stopped, None);
         assert_eq!(noop.poll_command(), None);
+    }
+}
+
+#[cfg(test)]
+mod native_backend_tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn native_backend_publishes_and_queues_commands() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        while native_media_session().poll_command().is_some() {}
+        let backend = NativeMediaControlsBackend;
+        let meta = MediaMetadata {
+            title: "Song".into(),
+            artist: Some("Artist".into()),
+            album: Some("Album".into()),
+            duration_ms: Some(120_000),
+            artwork_url: None,
+        };
+        backend.set_metadata(&meta);
+        assert_eq!(native_media_session().last_metadata(), meta);
+        backend.set_playback_state(MediaPlaybackState::Playing, Some(1_000));
+        assert_eq!(
+            native_media_session().last_playback(),
+            (MediaPlaybackState::Playing, Some(1_000))
+        );
+        push_media_command(MediaCommand::Next);
+        assert_eq!(backend.poll_command(), Some(MediaCommand::Next));
+        assert_eq!(backend.poll_command(), None);
+    }
+
+    #[test]
+    fn command_codes_roundtrip() {
+        assert_eq!(media_command_from_code(1, -1), Some(MediaCommand::Play));
+        assert_eq!(
+            media_command_from_code(3, -1),
+            Some(MediaCommand::TogglePlayPause)
+        );
+        assert_eq!(media_command_from_code(4, -1), Some(MediaCommand::Next));
+        assert_eq!(media_command_from_code(5, -1), Some(MediaCommand::Previous));
+        assert_eq!(
+            media_command_from_code(6, 42),
+            Some(MediaCommand::SeekToMs(42))
+        );
+        assert_eq!(media_command_from_code(6, -1), None);
+        assert_eq!(media_command_from_code(99, 0), None);
+        assert_eq!(media_command_to_code(MediaCommand::Pause), 2);
     }
 }
