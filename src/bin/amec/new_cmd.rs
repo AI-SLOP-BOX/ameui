@@ -72,6 +72,9 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     if !android && !ios && !web {
         return Err("choose a target with `--android`, `--ios`, or `--web`".to_owned());
     }
+    if !android && !capabilities.is_empty() {
+        return Err("--capability is only supported for --android projects".to_owned());
+    }
     if let Some(package) = &package_override
         && !valid_package_id(package)
     {
@@ -392,6 +395,18 @@ mod tests {
         for bad in ["", "1.0\"", "1.0\\", "1.0<", "1.0\n"] {
             assert!(!valid_version_name(bad), "version should reject {bad:?}");
         }
+    }
+
+    #[test]
+    fn new_project_rejects_capabilities_for_non_android_targets() {
+        let err = super::new_project(vec![
+            "demo".to_owned(),
+            "--web".to_owned(),
+            "--capability".to_owned(),
+            "camera".to_owned(),
+        ])
+        .unwrap_err();
+        assert!(err.contains("--capability is only supported for --android"), "{err}");
     }
 
     #[test]

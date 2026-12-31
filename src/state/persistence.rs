@@ -592,7 +592,7 @@ mod tests {
 
 #[cfg(test)]
 mod envelope_detection_tests {
-    use super::{PersistentStateContext, StateContext, TEMP_FILE_ID, Ordering, fs};
+    use super::{Ordering, PersistentStateContext, StateContext, TEMP_FILE_ID, fs};
     use std::path::PathBuf;
 
     fn temp_directory() -> PathBuf {

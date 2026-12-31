@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ameui.dev/schemas/live-activity-payload.v1.schema.json",
+  "title": "AmeUI Live Activity payload",
+  "description": "Canonical envelope produced by LiveActivityPayload::encode() and consumed by the Swift ActivityKit adapter.",
+  "type": "object",
+  "required": ["activity_type", "state"],
+  "additionalProperties": false,
+  "properties": {
+    "activity_type": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Matches AmeLiveActivityAttributes.activityType."
+    },
+    "state": {
+      "type": "object",
+      "description": "Opaque content state. Optional well-known fields: title (string), subtitle (string), progress (number 0..1).",
+      "properties": {
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "progress": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "additionalProperties": true
+    }
+  }
+}

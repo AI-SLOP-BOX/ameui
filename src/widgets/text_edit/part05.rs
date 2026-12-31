@@ -448,8 +448,10 @@ impl WidgetRenderer {
         let field = &self.text_field_bounds[index];
         if self.host_text_undo_enabled && field.value != value {
             let previous = field.value.clone();
-            let can_merge = previous.len().abs_diff(value.len()) == 1
-                && (value.starts_with(&previous) || previous.starts_with(value));
+            let can_merge = value
+                .strip_prefix(&previous)
+                .or_else(|| previous.strip_prefix(value))
+                .is_some_and(|suffix| suffix.chars().count() == 1);
             self.pending_text_edit_records
                 .push(crate::app::TextEditUndoRecord {
                     view_id: field.id,
@@ -527,6 +529,40 @@ mod host_undo_tests {
         assert_eq!(
             requests,
             vec![(edited.0, crate::app::TextEditUndoAction::Undo)]
+        );
+    }
+
+    #[test]
+    fn host_undo_merges_multi_byte_character_edits() {
+        let context = crate::state::StateContext::default();
+        let built = View::TextField(TextFieldView::new("", "Name"))
+            .build()
+            .expect("text field builds");
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_host_text_undo_enabled(true);
+        let mut view_state = context.view_state_store();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &built.tree,
+                Viewport {
+                    width: 240,
+                    height: 80,
+                },
+                &mut view_state,
+                &crate::theme::Theme::dark(),
+                1.0,
+            )
+            .expect("draws");
+        assert!(renderer.move_focus(false));
+
+        renderer.insert_text("あ").expect("insert succeeds");
+        renderer.insert_text("い").expect("insert succeeds");
+        let records = renderer.take_text_edit_records();
+        assert_eq!(records.len(), 2);
+        assert!(
+            records[1].can_merge,
+            "typing multi-byte characters must coalesce into one undo step"
         );
     }
 

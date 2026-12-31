@@ -176,6 +176,16 @@ pub fn validate_wgsl_fragment_entrypoint(wgsl: &str, entrypoint: &str) -> Result
     Ok(())
 }
 
+fn uniform_type_size(module: &naga::Module, handle: naga::Handle<naga::Type>) -> Option<u32> {
+    match &module.types[handle].inner {
+        naga::TypeInner::Scalar(scalar) => Some(u32::from(scalar.width)),
+        naga::TypeInner::Vector { size, scalar } => {
+            Some(u32::from(scalar.width) * u32::from(*size))
+        }
+        _ => None,
+    }
+}
+
 fn compile_shader_pipeline(
     device: &Device,
     wgsl: &str,
@@ -219,6 +229,16 @@ fn compile_shader_pipeline(
             .name
             .clone()
             .unwrap_or_else(|| format!("binding_{}", binding.binding));
+        let Some(type_size) = uniform_type_size(&parsed, var.ty) else {
+            return Err(format!(
+                "uniform `{name}` uses an unsupported WGSL layout; only scalar and vector uniforms up to 16 bytes are supported"
+            ));
+        };
+        if type_size > 16 {
+            return Err(format!(
+                "uniform `{name}` requires {type_size} bytes, but paint-effect uniforms support at most 16 bytes"
+            ));
+        }
         by_group
             .entry(binding.group)
             .or_default()

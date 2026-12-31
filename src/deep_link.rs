@@ -27,8 +27,8 @@ mod single_instance;
 mod tests;
 
 pub use parser::{
-    AME_SCHEME, DEFAULT_SCHEME, DeepLink, DeepLinkError, parse_ame_deep_link, parse_deep_link,
-    parse_deep_link_for_scheme, validate_deep_link, validate_deep_link_for_scheme,
+    AME_SCHEME, DEFAULT_SCHEME, DeepLink, DeepLinkError, MAX_DEEP_LINK_LEN, parse_ame_deep_link,
+    parse_deep_link, parse_deep_link_for_scheme, validate_deep_link, validate_deep_link_for_scheme,
 };
 pub(crate) use parser::{decode_deep_link_message, encode_deep_link_message, trace_deep_link};
 pub use single_instance::{

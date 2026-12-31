@@ -31,6 +31,11 @@ fn host_talkback_slot() -> &'static std::sync::Mutex<Option<HostTalkBackBridge>>
     HOST_TALKBACK_BRIDGE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_talkback_bridge() -> Option<HostTalkBackBridge> {
+    let slot = host_talkback_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host TalkBack bridge (an Android accessibility
 /// shim). Registering `None` clears the host bridge, causing
 /// [`NativeTalkBackBridge`] to report failure / zero updated nodes.
@@ -49,25 +54,15 @@ pub struct NativeTalkBackBridge;
 
 impl TalkBackBridge for NativeTalkBackBridge {
     fn announce(&self, text: &str) -> bool {
-        let Ok(slot) = host_talkback_slot().lock() else {
-            return false;
-        };
-        slot.as_ref().is_some_and(|bridge| bridge.announce(text))
+        host_talkback_bridge().is_some_and(|bridge| bridge.announce(text))
     }
 
     fn update_nodes(&self, nodes: &[TalkBackNode]) -> usize {
-        let Ok(slot) = host_talkback_slot().lock() else {
-            return 0;
-        };
-        slot.as_ref().map_or(0, |bridge| bridge.update_nodes(nodes))
+        host_talkback_bridge().map_or(0, |bridge| bridge.update_nodes(nodes))
     }
 
     fn perform_action(&self, node_id: u64, action: TalkBackAction) -> bool {
-        let Ok(slot) = host_talkback_slot().lock() else {
-            return false;
-        };
-        slot.as_ref()
-            .is_some_and(|bridge| bridge.perform_action(node_id, action))
+        host_talkback_bridge().is_some_and(|bridge| bridge.perform_action(node_id, action))
     }
 }
 
@@ -91,9 +86,13 @@ impl TalkBackBridge for NoopTalkBackBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn noop_talkback_bridge_and_node_contract() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let bridge = NoopTalkBackBridge;
         let nodes = vec![TalkBackNode {
             id: 1,
@@ -104,5 +103,33 @@ mod tests {
         assert!(!bridge.announce("Saved"));
         assert_eq!(bridge.update_nodes(&nodes), 0);
         assert!(!bridge.perform_action(1, TalkBackAction::Click));
+    }
+
+    #[test]
+    fn host_bridge_can_re_register_during_callbacks_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        struct Reentrant;
+        impl TalkBackBridge for Reentrant {
+            fn announce(&self, _text: &str) -> bool {
+                register_host_talkback_bridge(Some(std::sync::Arc::new(NoopTalkBackBridge)));
+                true
+            }
+            fn update_nodes(&self, _nodes: &[TalkBackNode]) -> usize {
+                register_host_talkback_bridge(None);
+                1
+            }
+            fn perform_action(&self, _node_id: u64, _action: TalkBackAction) -> bool {
+                register_host_talkback_bridge(None);
+                true
+            }
+        }
+        let bridge = NativeTalkBackBridge;
+        register_host_talkback_bridge(Some(std::sync::Arc::new(Reentrant)));
+        assert!(bridge.announce("hello"));
+        register_host_talkback_bridge(Some(std::sync::Arc::new(Reentrant)));
+        assert_eq!(bridge.update_nodes(&[]), 1);
+        register_host_talkback_bridge(Some(std::sync::Arc::new(Reentrant)));
+        assert!(bridge.perform_action(1, TalkBackAction::Click));
+        register_host_talkback_bridge(None);
     }
 }

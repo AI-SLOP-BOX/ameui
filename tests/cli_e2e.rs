@@ -726,7 +726,12 @@ fn amec_verify_dump_checks_rust_host_layout_json() {
     let ok_json = serde_json::json!({
         "viewport": [800, 600],
         "scale_factor": 1.0,
-        "nodes": [],
+        "nodes": [{
+            "id": 1,
+            "identity": {"segments": []},
+            "kind": "text",
+            "label": "ok"
+        }],
         "overflows": [],
         "paint_clips": [],
         "text_rasters": [],

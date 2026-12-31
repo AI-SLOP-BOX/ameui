@@ -70,6 +70,11 @@ fn host_display_capture_slot() -> &'static std::sync::Mutex<Option<HostDisplayCa
     HOST_DISPLAY_CAPTURE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_display_capture_backend() -> Option<HostDisplayCaptureBackend> {
+    let slot = host_display_capture_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host display capture backend (for example a
 /// macOS `ScreenCaptureKit`, Windows `Windows.Graphics.Capture`, or XDG Portal
 /// shim). Registering `None` clears the host backend, causing
@@ -91,9 +96,7 @@ pub struct NativeDisplayCaptureBackend;
 
 impl DisplayCaptureBackend for NativeDisplayCaptureBackend {
     fn capture_display(&self, display_id: u32) -> Result<CapturedImage, CaptureError> {
-        if let Ok(slot) = host_display_capture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_display_capture_backend() {
             return backend.capture_display(display_id);
         }
         native_capture_display(display_id)
@@ -189,5 +192,24 @@ mod tests {
             rgba: vec![0; 10],
         };
         assert!(!truncated.is_valid());
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_capture_without_deadlock() {
+        struct Reentrant;
+        impl DisplayCaptureBackend for Reentrant {
+            fn capture_display(&self, _display_id: u32) -> Result<CapturedImage, CaptureError> {
+                register_host_display_capture_backend(None);
+                Ok(CapturedImage {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![0; 4],
+                })
+            }
+        }
+        register_host_display_capture_backend(Some(std::sync::Arc::new(Reentrant)));
+        let image = NativeDisplayCaptureBackend.capture_display(0).unwrap();
+        assert!(image.is_valid());
+        register_host_display_capture_backend(None);
     }
 }

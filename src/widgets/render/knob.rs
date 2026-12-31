@@ -116,7 +116,7 @@ impl crate::widgets::WidgetRenderer {
             spec.step = *step;
             spec.default = *default;
             spec.drag_range_px = f64::from(height).max(40.0);
-            crate::widgets::knob_interaction::register_knob_spec(&node.identity, spec);
+            self.register_knob_spec(&node.identity, spec);
             self.slider_bounds.push(SliderBounds {
                 id: node.id,
                 identity: node.identity.clone(),
