@@ -21,7 +21,6 @@ use vello::{
     peniko::{Color, Fill},
 };
 
-use crate::layout::LayoutTree;
 use crate::level_meter::{LevelMeter, MeterBounds, MeterConfig};
 use crate::lottie::LottieView;
 use crate::view::{LevelMeterSpec, LottieSpec, NodePath, ViewKind, ViewNode, ViewTree};
@@ -359,52 +358,6 @@ impl WidgetRenderer {
         if !media.is_empty() {
             self.paint_media_overlays(scene, tree, media);
         }
-    }
-
-    /// Absolute scene rect of the node with identity `target`, using the same
-    /// retained-Taffy accumulation as `ViewPaintEffect`'s bounds resolution.
-    #[allow(dead_code)]
-    fn media_bounds(&self, tree: &ViewTree, target: &NodePath) -> Option<Rect> {
-        let layout = &self.layout_tree;
-        let shell = self.layout_shell?;
-        let shell_box = layout.layout(shell).ok()?;
-        let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
-        self.media_bounds_walk(
-            &tree.root,
-            layout,
-            shell_box.location.x,
-            shell_box.location.y + top_offset,
-            target,
-        )
-    }
-
-    #[allow(dead_code)]
-    fn media_bounds_walk(
-        &self,
-        node: &ViewNode,
-        layout: &LayoutTree,
-        parent_x: f32,
-        parent_y: f32,
-        target: &NodePath,
-    ) -> Option<Rect> {
-        let layout_node = self.layout_nodes.get(&node.id)?;
-        let bounds = layout.layout(*layout_node).ok()?;
-        let x = parent_x + bounds.location.x;
-        let y = parent_y + bounds.location.y;
-        if &node.identity == target {
-            return Some(Rect::new(
-                f64::from(x),
-                f64::from(y),
-                f64::from(x + bounds.size.width),
-                f64::from(y + bounds.size.height),
-            ));
-        }
-        for child in &node.children {
-            if let Some(rect) = self.media_bounds_walk(child, layout, x, y, target) {
-                return Some(rect);
-            }
-        }
-        None
     }
 }
 
