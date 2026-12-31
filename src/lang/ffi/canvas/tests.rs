@@ -524,6 +524,79 @@ fn canvas_blit_rgba_region_crops_scales_and_validates() {
 }
 
 #[test]
+fn canvas_blits_clip_destination_ranges_before_iterating() {
+    unsafe {
+        let canvas = ame_canvas_new(8, 8);
+        assert!(!canvas.is_null());
+        assert_eq!(ame_canvas_clear(canvas, 0x0000_00FF), 1);
+
+        let atlas: [u8; 4] = [255, 0, 0, 255];
+        // Huge off-canvas destination rectangles must return immediately without touching pixels.
+        assert_eq!(
+            ame_canvas_blit_rgba_region(
+                canvas,
+                1,
+                1,
+                atlas.as_ptr(),
+                atlas.len(),
+                0,
+                0,
+                1,
+                1,
+                i32::MAX,
+                i32::MAX,
+                u32::MAX,
+                u32::MAX,
+            ),
+            1
+        );
+        assert_eq!(
+            ame_canvas_blit_rgba(
+                canvas,
+                i32::MAX - 1,
+                i32::MAX - 1,
+                2,
+                2,
+                [255u8; 16].as_ptr(),
+                16
+            ),
+            1
+        );
+
+        let (mut w, mut h, mut len) = (0u32, 0u32, 0usize);
+        let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+        let buf = std::slice::from_raw_parts(ptr, len);
+        assert!(buf.chunks_exact(4).all(|px| px == [0, 0, 0, 255]));
+
+        // A destination rectangle starting at i32::MIN spanning u32::MAX pixels still
+        // intersects the canvas; offset arithmetic must not overflow or wrap.
+        assert_eq!(
+            ame_canvas_blit_rgba_region(
+                canvas,
+                1,
+                1,
+                atlas.as_ptr(),
+                atlas.len(),
+                0,
+                0,
+                1,
+                1,
+                i32::MIN,
+                i32::MIN,
+                u32::MAX,
+                u32::MAX,
+            ),
+            1
+        );
+        let ptr = ame_canvas_rgba_ptr(canvas, &mut w, &mut h, &mut len);
+        let buf = std::slice::from_raw_parts(ptr, len);
+        assert!(buf.chunks_exact(4).all(|px| px == [255, 0, 0, 255]));
+
+        ame_canvas_free(canvas);
+    }
+}
+
+#[test]
 fn canvas_submit_commands_rejects_misaligned_and_oversized_pointer_ranges() {
     unsafe {
         let canvas = ame_canvas_new(4, 4);
