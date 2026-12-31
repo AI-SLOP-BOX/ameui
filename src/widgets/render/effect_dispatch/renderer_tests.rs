@@ -321,3 +321,83 @@ fn border_beam_and_aurora_paint_and_dispatch() {
         .expect("neon glass card draws");
     assert!(!scene.encoding().draw_tags.is_empty());
 }
+
+#[test]
+fn host_attached_gpu_shader_effect_uses_the_gpu_hook() {
+    let mut context = vello::util::RenderContext::new();
+    let Some(device_id) = pollster::block_on(context.device(None)) else {
+        eprintln!("no wgpu adapter; overlay GPU shader pin skipped");
+        return;
+    };
+    let device = &context.devices[device_id].device;
+    let queue = &context.devices[device_id].queue;
+    let tree = View::Text("shader target".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let target = tree.root.identity.clone();
+    let spec = crate::shader_effect::ShaderSpec::new(
+        "@fragment fn fs_solid_green(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return vec4<f32>(0.0, 1.0, 0.0, 1.0); }",
+        "fs_solid_green",
+    );
+    let kind = crate::widgets::gpu_effect_paint::GpuEffectKind::from_shader_spec(&spec)
+        .expect("shader lowers");
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_gpu_shader_hook(Some(std::sync::Arc::new(
+        crate::core::shader_effect_gpu::GpuShaderHook::new(device, queue),
+    )));
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_effects(
+            &mut scene,
+            &tree,
+            viewport(),
+            &mut states,
+            &Theme::dark(),
+            1.0,
+            &[NodeEffect::new(target, ViewPaintEffect::GpuEffect(kind))],
+        )
+        .expect("effect frame draws");
+    let (width, height) = (480u32, 320u32);
+    let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
+        label: Some("overlay shader test target"),
+        size: vello::wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: vello::wgpu::TextureDimension::D2,
+        format: vello::wgpu::TextureFormat::Rgba8Unorm,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::COPY_SRC
+            | vello::wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
+    let mut engine = crate::core::engine::Engine::new(device).expect("engine builds");
+    engine
+        .render_to_texture(
+            device,
+            queue,
+            &scene,
+            &view,
+            width,
+            height,
+            vello::peniko::Color::TRANSPARENT,
+        )
+        .expect("scene renders");
+    let image =
+        crate::testing::read_snapshot_texture(device, queue, &texture, width, height)
+            .expect("readback");
+    let has_green = image.pixels().any(|p| {
+        p.0[1] >= 240 && p.0[0] <= 20 && p.0[2] <= 20
+    });
+    assert!(
+        has_green,
+        "GPU shader hook must execute the WGSL fragment instead of the CPU glow fallback"
+    );
+}

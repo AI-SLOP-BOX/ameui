@@ -15,6 +15,43 @@ pub struct RenderPassSplit {
     pub backdrop_blur_count: usize,
 }
 
+fn overlay_effect_timing(
+    renderer: &WidgetRenderer,
+    effect: &ViewPaintEffect,
+    bounds: Rect,
+) -> (f32, Option<[f32; 2]>) {
+    let ViewPaintEffect::GpuEffect(GpuEffectKind::Shader(node)) = effect else {
+        return (0.25, None);
+    };
+    let uses_time = node.uniforms.iter().any(|uniform| {
+        matches!(
+            uniform.source,
+            crate::shader_effect::UniformSource::Builtin(
+                crate::shader_effect::BuiltinUniform::Time
+            )
+        )
+    });
+    let time_secs = if uses_time && !renderer.reduced_motion {
+        renderer.effect_elapsed_ms() / 1000.0
+    } else {
+        0.0
+    };
+    let uv = renderer.pointer_position.and_then(|(px, py)| {
+        if bounds
+            .inflate(64.0, 64.0)
+            .contains(vello::kurbo::Point::new(px, py))
+        {
+            Some([
+                ((px - bounds.x0) / bounds.width().max(1.0)) as f32,
+                ((py - bounds.y0) / bounds.height().max(1.0)) as f32,
+            ])
+        } else {
+            None
+        }
+    });
+    (time_secs, uv)
+}
+
 impl WidgetRenderer {
     /// Paint the requested effects over an already-painted view tree.
     ///
@@ -37,6 +74,8 @@ impl WidgetRenderer {
                 if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
                     continue;
                 }
+                let (phase, pointer_uv) =
+                    overlay_effect_timing(self, &request.effect, *bounds);
                 for clip in clips {
                     let clip_rect = Rect::new(
                         f64::from(clip.x),
@@ -51,10 +90,24 @@ impl WidgetRenderer {
                     );
                 }
                 if *transform == vello::kurbo::Affine::IDENTITY {
-                    paint_effect(scene, *bounds, &request.effect);
+                    paint_effect_at_with_gpu(
+                        scene,
+                        *bounds,
+                        &request.effect,
+                        phase,
+                        pointer_uv,
+                        self.gpu_shader_hook.as_deref(),
+                    );
                 } else {
                     let mut sub = Scene::new();
-                    paint_effect(&mut sub, *bounds, &request.effect);
+                    paint_effect_at_with_gpu(
+                        &mut sub,
+                        *bounds,
+                        &request.effect,
+                        phase,
+                        pointer_uv,
+                        self.gpu_shader_hook.as_deref(),
+                    );
                     scene.append(&sub, Some(*transform));
                 }
                 for _ in clips {
@@ -68,7 +121,15 @@ impl WidgetRenderer {
             if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
                 continue;
             }
-            paint_effect(scene, bounds, &request.effect);
+            let (phase, pointer_uv) = overlay_effect_timing(self, &request.effect, bounds);
+            paint_effect_at_with_gpu(
+                scene,
+                bounds,
+                &request.effect,
+                phase,
+                pointer_uv,
+                self.gpu_shader_hook.as_deref(),
+            );
         }
     }
 

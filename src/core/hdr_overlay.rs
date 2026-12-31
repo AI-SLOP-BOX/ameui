@@ -12,6 +12,7 @@ use vello::wgpu::*;
 pub(super) const HDR_OVERLAY_WGSL: &str = r#"
 @group(0) @binding(0) var hdr_sampler: sampler;
 @group(0) @binding(1) var hdr_texture: texture_2d<f32>;
+@group(0) @binding(2) var<uniform> uv_rect: vec4<f32>;
 
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
@@ -44,7 +45,8 @@ fn linear_to_srgb(value: f32) -> f32 {
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    let hdr = textureSample(hdr_texture, hdr_sampler, in.uv);
+    let uv = uv_rect.xy + in.uv * uv_rect.zw;
+    let hdr = textureSample(hdr_texture, hdr_sampler, uv);
     let alpha = clamp(hdr.a, 0.0, 1.0);
     let r = linear_to_srgb(reinhard(hdr.r));
     let g = linear_to_srgb(reinhard(hdr.g));
@@ -54,7 +56,8 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_direct(in: VertexOut) -> @location(0) vec4<f32> {
-    let texel = textureSample(hdr_texture, hdr_sampler, in.uv);
+    let uv = uv_rect.xy + in.uv * uv_rect.zw;
+    let texel = textureSample(hdr_texture, hdr_sampler, uv);
     let alpha = clamp(texel.a, 0.0, 1.0);
     return vec4<f32>(texel.rgb * alpha, alpha);
 }
@@ -107,6 +110,16 @@ impl HdrOverlay {
                         sample_type: TextureSampleType::Float { filterable: true },
                         view_dimension: TextureViewDimension::D2,
                         multisampled: false,
+                    },
+                    count: None,
+                },
+                BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
                     },
                     count: None,
                 },
@@ -200,6 +213,7 @@ impl HdrOverlay {
         let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
             label: Some("ame hdr overlay composite"),
         });
+        let mut layer_uniforms: Vec<Buffer> = Vec::new();
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 label: Some("ame hdr overlay pass"),
@@ -218,6 +232,8 @@ impl HdrOverlay {
                 multiview_mask: None,
             });
             let (target_w, target_h) = (target_size.0.max(1), target_size.1.max(1));
+            let target_w_f = target_w as f32;
+            let target_h_f = target_h as f32;
             for layer in layers {
                 if !layer_rect_is_valid(layer.rect) {
                     continue;
@@ -235,6 +251,32 @@ impl HdrOverlay {
                     }
                     None => (0, 0, target_w, target_h),
                 };
+                let vx = layer.rect[0].clamp(0.0, target_w_f);
+                let vy = layer.rect[1].clamp(0.0, target_h_f);
+                let vright = (layer.rect[0] + layer.rect[2]).clamp(0.0, target_w_f);
+                let vbottom = (layer.rect[1] + layer.rect[3]).clamp(0.0, target_h_f);
+                if vright <= vx || vbottom <= vy {
+                    continue;
+                }
+                // The viewport is clamped to the target, so the shader must
+                // sample only the matching sub-rect of the source texture
+                // instead of stretching the whole layer into the visible part.
+                let u0 = ((vx - layer.rect[0]) / layer.rect[2]).clamp(0.0, 1.0);
+                let u1 = ((vright - layer.rect[0]) / layer.rect[2]).clamp(0.0, 1.0);
+                let v0 = ((vy - layer.rect[1]) / layer.rect[3]).clamp(0.0, 1.0);
+                let v1 = ((vbottom - layer.rect[1]) / layer.rect[3]).clamp(0.0, 1.0);
+                let mut uv_bytes = [0u8; 16];
+                uv_bytes[0..4].copy_from_slice(&u0.to_le_bytes());
+                uv_bytes[4..8].copy_from_slice(&v0.to_le_bytes());
+                uv_bytes[8..12].copy_from_slice(&(u1 - u0).to_le_bytes());
+                uv_bytes[12..16].copy_from_slice(&(v1 - v0).to_le_bytes());
+                let uv_buffer = device.create_buffer(&BufferDescriptor {
+                    label: Some("ame hdr overlay uv rect"),
+                    size: 16,
+                    usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                queue.write_buffer(&uv_buffer, 0, &uv_bytes);
                 pass.set_pipeline(if layer.direct_sdr {
                     &self.direct_pipeline
                 } else {
@@ -253,21 +295,21 @@ impl HdrOverlay {
                             binding: 1,
                             resource: BindingResource::TextureView(&view),
                         },
+                        BindGroupEntry {
+                            binding: 2,
+                            resource: BindingResource::Buffer(BufferBinding {
+                                buffer: &uv_buffer,
+                                offset: 0,
+                                size: None,
+                            }),
+                        },
                     ],
                 });
                 pass.set_bind_group(0, &bind, &[]);
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                let target_w_f = target_w as f32;
-                let target_h_f = target_h as f32;
-                let vx = layer.rect[0].clamp(0.0, target_w_f);
-                let vy = layer.rect[1].clamp(0.0, target_h_f);
-                let vright = (layer.rect[0] + layer.rect[2]).clamp(0.0, target_w_f);
-                let vbottom = (layer.rect[1] + layer.rect[3]).clamp(0.0, target_h_f);
-                if vright <= vx || vbottom <= vy {
-                    continue;
-                }
                 pass.set_viewport(vx, vy, vright - vx, vbottom - vy, 0.0, 1.0);
                 pass.draw(0..3, 0..1);
+                layer_uniforms.push(uv_buffer);
             }
         }
         queue.submit(Some(encoder.finish()));
@@ -448,6 +490,136 @@ mod tests {
             pixel(4, 4),
             [10, 20, 30, 255],
             "outside scissor must remain untouched"
+        );
+    }
+
+    #[test]
+    fn partially_clipped_overlay_samples_only_the_visible_source_subrect() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let (w, h) = (64u32, 8u32);
+        let src_tex = device.create_texture(&TextureDescriptor {
+            label: Some("clipped overlay source"),
+            size: Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut src_pixels = Vec::with_capacity((w * h * 4) as usize);
+        for _y in 0..h {
+            for x in 0..w {
+                if x < w / 2 {
+                    src_pixels.extend_from_slice(&[255, 0, 0, 255]);
+                } else {
+                    src_pixels.extend_from_slice(&[0, 0, 255, 255]);
+                }
+            }
+        }
+        queue.write_texture(
+            src_tex.as_image_copy(),
+            &src_pixels,
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let dst_tex = device.create_texture(&TextureDescriptor {
+            label: Some("clipped overlay target"),
+            size: Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let blank = vec![0u8; (w * h * 4) as usize];
+        queue.write_texture(
+            dst_tex.as_image_copy(),
+            &blank,
+            TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 4),
+                rows_per_image: Some(h),
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let dst_view = dst_tex.create_view(&TextureViewDescriptor::default());
+        HdrOverlay::new(device).composite(
+            device,
+            queue,
+            &dst_view,
+            (w, h),
+            &[HdrOverlayLayer {
+                texture: src_tex,
+                // Only the right half (source columns 32..64) is on-target.
+                rect: [-32.0, 0.0, 64.0, h as f32],
+                direct_sdr: true,
+                scissor: None,
+            }],
+        );
+        let readback = device.create_buffer(&BufferDescriptor {
+            label: Some("clipped overlay readback"),
+            size: (w * h * 4) as u64,
+            usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            dst_tex.as_image_copy(),
+            TexelCopyBufferInfo {
+                buffer: &readback,
+                layout: TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit(Some(encoder.finish()));
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let _ = device.poll(PollType::wait_indefinitely());
+        rx.recv().unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap();
+        let idx = ((4 * w + 2) * 4) as usize;
+        assert_eq!(
+            [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]],
+            [0, 0, 255, 255],
+            "visible half must show the source's right half, not a stretched copy"
         );
     }
 }

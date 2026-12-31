@@ -30,7 +30,9 @@ pub fn render_scene_offscreen(
         sample_count: 1,
         dimension: vello::wgpu::TextureDimension::D2,
         format: vello::wgpu::TextureFormat::Rgba8Unorm,
-        usage: vello::wgpu::TextureUsages::STORAGE_BINDING | vello::wgpu::TextureUsages::COPY_SRC,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+            | vello::wgpu::TextureUsages::COPY_SRC
+            | vello::wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
     let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
@@ -269,6 +271,48 @@ mod tests {
             result.is_err(),
             "oversized capture must return Err, not panic"
         );
+    }
+
+    #[test]
+    fn offscreen_capture_accepts_queued_hdr_overlay_layers() {
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let mut engine = crate::core::engine::Engine::new(device).expect("engine builds");
+        let source = device.create_texture(&vello::wgpu::TextureDescriptor {
+            label: Some("capture overlay source"),
+            size: vello::wgpu::Extent3d {
+                width: 16,
+                height: 16,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: vello::wgpu::TextureDimension::D2,
+            format: vello::wgpu::TextureFormat::Rgba16Float,
+            usage: vello::wgpu::TextureUsages::TEXTURE_BINDING
+                | vello::wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
+            texture: source,
+            rect: [0.0, 0.0, 16.0, 16.0],
+            direct_sdr: false,
+            scissor: None,
+        });
+        render_scene_offscreen(
+            device,
+            queue,
+            &mut engine,
+            &vello::Scene::new(),
+            16,
+            16,
+            vello::peniko::Color::BLACK,
+        )
+        .expect("capture target must accept the HDR overlay pass");
     }
 
     #[test]

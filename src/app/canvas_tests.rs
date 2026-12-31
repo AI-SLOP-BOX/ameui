@@ -152,6 +152,48 @@ fn composite_gpu_texture_selects_direct_sdr_scales_scissor_and_rejects_degenerat
 }
 
 #[test]
+fn direct_overlay_compositing_accepts_texture_binding_only_sources() {
+    let mut context = vello::util::RenderContext::new();
+    let Some(device_id) = pollster::block_on(context.device(None)) else {
+        eprintln!("no wgpu adapter; direct overlay usage pin skipped");
+        return;
+    };
+    let device = &context.devices[device_id].device;
+    let queue = &context.devices[device_id].queue;
+    let mut engine = crate::core::engine::Engine::new(device).expect("engine");
+    let theme = crate::theme::Theme::default();
+    let mut canvas = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
+    let source = device.create_texture(&TextureDescriptor {
+        label: Some("direct overlay source"),
+        size: Extent3d {
+            width: 64,
+            height: 64,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let bounds = CanvasBounds {
+        x: 0.0,
+        y: 0.0,
+        width: 32.0,
+        height: 32.0,
+        clip_x: 0.0,
+        clip_y: 0.0,
+        clip_width: 32.0,
+        clip_height: 32.0,
+        scale_factor: 1.0,
+    };
+    canvas
+        .composite_gpu_texture(&source, bounds)
+        .expect("direct overlay only needs TEXTURE_BINDING, not COPY_SRC");
+}
+
+#[test]
 fn texture_registration_and_composite_errors_queue_for_on_canvas_draw_error() {
     let mut context = vello::util::RenderContext::new();
     let Some(device_id) = pollster::block_on(context.device(None)) else {

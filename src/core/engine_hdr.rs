@@ -53,6 +53,42 @@ pub fn validate_canvas_texture(
     )
 }
 
+/// Validates the properties a Canvas texture needs for *direct* GPU overlay
+/// compositing (`composite_gpu_texture` / `composite_hdr_texture`).
+///
+/// Those paths sample the source in a render pass instead of letting Vello
+/// copy it into its image atlas, so they need `TEXTURE_BINDING` but must not
+/// require `COPY_SRC` (which only the atlas copy path uses).
+pub fn validate_overlay_texture_spec(
+    format: vello::wgpu::TextureFormat,
+    width: u32,
+    height: u32,
+    usage: vello::wgpu::TextureUsages,
+) -> Result<(), String> {
+    if width == 0 || height == 0 {
+        return Err("overlay texture dimensions must be non-zero".to_owned());
+    }
+    if !canvas_format_is_supported(format) {
+        return Err(format!(
+            "overlay texture format {format:?} is not supported; expected Rgba8Unorm (SDR) or Rgba16Float (HDR)"
+        ));
+    }
+    if !usage.contains(vello::wgpu::TextureUsages::TEXTURE_BINDING) {
+        return Err("overlay texture usage must include TEXTURE_BINDING".to_owned());
+    }
+    Ok(())
+}
+
+/// Validates a real wgpu texture for direct overlay compositing.
+pub fn validate_overlay_texture(texture: &vello::wgpu::Texture) -> Result<(), String> {
+    validate_overlay_texture_spec(
+        texture.format(),
+        texture.width(),
+        texture.height(),
+        texture.usage(),
+    )
+}
+
 const HDR_TONE_MAP_WGSL: &str = r#"
 @group(0) @binding(0) var hdr_sampler: sampler;
 @group(0) @binding(1) var hdr_texture: texture_2d<f32>;
@@ -318,6 +354,27 @@ mod tests {
         )
         .expect_err("size change must be rejected");
         assert!(error.contains("size changed"), "{error}");
+    }
+
+    #[test]
+    fn overlay_validation_requires_sampling_but_not_atlas_copy() {
+        let binding = Usage::TEXTURE_BINDING;
+        validate_overlay_texture_spec(Fmt::Rgba8Unorm, 64, 32, binding)
+            .expect("SDR overlay sources only need TEXTURE_BINDING");
+        validate_overlay_texture_spec(Fmt::Rgba16Float, 64, 32, binding)
+            .expect("HDR overlay sources only need TEXTURE_BINDING");
+
+        let error = validate_overlay_texture_spec(Fmt::Rgba8Unorm, 64, 32, Usage::COPY_SRC)
+            .expect_err("missing TEXTURE_BINDING must be rejected");
+        assert!(error.contains("TEXTURE_BINDING"), "{error}");
+        assert!(
+            validate_overlay_texture_spec(Fmt::Rgba8Uint, 4, 4, binding).is_err(),
+            "unsupported format must be rejected"
+        );
+        assert!(
+            validate_overlay_texture_spec(Fmt::Rgba8Unorm, 0, 4, binding).is_err(),
+            "zero width must be rejected"
+        );
     }
 
     #[test]

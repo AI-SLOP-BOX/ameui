@@ -17,7 +17,10 @@ pub use crate::color::{
 #[path = "engine_hdr.rs"]
 mod engine_hdr;
 use engine_hdr::HdrToneMap;
-pub use engine_hdr::{validate_canvas_texture, validate_canvas_texture_spec};
+pub use engine_hdr::{
+    validate_canvas_texture, validate_canvas_texture_spec, validate_overlay_texture,
+    validate_overlay_texture_spec,
+};
 
 /// Owns Vello's renderer and a scene that paints the window with Ame's starter color.
 pub struct Engine {
@@ -100,6 +103,39 @@ fn renderer_options(
     }
 }
 
+/// Vello allocates its intermediate target with only `STORAGE_BINDING |
+/// TEXTURE_BINDING`, but the HDR overlay pass composites with a render pass.
+/// Recreate the target with `RENDER_ATTACHMENT` before overlaying so the
+/// attachment write is valid; the blitter still samples it afterwards.
+fn ensure_overlay_target_usage(
+    device: &vello::wgpu::Device,
+    texture: &mut vello::wgpu::Texture,
+    view: &mut vello::wgpu::TextureView,
+) {
+    use vello::wgpu::TextureUsages;
+    if texture.usage().contains(TextureUsages::RENDER_ATTACHMENT) {
+        return;
+    }
+    let replacement = device.create_texture(&vello::wgpu::TextureDescriptor {
+        label: Some("ame-ui overlay target"),
+        size: vello::wgpu::Extent3d {
+            width: texture.width(),
+            height: texture.height(),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: vello::wgpu::TextureDimension::D2,
+        format: texture.format(),
+        usage: texture.usage()
+            | TextureUsages::RENDER_ATTACHMENT
+            | TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    *view = replacement.create_view(&vello::wgpu::TextureViewDescriptor::default());
+    *texture = replacement;
+}
+
 fn install_device_lost_callback(device: &vello::wgpu::Device, flag: Arc<AtomicBool>) {
     device.set_device_lost_callback(move |reason, message| {
         if matches!(reason, vello::wgpu::DeviceLostReason::Destroyed) {
@@ -176,6 +212,14 @@ impl Engine {
             return Ok(false);
         }
         self.last_render_passes.clear();
+
+        if !self.pending_hdr_layers.is_empty() {
+            ensure_overlay_target_usage(
+                &device.device,
+                &mut surface.target_texture,
+                &mut surface.target_view,
+            );
+        }
 
         let vello_started = crate::wasm_time::Instant::now();
         self.render_to_texture(
@@ -678,6 +722,71 @@ mod hdr_overlay_gpu_tests {
                 vello::peniko::Color::WHITE,
             )
             .expect("direct HDR composite must not fail");
+    }
+
+    #[test]
+    fn overlay_target_without_render_attachment_is_upgraded_for_compositing() {
+        use vello::wgpu::*;
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; overlay target usage pin skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        // Mirrors Vello's RenderSurface target: storage + sampled, no render attachment.
+        let mut target = device.create_texture(&TextureDescriptor {
+            label: Some("vello style target"),
+            size: Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::STORAGE_BINDING | TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let mut view = target.create_view(&TextureViewDescriptor::default());
+        ensure_overlay_target_usage(device, &mut target, &mut view);
+        assert!(target.usage().contains(TextureUsages::RENDER_ATTACHMENT));
+        assert!(target.usage().contains(TextureUsages::STORAGE_BINDING));
+        assert!(target.usage().contains(TextureUsages::TEXTURE_BINDING));
+
+        let source = device.create_texture(&TextureDescriptor {
+            label: Some("overlay source"),
+            size: Extent3d {
+                width: 64,
+                height: 64,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let mut engine = Engine::new(device).expect("engine");
+        engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
+            texture: source,
+            rect: [0.0, 0.0, 64.0, 64.0],
+            direct_sdr: false,
+            scissor: None,
+        });
+        engine
+            .render_to_texture(
+                device,
+                queue,
+                &Scene::new(),
+                &view,
+                64,
+                64,
+                vello::peniko::Color::BLACK,
+            )
+            .expect("render with overlay layer must not hit an invalid attachment");
     }
 
     #[test]
