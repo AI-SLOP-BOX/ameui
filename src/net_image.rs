@@ -25,21 +25,98 @@
 //! feature switch are pending. This module pins the state machine, cancellation
 //! and cache-cap policy only; no filesystem I/O or threads are involved.
 
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::{collections::HashMap, hash::Hash};
 
 use crate::memory_budget::{Budget, Usage, evict_until_budget};
 
+/// Splits an `http://` or `https://` URL into its bare host (IPv6 brackets
+/// removed) and port. Rejects userinfo, whitespace, control characters,
+/// backslashes, malformed IPv6, invalid ports, and numeric host forms that a
+/// second URL parser (like curl's) could read as a different IPv4 address.
+pub(crate) fn parse_url_authority(url: &str) -> Option<(&str, u16)> {
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let (rest, default_port) = if let Some(rest) = url.strip_prefix("http://") {
+        (rest, 80)
+    } else if let Some(rest) = url.strip_prefix("https://") {
+        (rest, 443)
+    } else {
+        return None;
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') || authority.contains('\\') {
+        return None;
+    }
+    if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, tail) = bracketed.split_once(']')?;
+        host.parse::<Ipv6Addr>().ok()?;
+        let port = match tail {
+            "" => default_port,
+            suffix => suffix.strip_prefix(':')?.parse::<u16>().ok()?,
+        };
+        if port == 0 {
+            return None;
+        }
+        return Some((host, port));
+    }
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().ok()?),
+        None => (authority, default_port),
+    };
+    if port == 0 || !is_plain_host(host) {
+        return None;
+    }
+    Some((host, port))
+}
+
+/// A host is either a canonical dotted-quad IPv4 literal or a DNS name whose
+/// labels are non-empty, valid ASCII hostname characters, and whose final
+/// label is not a number. curl accepts legacy numeric forms (`0177.0.0.1`,
+/// `0x7f000001`, `127.1`, `2130706433`) as IP literals and bypasses
+/// `--resolve` for them, so those must never reach the resolver check.
+fn is_plain_host(host: &str) -> bool {
+    if host.parse::<Ipv4Addr>().is_ok() {
+        return true;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let Some(last) = labels.last() else {
+        return false;
+    };
+    !last.is_empty()
+        && !is_numeric_label(last)
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+}
+
+fn is_numeric_label(label: &str) -> bool {
+    if label.is_empty() {
+        return false;
+    }
+    if label.bytes().all(|b| b.is_ascii_digit()) {
+        return true;
+    }
+    let Some(hex) = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"))
+    else {
+        return false;
+    };
+    !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// A URL accepted by the loader. Only `https://` with a non-empty authority is
 /// allowed; `http://`, `data:`, and bare paths are rejected before any fetch.
 pub fn validate_net_url(url: &str) -> Result<(), NetImageError> {
-    let Some(rest) = url.strip_prefix("https://") else {
+    if !url.starts_with("https://") {
         return Err(NetImageError::UnsupportedUrl(url.to_owned()));
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    if host.is_empty() || host.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    }
+    if parse_url_authority(url).is_none() {
         return Err(NetImageError::InvalidUrl(url.to_owned()));
     }
     Ok(())

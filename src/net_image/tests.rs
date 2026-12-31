@@ -392,7 +392,7 @@ fn cache_hit_over_the_slot_budget_is_reported_as_an_error() {
 }
 
 #[test]
-fn authority_must_have_a_nonempty_host_after_userinfo() {
+fn authority_rejects_userinfo_and_ambiguous_host_forms() {
     assert_eq!(
         validate_net_url("https://@/a.png"),
         Err(NetImageError::InvalidUrl("https://@/a.png".into()))
@@ -407,5 +407,30 @@ fn authority_must_have_a_nonempty_host_after_userinfo() {
             "https://images.test\u{7}/a.png".into()
         ))
     );
-    assert!(validate_net_url("https://user@images.test/a.png").is_ok());
+    // Userinfo is rejected even with a valid host: it leaks credentials into
+    // URLs and lets parsers disagree about which host is being contacted.
+    for url in [
+        "https://user@images.test/a.png",
+        "https://user:pass@images.test/a.png",
+        "https://images.test@127.0.0.1/a.png",
+        "https://images.test\\@127.0.0.1/a.png",
+        // Legacy numeric forms curl would parse as an IPv4 literal.
+        "https://0177.0.0.1/a.png",
+        "https://0x7f000001/a.png",
+        "https://2130706433/a.png",
+        "https://127.1/a.png",
+        // Malformed ports and hosts.
+        "https://images.test:0/a.png",
+        "https://images.test:70000/a.png",
+        "https://[::1/a.png",
+        "https://images..test/a.png",
+    ] {
+        assert_eq!(
+            validate_net_url(url),
+            Err(NetImageError::InvalidUrl(url.into())),
+            "{url} must be rejected"
+        );
+    }
+    assert!(validate_net_url("https://images.test:8443/a.png").is_ok());
+    assert!(validate_net_url("https://[2606:4700:4700::1111]/a.png").is_ok());
 }
