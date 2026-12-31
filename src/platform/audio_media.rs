@@ -217,7 +217,14 @@ mod tests {
         assert_eq!(afplay_args("-note.mp3"), vec!["--", "-note.mp3"]);
         assert_eq!(
             ffplay_args("-note.mp3"),
-            vec!["-nodisp", "-autoexit", "-loglevel", "error", "-i", "-note.mp3"]
+            vec![
+                "-nodisp",
+                "-autoexit",
+                "-loglevel",
+                "error",
+                "-i",
+                "-note.mp3"
+            ]
         );
     }
 }

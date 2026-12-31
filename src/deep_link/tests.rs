@@ -292,3 +292,22 @@ fn parses_ame_scheme_and_envelope_roundtrips() {
     );
     assert_eq!(decode_deep_link_message("ordinary host message"), None);
 }
+
+#[test]
+fn oversized_decoded_control_and_error_redaction_are_enforced() {
+    let oversized = format!("myapp://app/{}", "a".repeat(MAX_DEEP_LINK_LEN));
+    assert!(matches!(
+        parse_deep_link(&oversized),
+        Err(DeepLinkError::InvalidUrl(_))
+    ));
+    assert!(parse_deep_link("myapp://app/path%00name").is_err());
+    assert!(parse_deep_link("myapp://app?code=a%0Ab").is_err());
+    assert!(parse_deep_link("myapp://app#frag%0D").is_err());
+
+    let err = parse_deep_link("myapp://bad host?code=SECRET#token").unwrap_err();
+    let rendered = err.to_string();
+    assert!(!rendered.contains("SECRET"));
+    let err = parse_deep_link("myapp://oauth?code=SECRET%ZZ").unwrap_err();
+    let rendered = err.to_string();
+    assert!(!rendered.contains("SECRET"));
+}

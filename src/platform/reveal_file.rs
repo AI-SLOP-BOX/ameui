@@ -13,11 +13,8 @@ pub trait RevealFileBackend {
 pub struct NoopRevealFileBackend;
 
 impl RevealFileBackend for NoopRevealFileBackend {
-    fn reveal(&self, path: &Path) -> Result<(), String> {
-        Err(format!(
-            "reveal_in_file_manager is not connected on this platform: {}",
-            path.display()
-        ))
+    fn reveal(&self, _path: &Path) -> Result<(), String> {
+        Err("reveal_in_file_manager is not connected on this platform".to_string())
     }
 }
 
@@ -48,8 +45,13 @@ pub fn reveal_command_for_target(path: &Path, os: &str) -> Option<(&'static str,
                 Some(_) => Path::new("."),
                 None => path,
             };
-            let fallback = parent.to_str()?.to_owned();
-            Some((LINUX_XDG_OPEN, vec!["--".to_string(), fallback]))
+            let fallback = parent.to_str()?;
+            let arg = if fallback.starts_with('-') && !Path::new(fallback).is_absolute() {
+                format!("./{fallback}")
+            } else {
+                fallback.to_owned()
+            };
+            Some((LINUX_XDG_OPEN, vec![arg]))
         }
         _ => None,
     }
@@ -116,23 +118,13 @@ mod tests {
         );
 
         let linux = reveal_command_for_target(Path::new("/tmp/dir/a.txt"), "linux").unwrap();
-        assert_eq!(
-            linux,
-            (
-                LINUX_XDG_OPEN,
-                vec!["--".to_string(), "/tmp/dir".to_string()]
-            )
-        );
+        assert_eq!(linux, (LINUX_XDG_OPEN, vec!["/tmp/dir".to_string()]));
         let linux_relative = reveal_command_for_target(Path::new("a.txt"), "linux").unwrap();
-        assert_eq!(
-            linux_relative,
-            (LINUX_XDG_OPEN, vec!["--".to_string(), ".".to_string()])
-        );
+        assert_eq!(linux_relative, (LINUX_XDG_OPEN, vec![".".to_string()]));
         let linux_root = reveal_command_for_target(Path::new("/"), "linux").unwrap();
-        assert_eq!(
-            linux_root,
-            (LINUX_XDG_OPEN, vec!["--".to_string(), "/".to_string()])
-        );
+        assert_eq!(linux_root, (LINUX_XDG_OPEN, vec!["/".to_string()]));
+        let linux_dashed = reveal_command_for_target(Path::new("-dir/a.txt"), "linux").unwrap();
+        assert_eq!(linux_dashed, (LINUX_XDG_OPEN, vec!["./-dir".to_string()]));
 
         let dashed = reveal_command_for_target(Path::new("-dash.txt"), "macos").unwrap();
         assert_eq!(dashed.1[1], "--");
@@ -147,7 +139,8 @@ mod tests {
         }
 
         assert!(reveal_in_file_manager(Path::new("")).is_err());
-        assert!(reveal_in_file_manager(Path::new("/tmp/a.txt")).is_err());
+        let noop_error = reveal_in_file_manager(Path::new("/tmp/a.txt")).unwrap_err();
+        assert!(!noop_error.contains("/tmp/a.txt"));
 
         let backend = RecordingRevealBackend(RefCell::new(Vec::new()));
         reveal_in_file_manager_with(Path::new("/tmp/a.txt"), &backend).unwrap();
