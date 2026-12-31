@@ -113,7 +113,7 @@ objc2 = "0.5.2"
 block2 = "0.5.1"
 core-foundation = "0.9"
 core-foundation-sys = "0.8"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSValue", "block2"] }
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSValue", "block2"] }
 objc2-user-notifications = { version = "0.2.2", features = [
     "block2",
     "UNUserNotificationCenter",
