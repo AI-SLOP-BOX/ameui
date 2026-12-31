@@ -351,3 +351,19 @@ hosts that deliberately want the fallback behavior.
 | `src/platform/picture_in_picture.rs` | Picture-in-Picture lifecycle |
 | `src/platform/splash_screen.rs` | Mobile splash-screen hold/hide |
 | `src/platform/webauthn.rs` | Platform WebAuthn / passkey hook |
+
+## Mobile device APIs (`local_notification.rs`, `media_picker.rs`, `permissions.rs`, `ble.rs`, `geolocation.rs`, `camera.rs`)
+
+| Module | iOS native path | Android native path | Host override |
+| --- | --- | --- | --- |
+| `local_notification.rs` | `UNUserNotificationCenter` permission, request, `UNMutableNotificationContent` + `UNNotificationRequest` delivery, pending/delivered removal | `NotificationManager` + `NotificationChannel` (API 26+), `Notification.Builder`, `POST_NOTIFICATIONS` check on API 33+ | `set_local_notification_backend` |
+| `media_picker.rs` | `PHPickerViewController` presented on the main queue from the key window; selected item data copied into app temp storage | `MediaStore.ACTION_PICK_IMAGES` (API 33+) with `ACTION_GET_CONTENT` fallback; caller runs off the main thread and completes via `complete_android_media_picker` | `MediaPickerBackend` |
+| `permissions.rs` | `AVCaptureDevice`, `PHPhotoLibrary`, `CLLocationManager`, and `UNUserNotificationCenter` status/request APIs | `checkSelfPermission` + `Activity.requestPermissions`; complete pending prompts with `complete_android_permission_request` | `register_host_permission_backend` |
+| `ble.rs` | `CBCentralManager` state + `scanForPeripheralsWithServices:` with a `CBCentralManagerDelegate` event queue | `BluetoothManager`/`BluetoothAdapter` state with `BLUETOOTH_SCAN` (API 31+) or location permission; scanning uses a Kotlin `ScanCallback` host bridge | `set_ble_host_backend` |
+| `geolocation.rs` | `CLLocationManager` authorization, accuracy mapping, and `location` fixes validated via `GeoPosition::is_valid` | `LocationManager.getLastKnownLocation` with `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION` permission checks | `set_geolocation_host_backend` |
+| `camera.rs` | `AVCaptureSession` + `AVCapturePhotoOutput` JPEG capture with `AVCaptureDevice` authorization checks | `CAMERA` permission check; CameraX reference adapter in `kotlin/ui/ame/AmeCameraBridge.kt` wired through `register_host_camera_backend` | `register_host_camera_backend` |
+
+Required platform declarations:
+
+- **iOS `Info.plist`**: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSLocationWhenInUseUsageDescription`, `NSBluetoothAlwaysUsageDescription`.
+- **Android `AndroidManifest.xml`**: `CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` (API 31+), `BLUETOOTH`/`BLUETOOTH_ADMIN` (with `maxSdkVersion="30"`), and `READ_MEDIA_IMAGES` (API 33+) or `READ_EXTERNAL_STORAGE` (with `maxSdkVersion="32"`).
