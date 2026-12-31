@@ -133,6 +133,14 @@ impl<A: App> AmeApplication<A> {
             return;
         }
         if request.target_node.0 & (1_u64 << 63) != 0 {
+            if let Some(target) =
+                crate::widgets::accessibility::decode_synthetic_accessibility_target(
+                    request.target_node,
+                )
+            {
+                self.handle_synthetic_accessibility_action(target, &request);
+                return;
+            }
             let Some(raw_id) = (request.target_node.0 & !(1_u64 << 63)).checked_sub(1) else {
                 return;
             };
@@ -273,6 +281,75 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn handle_synthetic_accessibility_action(
+        &mut self,
+        target: crate::widgets::accessibility::SyntheticAccessibilityTarget,
+        request: &accesskit::ActionRequest,
+    ) {
+        use crate::widgets::accessibility::SyntheticAccessibilityTarget as Target;
+        let mut redraw = false;
+        match target {
+            Target::SelectOption {
+                view_id,
+                option_index,
+            } => match request.action {
+                accesskit::Action::Click => {
+                    if let Some((id, value)) =
+                        self.widgets.commit_select_option(view_id, option_index)
+                    {
+                        self.notify_select_change(id, value);
+                        redraw = true;
+                    }
+                }
+                accesskit::Action::Focus => {
+                    redraw = self.widgets.focus_accessibility_node(view_id);
+                }
+                _ => {}
+            },
+            Target::PaletteQuery { view_id } => match request.action {
+                accesskit::Action::Focus => {
+                    redraw = self.widgets.focus_palette_by_id(view_id);
+                    if redraw {
+                        self.widgets.reset_caret_blink();
+                    }
+                }
+                accesskit::Action::SetValue => {
+                    if let Some(accesskit::ActionData::Value(text)) = request.data.as_ref() {
+                        let raw = text.to_string();
+                        if self
+                            .widgets
+                            .palette_set_query(&mut self.view_state, view_id, &raw)
+                        {
+                            self.deliver_palette_query();
+                            redraw = true;
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Target::PaletteCommand { view_id, row_index } => match request.action {
+                accesskit::Action::Click => {
+                    if let Some((id, command_id)) =
+                        self.widgets
+                            .palette_activate_row(&mut self.view_state, view_id, row_index)
+                    {
+                        self.notify_palette_selection(id, command_id);
+                        redraw = true;
+                    }
+                }
+                accesskit::Action::Focus => {
+                    redraw = self.widgets.focus_palette_by_id(view_id);
+                }
+                _ => {}
+            },
+        }
+        if (redraw || request.action == accesskit::Action::Focus)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
         }
     }
 

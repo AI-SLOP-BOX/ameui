@@ -354,3 +354,186 @@ fn accessibility_set_value_updates_widget_text_caret_and_undo() {
         .expect("undo restores previous value");
     assert_eq!(undone, "old");
 }
+
+#[test]
+fn accessibility_activates_select_option_and_palette_rows() {
+    use crate::view::{CommandEntry, CommandPaletteView, SelectOption, SelectView, View};
+
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let select_tree = View::VStack(vec![View::Select(
+        SelectView::new(
+            "a",
+            [
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta"),
+                SelectOption::new("c", "Gamma"),
+            ],
+        )
+        .action_id("pick"),
+    )])
+    .build()
+    .expect("select tree builds")
+    .tree;
+    let select_id = select_tree.root.children[0].id;
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &select_tree,
+            Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut app.view_state,
+            &crate::Theme::light(),
+            1.0,
+        )
+        .expect("select draws");
+    app.last_view_tree = Some(std::sync::Arc::new(select_tree));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Click,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::select_option_accesskit_id(select_id, 1),
+        data: None,
+    });
+    assert!(
+        app.app.events.iter().any(|event| matches!(
+            event,
+            AmeEvent::ActionInvoked { action_id, value: Some(crate::event::ActionValue::Text(value)), .. }
+                if action_id == "pick" && value == "b"
+        )),
+        "select option Click must commit the requested option: {:?}",
+        app.app.events
+    );
+
+    let palette_tree = View::CommandPalette(
+        CommandPaletteView::new([
+            CommandEntry::new("alpha", "Alpha"),
+            CommandEntry::new("beta", "Beta"),
+        ])
+        .action_id("run"),
+    )
+    .build()
+    .expect("palette tree builds")
+    .tree;
+    let palette_id = palette_tree.root.id;
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &palette_tree,
+            Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut app.view_state,
+            &crate::Theme::light(),
+            1.0,
+        )
+        .expect("palette draws");
+    app.last_view_tree = Some(std::sync::Arc::new(palette_tree));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::SetValue,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::palette_query_accesskit_id(palette_id),
+        data: Some(accesskit::ActionData::Value("be".into())),
+    });
+    assert!(app.widgets.palette_focused());
+    assert_eq!(
+        app.widgets.focused_palette_query(&mut app.view_state),
+        Some((palette_id, "be".to_owned()))
+    );
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Click,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::palette_command_accesskit_id(palette_id, 0),
+        data: None,
+    });
+    assert!(
+        app.app.events.iter().any(|event| matches!(
+            event,
+            AmeEvent::ActionInvoked { action_id, value: Some(crate::event::ActionValue::Text(value)), .. }
+                if action_id == "run" && value == "beta"
+        )),
+        "palette row Click must activate that row: {:?}",
+        app.app.events
+    );
+}
+
+#[test]
+fn accessibility_focus_respects_the_modal_focus_trap() {
+    use crate::view::{ButtonView, View};
+
+    fn find_button(node: &crate::view::ViewNode, label: &str) -> Option<crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::Button { label: current, .. } if current == label)
+        {
+            return Some(node.clone());
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_button(child, label))
+    }
+
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let tree = View::overlay_with_dismissal(
+        View::Button(ButtonView::new("Outside").action_id("outside")),
+        View::Button(ButtonView::new("Inside").action_id("inside")),
+        "close-modal",
+    )
+    .build()
+    .expect("overlay tree builds")
+    .tree;
+    let outside = find_button(&tree.root, "Outside").expect("outside button");
+    let inside = find_button(&tree.root, "Inside").expect("inside button");
+    let mut scene = vello::Scene::new();
+    app.widgets
+        .draw(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 480,
+                height: 320,
+            },
+            &mut app.view_state,
+            &crate::Theme::light(),
+            1.0,
+        )
+        .expect("overlay draws");
+    app.last_view_tree = Some(std::sync::Arc::new(tree));
+
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Focus,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::stable_accesskit_id(&outside.identity),
+        data: None,
+    });
+    assert_eq!(app.widgets.focused_identity(), None);
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Focus,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::stable_accesskit_id(&inside.identity),
+        data: None,
+    });
+    assert_eq!(app.widgets.focused_identity(), Some(&inside.identity));
+    app.handle_accessibility_action(accesskit::ActionRequest {
+        action: accesskit::Action::Focus,
+        target_tree: accesskit::TreeId::ROOT,
+        target_node: crate::widgets::accessibility::stable_accesskit_id(&outside.identity),
+        data: None,
+    });
+    assert_eq!(
+        app.widgets.focused_identity(),
+        Some(&inside.identity),
+        "background focus must stay trapped inside the modal"
+    );
+}
