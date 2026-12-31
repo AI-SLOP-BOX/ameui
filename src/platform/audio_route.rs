@@ -139,19 +139,182 @@ impl AudioRouteBackend for NoopAudioRouteBackend {
     }
 }
 
-/// Native route backend backed by the host-reported route.
+/// Maps an iOS `AVAudioSessionPort*` raw value to an [`AudioOutputRoute`].
+#[must_use]
+pub const fn route_from_apple_port(port: &str) -> AudioOutputRoute {
+    match port.as_bytes() {
+        b"Speaker" | b"Receiver" => AudioOutputRoute::Speaker,
+        b"Headphones" | b"USBAudio" => AudioOutputRoute::WiredHeadphones,
+        b"BluetoothA2DP" | b"BluetoothHFP" | b"BluetoothLE" => AudioOutputRoute::Bluetooth,
+        b"HDMI" | b"AirPlay" => AudioOutputRoute::External,
+        _ => AudioOutputRoute::Speaker,
+    }
+}
+
+/// Android `AudioDeviceInfo.TYPE_*` constants used for output route mapping.
+pub const ANDROID_TYPE_BUILTIN_EARPIECE: i32 = 1;
+pub const ANDROID_TYPE_BUILTIN_SPEAKER: i32 = 2;
+pub const ANDROID_TYPE_WIRED_HEADSET: i32 = 3;
+pub const ANDROID_TYPE_WIRED_HEADPHONES: i32 = 4;
+pub const ANDROID_TYPE_BLUETOOTH_SCO: i32 = 7;
+pub const ANDROID_TYPE_BLUETOOTH_A2DP: i32 = 8;
+pub const ANDROID_TYPE_HDMI: i32 = 9;
+pub const ANDROID_TYPE_HDMI_ARC: i32 = 10;
+pub const ANDROID_TYPE_USB_DEVICE: i32 = 11;
+pub const ANDROID_TYPE_AUX_LINE: i32 = 19;
+pub const ANDROID_TYPE_USB_HEADSET: i32 = 22;
+pub const ANDROID_TYPE_BLE_HEADSET: i32 = 26;
+pub const ANDROID_TYPE_BLE_SPEAKER: i32 = 27;
+
+/// Maps an Android `AudioDeviceInfo.TYPE_*` constant to an [`AudioOutputRoute`].
+#[must_use]
+pub const fn route_from_android_device_type(device_type: i32) -> AudioOutputRoute {
+    match device_type {
+        ANDROID_TYPE_WIRED_HEADSET
+        | ANDROID_TYPE_WIRED_HEADPHONES
+        | ANDROID_TYPE_USB_DEVICE
+        | ANDROID_TYPE_USB_HEADSET => AudioOutputRoute::WiredHeadphones,
+        ANDROID_TYPE_BLUETOOTH_SCO
+        | ANDROID_TYPE_BLUETOOTH_A2DP
+        | ANDROID_TYPE_BLE_HEADSET
+        | ANDROID_TYPE_BLE_SPEAKER => AudioOutputRoute::Bluetooth,
+        ANDROID_TYPE_HDMI | ANDROID_TYPE_HDMI_ARC | ANDROID_TYPE_AUX_LINE => {
+            AudioOutputRoute::External
+        }
+        _ => AudioOutputRoute::Speaker,
+    }
+}
+
+fn route_to_u8(route: AudioOutputRoute) -> u8 {
+    match route {
+        AudioOutputRoute::Speaker => ROUTE_SPEAKER,
+        AudioOutputRoute::WiredHeadphones => ROUTE_WIRED,
+        AudioOutputRoute::Bluetooth => ROUTE_BLUETOOTH,
+        AudioOutputRoute::External => ROUTE_EXTERNAL,
+    }
+}
+
+fn route_from_u8(raw: u8) -> Option<AudioOutputRoute> {
+    match raw {
+        ROUTE_SPEAKER => Some(AudioOutputRoute::Speaker),
+        ROUTE_WIRED => Some(AudioOutputRoute::WiredHeadphones),
+        ROUTE_BLUETOOTH => Some(AudioOutputRoute::Bluetooth),
+        ROUTE_EXTERNAL => Some(AudioOutputRoute::External),
+        _ => None,
+    }
+}
+
+/// Native route backend backed by the host-reported route or the platform
+/// audio subsystem (`AVAudioSession` on iOS, `AudioManager.getDevices` on
+/// Android).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeAudioRouteBackend;
 
 impl AudioRouteBackend for NativeAudioRouteBackend {
     fn current_route(&self) -> Option<AudioOutputRoute> {
-        match HOST_AUDIO_ROUTE.load(Ordering::Acquire) {
-            ROUTE_SPEAKER => Some(AudioOutputRoute::Speaker),
-            ROUTE_WIRED => Some(AudioOutputRoute::WiredHeadphones),
-            ROUTE_BLUETOOTH => Some(AudioOutputRoute::Bluetooth),
-            ROUTE_EXTERNAL => Some(AudioOutputRoute::External),
-            _ => None,
+        if let Some(route) = platform_audio_route() {
+            return Some(route);
         }
+        route_from_u8(HOST_AUDIO_ROUTE.load(Ordering::Acquire))
+    }
+}
+
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    fn ame_ios_audio_route() -> i32;
+}
+
+fn platform_audio_route() -> Option<AudioOutputRoute> {
+    #[cfg(target_os = "ios")]
+    {
+        // SAFETY: implemented by the Swift AVAudioSession helper.
+        let raw = unsafe { ame_ios_audio_route() };
+        if raw < 0 {
+            return None;
+        }
+        return route_from_u8(raw.clamp(0, 3) as u8);
+    }
+    #[cfg(target_os = "android")]
+    {
+        return android_current_route();
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+#[cfg(target_os = "android")]
+fn android_current_route() -> Option<AudioOutputRoute> {
+    use jni::objects::JValue;
+    use jni::{Env, JavaVM, jni_str};
+
+    let app = crate::platform::android::android_app()?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return None;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
+            let result = (|| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
+                let activity = unsafe { jni::objects::JObject::from_raw(&*env, act_ptr) };
+                let manager = env
+                    .call_method(
+                        &activity,
+                        jni_str!("getSystemService"),
+                        jni_str!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&env.new_string("audio")?)],
+                    )?
+                    .l()?;
+                if manager.is_null() {
+                    return Ok(None);
+                }
+                let devices = env
+                    .call_method(
+                        &manager,
+                        jni_str!("getDevices"),
+                        jni_str!("(I)[Landroid/media/AudioDeviceInfo;"),
+                        &[JValue::Int(2)], // AudioManager.GET_DEVICES_OUTPUTS
+                    )?
+                    .l()?;
+                if devices.is_null() {
+                    return Ok(None);
+                }
+                let array = jni::objects::JObjectArray::from(devices);
+                let len = env.get_array_length(&array)?;
+                for index in 0..len {
+                    let device = env.get_object_array_element(&array, index)?;
+                    if device.is_null() {
+                        continue;
+                    }
+                    let device_type = env
+                        .call_method(&device, jni_str!("getType"), jni_str!("()I"), &[])?
+                        .i()?;
+                    let route = route_from_android_device_type(device_type);
+                    if route != AudioOutputRoute::Speaker {
+                        return Ok(Some(route));
+                    }
+                }
+                Ok(Some(AudioOutputRoute::Speaker))
+            })();
+            let _ = env.exception_clear();
+            result
+        },
+    )
+    .ok()
+    .flatten()
+}
+
+/// C-ABI bridge used by native audio route observers to report a route
+/// (0 = speaker, 1 = wired headphones, 2 = bluetooth, 3 = external, -1 = unknown).
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_audio_report_route(raw: i32) {
+    if raw < 0 {
+        HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
+        return;
+    }
+    if let Some(route) = route_from_u8(raw.clamp(0, 3) as u8) {
+        report_audio_output_route(route);
     }
 }
 
@@ -216,5 +379,71 @@ mod tests {
         let ev = tracker.poll_native().expect("headphone disconnect");
         assert!(ev.became_noisy());
         HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod native_route_tests {
+    use super::*;
+
+    #[test]
+    fn maps_apple_audio_session_ports() {
+        assert_eq!(route_from_apple_port("Speaker"), AudioOutputRoute::Speaker);
+        assert_eq!(route_from_apple_port("Receiver"), AudioOutputRoute::Speaker);
+        assert_eq!(
+            route_from_apple_port("Headphones"),
+            AudioOutputRoute::WiredHeadphones
+        );
+        assert_eq!(
+            route_from_apple_port("USBAudio"),
+            AudioOutputRoute::WiredHeadphones
+        );
+        assert_eq!(
+            route_from_apple_port("BluetoothA2DP"),
+            AudioOutputRoute::Bluetooth
+        );
+        assert_eq!(
+            route_from_apple_port("BluetoothHFP"),
+            AudioOutputRoute::Bluetooth
+        );
+        assert_eq!(
+            route_from_apple_port("BluetoothLE"),
+            AudioOutputRoute::Bluetooth
+        );
+        assert_eq!(route_from_apple_port("HDMI"), AudioOutputRoute::External);
+        assert_eq!(route_from_apple_port("AirPlay"), AudioOutputRoute::External);
+        assert_eq!(route_from_apple_port("Unknown"), AudioOutputRoute::Speaker);
+    }
+
+    #[test]
+    fn maps_android_audio_device_types() {
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_BUILTIN_SPEAKER),
+            AudioOutputRoute::Speaker
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_BUILTIN_EARPIECE),
+            AudioOutputRoute::Speaker
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_WIRED_HEADPHONES),
+            AudioOutputRoute::WiredHeadphones
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_USB_HEADSET),
+            AudioOutputRoute::WiredHeadphones
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_BLUETOOTH_A2DP),
+            AudioOutputRoute::Bluetooth
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_BLE_HEADSET),
+            AudioOutputRoute::Bluetooth
+        );
+        assert_eq!(
+            route_from_android_device_type(ANDROID_TYPE_HDMI),
+            AudioOutputRoute::External
+        );
     }
 }

@@ -1,6 +1,11 @@
 //! Opt-in QR / barcode scanner plugin contract (`Vision` / `ML Kit`).
 //!
 //! Wraps native camera preview start/stop and decoded symbol callbacks.
+//!
+//! - iOS: `AVCaptureSession` + `AVCaptureMetadataOutput` (Swift helper in
+//!   `swift/Mobile/AmeBarcodeScanner.swift`).
+//! - Android: CameraX `ImageAnalysis` + ML Kit `BarcodeScanning` (Kotlin
+//!   helper in `kotlin/android/AmeBarcodeScanner.kt`).
 
 /// Supported 1D / 2D barcode symbologies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -132,20 +137,279 @@ pub struct NativeBarcodeScannerBackend;
 
 impl BarcodeScannerBackend for NativeBarcodeScannerBackend {
     fn start_scan(&self, formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
-        host_barcode_scanner_backend().map_or(Err(BarcodeScannerError::Unsupported), |backend| {
-            backend.start_scan(formats)
-        })
+        if let Some(backend) = host_barcode_scanner_backend() {
+            return backend.start_scan(formats);
+        }
+        platform_start_scan(formats)
     }
 
     fn stop_scan(&self) -> Result<(), BarcodeScannerError> {
-        host_barcode_scanner_backend().map_or(Err(BarcodeScannerError::Unsupported), |backend| {
-            backend.stop_scan()
-        })
+        if let Some(backend) = host_barcode_scanner_backend() {
+            return backend.stop_scan();
+        }
+        platform_stop_scan()
     }
 
     fn poll_result(&self) -> Option<BarcodeResult> {
-        host_barcode_scanner_backend().and_then(|backend| backend.poll_result())
+        if let Some(backend) = host_barcode_scanner_backend() {
+            return backend.poll_result();
+        }
+        native_result_queue().lock().ok()?.pop_front()
     }
+}
+
+/// Canonical Apple `AVMetadataObjectType*` identifier for `format`.
+#[must_use]
+pub const fn format_apple_metadata_identifier(format: BarcodeFormat) -> &'static str {
+    match format {
+        BarcodeFormat::QrCode => "org.iso.QRCode",
+        BarcodeFormat::Ean13 => "org.gs1.EAN-13",
+        BarcodeFormat::Ean8 => "org.gs1.EAN-8",
+        BarcodeFormat::UpcA => "org.gs1.UPC-A",
+        BarcodeFormat::Code128 => "org.iso.Code128",
+        BarcodeFormat::DataMatrix => "org.iso.DataMatrix",
+        BarcodeFormat::Pdf417 => "org.pdf417.PDF417",
+    }
+}
+
+/// Canonical ML Kit `Barcode.FORMAT_*` name for `format`.
+#[must_use]
+pub const fn format_mlkit_name(format: BarcodeFormat) -> &'static str {
+    match format {
+        BarcodeFormat::QrCode => "FORMAT_QR_CODE",
+        BarcodeFormat::Ean13 => "FORMAT_EAN_13",
+        BarcodeFormat::Ean8 => "FORMAT_EAN_8",
+        BarcodeFormat::UpcA => "FORMAT_UPC_A",
+        BarcodeFormat::Code128 => "FORMAT_CODE_128",
+        BarcodeFormat::DataMatrix => "FORMAT_DATA_MATRIX",
+        BarcodeFormat::Pdf417 => "FORMAT_PDF417",
+    }
+}
+
+/// Resolves a format from its canonical `as_str()` identifier, ML Kit name,
+/// or Apple metadata identifier.
+#[must_use]
+pub fn format_from_identifier(identifier: &str) -> Option<BarcodeFormat> {
+    match identifier {
+        "qr_code" | "FORMAT_QR_CODE" | "org.iso.QRCode" => Some(BarcodeFormat::QrCode),
+        "ean_13" | "FORMAT_EAN_13" | "org.gs1.EAN-13" => Some(BarcodeFormat::Ean13),
+        "ean_8" | "FORMAT_EAN_8" | "org.gs1.EAN-8" => Some(BarcodeFormat::Ean8),
+        "upc_a" | "FORMAT_UPC_A" | "org.gs1.UPC-A" => Some(BarcodeFormat::UpcA),
+        "code_128" | "FORMAT_CODE_128" | "org.iso.Code128" => Some(BarcodeFormat::Code128),
+        "data_matrix" | "FORMAT_DATA_MATRIX" | "org.iso.DataMatrix" => {
+            Some(BarcodeFormat::DataMatrix)
+        }
+        "pdf417" | "FORMAT_PDF417" | "org.pdf417.PDF417" => Some(BarcodeFormat::Pdf417),
+        _ => None,
+    }
+}
+
+static NATIVE_BARCODE_RESULTS: std::sync::OnceLock<
+    std::sync::Mutex<std::collections::VecDeque<BarcodeResult>>,
+> = std::sync::OnceLock::new();
+static NATIVE_BARCODE_SCANNING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn native_result_queue() -> &'static std::sync::Mutex<std::collections::VecDeque<BarcodeResult>> {
+    NATIVE_BARCODE_RESULTS.get_or_init(|| std::sync::Mutex::new(std::collections::VecDeque::new()))
+}
+
+/// Queues a decoded [`BarcodeResult`] delivered by a native camera callback.
+pub fn push_barcode_result(result: BarcodeResult) {
+    if let Ok(mut queue) = native_result_queue().lock() {
+        if queue.len() >= 32 {
+            queue.pop_front();
+        }
+        queue.push_back(result);
+    }
+}
+
+/// Returns `true` while a native camera scan session is active.
+#[must_use]
+pub fn barcode_scan_active() -> bool {
+    NATIVE_BARCODE_SCANNING.load(std::sync::atomic::Ordering::Acquire)
+}
+
+#[cfg(target_os = "ios")]
+unsafe extern "C" {
+    fn ame_ios_barcode_start(formats: *const u32, count: usize) -> i32;
+    fn ame_ios_barcode_stop();
+}
+
+fn platform_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
+    let selected: Vec<BarcodeFormat> = if formats.is_empty() {
+        vec![
+            BarcodeFormat::QrCode,
+            BarcodeFormat::Ean13,
+            BarcodeFormat::Ean8,
+            BarcodeFormat::UpcA,
+            BarcodeFormat::Code128,
+            BarcodeFormat::DataMatrix,
+            BarcodeFormat::Pdf417,
+        ]
+    } else {
+        formats.to_vec()
+    };
+    #[cfg(target_os = "ios")]
+    {
+        let codes: Vec<u32> = selected.iter().map(|format| *format as u32 + 1).collect();
+        // SAFETY: implemented by the Swift AVCaptureMetadataOutput helper.
+        let status = unsafe { ame_ios_barcode_start(codes.as_ptr(), codes.len()) };
+        return match status {
+            1 => {
+                NATIVE_BARCODE_SCANNING.store(true, std::sync::atomic::Ordering::Release);
+                native_result_queue().lock().ok().map(|mut q| q.clear());
+                Ok(())
+            }
+            -1 => Err(BarcodeScannerError::PermissionDenied),
+            0 => Err(BarcodeScannerError::Unsupported),
+            _ => Err(BarcodeScannerError::Backend(
+                "barcode scanner failed to start".to_string(),
+            )),
+        };
+    }
+    #[cfg(target_os = "android")]
+    {
+        return android_start_scan(&selected);
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = selected;
+        Err(BarcodeScannerError::Unsupported)
+    }
+}
+
+fn platform_stop_scan() -> Result<(), BarcodeScannerError> {
+    #[cfg(target_os = "ios")]
+    {
+        // SAFETY: implemented by the Swift AVCaptureMetadataOutput helper.
+        unsafe { ame_ios_barcode_stop() };
+        NATIVE_BARCODE_SCANNING.store(false, std::sync::atomic::Ordering::Release);
+        return Ok(());
+    }
+    #[cfg(target_os = "android")]
+    {
+        return android_stop_scan();
+    }
+    #[allow(unreachable_code)]
+    Err(BarcodeScannerError::Unsupported)
+}
+
+#[cfg(target_os = "android")]
+fn android_barcode_bridge(method: &str) -> bool {
+    use jni::{Env, JavaVM};
+    let Some(app) = crate::platform::android::android_app() else {
+        return false;
+    };
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    if vm_ptr.is_null() {
+        return false;
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    let method = method.to_string();
+    vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, jni::errors::Error> {
+        let class = env.find_class("ui/ame/AmeBarcodeScanner")?;
+        let ok = env.call_static_method(class, &method, "()V", &[]).is_ok();
+        Ok(ok)
+    })
+    .unwrap_or(false)
+}
+
+#[cfg(target_os = "android")]
+fn android_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
+    use jni::objects::JValue;
+    use jni::{Env, JavaVM};
+
+    let app =
+        crate::platform::android::android_app().ok_or(BarcodeScannerError::PermissionDenied)?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err(BarcodeScannerError::Unsupported);
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    let names: Vec<&str> = formats.iter().map(|f| format_mlkit_name(*f)).collect();
+    let status = vm
+        .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, jni::errors::Error> {
+            let class = env.find_class("ui/ame/AmeBarcodeScanner")?;
+            let activity = unsafe { jni::objects::JObject::from_raw(&*env, act_ptr) };
+            let string_class = env.find_class("java/lang/String")?;
+            let array = env.new_object_array(
+                names.len() as i32,
+                &string_class,
+                jni::objects::JObject::null(),
+            )?;
+            for (index, name) in names.iter().enumerate() {
+                let string = env.new_string(name)?;
+                env.set_object_array_element(&array, index as i32, &string)?;
+            }
+            let value = env
+                .call_static_method(
+                    &class,
+                    "start",
+                    "(Landroid/app/Activity;[Ljava/lang/String;)I",
+                    &[JValue::Object(&activity), JValue::Object(&array)],
+                )?
+                .i()?;
+            Ok(value)
+        })
+        .unwrap_or(0);
+    match status {
+        1 => {
+            NATIVE_BARCODE_SCANNING.store(true, std::sync::atomic::Ordering::Release);
+            if let Ok(mut q) = native_result_queue().lock() {
+                q.clear();
+            }
+            Ok(())
+        }
+        -1 => Err(BarcodeScannerError::PermissionDenied),
+        0 => Err(BarcodeScannerError::Unsupported),
+        _ => Err(BarcodeScannerError::Backend(
+            "barcode scanner failed to start".to_string(),
+        )),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_stop_scan() -> Result<(), BarcodeScannerError> {
+    let ok = android_barcode_bridge("stop");
+    NATIVE_BARCODE_SCANNING.store(false, std::sync::atomic::Ordering::Release);
+    if ok {
+        Ok(())
+    } else {
+        Err(BarcodeScannerError::Unsupported)
+    }
+}
+
+/// C-ABI bridge used by native camera adapters to deliver a decoded barcode.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_barcode_push_result(format: i32, value: *const std::os::raw::c_char) {
+    if value.is_null() {
+        return;
+    }
+    let Ok(value) = unsafe { std::ffi::CStr::from_ptr(value) }.to_str() else {
+        return;
+    };
+    let format = match format {
+        1 => BarcodeFormat::QrCode,
+        2 => BarcodeFormat::Ean13,
+        3 => BarcodeFormat::Ean8,
+        4 => BarcodeFormat::UpcA,
+        5 => BarcodeFormat::Code128,
+        6 => BarcodeFormat::DataMatrix,
+        7 => BarcodeFormat::Pdf417,
+        _ => return,
+    };
+    push_barcode_result(BarcodeResult {
+        format,
+        value: value.to_string(),
+    });
+}
+
+/// C-ABI bridge used by native camera adapters to signal scan state changes.
+#[unsafe(no_mangle)]
+pub extern "C" fn ame_barcode_set_scanning(active: bool) {
+    NATIVE_BARCODE_SCANNING.store(active, std::sync::atomic::Ordering::Release);
 }
 
 /// Default no-op scanner backend returning `Unsupported`.
@@ -232,5 +496,51 @@ mod host_callback_tests {
         assert_eq!(native.start_scan(&[BarcodeFormat::QrCode]), Ok(()));
         assert_eq!(native.stop_scan(), Err(BarcodeScannerError::Unsupported));
         register_host_barcode_scanner_backend(None);
+    }
+}
+
+#[cfg(test)]
+mod native_scanner_tests {
+    use super::*;
+
+    #[test]
+    fn formats_map_to_native_identifiers_and_back() {
+        for format in [
+            BarcodeFormat::QrCode,
+            BarcodeFormat::Ean13,
+            BarcodeFormat::Ean8,
+            BarcodeFormat::UpcA,
+            BarcodeFormat::Code128,
+            BarcodeFormat::DataMatrix,
+            BarcodeFormat::Pdf417,
+        ] {
+            assert_eq!(format_from_identifier(format.as_str()), Some(format));
+            assert_eq!(
+                format_from_identifier(format_apple_metadata_identifier(format)),
+                Some(format)
+            );
+            assert_eq!(
+                format_from_identifier(format_mlkit_name(format)),
+                Some(format)
+            );
+        }
+        assert_eq!(format_from_identifier("unknown"), None);
+    }
+
+    #[test]
+    fn native_queue_delivers_pushed_results() {
+        push_barcode_result(BarcodeResult {
+            format: BarcodeFormat::QrCode,
+            value: "hello".into(),
+        });
+        let native = NativeBarcodeScannerBackend;
+        let result = native.poll_result();
+        assert_eq!(
+            result,
+            Some(BarcodeResult {
+                format: BarcodeFormat::QrCode,
+                value: "hello".into()
+            })
+        );
     }
 }
