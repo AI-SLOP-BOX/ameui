@@ -261,7 +261,7 @@ pub const fn system_bar_style_for_theme(is_dark: bool) -> SystemBarStyle {
 
 /// Returns `true` when a platform or host backend can apply system bar styles.
 pub fn system_bars_backend_available() -> bool {
-    if cfg!(target_os = "android") {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         return true;
     }
     host_system_bars_slot()
@@ -359,6 +359,9 @@ impl SystemBarsTracker {
 mod tests {
     use super::*;
     use std::cell::Cell;
+    use std::sync::Mutex;
+
+    pub(super) static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     struct Rec {
         style: Cell<SystemBarStyle>,
@@ -414,8 +417,6 @@ mod tests {
 
     #[test]
     fn native_backend_uses_host_handler_and_falls_back_honestly() {
-        use std::sync::Mutex;
-        static TEST_LOCK: Mutex<()> = Mutex::new(());
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         #[cfg(not(target_os = "ios"))]
         {
@@ -439,17 +440,39 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn availability_covers_platform_backends_and_host_handler() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            assert!(
+                system_bars_backend_available(),
+                "mobile platforms apply system bar styles natively"
+            );
+            return;
+        }
+        if let Ok(mut slot) = host_system_bars_slot().lock() {
+            *slot = None;
+        }
+        assert!(!system_bars_backend_available());
+        register_host_system_bars_handler(|_| Ok(()));
+        assert!(system_bars_backend_available());
+        if let Ok(mut slot) = host_system_bars_slot().lock() {
+            *slot = None;
+        }
+        assert!(!system_bars_backend_available());
+    }
 }
 
 #[cfg(test)]
 mod host_callback_tests {
     use super::*;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     #[test]
     fn host_handler_can_re_register_during_set_style_without_deadlock() {
-        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = super::tests::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         #[cfg(not(target_os = "ios"))]
         {
             register_host_system_bars_handler(|_style| {

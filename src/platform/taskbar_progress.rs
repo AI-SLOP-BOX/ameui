@@ -131,8 +131,8 @@ pub fn windows_taskbar_progress_script(
         TaskbarProgressState::None => 0,
         TaskbarProgressState::Indeterminate => 1,
         TaskbarProgressState::Normal => 2,
-        TaskbarProgressState::Paused => 4,
-        TaskbarProgressState::Error => 8,
+        TaskbarProgressState::Error => 4,
+        TaskbarProgressState::Paused => 8,
     };
     let value = clamp_progress_value(value);
     format!(
@@ -496,5 +496,24 @@ mod tests {
         assert!(script.contains("SetProgressState"));
         assert!(script.contains("[IntPtr]7"));
         assert!(script.contains("[ulong]1000"));
+    }
+
+    #[test]
+    fn windows_taskbar_progress_state_codes_match_tbpf_flags() {
+        // TBPF_NOPROGRESS=0, TBPF_INDETERMINATE=1, TBPF_NORMAL=2,
+        // TBPF_ERROR=4, TBPF_PAUSED=8.
+        for (state, code) in [
+            (TaskbarProgressState::None, 0),
+            (TaskbarProgressState::Indeterminate, 1),
+            (TaskbarProgressState::Normal, 2),
+            (TaskbarProgressState::Error, 4),
+            (TaskbarProgressState::Paused, 8),
+        ] {
+            let script = windows_taskbar_progress_script(7, state, 0.5);
+            assert!(
+                script.contains(&format!("[IntPtr]7, {code}, [ulong]500")),
+                "state {state:?} must map to TBPF code {code}: {script}"
+            );
+        }
     }
 }

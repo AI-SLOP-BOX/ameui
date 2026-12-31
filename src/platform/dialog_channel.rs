@@ -419,8 +419,16 @@ impl NativeFileDialog {
         run: impl FnOnce() -> DialogOutcome + Send + 'static,
     ) -> FileDialogHandle<DialogOutcome> {
         let handle = FileDialogHandle::new();
+        let Some(guard) =
+            super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire(
+            )
+        else {
+            handle.push(DialogOutcome::Cancelled);
+            return handle;
+        };
         let tx = handle.clone();
         std::thread::spawn(move || {
+            let _guard = guard;
             tx.push(run());
         });
         handle
@@ -539,8 +547,13 @@ impl NativeFileDialog {
 mod tests {
     use super::*;
 
+    static IN_FLIGHT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn file_dialog_in_flight_guard_blocks_concurrent_launch_and_releases_on_drop() {
+        let _guard = IN_FLIGHT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let first = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
         assert!(first.is_some(), "first dialog launch must acquire guard");
         let second = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
@@ -548,6 +561,23 @@ mod tests {
         drop(first);
         let third = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
         assert!(third.is_some(), "guard must release when dialog finishes");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn handle_api_respects_the_in_flight_guard() {
+        let _serial = IN_FLIGHT_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let held = super::super::scroll_and_dialogs::native_file_dialog_impl::FileDialogInFlightGuard::try_acquire();
+        assert!(held.is_some());
+        let handle = NativeFileDialog::new().pick_file_handle();
+        assert_eq!(
+            handle.try_take(),
+            Some(DialogOutcome::Cancelled),
+            "a concurrent dialog request must complete as cancelled instead of opening"
+        );
+        drop(held);
     }
 
     #[test]

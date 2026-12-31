@@ -146,15 +146,18 @@ impl DeepLink {
 
     /// Normalized `/host/segments...` path for declarative route matching.
     pub fn route_path(&self) -> String {
-        let host = self.host.replace('%', "%25").replace('/', "%2F");
+        fn encode_component(value: &str) -> String {
+            value
+                .replace('%', "%25")
+                .replace('/', "%2F")
+                .replace('?', "%3F")
+                .replace('#', "%23")
+        }
+        let host = encode_component(&self.host);
         if self.segments.is_empty() {
             format!("/{host}")
         } else {
-            let encoded: Vec<String> = self
-                .segments
-                .iter()
-                .map(|s| s.replace('%', "%25").replace('/', "%2F"))
-                .collect();
+            let encoded: Vec<String> = self.segments.iter().map(|s| encode_component(s)).collect();
             format!("/{host}/{}", encoded.join("/"))
         }
     }
@@ -314,5 +317,14 @@ mod authority_and_slash_tests {
         let b = parse_ame_deep_link("ame://app/a/b").unwrap();
         assert_ne!(a.segments, b.segments);
         assert_ne!(a.route_path(), b.route_path());
+    }
+
+    #[test]
+    fn route_path_encodes_decoded_query_and_fragment_delimiters() {
+        let host = parse_ame_deep_link("ame://app%3Fx/a%23b").unwrap();
+        assert_eq!(host.host, "app?x");
+        assert_eq!(host.route_path(), "/app%3Fx/a%23b");
+        let both = parse_ame_deep_link("ame://app/a%3Fb%23c").unwrap();
+        assert_eq!(both.route_path(), "/app/a%3Fb%23c");
     }
 }

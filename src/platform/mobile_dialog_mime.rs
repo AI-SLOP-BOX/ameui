@@ -6,33 +6,13 @@ pub(crate) fn android_mime_spec_for_filters(
     let mut exact = Vec::new();
     for ext in filters.iter().flat_map(|f| f.extensions.iter()) {
         let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
-        let mime = match ext.as_str() {
-            "" => continue,
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "gif" => "image/gif",
-            "webp" => "image/webp",
-            "bmp" => "image/bmp",
-            "svg" => "image/svg+xml",
-            "mp4" => "video/mp4",
-            "mov" => "video/quicktime",
-            "mkv" => "video/x-matroska",
-            "webm" => "video/webm",
-            "avi" => "video/x-msvideo",
-            "mp3" => "audio/mpeg",
-            "wav" => "audio/wav",
-            "ogg" => "audio/ogg",
-            "flac" => "audio/flac",
-            "m4a" => "audio/mp4",
-            "txt" | "rs" | "ame" => "text/plain",
-            "md" => "text/markdown",
-            "csv" => "text/csv",
-            "json" => "application/json",
-            "toml" => "application/toml",
-            "yaml" | "yml" => "application/yaml",
-            "pdf" => "application/pdf",
-            _ => return ("*/*", Vec::new()),
-        };
+        if ext.is_empty() {
+            continue;
+        }
+        let mime = exact_mime_for_ext(&ext);
+        if mime == "*/*" {
+            return ("*/*", Vec::new());
+        }
         if !exact.contains(&mime) {
             exact.push(mime);
         }
@@ -84,10 +64,13 @@ fn exact_mime_for_ext(ext: &str) -> &'static str {
         "ogg" => "audio/ogg",
         "flac" => "audio/flac",
         "m4a" => "audio/mp4",
+        "txt" | "rs" | "ame" => "text/plain",
+        "md" => "text/markdown",
         "csv" => "text/csv",
         "json" => "application/json",
+        "toml" => "application/toml",
+        "yaml" | "yml" => "application/yaml",
         "pdf" => "application/pdf",
-        "txt" | "md" | "toml" | "yaml" | "yml" | "rs" | "ame" => "text/plain",
         _ => "*/*",
     }
 }

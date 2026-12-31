@@ -148,12 +148,17 @@ impl PushNotificationManager {
         match self.permission {
             PushPermission::Granted | PushPermission::Unsupported => {}
             PushPermission::Denied => return Err(PushError::PermissionDenied),
-            PushPermission::NotDetermined => {
-                if self.request_permission() == PushPermission::Denied {
+            PushPermission::NotDetermined => match self.request_permission() {
+                PushPermission::Denied => {
                     self.token = None;
                     return Err(PushError::PermissionDenied);
                 }
-            }
+                PushPermission::Unsupported => {
+                    self.token = None;
+                    return Err(PushError::Unsupported);
+                }
+                PushPermission::Granted | PushPermission::NotDetermined => {}
+            },
         }
         match self.backend.register_token() {
             Ok(token) => {
@@ -249,6 +254,24 @@ mod tests {
 
         let mut unsupported = PushNotificationManager::with_backend(Arc::new(NoopPushBackend));
         assert_eq!(unsupported.register(), Err(PushError::Unsupported));
+
+        // A backend that reports Unsupported when asked for permission must not
+        // fall through to token registration.
+        struct PromptUnsupported;
+        impl PushNotificationBackend for PromptUnsupported {
+            fn register_token(&self) -> Result<String, PushError> {
+                Ok("should-not-register".into())
+            }
+
+            fn permission(&self) -> PushPermission {
+                PushPermission::NotDetermined
+            }
+        }
+        let mut unsupported_prompt =
+            PushNotificationManager::with_backend(Arc::new(PromptUnsupported));
+        assert_eq!(unsupported_prompt.register(), Err(PushError::Unsupported));
+        assert_eq!(unsupported_prompt.token(), None);
+        assert_eq!(unsupported_prompt.permission(), PushPermission::Unsupported);
     }
 
     #[test]
