@@ -228,6 +228,7 @@ impl VirtualDesktopBackend for NativeVirtualDesktopBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            let _ = desktop_id;
             let script = windows_virtual_desktop_script(window_id, "move");
             let output = super::cli_runner::CliCommand::new("powershell")
                 .args(["-NoProfile", "-Command", &script])
