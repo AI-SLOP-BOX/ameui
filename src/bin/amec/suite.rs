@@ -371,13 +371,14 @@ fn execute_suite(
     let results: Arc<Mutex<Vec<Option<CaseResult>>>> = Arc::new(Mutex::new(vec![None; total]));
 
     std::thread::scope(|scope| {
+        let mut handles = Vec::new();
         for _ in 0..worker_count {
             let next_index = Arc::clone(&next_index);
             let results = Arc::clone(&results);
             let cases = &cases;
             let manifest_dir = &manifest_dir;
             let artifacts_dir = options.artifacts_dir.as_deref();
-            scope.spawn(move || {
+            handles.push(scope.spawn(move || {
                 loop {
                     let idx = next_index.fetch_add(1, Ordering::Relaxed);
                     if idx >= cases.len() {
@@ -389,14 +390,54 @@ fn execute_suite(
                         guard[idx] = Some(result);
                     }
                 }
-            });
+            }));
+        }
+        for handle in handles {
+            let _ = handle.join();
         }
     });
 
     let guard = results
         .lock()
         .map_err(|_| "suite worker lock poisoned".to_owned())?;
-    let collected: Vec<CaseResult> = guard.iter().flatten().cloned().collect();
+    let collected: Vec<CaseResult> = guard
+        .iter()
+        .enumerate()
+        .map(|(idx, slot)| {
+            slot.clone().unwrap_or_else(|| {
+                let case = &cases[idx];
+                let viewport = match case.viewport.as_ref().map(ViewportInput::as_flag_value) {
+                    Some(Ok(viewport)) => viewport,
+                    Some(Err(_)) => "invalid".to_owned(),
+                    None => "default".to_owned(),
+                };
+                CaseResult {
+                    index: idx,
+                    name: case
+                        .name
+                        .clone()
+                        .unwrap_or_else(|| format!("case_{:03}", idx + 1)),
+                    file: resolve_case_path(&manifest_dir, &case.file)
+                        .to_string_lossy()
+                        .into_owned(),
+                    viewport,
+                    scale: case.scale,
+                    theme: case.theme.clone(),
+                    passed: false,
+                    duration_ms: 0.0,
+                    failed_assertion: Some("suite worker panicked".to_owned()),
+                    error: Some("suite worker panicked".to_owned()),
+                    artifacts_dir: None,
+                }
+            })
+        })
+        .collect();
+    if collected.len() != total {
+        return Err(format!(
+            "suite result count mismatch: expected {total}, got {}",
+            collected.len()
+        ));
+    }
     let passed = collected.iter().filter(|case| case.passed).count();
     let failed = collected.len().saturating_sub(passed);
     Ok(SuiteReport {

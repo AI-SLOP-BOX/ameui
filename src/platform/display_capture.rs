@@ -91,14 +91,39 @@ pub struct NativeDisplayCaptureBackend;
 
 impl DisplayCaptureBackend for NativeDisplayCaptureBackend {
     fn capture_display(&self, display_id: u32) -> Result<CapturedImage, CaptureError> {
-        let Ok(slot) = host_display_capture_slot().lock() else {
-            return Err(CaptureError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.capture_display(display_id),
-            None => Err(CaptureError::Unsupported),
+        if let Ok(slot) = host_display_capture_slot().lock()
+            && let Some(backend) = slot.as_ref()
+        {
+            return backend.capture_display(display_id);
         }
+        native_capture_display(display_id)
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn native_capture_display(display_id: u32) -> Result<CapturedImage, CaptureError> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("DISPLAY").is_none() {
+        return Err(CaptureError::Headless);
+    }
+    let backend = ameui_resident::default_resident_backend();
+    let captured = backend
+        .capture_display(Some(display_id))
+        .map_err(|error| match error {
+            ameui_resident::BridgeError::PermissionDenied(_) => CaptureError::PermissionDenied,
+            ameui_resident::BridgeError::Unsupported(_) => CaptureError::Unsupported,
+            ameui_resident::BridgeError::Failed(message) => CaptureError::Backend(message),
+        })?;
+    Ok(CapturedImage {
+        width: captured.width,
+        height: captured.height,
+        rgba: captured.rgba_bytes,
+    })
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+fn native_capture_display(_display_id: u32) -> Result<CapturedImage, CaptureError> {
+    Err(CaptureError::Unsupported)
 }
 
 /// Default no-op backend returning `Unsupported`.
@@ -129,6 +154,23 @@ mod tests {
         assert!(err.is_unsupported());
         assert!(!err.is_permission_denied());
         assert!(CaptureError::PermissionDenied.is_permission_denied());
+    }
+
+    #[test]
+    fn native_backend_uses_native_or_honest_unsupported() {
+        match capture_display(&NativeDisplayCaptureBackend, 0) {
+            Ok(image) => assert!(image.is_valid()),
+            Err(error) => {
+                #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+                assert!(error.is_unsupported());
+                #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+                assert!(
+                    error.is_permission_denied()
+                        || error.is_unsupported()
+                        || matches!(error, CaptureError::Headless | CaptureError::Backend(_))
+                );
+            }
+        }
     }
 
     #[test]

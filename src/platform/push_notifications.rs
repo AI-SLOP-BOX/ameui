@@ -161,6 +161,20 @@ pub fn reset_native_push_state() {
 }
 
 /// Records a token registration failure reported by the OS adapter.
+/// Clears native push state (used by tests and host teardown).
+pub fn reset_native_push_state() {
+    report_push_permission(PushPermission::NotDetermined);
+    if let Ok(mut guard) = PUSH_TOKEN.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_ERROR.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_PAYLOADS.write() {
+        guard.clear();
+    }
+}
+
 pub fn report_push_registration_failed(reason: &str) {
     if let Ok(mut guard) = PUSH_ERROR.write() {
         *guard = Some(reason.to_string());

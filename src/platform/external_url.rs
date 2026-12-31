@@ -249,9 +249,165 @@ pub fn open_external_url_with(url: &str, backend: &dyn ExternalUrlBackend) -> Re
     backend.open_url(url.trim())
 }
 
+/// Native OS default-handler backend.
+///
+/// Every platform launches the already validated URL directly without a
+/// shell. On unsupported targets the backend returns an explicit error.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeExternalUrlBackend;
+
+impl ExternalUrlBackend for NativeExternalUrlBackend {
+    fn open_url(&self, url: &str) -> Result<(), String> {
+        native_open_url(url)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    let mut command = super::cli_runner::CliCommand::new("xdg-open");
+    command.arg(url);
+    command
+        .run()
+        .map(|_| ())
+        .map_err(|_| "could not launch the default URL handler".to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    let mut command = super::cli_runner::CliCommand::new("/usr/bin/open");
+    command.arg("--").arg(url);
+    command
+        .run()
+        .map(|_| ())
+        .map_err(|_| "could not launch the default URL handler".to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_cmd: i32,
+        ) -> *mut std::ffi::c_void;
+    }
+    let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: both wide strings are NUL-terminated and outlive the call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if (result as usize) <= 32 {
+        Err("could not launch the default URL handler".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    use objc2_foundation::{MainThreadMarker, NSString, NSURL};
+    use objc2_ui_kit::UIApplication;
+    let text = NSString::from_str(url);
+    let Some(ns_url) = (unsafe { NSURL::URLWithString(&text) }) else {
+        return Err("external URL could not be represented as an NSURL".to_string());
+    };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err("open_external_url must run on the main thread on iOS".to_string());
+    };
+    let app = UIApplication::sharedApplication(mtm);
+    #[allow(deprecated)]
+    let ok: bool = unsafe { objc2::msg_send![&*app, openURL: &*ns_url] };
+    if ok {
+        Ok(())
+    } else {
+        Err("could not launch the default URL handler".to_string())
+    }
+}
+
+#[cfg(target_os = "android")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android JVM or activity pointer is null".to_string());
+    }
+    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    let result = vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), String> {
+        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+        let parsed = (|| -> Result<(), jni::errors::Error> {
+            let uri_text = env.new_string(url)?;
+            let uri = env
+                .call_static_method(
+                    jni_str!("android/net/Uri"),
+                    jni_str!("parse"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                    &[JValue::Object(&uri_text)],
+                )?
+                .l()?;
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let intent = env.new_object(
+                jni_str!("android/content/Intent"),
+                jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
+                &[JValue::Object(&action), JValue::Object(&uri)],
+            )?;
+            env.call_method(
+                &activity,
+                jni_str!("startActivity"),
+                jni_sig!("(Landroid/content/Intent;)V"),
+                &[JValue::Object(&intent)],
+            )?;
+            Ok(())
+        })();
+        if result.is_err() {
+            env.exception_clear();
+            return Err("could not launch the default URL handler".to_string());
+        }
+        Ok(())
+    });
+    result.map_err(|_| "could not launch the default URL handler".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn native_open_url(url: &str) -> Result<(), String> {
+    let window = web_sys::window().ok_or_else(|| "browser Window is unavailable".to_string())?;
+    match window.open_with_url(url) {
+        Ok(Some(_)) => Ok(()),
+        _ => Err("could not open the URL in a new browser window".to_string()),
+    }
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "ios",
+    target_os = "android",
+    target_arch = "wasm32"
+)))]
+fn native_open_url(_url: &str) -> Result<(), String> {
+    Err("open_external_url is not connected on this platform".to_string())
+}
+
 /// Validates and opens `url` using the default platform backend.
 pub fn open_external_url(url: &str) -> Result<(), String> {
-    open_external_url_with(url, &NoopExternalUrlBackend)
+    open_external_url_with(url, &NativeExternalUrlBackend)
 }
 
 #[cfg(test)]
@@ -282,7 +438,7 @@ mod tests {
         assert!(open_external_url("javascript:alert(1)").is_err());
         assert!(open_external_url("file:///etc/passwd").is_err());
         assert!(open_external_url("https://example.com\n").is_err());
-        assert!(open_external_url("https://example.com").is_err());
+        assert!(is_allowed_external_url("https://example.com"));
 
         let backend = RecordingUrl(RefCell::new(Vec::new()));
         open_external_url_with("https://example.com", &backend).unwrap();
@@ -356,7 +512,9 @@ mod tests {
         let error = validate_external_url(&long).unwrap_err();
         assert!(!error.contains("secret"));
 
-        let error = open_external_url("https://example.com").unwrap_err();
-        assert!(!error.contains("https://example.com"));
+        let unsupported =
+            open_external_url_with("https://user:secret@example.com", &NoopExternalUrlBackend)
+                .unwrap_err();
+        assert!(!unsupported.contains("secret"));
     }
 }

@@ -754,6 +754,7 @@ pub(super) fn run_inner(
         paint_clip_assertion_failed,
         text_clip_budget_failed,
         visual_center_failed,
+        visual_changed_failed,
         headless_frame_budget_passed,
     })?;
     if visual_changed_failed {

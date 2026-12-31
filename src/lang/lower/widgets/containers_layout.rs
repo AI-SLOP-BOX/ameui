@@ -282,6 +282,8 @@ pub(crate) fn lower_containers_layout(
             border,
             border_width,
             on_tap,
+            backdrop_blur,
+            on_swipe_down,
         } => {
             let card = View::CardStyled {
                 children: children
@@ -306,7 +308,7 @@ pub(crate) fn lower_containers_layout(
                 corner_smoothing: None,
                 shadows: None,
             };
-            match on_tap {
+            let view = match on_tap {
                 Some(action) => View::accessible_hit_area(
                     card,
                     crate::view::AccessibilityRole::Button,
@@ -314,6 +316,17 @@ pub(crate) fn lower_containers_layout(
                     resolve_action_id(states, action).into_owned(),
                 ),
                 None => card,
+            };
+            let view = match on_swipe_down {
+                Some(action) => View::BottomSheetPanel {
+                    dismiss_action: Some(resolve_action_id(states, action).into_owned()),
+                    child: Box::new(view),
+                },
+                None => view,
+            };
+            match backdrop_blur {
+                Some(radius) => View::backdrop_blur(*radius, view),
+                None => view,
             }
         }
         Widget::Overlay {
