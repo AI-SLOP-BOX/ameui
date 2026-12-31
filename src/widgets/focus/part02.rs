@@ -253,6 +253,9 @@ impl WidgetRenderer {
         else {
             return false;
         };
+        if !self.overlay_allows_identity(&target.identity) {
+            return false;
+        }
         self.blur_focused_text_field_for(target.is_text_field.then_some(&target.identity));
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
@@ -286,6 +289,7 @@ impl WidgetRenderer {
             }
         }
         self.ensure_focus_visible(&target.identity);
+        self.invalidate_paint_cache();
         true
     }
 
