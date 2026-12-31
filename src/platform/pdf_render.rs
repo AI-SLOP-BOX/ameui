@@ -303,31 +303,12 @@ impl NativePdfRenderBackend {
         })
     }
 
-    fn require_tool(name: &str) -> Result<(), PdfRenderError> {
-        if super::cli_runner::CliCommand::new(name)
-            .arg("--version")
-            .timeout(std::time::Duration::from_secs(5))
-            .run()
-            .is_ok()
-            || super::cli_runner::CliCommand::new(name)
-                .arg("-v")
-                .timeout(std::time::Duration::from_secs(5))
-                .run()
-                .is_ok()
-        {
-            Ok(())
-        } else {
-            Err(PdfRenderError::Unsupported)
-        }
-    }
-
     fn run_pdfinfo(&self, extra: &[String]) -> Result<String, PdfRenderError> {
-        Self::require_tool("pdfinfo")?;
         let output = super::cli_runner::CliCommand::new("pdfinfo")
             .args(pdfinfo_args(&self.path, extra))
             .timeout(std::time::Duration::from_secs(30))
             .run()
-            .map_err(|e| PdfRenderError::Backend(format!("pdfinfo failed to start: {e}")))?;
+            .map_err(|e| pdf_spawn_error("pdfinfo", e))?;
         if !output.status.success() {
             return Err(PdfRenderError::Backend(format!(
                 "pdfinfo failed: {}",
@@ -403,7 +384,6 @@ impl PdfRenderBackend for NativePdfRenderBackend {
         let count = self.page_count_inner()?;
         let size = self.page_size_with_count(page_index, count)?;
         let (width_px, height_px) = raster_dimensions(size, scale, &self.limits)?;
-        Self::require_tool("pdftoppm")?;
         let page = page_index + 1;
         let temp_dir = create_private_temp_dir(&std::env::temp_dir(), "ameui-pdf-page-")
             .map_err(|e| PdfRenderError::Backend(format!("cannot create PDF temp dir: {e}")))?;
@@ -415,7 +395,7 @@ impl PdfRenderBackend for NativePdfRenderBackend {
             ))
             .timeout(std::time::Duration::from_secs(60))
             .run()
-            .map_err(|e| PdfRenderError::Backend(format!("pdftoppm failed to start: {e}")))?;
+            .map_err(|e| pdf_spawn_error("pdftoppm", e))?;
         let png_path = prefix.with_extension("png");
         if !output.status.success() {
             return Err(PdfRenderError::Backend(format!(
@@ -424,6 +404,15 @@ impl PdfRenderBackend for NativePdfRenderBackend {
             )));
         }
         decode_raster_png(&png_path, &self.limits)
+    }
+}
+
+/// Maps a tool spawn failure: a missing binary means PDF rendering is
+/// unavailable (`Unsupported`) rather than a backend failure.
+fn pdf_spawn_error(tool: &str, error: super::cli_runner::CliError) -> PdfRenderError {
+    match error {
+        super::cli_runner::CliError::Missing { .. } => PdfRenderError::Unsupported,
+        other => PdfRenderError::Backend(format!("{tool} failed to start: {other}")),
     }
 }
 
@@ -806,5 +795,21 @@ mod tests {
         )
         .unwrap();
         assert!(page_limited.page_count().is_err());
+    }
+
+    #[test]
+    fn missing_tool_maps_to_unsupported() {
+        let missing = super::super::cli_runner::CliError::Missing {
+            program: "pdfinfo".into(),
+        };
+        assert_eq!(pdf_spawn_error("pdfinfo", missing), PdfRenderError::Unsupported);
+        let launch = super::super::cli_runner::CliError::Launch {
+            program: "pdftoppm".into(),
+            message: "boom".into(),
+        };
+        assert!(matches!(
+            pdf_spawn_error("pdftoppm", launch),
+            PdfRenderError::Backend(_)
+        ));
     }
 }

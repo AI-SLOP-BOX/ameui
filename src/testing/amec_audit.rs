@@ -143,6 +143,7 @@ impl<A: App> UiTestHarness<A> {
         let passed = overflow_count == 0
             && missing_glyphs == 0
             && contrast.low_contrast_count == 0
+            && a11y.unlabeled_interactive_count == 0
             && diff_ok;
 
         Ok(AmecAuditReport {

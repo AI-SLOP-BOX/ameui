@@ -481,6 +481,34 @@ app ChainApp {
 }
 
 #[test]
+fn desktop_file_read_error_message_raises_error_toast() {
+    use crate::app::App as _;
+    use crate::lang::specs::FILE_READ_ERROR_PREFIX;
+
+    let source = r#"
+app ReadErrorApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  bind content: String? = null;
+  view { Text("ok") }
+}
+"#;
+    let mut runtime = compile("read_error_app.ame", source).expect("valid app");
+    let payload = serde_json::to_string(&serde_json::json!({
+        "message": "file_read `/nope` rejected: file too large"
+    }))
+    .unwrap();
+    runtime.on_event(&crate::event::AmeEvent::AppMessage(format!(
+        "{FILE_READ_ERROR_PREFIX}{payload}"
+    )));
+    let toasts = runtime.drain_toasts();
+    assert_eq!(toasts.len(), 1);
+    assert_eq!(toasts[0].message, "file_read `/nope` rejected: file too large");
+    assert_eq!(toasts[0].tone, crate::notification::ToastTone::Error);
+    // Previous binding value is preserved on failure.
+    assert_eq!(runtime.state("content"), Some(&Value::Optional(None)));
+}
+
+#[test]
 fn ame_toast_priority_flows_from_dsl_to_drain() {
     let source = r#"
 app ToastPriorityApp {
