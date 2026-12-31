@@ -28,6 +28,12 @@ unsafe fn release_object(obj: *mut AnyObject) {
     }
 }
 
+fn cancel_task(task: *mut AnyObject) {
+    if !task.is_null() {
+        let _: () = unsafe { msg_send![task, cancel] };
+    }
+}
+
 pub(crate) mod sensors {
     //! `CoreMotion` accelerometer/gyroscope/magnetometer backend.
 
@@ -481,6 +487,7 @@ pub(crate) mod speech {
             return Err(SpeechError::Backend("cannot start speech task".to_owned()));
         }
         let Some(engine_cls) = class("AVAudioEngine") else {
+            cancel_task(task);
             unsafe {
                 release_object(request);
                 release_object(recognizer);
@@ -489,6 +496,7 @@ pub(crate) mod speech {
         };
         let engine: *mut AnyObject = unsafe { msg_send![engine_cls, new] };
         if engine.is_null() {
+            cancel_task(task);
             unsafe {
                 release_object(request);
                 release_object(recognizer);
@@ -510,6 +518,7 @@ pub(crate) mod speech {
             }
             let input: *mut AnyObject = msg_send![engine, inputNode];
             if input.is_null() {
+                cancel_task(task);
                 release_object(engine);
                 release_object(request);
                 release_object(recognizer);
@@ -534,6 +543,8 @@ pub(crate) mod speech {
             let mut error: *mut AnyObject = std::ptr::null_mut();
             let started: Bool = msg_send![engine, startAndReturnError: &mut error];
             if !started.as_bool() {
+                let _: () = msg_send![input, removeTapOnBus: 0u32];
+                cancel_task(task);
                 release_object(engine);
                 release_object(request);
                 release_object(recognizer);

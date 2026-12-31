@@ -214,6 +214,10 @@ fn ios_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
 #[cfg(target_os = "ios")]
 fn ios_stop_speaking() -> Result<(), String> {
     use objc2::msg_send;
+    use objc2_foundation::MainThreadMarker;
+    if MainThreadMarker::new().is_none() {
+        return Err("AVSpeechSynthesizer must be used on the main thread".to_string());
+    }
     let slot = IOS_SYNTHESIZER.get_or_init(|| std::sync::Mutex::new(None));
     let guard = slot
         .lock()

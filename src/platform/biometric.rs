@@ -233,15 +233,20 @@ fn android_biometric_capability() -> BiometricCapability {
             if manager.is_null() {
                 return Ok(BiometricCapability::Unavailable);
             }
-            // BIOMETRIC_STRONG (15) | BIOMETRIC_WEAK (255) == 255.
-            let status = env
-                .call_method(
+            let status = if sdk_int >= 30 {
+                // BIOMETRIC_STRONG (15) | BIOMETRIC_WEAK (255) == 255.
+                env.call_method(
                     &manager,
                     jni_str!("canAuthenticate"),
                     jni_sig!("(I)I"),
                     &[JValue::Int(255)],
                 )?
-                .i()?;
+                .i()?
+            } else {
+                // API 29 only exposes the zero-argument overload.
+                env.call_method(&manager, jni_str!("canAuthenticate"), jni_sig!("()I"), &[])?
+                    .i()?
+            };
             Ok(android_biometric_capability_from_status(status))
         })();
         if result.is_err() {
