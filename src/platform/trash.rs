@@ -318,7 +318,7 @@ mod linux {
 
 #[cfg(target_os = "macos")]
 fn native_move_to_trash(path: &Path) -> Result<(), String> {
-    use objc2::rc::Retained;
+    use objc2::runtime::Bool;
     use objc2_foundation::{NSFileManager, NSError, NSString, NSURL};
     use std::ptr;
 
@@ -326,7 +326,8 @@ fn native_move_to_trash(path: &Path) -> Result<(), String> {
     let url = unsafe { NSURL::fileURLWithPath(&path_text) };
     let manager = unsafe { NSFileManager::defaultManager() };
     let mut error: *mut NSError = ptr::null_mut();
-    let ok: bool = unsafe {
+    // `error:` returns an autoreleased NSError; never take ownership of it.
+    let ok: Bool = unsafe {
         objc2::msg_send![
             &*manager,
             trashItemAtURL: &*url,
@@ -334,10 +335,9 @@ fn native_move_to_trash(path: &Path) -> Result<(), String> {
             error: &mut error
         ]
     };
-    if ok {
+    if ok.as_bool() {
         Ok(())
     } else {
-        let _ = Retained::from_raw(error);
         Err("cannot move path to trash".to_string())
     }
 }

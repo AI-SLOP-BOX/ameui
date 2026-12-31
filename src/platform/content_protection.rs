@@ -105,31 +105,37 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         return Err("Android JVM or activity pointer is null".to_string());
     }
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), String> {
-        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-        let result = (|| -> Result<(), jni::errors::Error> {
-            let window = env
-                .call_method(
-                    &activity,
-                    jni_str!("getWindow"),
-                    jni_sig!("()Landroid/view/Window;"),
-                    &[],
-                )?
-                .l()?;
-            let method = if protected {
-                jni_str!("addFlags")
-            } else {
-                jni_str!("clearFlags")
-            };
-            env.call_method(&window, method, jni_sig!("(I)V"), &[JValue::Int(FLAG_SECURE)])?;
-            Ok(())
-        })();
-        if result.is_err() {
-            env.exception_clear();
-            return Err("could not update FLAG_SECURE".to_string());
-        }
-        Ok(())
-    })
+    vm.attach_current_thread(
+        |env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
+            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let result = (|| -> Result<(), jni::errors::Error> {
+                let window = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getWindow"),
+                        jni_sig!("()Landroid/view/Window;"),
+                        &[],
+                    )?
+                    .l()?;
+                let method = if protected {
+                    jni_str!("addFlags")
+                } else {
+                    jni_str!("clearFlags")
+                };
+                env.call_method(
+                    &window,
+                    method,
+                    jni_sig!("(I)V"),
+                    &[JValue::Int(FLAG_SECURE)],
+                )?;
+                Ok(())
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        },
+    )
     .map_err(|_| "could not update FLAG_SECURE".to_string())
 }
 
@@ -139,6 +145,7 @@ pub const IOS_PRIVACY_OVERLAY_TAG: isize = 0xA3E01;
 #[cfg(target_os = "ios")]
 fn native_set_content_protected(protected: bool) -> Result<(), String> {
     use objc2::msg_send;
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2_foundation::{CGRect, MainThreadMarker};
     use objc2_ui_kit::UIApplication;
@@ -152,27 +159,40 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         return Err("no active iOS key window is available".to_string());
     }
     if protected {
+        let existing: *mut AnyObject =
+            unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
+        if !existing.is_null() {
+            return Ok(());
+        }
         let Some(view_class) = AnyClass::get("UIView") else {
             return Err("UIView is unavailable".to_string());
         };
         let bounds: CGRect = unsafe { msg_send![window, bounds] };
-        let view: *mut AnyObject = unsafe { msg_send![view_class, alloc] };
-        let view: *mut AnyObject = unsafe { msg_send![view, initWithFrame: bounds] };
-        if view.is_null() {
-            return Err("could not create iOS privacy overlay".to_string());
-        }
+        let view: Retained<AnyObject> = unsafe {
+            let raw: *mut AnyObject = msg_send![view_class, alloc];
+            let raw: *mut AnyObject = msg_send![raw, initWithFrame: bounds];
+            match Retained::from_raw(raw) {
+                Some(view) => view,
+                None => return Err("could not create iOS privacy overlay".to_string()),
+            }
+        };
         if let Some(color_class) = AnyClass::get("UIColor") {
             let black: *mut AnyObject = unsafe { msg_send![color_class, blackColor] };
             if !black.is_null() {
-                let _: () = unsafe { msg_send![view, setBackgroundColor: black] };
+                let _: () = unsafe { msg_send![&*view, setBackgroundColor: black] };
             }
         }
-        let _: () = unsafe { msg_send![view, setTag: IOS_PRIVACY_OVERLAY_TAG] };
-        let _: () = unsafe { msg_send![window, addSubview: view] };
+        let _: () = unsafe { msg_send![&*view, setTag: IOS_PRIVACY_OVERLAY_TAG] };
+        // `addSubview:` retains the view; dropping `Retained` releases our +1.
+        let _: () = unsafe { msg_send![window, addSubview: &*view] };
         Ok(())
     } else {
-        let view: *mut AnyObject = unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
-        if !view.is_null() {
+        loop {
+            let view: *mut AnyObject =
+                unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
+            if view.is_null() {
+                break;
+            }
             let _: () = unsafe { msg_send![view, removeFromSuperview] };
         }
         Ok(())

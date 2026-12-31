@@ -228,6 +228,11 @@ fn host_picture_in_picture_slot() -> &'static std::sync::Mutex<Option<HostPictur
     HOST_PICTURE_IN_PICTURE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_picture_in_picture_backend() -> Option<HostPictureInPictureBackend> {
+    let slot = host_picture_in_picture_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host Picture-in-Picture backend (for example an
 /// iOS/macOS `AVPictureInPictureController` or Android `PictureInPictureParams`
 /// shim). Registering `None` clears the host backend, causing
@@ -249,9 +254,7 @@ pub struct NativePictureInPictureBackend;
 
 impl PictureInPictureBackend for NativePictureInPictureBackend {
     fn is_supported(&self) -> bool {
-        if let Ok(slot) = host_picture_in_picture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_picture_in_picture_backend() {
             return backend.is_supported();
         }
         platform_pip_supported()
@@ -261,27 +264,21 @@ impl PictureInPictureBackend for NativePictureInPictureBackend {
         if !aspect_ratio.is_valid() {
             return Err(PipError::InvalidAspectRatio);
         }
-        if let Ok(slot) = host_picture_in_picture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_picture_in_picture_backend() {
             return backend.enter_pip(aspect_ratio);
         }
         platform_pip_enter(aspect_ratio)
     }
 
     fn exit_pip(&self) -> Result<(), PipError> {
-        if let Ok(slot) = host_picture_in_picture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_picture_in_picture_backend() {
             return backend.exit_pip();
         }
         platform_pip_exit()
     }
 
     fn state(&self) -> PipState {
-        if let Ok(slot) = host_picture_in_picture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_picture_in_picture_backend() {
             return backend.state();
         }
         pip_state()
@@ -289,36 +286,27 @@ impl PictureInPictureBackend for NativePictureInPictureBackend {
 
     fn enter_pip_with_options(&self, options: &PipOptions) -> Result<(), PipError> {
         options.validate()?;
-        let Ok(slot) = host_picture_in_picture_slot().lock() else {
-            return Err(PipError::Unsupported);
+        let Some(backend) = host_picture_in_picture_backend() else {
+            return self.enter_pip(options.aspect_ratio);
         };
-        match slot.as_ref() {
-            Some(backend) => backend.enter_pip_with_options(options),
-            None => self.enter_pip(options.aspect_ratio),
-        }
+        backend.enter_pip_with_options(options)
     }
 
     fn set_event_listener(&self, listener: Option<PipEventListener>) {
-        if let Ok(slot) = host_picture_in_picture_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_picture_in_picture_backend() {
             backend.set_event_listener(listener);
         }
     }
 
     fn dispatch_action(&self, action: PipAction) -> Result<(), PipError> {
-        let Ok(slot) = host_picture_in_picture_slot().lock() else {
-            return Err(PipError::Unsupported);
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.dispatch_action(action),
-            None => Err(PipError::Unsupported),
-        }
+        host_picture_in_picture_backend()
+            .ok_or(PipError::Unsupported)?
+            .dispatch_action(action)
     }
 }
 
 #[cfg(target_os = "ios")]
-extern "C" {
+unsafe extern "C" {
     fn ame_ios_pip_is_supported() -> bool;
     fn ame_ios_pip_enter(width: u32, height: u32) -> bool;
     fn ame_ios_pip_exit() -> bool;
@@ -378,6 +366,14 @@ fn platform_pip_exit() -> Result<(), PipError> {
     Err(PipError::Unsupported)
 }
 
+/// Returns whether `PictureInPictureParams.Builder.setAutoEnterEnabled` is
+/// available on the given Android API level.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub(crate) const fn android_auto_enter_supported(sdk_int: i32) -> bool {
+    sdk_int >= 31
+}
+
 #[cfg(target_os = "android")]
 fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Option<bool> {
     use jni::objects::JObject;
@@ -410,13 +406,14 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
                             &[],
                         )?
                         .l()?;
+                    let feature: JObject = env
+                        .new_string("android.software.picture_in_picture")?
+                        .into();
                     env.call_method(
                         &pm,
                         jni_str!("hasSystemFeature"),
                         jni_sig!("(Ljava/lang/String;)Z"),
-                        &[jni::objects::JValue::Object(
-                            &env.new_string("android.software.picture_in_picture")?,
-                        )],
+                        &[jni::objects::JValue::Object(&feature)],
                     )?
                     .z()?
                 }
@@ -428,15 +425,6 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
                         args,
                     )?
                     .z()?,
-                "exit" => env
-                    .call_method(
-                        &*activity,
-                        jni_str!("exitPictureInPictureMode"),
-                        jni_sig!("()Z"),
-                        &[],
-                    )
-                    .map(|_| true)
-                    .unwrap_or(false),
                 _ => false,
             };
             let _ = env.exception_clear();
@@ -504,14 +492,16 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
                         jni_sig!("I"),
                     )?
                     .i()?;
-                let set_auto = env.call_method(
-                    &builder,
-                    jni_str!("setAutoEnterEnabled"),
-                    jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
-                    &[JValue::Bool(auto_enter as u8)],
-                );
-                if set_auto.is_err() || sdk < 31 {
-                    let _ = env.exception_clear();
+                if android_auto_enter_supported(sdk) {
+                    let set_auto = env.call_method(
+                        &builder,
+                        jni_str!("setAutoEnterEnabled"),
+                        jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
+                        &[JValue::Bool(auto_enter)],
+                    );
+                    if set_auto.is_err() {
+                        let _ = env.exception_clear();
+                    }
                 }
             }
             let params = env
@@ -548,12 +538,9 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
 
 #[cfg(target_os = "android")]
 fn android_exit_pip() -> Result<(), PipError> {
-    if android_call_boolean("exit", &[]).unwrap_or(false) {
-        report_pip_state(PipState::Stopping);
-        Ok(())
-    } else {
-        Err(PipError::Unsupported)
-    }
+    // Android exposes no public Activity method to leave Picture-in-Picture
+    // programmatically; the system close action is the supported path.
+    Err(PipError::Unsupported)
 }
 
 #[cfg(target_os = "android")]
@@ -579,6 +566,16 @@ fn android_set_auto_enter(enabled: bool) {
     }
     let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let _ = (|| -> Result<(), JniErr> {
+            let sdk = env
+                .get_static_field(
+                    jni_str!("android/os/Build$VERSION"),
+                    jni_str!("SDK_INT"),
+                    jni_sig!("I"),
+                )?
+                .i()?;
+            if !android_auto_enter_supported(sdk) {
+                return Ok(());
+            }
             let activity =
                 ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(env, act_ptr) });
             let builder = env.new_object(
@@ -590,7 +587,7 @@ fn android_set_auto_enter(enabled: bool) {
                 &builder,
                 jni_str!("setAutoEnterEnabled"),
                 jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
-                &[JValue::Bool(enabled as u8)],
+                &[JValue::Bool(enabled)],
             )?;
             let params = env
                 .call_method(
@@ -649,6 +646,13 @@ impl PictureInPictureBackend for NoopPictureInPictureBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_auto_enter_requires_api_31() {
+        assert!(!android_auto_enter_supported(30));
+        assert!(android_auto_enter_supported(31));
+        assert!(android_auto_enter_supported(34));
+    }
 
     #[test]
     fn noop_pip_backend_reports_unsupported() {
@@ -1257,5 +1261,62 @@ mod native_state_tests {
         assert_eq!(clamp_android_aspect_ratio(1080, 1920), Some((9, 16)));
         assert_eq!(clamp_android_aspect_ratio(100, 1000), Some((100, 239)));
         assert_eq!(clamp_android_aspect_ratio(1000, 100), Some((239, 100)));
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_callbacks_without_deadlock() {
+        struct Reentrant;
+        impl PictureInPictureBackend for Reentrant {
+            fn is_supported(&self) -> bool {
+                register_host_picture_in_picture_backend(None);
+                true
+            }
+            fn enter_pip(&self, _aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
+                register_host_picture_in_picture_backend(None);
+                Ok(())
+            }
+            fn exit_pip(&self) -> Result<(), PipError> {
+                register_host_picture_in_picture_backend(None);
+                Ok(())
+            }
+            fn state(&self) -> PipState {
+                register_host_picture_in_picture_backend(None);
+                PipState::Active
+            }
+            fn enter_pip_with_options(&self, _options: &PipOptions) -> Result<(), PipError> {
+                register_host_picture_in_picture_backend(None);
+                Ok(())
+            }
+            fn set_event_listener(&self, _listener: Option<PipEventListener>) {
+                register_host_picture_in_picture_backend(None);
+            }
+            fn dispatch_action(&self, _action: PipAction) -> Result<(), PipError> {
+                register_host_picture_in_picture_backend(None);
+                Ok(())
+            }
+        }
+        let native = NativePictureInPictureBackend;
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        assert!(native.is_supported());
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        native
+            .enter_pip(PipAspectRatio {
+                width: 16,
+                height: 9,
+            })
+            .unwrap();
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        native.exit_pip().unwrap();
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        assert_eq!(native.state(), PipState::Active);
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        native
+            .enter_pip_with_options(&PipOptions::default())
+            .unwrap();
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        native.set_event_listener(None);
+        register_host_picture_in_picture_backend(Some(Arc::new(Reentrant)));
+        native.dispatch_action(PipAction::PlayPause).unwrap();
+        register_host_picture_in_picture_backend(None);
     }
 }
