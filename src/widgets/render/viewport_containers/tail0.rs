@@ -372,21 +372,28 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((anchor_x, anchor_y))
                     * vello::kurbo::Affine::rotate(theta)
                     * vello::kurbo::Affine::translate((-anchor_x, -anchor_y));
-                let mut child_scene = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut child_scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
                 scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
@@ -405,6 +412,14 @@ impl WidgetRenderer {
                 let bright = Color::from_rgba8(190, 235, 255, 220);
                 let soft = Color::from_rgba8(130, 205, 255, 0);
                 let dim = Color::from_rgba8(70, 130, 220, 80);
+                let mut stops = [
+                    (0.0_f32, dim),
+                    (0.20_f32, soft),
+                    ((phase as f32).min(0.81), bright),
+                    (((phase + 0.09) as f32).min(0.9), soft),
+                    (1.0_f32, dim),
+                ];
+                stops.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let gradient = vello::peniko::Gradient::new_linear(
                     (
                         f64::from(x) - f64::from(bounds.size.width) * 0.4,
@@ -415,13 +430,7 @@ impl WidgetRenderer {
                         f64::from(y) + f64::from(bounds.size.height) * 0.6,
                     ),
                 )
-                .with_stops([
-                    (0.0_f32, dim),
-                    (0.20_f32, soft),
-                    ((phase as f32).min(0.81), bright),
-                    (((phase + 0.09) as f32).min(0.9), soft),
-                    (1.0_f32, dim),
-                ]);
+                .with_stops(stops);
                 for child in &node.children {
                     self.paint_node(
                         scene,
@@ -537,22 +546,29 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::new([1.0, theta.tan(), 0.0, 1.0, 0.0, 0.0])
                     * vello::kurbo::Affine::translate((-cx, -cy));
-                let mut scene_child = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut scene_child,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
-                scene.append(&scene_child, Some(transform));
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
+                scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
             ViewKind::Glow {} => {

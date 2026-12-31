@@ -459,7 +459,7 @@ impl WidgetRenderer {
                 shown,
                 text_x,
                 y + 12.0,
-                bounds.size.width - 24.0,
+                content_width,
                 viewport_height,
                 editor_font_size,
                 text_color,
@@ -472,8 +472,7 @@ impl WidgetRenderer {
                 shown,
                 text_x - horizontal_scroll,
                 single_line_top,
-                bounds.size.width
-                    - 24.0
+                (content_width
                     - if password
                         && matches!(
                             &node.kind,
@@ -486,7 +485,8 @@ impl WidgetRenderer {
                         30.0
                     } else {
                         0.0
-                    },
+                    })
+                .max(1.0),
                 (bounds.size.height - 24.0).max(editor_line_height * 1.3),
                 editor_font_size,
                 text_color,

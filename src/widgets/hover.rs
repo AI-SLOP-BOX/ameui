@@ -354,12 +354,16 @@ impl WidgetRenderer {
                     if !self.overlay_allows_identity(&marker.identity) {
                         return None;
                     }
-                    let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
-                    if local_x < f64::from(bounds.x)
-                        || local_y < f64::from(bounds.y)
-                        || local_x >= f64::from(bounds.x + bounds.width)
-                        || local_y >= f64::from(bounds.y + bounds.height)
-                    {
+                    if !hit_bounds_contains(
+                        bounds.x,
+                        bounds.y,
+                        bounds.width,
+                        bounds.height,
+                        &bounds.clips,
+                        bounds.paint_transform,
+                        x,
+                        y,
+                    ) {
                         return None;
                     }
                     Some(TooltipHover {

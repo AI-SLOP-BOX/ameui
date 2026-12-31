@@ -214,7 +214,7 @@ impl WidgetRenderer {
                     f64::from(clip.x + clip.width),
                     f64::from(clip.y + clip.height),
                 );
-                scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                scene.push_clip_layer(Fill::NonZero, clip.paint_transform, &clip_rect);
             }
             if selected {
                 scene.fill(
@@ -519,12 +519,10 @@ impl WidgetRenderer {
                     && y >= node.y
                     && x < node.x + node.width
                     && y < node.y + node.height
-                    && node.clips.iter().all(|clip| {
-                        x >= clip.x
-                            && y >= clip.y
-                            && x < clip.x + clip.width
-                            && y < clip.y + clip.height
-                    });
+                    && node
+                        .clips
+                        .iter()
+                        .all(|clip| contains_clip(clip, f64::from(x), f64::from(y)));
                 if inside {
                     let area = node.width * node.height;
                     if best.is_none_or(|(_, best_area)| area <= best_area) {
