@@ -192,4 +192,3 @@ fn palette_set_query_repaints_when_it_only_clears_preedit() {
     assert!(renderer.palette_preedit.is_empty());
     assert_eq!(state.get().selected, 0);
 }
-
