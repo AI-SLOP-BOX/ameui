@@ -3,9 +3,15 @@
 //! Models iOS/macOS `SFSpeechRecognizer`, Android `SpeechRecognizer`, and
 //! Windows `Windows.Media.SpeechRecognition` streaming transcripts.
 //!
-//! Native targets are expected to register a host bridge with
-//! [`set_speech_recognition_host_backend`] from the platform activity/controller.
-//! Without a bridge the native backend falls back deterministically: unsupported
+//! - iOS: native `SFSpeechRecognizer` + `AVAudioEngine` streaming (no host
+//!   bridge required); requires `NSSpeechRecognitionUsageDescription` and
+//!   `NSMicrophoneUsageDescription` in `Info.plist`.
+//! - Android: register the reference `SpeechRecognizer` adapter
+//!   (`kotlin/mobile/ame/AmeSpeechRecognition.kt`) with
+//!   [`set_speech_recognition_host_backend`]; requires `RECORD_AUDIO` in
+//!   `AndroidManifest.xml` and must create/start recognition on the UI thread.
+//!
+//! Host bridges take precedence when registered. Without one, unsupported
 //! targets return [`SpeechError::Unsupported`], while supported targets return
 //! [`SpeechError::Backend`] naming the missing bridge.
 
@@ -147,12 +153,20 @@ impl SpeechRecognitionBackend for NativeSpeechRecognitionBackend {
         if let Some(host) = speech_recognition_host_backend() {
             return host.start(locale);
         }
-        if speech_recognition_platform_supported() {
-            Err(SpeechError::Backend(
-                "speech recognition host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(SpeechError::Unsupported)
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::speech::start(locale);
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = locale;
+            if speech_recognition_platform_supported() {
+                Err(SpeechError::Backend(
+                    "speech recognition host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(SpeechError::Unsupported)
+            }
         }
     }
 
@@ -160,28 +174,62 @@ impl SpeechRecognitionBackend for NativeSpeechRecognitionBackend {
         if let Some(host) = speech_recognition_host_backend() {
             return host.stop();
         }
-        if speech_recognition_platform_supported() {
-            Err(SpeechError::Backend(
-                "speech recognition host bridge is not registered".to_owned(),
-            ))
-        } else {
-            Err(SpeechError::Unsupported)
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::speech::stop();
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            if speech_recognition_platform_supported() {
+                Err(SpeechError::Backend(
+                    "speech recognition host bridge is not registered".to_owned(),
+                ))
+            } else {
+                Err(SpeechError::Unsupported)
+            }
         }
     }
 
     fn poll_event(&self) -> Option<SpeechEvent> {
-        speech_recognition_host_backend().and_then(|host| host.poll_event())
+        if let Some(event) = speech_recognition_host_backend().and_then(|host| host.poll_event()) {
+            return Some(event);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::speech::poll_event();
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            None
+        }
     }
 
     fn permission_status(&self) -> PermissionStatus {
-        speech_recognition_host_backend().map_or(PermissionStatus::NotDetermined, |host| {
-            host.permission_status()
-        })
+        if let Some(host) = speech_recognition_host_backend() {
+            return host.permission_status();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::speech::permission_status();
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            PermissionStatus::NotDetermined
+        }
     }
 
     fn request_permission(&self) -> PermissionStatus {
-        speech_recognition_host_backend()
-            .map_or(PermissionStatus::Denied, |host| host.request_permission())
+        if let Some(host) = speech_recognition_host_backend() {
+            return host.request_permission();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return crate::platform::device_sensors::mobile_ios::speech::request_permission();
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            PermissionStatus::Denied
+        }
     }
 }
 
