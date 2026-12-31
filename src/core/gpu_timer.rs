@@ -106,19 +106,23 @@ impl GpuTimestampPool {
             if slot.in_flight && slot.map_pending && slot.ready.load(Ordering::Acquire) {
                 let ok = slot.map_ok.load(Ordering::Acquire);
                 if ok {
-                    if let Ok(range) = slot.staging.slice(..).get_mapped_range()
-                        && range.len() >= 16
-                    {
-                        let start_ticks =
-                            u64::from_le_bytes(range[0..8].try_into().unwrap_or([0; 8]));
-                        let end_ticks =
-                            u64::from_le_bytes(range[8..16].try_into().unwrap_or([0; 8]));
-                        let start_ns = Self::ticks_to_ns(start_ticks, period);
-                        let end_ns = Self::ticks_to_ns(end_ticks, period);
-                        let pass = GpuPass::new("surface_blit_gpu", start_ns, end_ns);
-                        self.last_gpu_pass = Some(pass.clone());
-                        completed = Some(pass);
+                    if let Ok(range) = slot.staging.slice(..).get_mapped_range() {
+                        if range.len() >= 16 {
+                            let start_ticks =
+                                u64::from_le_bytes(range[0..8].try_into().unwrap_or([0; 8]));
+                            let end_ticks =
+                                u64::from_le_bytes(range[8..16].try_into().unwrap_or([0; 8]));
+                            let start_ns = Self::ticks_to_ns(start_ticks, period);
+                            let end_ns = Self::ticks_to_ns(end_ticks, period);
+                            let pass = GpuPass::new("surface_blit_gpu", start_ns, end_ns);
+                            self.last_gpu_pass = Some(pass.clone());
+                            completed = Some(pass);
+                        }
+                        drop(range);
                     }
+                    // Always unmap once a successful map callback has landed,
+                    // even if the readback was short: leaving the staging
+                    // buffer mapped would make the next `map_async` fail.
                     slot.staging.unmap();
                 }
                 slot.in_flight = false;

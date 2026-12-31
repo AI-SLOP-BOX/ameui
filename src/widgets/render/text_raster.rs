@@ -130,6 +130,14 @@ impl WidgetRenderer {
             .saturating_mul(4);
         const TEXT_IMAGE_CACHE_LIMIT_BYTES: usize = 16 * 1024 * 1024;
         if image_bytes <= TEXT_IMAGE_CACHE_LIMIT_BYTES {
+            if let Some(previous) = self.text_images.remove(&image_key) {
+                self.text_image_recency.remove(&image_key);
+                self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_sub(
+                    (previous.width as usize)
+                        .saturating_mul(previous.height as usize)
+                        .saturating_mul(4),
+                );
+            }
             let usage: Vec<_> = self
                 .text_image_recency
                 .iter()
@@ -175,5 +183,49 @@ impl WidgetRenderer {
             Affine::translate((f64::from(x), f64::from(y)))
                 * Affine::scale(1.0 / f64::from(scale_factor)),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn image(width: u32, height: u32) -> ImageData {
+        ImageData {
+            data: Blob::new(Arc::new(
+                vec![0u8; (width as usize) * (height as usize) * 4].into_boxed_slice(),
+            )),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width,
+            height,
+        }
+    }
+
+    fn key() -> TextImageKey {
+        TextImageKey {
+            text: "same-label".to_owned(),
+            font_size: 14,
+            width: 4,
+            height: 4,
+            color: [255, 255, 255, 255],
+            wrap: 0,
+            scroll_line: 0,
+            scroll_vertical: 0,
+            scroll_horizontal: 0,
+        }
+    }
+
+    #[test]
+    fn replacing_a_cached_text_image_does_not_double_count_bytes() {
+        let mut renderer = WidgetRenderer::new();
+        let mut scene = Scene::new();
+        let bytes = 4 * 4 * 4;
+        renderer.cache_and_draw_text_image(&mut scene, key(), image(4, 4), 0.0, 0.0, 1.0);
+        assert_eq!(renderer.text_image_cache_bytes, bytes);
+        renderer.cache_and_draw_text_image(&mut scene, key(), image(4, 4), 0.0, 0.0, 1.0);
+        assert_eq!(renderer.text_images.len(), 1);
+        assert_eq!(renderer.text_image_cache_bytes, bytes);
+        assert_eq!(renderer.text_image_recency.len(), 1);
     }
 }
