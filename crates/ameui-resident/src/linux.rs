@@ -61,7 +61,7 @@ fn settings_candidates_for_pane(
     desktop: Option<&str>,
 ) -> Vec<(String, Vec<String>)> {
     if let SystemSettingsPane::Custom(uri) = pane {
-        return vec![("xdg-open".to_owned(), vec![uri.clone()])];
+        return vec![("xdg-open".to_owned(), vec!["--".to_owned(), uri.clone()])];
     }
 
     let is_kde = desktop.is_some_and(|d| d.to_ascii_lowercase().contains("kde"));
@@ -144,7 +144,23 @@ impl ResidentSystemBackend for LinuxX11ResidentBackend {
             .reply()
             .map_err(|err| BridgeError::Failed(err.to_string()))?;
 
-        let mut rgba = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+        if !matches!(reply.depth, 24 | 32) {
+            return Err(BridgeError::Failed(format!(
+                "unsupported X11 capture depth {}",
+                reply.depth
+            )));
+        }
+        let expected_len = usize::from(width)
+            .checked_mul(usize::from(height))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| BridgeError::Failed("X11 capture dimensions overflow".to_owned()))?;
+        if reply.data.len() != expected_len {
+            return Err(BridgeError::Failed(format!(
+                "X11 capture returned {} bytes, expected {expected_len}",
+                reply.data.len()
+            )));
+        }
+        let mut rgba = Vec::with_capacity(expected_len);
         for px in reply.data.as_chunks::<4>().0 {
             // X11 ZPixmap 24/32bpp is typically BGRX/BGRA on little-endian hosts.
             rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
@@ -159,6 +175,9 @@ impl ResidentSystemBackend for LinuxX11ResidentBackend {
 
     fn open_system_settings_pane(&self, pane: SystemSettingsPane) -> Result<(), BridgeError> {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
+        if let SystemSettingsPane::Custom(uri) = &pane {
+            super::validate_custom_settings_uri(uri, "https")?;
+        }
         let candidates = settings_candidates_for_pane(&pane, desktop.as_deref());
         let mut last_err = None;
         for (bin, args) in candidates {
@@ -307,7 +326,7 @@ mod tests {
             custom,
             vec![(
                 "xdg-open".to_owned(),
-                vec!["https://example.invalid".to_owned()]
+                vec!["--".to_owned(), "https://example.invalid".to_owned()]
             )]
         );
 
