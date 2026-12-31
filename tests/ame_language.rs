@@ -135,6 +135,35 @@ fn rust_and_ame_views_can_be_composed_without_id_collisions() {
 }
 
 #[test]
+fn parser_rejects_negated_i64_min_literal_without_panicking() {
+    let source = "app A {\n  window { title: \"x\" size: 200, 200 min_size: 100, 100 }\n  bind x: Int = --9223372036854775808;\n  view { Text(\"x\") }\n}";
+    let error = compile("overflow.ame", source).expect_err("overflowing negation must fail");
+    assert!(
+        error.message.contains("out of range"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+
+    let valid = "app A {\n  window { title: \"x\" size: 200, 200 min_size: 100, 100 }\n  bind x: Int = -9223372036854775808;\n  view { Text(\"x\") }\n}";
+    compile("i64_min.ame", valid).expect("i64::MIN is a valid Int literal");
+}
+
+#[test]
+fn parser_bounds_nested_literal_depth() {
+    let source = format!(
+        "app A {{ window {{ title: \"x\" size: 200, 200 min_size: 100, 100 }} state xs: List<Int> = {}1{} }}",
+        "[".repeat(512),
+        "]".repeat(512)
+    );
+    let error = compile("nested_literal.ame", &source).expect_err("deep literals must be rejected");
+    assert!(
+        error.message.contains("nesting") || error.message.contains("limit"),
+        "unexpected diagnostic: {}",
+        error.message
+    );
+}
+
+#[test]
 fn host_owns_business_logic_through_bindings_and_named_actions() {
     let mut program = compile(
         "host_bound_counter.ame",
