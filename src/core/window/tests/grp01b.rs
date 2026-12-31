@@ -559,3 +559,108 @@ fn backspace_bypasses_debounce_so_deleted_characters_do_not_revert() {
         "Backspace must dispatch TextFieldChanged immediately even when debounce_ms > 0"
     );
 }
+
+#[test]
+fn soft_keyboard_backspace_deletes_exactly_one_character() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let built = View::TextField(crate::view::TextFieldView::new("abc", "Name"))
+        .build()
+        .expect("field builds");
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 120,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("field draws");
+    assert!(app.widgets.move_focus(false));
+    assert_eq!(app.widgets.focused_text_value().as_deref(), Some("abc"));
+
+    app.dispatch_platform_backspace(None);
+    assert_eq!(
+        app.widgets.focused_text_value().as_deref(),
+        Some("ab"),
+        "soft-keyboard backspace must delete exactly one character per press"
+    );
+    app.dispatch_platform_backspace(None);
+    assert_eq!(app.widgets.focused_text_value().as_deref(), Some("a"));
+}
+
+#[test]
+fn plain_character_text_input_drives_selection_type_ahead() {
+    use crate::view::View;
+
+    let tree = View::VStack(vec![
+        View::selection_item(
+            View::Text("Alpha".to_owned()),
+            "files",
+            "alpha",
+            "files.select",
+            false,
+        ),
+        View::selection_item(
+            View::Text("Renault".to_owned()),
+            "files",
+            "renault",
+            "files.select",
+            false,
+        ),
+        View::selection_item(
+            View::Text("Renders".to_owned()),
+            "files",
+            "renders",
+            "files.select",
+            false,
+        ),
+    ])
+    .build()
+    .expect("selection rows build")
+    .tree;
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("selection rows draw");
+    app.last_view_tree = Some(std::sync::Arc::new(tree.clone()));
+    assert!(app.widgets.move_focus(false));
+
+    app.dispatch_text_and_overlay_key_event(None, &AmeEvent::TextInput("r".to_owned()));
+    let target = tree.root.children[1].id;
+    assert!(
+        app.app.events.iter().any(|event| matches!(
+            event,
+            AmeEvent::ActionInvoked {
+                target: emitted,
+                value: Some(crate::event::ActionValue::Selection { group, key, .. }),
+                ..
+            } if *emitted == target && group == "files" && key == "renault"
+        )),
+        "plain TextInput must feed type-ahead selection, got {:?}",
+        app.app.events
+    );
+}

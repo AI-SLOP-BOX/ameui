@@ -537,3 +537,101 @@ fn accessibility_focus_respects_the_modal_focus_trap() {
         "background focus must stay trapped inside the modal"
     );
 }
+
+#[test]
+fn focus_loss_cancels_active_bottom_sheet_drag() {
+    let tree = View::BottomSheetPanel {
+        dismiss_action: Some("close_sheet".to_owned()),
+        child: Box::new(View::Text("Sheet".to_owned())),
+    }
+    .build()
+    .expect("bottom sheet builds")
+    .tree;
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 360,
+                height: 640,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("sheet draws");
+    let bounds = app
+        .widgets
+        .bottom_sheet_bounds()
+        .first()
+        .cloned()
+        .expect("sheet bounds recorded");
+    let x = f64::from(bounds.x + bounds.width * 0.5);
+    let y = f64::from(bounds.y + bounds.height * 0.5);
+    assert!(app.widgets.begin_bottom_sheet_drag(x, y).is_some());
+    assert!(app.widgets.update_bottom_sheet_drag(x, y + 10.0));
+
+    app.handle_focus_lost();
+    assert!(
+        !app.widgets.update_bottom_sheet_drag(x, y + 20.0),
+        "focus loss must cancel an active bottom-sheet drag"
+    );
+}
+
+#[test]
+fn focus_loss_cancels_active_deck_switcher_drag() {
+    let tree = crate::view::View::deck_switcher(
+        crate::deck_switcher::DeckConfig {
+            card_width: 220.0,
+            card_height: 300.0,
+            stack_offset: 40.0,
+            axis_lock_threshold: 8.0,
+            dismiss_distance: 100.0,
+            dismiss_velocity: 900.0,
+            ..crate::deck_switcher::DeckConfig::default()
+        },
+        [
+            crate::view::View::Text("Home".to_owned()),
+            crate::view::View::Text("Docs".to_owned()),
+        ],
+    )
+    .build()
+    .expect("deck builds")
+    .tree;
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 360,
+                height: 480,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("deck draws");
+    let bounds = app.widgets.deck_switcher_bounds()[0].clone();
+    let start_x = f64::from(bounds.x + bounds.width * 0.5);
+    let start_y = f64::from(bounds.y + bounds.height * 0.5);
+    assert!(app.widgets.begin_deck_switcher_drag(start_x, start_y).is_some());
+    assert!(app.widgets.update_deck_switcher_drag(start_x - 260.0, start_y));
+
+    app.handle_focus_lost();
+    assert!(
+        !app.widgets.update_deck_switcher_drag(start_x - 300.0, start_y),
+        "focus loss must cancel an active deck-switcher drag"
+    );
+}
