@@ -103,21 +103,28 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((tx, f64::from(cy)))
                     * vello::kurbo::Affine::scale(scale as f64)
                     * vello::kurbo::Affine::translate((-tx, -f64::from(cy)));
-                let mut child_scene = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut child_scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
                 scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
@@ -441,21 +448,28 @@ impl WidgetRenderer {
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::scale(scale)
                     * vello::kurbo::Affine::translate((-cx, -cy));
-                let mut child_scene = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut child_scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
                 scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
@@ -584,21 +598,28 @@ impl WidgetRenderer {
                     f64::from(entry.0.offset()),
                     f64::from(entry.1.offset()),
                 ));
-                let mut child_scene = Scene::new();
-                for child in &node.children {
-                    self.paint_node(
-                        &mut child_scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
+                let previous_transform = self.paint_transform;
+                self.paint_transform = previous_transform * transform;
+                let painted = (|| {
+                    let mut child_scene = Scene::new();
+                    for child in &node.children {
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    Ok::<_, String>(child_scene)
+                })();
+                self.paint_transform = previous_transform;
+                let child_scene = painted?;
                 scene.append(&child_scene, Some(transform));
                 Ok(true)
             }

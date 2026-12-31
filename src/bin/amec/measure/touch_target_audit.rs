@@ -122,7 +122,7 @@ pub(crate) fn evaluate_touch_targets<'a>(
             }));
         }
     }
-    let passed = small.is_empty();
+    let passed = small.is_empty() && missing_geometry == 0;
     let report = json!({
         "kind": "touch_targets",
         "min_dp": min_dp,
@@ -143,6 +143,7 @@ pub(crate) struct AuditTargetSummary {
     pub(crate) overlap_count: usize,
     pub(crate) clipped_out_count: usize,
     pub(crate) hidden_count: usize,
+    pub(crate) missing_geometry: usize,
 }
 
 pub(crate) fn summarize_touch_target_report(report: &Value) -> AuditTargetSummary {
@@ -153,6 +154,7 @@ pub(crate) fn summarize_touch_target_report(report: &Value) -> AuditTargetSummar
         overlap_count: read("overlap_count"),
         clipped_out_count: read("clipped_out_count"),
         hidden_count: read("hidden_count"),
+        missing_geometry: read("missing_geometry"),
     }
 }
 
@@ -294,9 +296,9 @@ mod tests {
 }
 
 impl AuditTargetSummary {
-    /// Total number of actionable failures (small, overlapping, or clipped-out targets).
+    /// Total number of actionable failures (small, overlapping, clipped-out, or unlaid-out targets).
     pub(crate) const fn total_failures(self) -> usize {
-        self.small_count + self.overlap_count + self.clipped_out_count
+        self.small_count + self.overlap_count + self.clipped_out_count + self.missing_geometry
     }
 }
 
@@ -312,6 +314,7 @@ mod audit_summary_helpers_tests {
             overlap_count: 0,
             clipped_out_count: 0,
             hidden_count: 1,
+            missing_geometry: 0,
         };
         assert_eq!(clean.total_failures(), 0);
 
@@ -325,12 +328,14 @@ mod audit_summary_helpers_tests {
 }
 
 impl AuditTargetSummary {
-    /// Ratio of total failures to checked targets (`0.0` when none were checked).
+    /// Ratio of total failures to checked targets, including unlaid-out
+    /// interactive nodes (`0.0` only when nothing interactive existed at all).
     pub(crate) fn failure_rate(self) -> f32 {
-        if self.checked_count == 0 {
+        let denominator = self.checked_count + self.missing_geometry;
+        if denominator == 0 {
             return 0.0;
         }
-        self.total_failures() as f32 / self.checked_count as f32
+        self.total_failures() as f32 / denominator as f32
     }
 }
 
@@ -346,6 +351,7 @@ mod failure_rate_tests {
             overlap_count: 0,
             clipped_out_count: 0,
             hidden_count: 0,
+            missing_geometry: 0,
         };
         assert_eq!(empty.failure_rate(), 0.0);
         let half = AuditTargetSummary {
@@ -355,6 +361,40 @@ mod failure_rate_tests {
             ..empty
         };
         assert!((half.failure_rate() - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn missing_geometry_fails_audit_and_is_counted_as_failure() {
+        let entries = [
+            TouchTargetEntry {
+                id: 1,
+                kind: "button",
+                label: Some("No geometry"),
+                bounds: None,
+            },
+            TouchTargetEntry {
+                id: 2,
+                kind: "switch",
+                label: Some("Zero size"),
+                bounds: Some([10.0, 20.0, 0.0, 44.0]),
+            },
+            TouchTargetEntry {
+                id: 3,
+                kind: "slider",
+                label: Some("Zero height"),
+                bounds: Some([10.0, 20.0, 44.0, 0.0]),
+            },
+        ];
+        let (passed, report) = evaluate_touch_targets(entries, 44.0);
+        assert!(!passed);
+        assert_eq!(report["checked_count"], 0);
+        assert_eq!(report["missing_geometry"], 3);
+        assert_eq!(report["passed"], false);
+
+        let summary = summarize_touch_target_report(&report);
+        assert_eq!(summary.missing_geometry, 3);
+        assert_eq!(summary.total_failures(), 3);
+        assert!((summary.failure_rate() - 1.0).abs() < f32::EPSILON);
     }
 }
 

@@ -47,8 +47,9 @@ impl WidgetRenderer {
                 denominator,
             } => {
                 let sec_per_beat = 60.0 / bpm.max(1.0);
-                let sec_per_measure =
-                    sec_per_beat * (numerator as f64) * (4.0 / denominator as f64);
+                let sec_per_measure = sec_per_beat
+                    * f64::from(numerator.max(1))
+                    * (4.0 / f64::from(denominator.max(1)));
                 let px_per_measure = sec_per_measure * f64::from(navigation.zoom);
                 let measures_step = if px_per_measure >= min_major_px {
                     1.0
@@ -476,10 +477,6 @@ impl WidgetRenderer {
                 &bounds.clips,
                 bounds.paint_transform,
             )
-            .map(|(cx, cy)| {
-                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
-                (point.x, point.y)
-            })
         } else if let Some(bounds) = self
             .button_bounds
             .iter()
@@ -493,10 +490,6 @@ impl WidgetRenderer {
                 &bounds.clips,
                 bounds.paint_transform,
             )
-            .map(|(cx, cy)| {
-                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
-                (point.x, point.y)
-            })
         } else if let Some(bounds) = self.accordion_bounds.iter().find(|b| b.id == id) {
             is_accordion_target = true;
             visible_interaction_center(
@@ -507,10 +500,6 @@ impl WidgetRenderer {
                 &bounds.clips,
                 bounds.paint_transform,
             )
-            .map(|(cx, cy)| {
-                let point = bounds.paint_transform * vello::kurbo::Point::new(cx, cy);
-                (point.x, point.y)
-            })
         } else if let Some(bounds) = self.text_field_bounds(id) {
             is_text_target = true;
             (bounds[2] > 0.0 && bounds[3] > 0.0).then_some((

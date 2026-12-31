@@ -146,6 +146,20 @@ pub fn reported_push_token() -> Option<String> {
     PUSH_TOKEN.read().ok().and_then(|guard| guard.clone())
 }
 
+/// Clears native push state (used by tests and host teardown).
+pub fn reset_native_push_state() {
+    report_push_permission(PushPermission::NotDetermined);
+    if let Ok(mut guard) = PUSH_TOKEN.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_ERROR.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_PAYLOADS.write() {
+        guard.clear();
+    }
+}
+
 /// Records a token registration failure reported by the OS adapter.
 /// Clears native push state (used by tests and host teardown).
 pub fn reset_native_push_state() {

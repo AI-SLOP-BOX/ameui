@@ -68,6 +68,13 @@ pub fn validate_share_payload(payload: &SharePayload) -> Result<(), String> {
     if payload.is_empty() {
         return Err("share payload must include text, url, or file_path".to_string());
     }
+    if let Some(url) = payload.url.as_deref() {
+        if url.trim().is_empty() {
+            return Err("share url must not be empty".to_string());
+        }
+        super::external_url::validate_external_url(url.trim())
+            .map_err(|error| format!("share url is invalid: {error}"))?;
+    }
     if payload
         .file_path
         .as_ref()
@@ -123,10 +130,11 @@ pub const fn macos_share_jxa_script() -> &'static str {
      if (payload.text) { items.push(payload.text); } \
      if (payload.url) { items.push($.NSURL.URLWithString(payload.url)); } \
      if (payload.file_path) { items.push($.NSURL.fileURLWithPath(payload.file_path)); } \
-     var services = $.NSSharingService.sharingServicesForItems($(items)); \
-     if (services.count === 0) { throw new Error('no sharing services available'); } \
-     var service = services.objectAtIndex(0); \
-     service.performWithItems($(items)); \
+     var app = $.NSApplication.sharedApplication; \
+     var window = app.keyWindow || app.mainWindow; \
+     if (!window) { throw new Error('no key window to anchor the share picker'); } \
+     var picker = $.NSSharingServicePicker.alloc.initWithItems($(items)); \
+     picker.showRelativeToRectOfViewPreferredEdge($.NSMakeRect(0, 0, 1, 1), window.contentView, 0); \
      $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.5));"
 }
 
@@ -446,7 +454,13 @@ mod tests {
             file_path: Some(PathBuf::from("/tmp/report.pdf")),
         };
         assert!(validate_share_payload(&file).is_ok());
-        assert!(macos_share_jxa_script().contains("NSSharingService"));
+        assert!(validate_share_payload(&SharePayload::url("   ")).is_err());
+        assert!(validate_share_payload(&SharePayload::url("javascript:alert(1)")).is_err());
+        assert!(validate_share_payload(&SharePayload::url("file:///etc/passwd")).is_err());
+        assert!(validate_share_payload(&SharePayload::url("https://example.com")).is_ok());
+        let script = macos_share_jxa_script();
+        assert!(script.contains("NSSharingServicePicker"));
+        assert!(!script.contains("performWithItems"));
     }
 
     #[test]

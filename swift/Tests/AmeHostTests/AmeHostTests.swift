@@ -129,3 +129,23 @@ final class AmeHostTests: XCTestCase {
         XCTAssertThrowsError(try AmeHost.validateBindingValue(deep))
     }
 }
+
+final class LiveActivityAdapterTests: XCTestCase {
+    func testEnvelopeDecodesCanonicalPayload() throws {
+        let envelope = try LiveActivityPayloadEnvelope.decode(
+            #"{"activity_type":"Delivery","state":{"title":"Arriving","progress":0.5}}"#)
+        XCTAssertEqual(envelope.activityType, "Delivery")
+        if case .object(let state) = envelope.state {
+            XCTAssertEqual(state["title"], .string("Arriving"))
+            XCTAssertEqual(state["progress"], .number(0.5))
+        } else {
+            XCTFail("state must decode as an object")
+        }
+    }
+
+    func testEnvelopeRejectsInvalidPayloads() {
+        XCTAssertThrowsError(try LiveActivityPayloadEnvelope.decode(#"{"activity_type":"","state":{}}"#))
+        XCTAssertThrowsError(try LiveActivityPayloadEnvelope.decode("not json"))
+        XCTAssertThrowsError(try LiveActivityPayloadEnvelope.decode(#"{"state":{}}"#))
+    }
+}

@@ -22,7 +22,7 @@ impl WidgetRenderer {
             return None;
         }
         // REQ-578: captured knob gestures are decided by the rotary model.
-        if crate::widgets::knob_interaction::knob_drag_active() {
+        if self.knob_drag_active() {
             return self.update_knob_drag(x, y);
         }
         let identity = self.active_slider.as_ref()?;
@@ -109,7 +109,7 @@ impl WidgetRenderer {
             self.end_transform_drag();
             return None;
         }
-        if crate::widgets::knob_interaction::knob_drag_active() {
+        if self.knob_drag_active() {
             return self.end_knob_drag();
         }
         let identity = self.active_slider.take()?;
@@ -151,7 +151,7 @@ impl WidgetRenderer {
             self.cancel_transform_drag();
             return None;
         }
-        if crate::widgets::knob_interaction::knob_drag_active() {
+        if self.knob_drag_active() {
             return self.cancel_knob_drag();
         }
         let (identity, value) = self.slider_drag_origin.take()?;

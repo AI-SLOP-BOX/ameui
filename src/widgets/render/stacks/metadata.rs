@@ -112,6 +112,7 @@ impl WidgetRenderer {
                     width: bounds.size.width,
                     height: bounds.size.height,
                     tooltip,
+                    clips: self.active_clips.clone(),
                     paint_transform: self.paint_transform,
                 });
             }
