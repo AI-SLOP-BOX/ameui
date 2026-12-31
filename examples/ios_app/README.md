@@ -97,3 +97,18 @@ your launch storyboard handling. Other Tier 3 contracts
 — `register_host_webauthn_backend`, `register_host_picture_in_picture_backend`,
 `register_host_display_capture_backend`, `register_host_gamepad_nav_backend` —
 use the same `Some(Arc::new(adapter))` / `None` registration shape.
+
+## Device permission Info.plist keys
+
+Add the usage descriptions for the mobile device APIs your app uses:
+
+- `NSCameraUsageDescription` — camera preview and photo capture.
+- `NSMicrophoneUsageDescription` — microphone recording.
+- `NSPhotoLibraryUsageDescription` — media picker and photo library access.
+- `NSLocationWhenInUseUsageDescription` — geolocation while the app is active.
+- `NSBluetoothAlwaysUsageDescription` — BLE scanning.
+
+Android apps declare the matching permissions in `AndroidManifest.xml`
+(`CAMERA`, `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
+`POST_NOTIFICATIONS`, `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`,
+`READ_MEDIA_IMAGES`).
