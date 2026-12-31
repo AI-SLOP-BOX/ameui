@@ -12,6 +12,10 @@
 
 use std::sync::Arc;
 
+#[cfg(target_os = "android")]
+#[path = "android_mobile_bridges.rs"]
+mod android_mobile_bridges;
+
 /// Rectangular bounds for an overlay window in screen pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct OverlayBounds {

@@ -11,6 +11,7 @@ package ui.ame
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.util.Base64
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -94,13 +95,14 @@ class AmeCameraBridge(
                 override fun onCaptureSuccess(image: androidx.camera.core.ImageProxy) {
                     try {
                         val bitmap = image.toBitmap()
-                        image.close()
                         val out = ByteArrayOutputStream()
                         bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
                         val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                         onResult(AmeCameraResult.Captured(encoded))
                     } catch (error: Exception) {
                         onResult(AmeCameraResult.Error("DeviceUnavailable", error.message ?: "encode failed"))
+                    } finally {
+                        image.close()
                     }
                 }
 

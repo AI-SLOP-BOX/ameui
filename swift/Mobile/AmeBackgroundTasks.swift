@@ -20,23 +20,41 @@ public final class AmeBackgroundTaskCoordinator {
     private var leases: [Int: Lease] = [:]
 
     public func begin(name: String) -> Lease? {
-        var newIdentifier: UIBackgroundTaskIdentifier = .invalid
-        var newId = 0
-        let handler = { [weak self] in
-            guard let self, newId != 0 else { return }
-            self.end(id: newId)
+        var lease: Lease?
+        let work = {
+            var newId = 0
+            let handler = { [weak self] in
+                guard let self, newId != 0 else { return }
+                self.end(id: newId)
+            }
+            let identifier = UIApplication.shared.beginBackgroundTask(
+                withName: name,
+                expirationHandler: handler
+            )
+            guard identifier != .invalid else { return }
+            newId = self.nextId
+            self.nextId += 1
+            let created = Lease(id: newId, name: name, identifier: identifier)
+            self.leases[newId] = created
+            lease = created
         }
-        newIdentifier = UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: handler)
-        guard newIdentifier != .invalid else { return nil }
-        newId = nextId
-        nextId += 1
-        let lease = Lease(id: newId, name: name, identifier: newIdentifier)
-        leases[newId] = lease
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.sync(execute: work)
+        }
         return lease
     }
 
     public func end(id: Int) {
-        guard let lease = leases.removeValue(forKey: id) else { return }
-        UIApplication.shared.endBackgroundTask(lease.identifier)
+        let work = {
+            guard let lease = self.leases.removeValue(forKey: id) else { return }
+            UIApplication.shared.endBackgroundTask(lease.identifier)
+        }
+        if Thread.isMainThread {
+            work()
+        } else {
+            DispatchQueue.main.sync(execute: work)
+        }
     }
 }

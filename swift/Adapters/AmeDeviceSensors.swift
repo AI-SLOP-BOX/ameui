@@ -69,18 +69,17 @@ public final class AmeDeviceSensors {
     }
 
     public func pause(_ kind: AmeSensorKind) throws {
-        guard subscriptions.contains(kind) else { return }
         lock.lock()
         defer { lock.unlock() }
-        guard !paused.contains(kind) else { return }
+        guard subscriptions.contains(kind), !paused.contains(kind) else { return }
         paused.insert(kind)
         stopUpdates(kind)
     }
 
     public func resume(_ kind: AmeSensorKind) throws {
-        guard subscriptions.contains(kind), paused.contains(kind) else { return }
         lock.lock()
         defer { lock.unlock() }
+        guard subscriptions.contains(kind), paused.contains(kind) else { return }
         paused.remove(kind)
         startUpdates(kind)
     }
@@ -89,11 +88,12 @@ public final class AmeDeviceSensors {
         lock.lock()
         defer { lock.unlock() }
         stopUpdates(kind)
+        subscriptions.remove(kind)
+        paused.remove(kind)
+        latest.removeValue(forKey: kind)
         if kind == .ambientLight {
             throw SensorError.unsupported
         }
-        subscriptions.remove(kind)
-        paused.remove(kind)
     }
 
     public func latestReading(_ kind: AmeSensorKind) -> AmeSensorReading? {

@@ -19,6 +19,15 @@ public struct AmePasskeyChallenge: Equatable {
 public struct AmePasskeyResponse: Equatable {
     public let credentialId: Data
     public let payload: Data
+    public let clientDataJSON: Data
+    public let signature: Data?
+
+    public init(credentialId: Data, payload: Data, clientDataJSON: Data, signature: Data? = nil) {
+        self.credentialId = credentialId
+        self.payload = payload
+        self.clientDataJSON = clientDataJSON
+        self.signature = signature
+    }
 }
 
 public enum AmePasskeyError: Error {
@@ -73,16 +82,20 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
         controller.delegate = self
         controller.presentationContextProvider = self
         return try await withCheckedThrowingContinuation { continuation in
+            guard self.continuation == nil else {
+                continuation.resume(throwing: AmePasskeyError.backend("request already in progress"))
+                return
+            }
             self.continuation = continuation
             controller.performRequests()
         }
     }
 
     private static func keyWindow() -> UIWindow? {
-        UIApplication.shared.connectedScenes
+        let windows = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
-            .first { $0.isKeyWindow }
+        return windows.first { $0.isKeyWindow } ?? windows.first
     }
 
     public func authorizationController(
@@ -93,12 +106,15 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
         if let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration {
             response = AmePasskeyResponse(
                 credentialId: credential.credentialID,
-                payload: credential.rawAttestationObject ?? Data()
+                payload: credential.rawAttestationObject ?? Data(),
+                clientDataJSON: credential.rawClientDataJSON
             )
         } else if let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion {
             response = AmePasskeyResponse(
                 credentialId: credential.credentialID,
-                payload: credential.rawAuthenticatorData
+                payload: credential.rawAuthenticatorData,
+                clientDataJSON: credential.rawClientDataJSON,
+                signature: credential.signature
             )
         } else {
             response = nil

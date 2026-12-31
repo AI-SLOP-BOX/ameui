@@ -157,30 +157,25 @@ pub fn native_state_restoration_path() -> Option<std::path::PathBuf> {
 
 type HostStateRestorationBackend = std::sync::Arc<dyn StateRestorationBackend>;
 
-static HOST_STATE_RESTORATION_BACKEND: std::sync::OnceLock<
-    std::sync::Mutex<Option<HostStateRestorationBackend>>,
-> = std::sync::OnceLock::new();
-
-fn host_state_restoration_slot() -> &'static std::sync::Mutex<Option<HostStateRestorationBackend>> {
-    HOST_STATE_RESTORATION_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
+thread_local! {
+    static HOST_STATE_RESTORATION_BACKEND: std::cell::RefCell<
+        Option<HostStateRestorationBackend>,
+    > = const { std::cell::RefCell::new(None) };
 }
 
-/// Registers the process-wide host restoration backend used by mobile
+/// Registers the thread-local host restoration backend used by mobile
 /// lifecycles (Android `onSaveInstanceState` / Bundle and iOS `UIScene`
 /// restoration bridges). Registering `None` clears the host backend.
 pub fn register_host_state_restoration_backend(
     backend: Option<std::sync::Arc<dyn StateRestorationBackend>>,
 ) {
-    if let Ok(mut slot) = host_state_restoration_slot().lock() {
-        *slot = backend;
-    }
+    HOST_STATE_RESTORATION_BACKEND.with(|slot| {
+        *slot.borrow_mut() = backend;
+    });
 }
 
 fn host_state_restoration_backend() -> Option<HostStateRestorationBackend> {
-    host_state_restoration_slot()
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
+    HOST_STATE_RESTORATION_BACKEND.with(|slot| slot.borrow().clone())
 }
 
 /// Native restoration backend; on desktop it persists atomically to the

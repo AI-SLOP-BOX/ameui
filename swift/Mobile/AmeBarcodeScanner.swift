@@ -41,17 +41,19 @@ public enum BarcodeFormatCode: Int {
         case .qrCode: return .qr
         case .ean13: return .ean13
         case .ean8: return .ean8
-        case .upcA: return .upce
+        case .upcA: return .ean13
         case .code128: return .code128
         case .dataMatrix: return .dataMatrix
         case .pdf417: return .pdf417
         }
     }
 
-    static func from(metadataType: AVMetadataObject.ObjectType) -> BarcodeFormatCode? {
+    static func from(metadataType: AVMetadataObject.ObjectType, value: String) -> BarcodeFormatCode? {
         switch metadataType {
         case .qr: return .qrCode
-        case .ean13: return .ean13
+        case .ean13:
+            let isUpcA = value.count == 13 && value.hasPrefix("0")
+            return isUpcA ? .upcA : .ean13
         case .ean8: return .ean8
         case .upce: return .upcA
         case .code128: return .code128
@@ -126,9 +128,8 @@ public final class AmeBarcodeScanner: NSObject, AVCaptureMetadataOutputObjectsDe
     ) {
         for object in metadataObjects {
             guard let readable = object as? AVMetadataMachineReadableCodeObject,
-                  let type = readable.type,
-                  let code = BarcodeFormatCode.from(metadataType: type),
-                  let value = readable.stringValue else { continue }
+                  let value = readable.stringValue,
+                  let code = BarcodeFormatCode.from(metadataType: readable.type, value: value) else { continue }
             ame_barcode_push_result(Int32(code.rawValue), value)
             break
         }
