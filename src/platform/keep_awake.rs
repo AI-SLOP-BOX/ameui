@@ -172,7 +172,9 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Err("keep-awake must be applied from the main thread on iOS".to_string());
     };
-    UIApplication::sharedApplication(mtm).setIdleTimerDisabled(enabled);
+    unsafe {
+        UIApplication::sharedApplication(mtm).setIdleTimerDisabled(enabled);
+    }
     Ok(())
 }
 
@@ -190,12 +192,12 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         return Err("Android JVM or activity pointer is null".to_string());
     }
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), String> {
+    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
         let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
         let result = (|| -> Result<(), jni::errors::Error> {
             let window = env
                 .call_method(
-                    &activity,
+                    &*activity,
                     jni_str!("getWindow"),
                     jni_sig!("()Landroid/view/Window;"),
                     &[],
@@ -216,7 +218,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         })();
         if result.is_err() {
             env.exception_clear();
-            return Err("could not update FLAG_KEEP_SCREEN_ON".to_string());
+            return Err(jni::errors::Error::JavaException);
         }
         Ok(())
     })
@@ -361,6 +363,14 @@ mod tests {
                 .iter()
                 .any(|arg| arg.contains("Inhibit.Inhibit"))
         );
+    }
+
+    #[test]
+    fn portal_inhibitor_is_requested_only_when_no_handle_is_active() {
+        assert!(should_request_portal_inhibitor(None));
+        assert!(!should_request_portal_inhibitor(Some(
+            "/org/freedesktop/portal/desktop/request/1_1/ameui"
+        )));
     }
 
     #[test]

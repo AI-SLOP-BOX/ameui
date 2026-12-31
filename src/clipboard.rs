@@ -228,7 +228,7 @@ impl Clipboard {
             let html_data = NSData::from_vec(html.into_bytes());
             let text = NSString::from_str(&fallback);
             let item = NSDictionary::from_vec(
-                &[&html_key, &text_key],
+                &[&*html_key, &*text_key],
                 vec![unsafe { Retained::cast::<AnyObject>(html_data) }, unsafe {
                     Retained::cast::<AnyObject>(text)
                 }],

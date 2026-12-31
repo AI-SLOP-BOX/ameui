@@ -131,7 +131,7 @@ impl BatteryStatusBackend for NativeBatteryStatusBackend {
             unsafe {
                 device.setBatteryMonitoringEnabled(true);
                 let level = ios_battery_level(device.batteryLevel());
-                let charging = ios_battery_charging(device.batteryState().0);
+                let charging = ios_battery_charging(device.batteryState().0 as i64);
                 Some(BatteryStatus { level, charging }.sanitized())
             }
         }
@@ -190,9 +190,19 @@ fn android_battery_status() -> Option<BatteryStatus> {
                         &[JValue::Int(4)],
                     )?
                     .i()?;
-                let charging = env
-                    .call_method(&manager, jni_str!("isCharging"), jni_sig!("()Z"), &[])?
-                    .z()?;
+                let sdk_int = env
+                    .get_static_field(
+                        jni_str!("android/os/Build$VERSION"),
+                        jni_str!("SDK_INT"),
+                        jni_sig!("I"),
+                    )?
+                    .i()?;
+                let charging = if sdk_int >= 23 {
+                    env.call_method(&manager, jni_str!("isCharging"), jni_sig!("()Z"), &[])?
+                        .z()?
+                } else {
+                    false
+                };
                 Ok(Some(
                     BatteryStatus {
                         level: android_battery_level(capacity),

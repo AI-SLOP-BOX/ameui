@@ -420,6 +420,10 @@ fn ios_now_playing_apply(metadata: &MediaMetadata) {
 }
 
 #[cfg(target_os = "android")]
+type AndroidMediaSessionGlobal =
+    std::sync::Arc<jni::objects::Global<jni::objects::JObject<'static>>>;
+
+#[cfg(target_os = "android")]
 static ANDROID_MEDIA_SESSION: std::sync::OnceLock<
     std::sync::Mutex<Option<jni::refs::Global<jni::objects::JObject<'static>>>>,
 > = std::sync::OnceLock::new();
@@ -559,7 +563,7 @@ fn android_publish_metadata(metadata: &MediaMetadata) {
             }
             let built = env.call_method(&builder, jni_str!("build"), jni_sig!("()Landroid/media/MediaMetadata;"), &[])?.l()?;
             env.call_method(
-                &session,
+                session.as_obj(),
                 jni_str!("setMetadata"),
                 jni_sig!("(Landroid/media/MediaMetadata;)V"),
                 &[JValue::Object(&built)],
@@ -634,7 +638,7 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
                 )?
                 .l()?;
             env.call_method(
-                &session,
+                session.as_obj(),
                 jni_str!("setPlaybackState"),
                 jni_sig!("(Landroid/media/session/PlaybackState;)V"),
                 &[JValue::Object(&built)],

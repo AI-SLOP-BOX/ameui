@@ -342,19 +342,22 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                 unsafe { app.setShortcutItems(Some(&NSArray::new())) };
                 return Ok(());
             }
+            use objc2::ClassType;
             let items: Vec<_> = shortcuts
                 .iter()
                 .map(|s| {
                     let title = NSString::from_str(s.title.trim());
                     let subtitle = s.subtitle.as_deref().map(NSString::from_str);
-                    UIApplicationShortcutItem::initWithType_localizedTitle_localizedSubtitle_icon_userInfo(
-                        UIApplicationShortcutItem::alloc(),
-                        &NSString::from_str(s.id.trim()),
-                        &title,
-                        subtitle.as_deref(),
-                        None,
-                        None,
-                    )
+                    unsafe {
+                        UIApplicationShortcutItem::initWithType_localizedTitle_localizedSubtitle_icon_userInfo(
+                            UIApplicationShortcutItem::alloc(),
+                            &NSString::from_str(s.id.trim()),
+                            &title,
+                            subtitle.as_deref(),
+                            None,
+                            None,
+                        )
+                    }
                 })
                 .collect();
             let array = NSArray::from_vec(items);

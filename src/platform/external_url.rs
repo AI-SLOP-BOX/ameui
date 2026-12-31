@@ -349,7 +349,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
         return Err("Android JVM or activity pointer is null".to_string());
     }
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    let result = vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), String> {
+    let result = vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
         let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
         let parsed = (|| -> Result<(), jni::errors::Error> {
             let uri_text = env.new_string(url)?;
@@ -368,16 +368,16 @@ fn native_open_url(url: &str) -> Result<(), String> {
                 &[JValue::Object(&action), JValue::Object(&uri)],
             )?;
             env.call_method(
-                &activity,
+                &*activity,
                 jni_str!("startActivity"),
                 jni_sig!("(Landroid/content/Intent;)V"),
                 &[JValue::Object(&intent)],
             )?;
             Ok(())
         })();
-        if result.is_err() {
+        if parsed.is_err() {
             env.exception_clear();
-            return Err("could not launch the default URL handler".to_string());
+            return Err(jni::errors::Error::JavaException);
         }
         Ok(())
     });
