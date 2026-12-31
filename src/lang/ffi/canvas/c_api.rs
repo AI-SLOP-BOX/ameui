@@ -2,6 +2,17 @@ use super::{AmeDrawCmd, FfiCanvas, checked_rgba_len, unpack_rgba};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 
+fn clipped_axis(dst: i32, len: u32, clip_min: i32, clip_max: i32) -> Option<(u32, u32)> {
+    let start = i64::from(dst);
+    let end = start + i64::from(len);
+    let low = start.max(i64::from(clip_min));
+    let high = end.min(i64::from(clip_max));
+    if low >= high {
+        return None;
+    }
+    Some(((low - start) as u32, (high - start) as u32))
+}
+
 /// Allocate a new RGBA8 canvas surface. Returns null when dimensions are zero or overflow.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_canvas_new(width: u32, height: u32) -> *mut FfiCanvas {
@@ -143,21 +154,19 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba(
         let src = unsafe { std::slice::from_raw_parts(src_pixels, src_byte_len) };
         let canvas = unsafe { &mut *canvas };
         let clip = canvas.full_clip();
+        let Some((sy0, sy1)) = clipped_axis(dst_y, src_h, clip.y0, clip.y1) else {
+            return 1;
+        };
+        let Some((sx0, sx1)) = clipped_axis(dst_x, src_w, clip.x0, clip.x1) else {
+            return 1;
+        };
         let sw = src_w as usize;
-        for sy in 0..src_h as usize {
-            let Some(ty) = i32::try_from(sy).ok().and_then(|v| dst_y.checked_add(v)) else {
-                continue;
-            };
-            if ty < clip.y0 || ty >= clip.y1 {
-                continue;
-            }
-            for sx in 0..sw {
-                let Some(tx) = i32::try_from(sx).ok().and_then(|v| dst_x.checked_add(v)) else {
-                    continue;
-                };
-                if tx < clip.x0 || tx >= clip.x1 {
-                    continue;
-                }
+        for sy in sy0..sy1 {
+            let ty = (i64::from(dst_y) + i64::from(sy)) as i32;
+            let sy = sy as usize;
+            for sx in sx0..sx1 {
+                let tx = (i64::from(dst_x) + i64::from(sx)) as i32;
+                let sx = sx as usize;
                 let idx = (sy * sw + sx) * 4;
                 canvas.blend_pixel(
                     tx,
@@ -228,21 +237,17 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba_region(
         let rh = u64::from(region_h);
         let dw = u64::from(dst_w);
         let dh = u64::from(dst_h);
-        for dy in 0..dst_h {
-            let Some(ty) = i32::try_from(dy).ok().and_then(|v| dst_y.checked_add(v)) else {
-                continue;
-            };
-            if ty < clip.y0 || ty >= clip.y1 {
-                continue;
-            }
+        let Some((dy0, dy1)) = clipped_axis(dst_y, dst_h, clip.y0, clip.y1) else {
+            return 1;
+        };
+        let Some((dx0, dx1)) = clipped_axis(dst_x, dst_w, clip.x0, clip.x1) else {
+            return 1;
+        };
+        for dy in dy0..dy1 {
+            let ty = (i64::from(dst_y) + i64::from(dy)) as i32;
             let sy = (src_y as usize) + ((u64::from(dy) * rh) / dh) as usize;
-            for dx in 0..dst_w {
-                let Some(tx) = i32::try_from(dx).ok().and_then(|v| dst_x.checked_add(v)) else {
-                    continue;
-                };
-                if tx < clip.x0 || tx >= clip.x1 {
-                    continue;
-                }
+            for dx in dx0..dx1 {
+                let tx = (i64::from(dst_x) + i64::from(dx)) as i32;
                 let sx = (src_x as usize) + ((u64::from(dx) * rw) / dw) as usize;
                 let idx = (sy * sw + sx) * 4;
                 canvas.blend_pixel(
