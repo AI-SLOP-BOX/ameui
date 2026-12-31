@@ -236,6 +236,7 @@ impl WidgetRenderer {
                 .layout_nodes
                 .get(&node.id)
                 .ok_or_else(|| "missing KeepAlive layout node".to_owned())?;
+            let mut display_changed = false;
             for (index, child) in node.children.iter().enumerate() {
                 let child_layout = *self
                     .layout_nodes
@@ -246,13 +247,15 @@ impl WidgetRenderer {
                 } else {
                     taffy::style::Display::None
                 };
-                changed |= layout.set_display(child_layout, display)?;
+                display_changed |= layout.set_display(child_layout, display)?;
             }
-            if let Some(child) = node.children.get(selected as usize)
+            changed |= display_changed;
+            if !display_changed
+                && let Some(child) = node.children.get(selected as usize)
                 && let Some(child_layout) = self.layout_nodes.get(&child.id).copied()
             {
                 let branch_height = layout.layout(child_layout)?.size.height;
-                if branch_height.is_finite() && branch_height > 0.0 {
+                if branch_height.is_finite() {
                     // Hidden branches stay retained for stable identity; only the
                     // selected branch should determine the row's height.
                     changed |= layout.set_fixed_height(keep_layout, branch_height)?;
@@ -279,6 +282,7 @@ impl WidgetRenderer {
                 node.children.len(),
                 width,
             );
+            let mut display_changed = false;
             for (index, child) in node.children.iter().enumerate() {
                 let child_layout = *self
                     .layout_nodes
@@ -289,20 +293,35 @@ impl WidgetRenderer {
                 } else {
                     taffy::style::Display::None
                 };
-                changed |= layout.set_display(child_layout, display)?;
+                display_changed |= layout.set_display(child_layout, display)?;
             }
-            if let Some(child) = node.children.get(selected)
+            changed |= display_changed;
+            if !display_changed
+                && let Some(child) = node.children.get(selected)
                 && let Some(child_layout) = self.layout_nodes.get(&child.id).copied()
             {
                 let branch_height = layout.layout(child_layout)?.size.height;
-                if branch_height.is_finite() && branch_height > 0.0 {
+                if branch_height.is_finite() {
                     // Inactive branches stay retained for stable identity; only
                     // the visible branch should determine the row's height.
                     changed |= layout.set_fixed_height(responsive_layout, branch_height)?;
                 }
             }
         }
-        for child in &node.children {
+        let children: &[ViewNode] = if matches!(
+            node.kind,
+            ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+        ) {
+            let range = self
+                .virtual_ranges
+                .get(&node.identity)
+                .cloned()
+                .unwrap_or(0..node.children.len().min(1));
+            &node.children[range]
+        } else {
+            &node.children
+        };
+        for child in children {
             changed |= self.finalize_responsive_branches(child, layout)?;
         }
         Ok(changed)
