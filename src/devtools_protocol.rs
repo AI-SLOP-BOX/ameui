@@ -51,19 +51,6 @@ impl DevToolsConfig {
         }
     }
 
-    /// Sum of the two requested ports, plus the constant part of the bind
-    /// address. Kept private so the bind address is always validated via
-    /// [`DevToolsConfig::validate`].
-    fn bind_host(&self) -> &str {
-        self.bind_addr
-            .strip_prefix('[')
-            .and_then(|rest| rest.split_once(']'))
-            .map_or_else(
-                || self.bind_addr.split_once(':').map_or(self.bind_addr.as_str(), |(h, _)| h),
-                |(host, _)| host,
-            )
-    }
-
     /// Validates configuration before binding or accepting clients.
     pub fn validate(&self) -> Result<(), String> {
         if !self.enabled {
@@ -72,11 +59,21 @@ impl DevToolsConfig {
         if self.auth_token.trim().len() < 16 {
             return Err("devtools auth_token must be at least 16 characters".into());
         }
-        let host = self.bind_host();
-        let loopback = matches!(host, "127.0.0.1" | "localhost" | "::1");
+        let loopback = self
+            .bind_addr
+            .parse::<std::net::SocketAddr>()
+            .map(|addr| addr.ip().is_loopback())
+            .unwrap_or_else(|_| {
+                self.bind_addr.split_once(':').is_some_and(|(host, port)| {
+                    host == "localhost"
+                        && !port.is_empty()
+                        && port.chars().all(|c| c.is_ascii_digit())
+                        && port.parse::<u16>().is_ok()
+                })
+            });
         if !loopback {
             return Err(format!(
-                "devtools must bind to loopback, got `{}`",
+                "devtools must bind to a loopback address and port, got `{}`",
                 self.bind_addr
             ));
         }
@@ -91,19 +88,21 @@ impl DevToolsConfig {
 }
 
 /// Generates a random 32-hex-character authentication token.
+///
+/// Returns an error instead of falling back to a predictable token when the OS
+/// CSPRNG is unavailable.
+pub fn try_generate_auth_token() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|error| format!("could not generate devtools auth_token: {error}"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Generates a random 32-hex-character authentication token, or an empty
+/// string when the OS CSPRNG is unavailable (which `validate` rejects).
 #[must_use]
 pub fn generate_auth_token() -> String {
-    let mut bytes = [0u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        // Deterministic fallback for constrained targets: still 32 hex chars.
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |duration| duration.as_nanos() as u64)
-            ^ (std::process::id() as u64);
-        bytes[..8].copy_from_slice(&seed.to_le_bytes());
-        bytes[8..].copy_from_slice(&seed.rotate_left(17).to_le_bytes());
-    }
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    try_generate_auth_token().unwrap_or_default()
 }
 
 /// Frame timing sample recorded by the host renderer.
@@ -133,33 +132,16 @@ pub enum DevToolsRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DevToolsResponse {
-    AuthOk {
-        protocol_version: u32,
-    },
+    AuthOk { protocol_version: u32 },
     AuthFailed,
-    Tree {
-        tree_json: String,
-    },
-    LayoutBounds {
-        bounds_json: String,
-    },
-    State {
-        state_json: String,
-    },
-    RebuildCounts {
-        rebuilds: u64,
-        frames: u64,
-    },
-    FrameTimeline {
-        frames: Vec<FrameTiming>,
-    },
-    Trace {
-        trace_json: String,
-    },
+    Tree { tree_json: String },
+    LayoutBounds { bounds_json: String },
+    State { state_json: String },
+    RebuildCounts { rebuilds: u64, frames: u64 },
+    FrameTimeline { frames: Vec<FrameTiming> },
+    Trace { trace_json: String },
     Pong,
-    Error {
-        message: String,
-    },
+    Error { message: String },
 }
 
 /// One Chrome Trace complete (`X`) event compatible with `amec trace`.
@@ -359,10 +341,34 @@ mod tests {
         assert!(config.validate().is_err());
         config.bind_addr = "[::1]:9229".into();
         assert!(config.validate().is_ok());
+        config.bind_addr = "localhost:9229".into();
+        assert!(config.validate().is_ok());
+        for invalid in [
+            "127.0.0.1",
+            "127.0.0.1:notaport",
+            "127.0.0.1:9229@evil.com",
+            "127.0.0.1:9229 ",
+            " localhost:9229",
+            "localhost:9229@evil.com",
+            "localhost",
+        ] {
+            config.bind_addr = invalid.into();
+            assert!(
+                config.validate().is_err(),
+                "invalid bind_addr `{invalid}` must be rejected"
+            );
+        }
         config.bind_addr = "127.0.0.1:9229".into();
         config.auth_token = "short".into();
         assert!(config.validate().is_err());
-        assert!(DevToolsConfig::disabled().websocket_url().contains("127.0.0.1"));
+        assert!(
+            DevToolsConfig::disabled()
+                .websocket_url()
+                .contains("127.0.0.1")
+        );
+        let token = try_generate_auth_token().unwrap();
+        assert_eq!(token.len(), 32);
+        assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
     }
 
     #[test]
@@ -396,7 +402,9 @@ mod tests {
                 "{}",
                 "{}"
             ),
-            DevToolsResponse::AuthOk { protocol_version: 1 }
+            DevToolsResponse::AuthOk {
+                protocol_version: 1
+            }
         ));
         assert!(session.is_authenticated());
         assert_eq!(
@@ -430,12 +438,7 @@ mod tests {
         config.enabled = true;
         let token = config.auth_token.clone();
         let mut session = DevToolsSession::new(config).unwrap();
-        session.handle(
-            DevToolsRequest::Auth { token },
-            "{}",
-            "{}",
-            "{}",
-        );
+        session.handle(DevToolsRequest::Auth { token }, "{}", "{}", "{}");
         assert_eq!(session.record_frame(100, 200, 300), 1);
         assert_eq!(session.record_frame(50, 60, 70), 2);
         session.record_rebuild();
