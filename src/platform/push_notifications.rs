@@ -146,6 +146,20 @@ pub fn reported_push_token() -> Option<String> {
     PUSH_TOKEN.read().ok().and_then(|guard| guard.clone())
 }
 
+/// Clears native push state (used by tests and host teardown).
+pub fn reset_native_push_state() {
+    report_push_permission(PushPermission::NotDetermined);
+    if let Ok(mut guard) = PUSH_TOKEN.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_ERROR.write() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = PUSH_PAYLOADS.write() {
+        guard.clear();
+    }
+}
+
 /// Records a token registration failure reported by the OS adapter.
 pub fn report_push_registration_failed(reason: &str) {
     if let Ok(mut guard) = PUSH_ERROR.write() {
@@ -554,6 +568,7 @@ mod native_push_tests {
 
     #[test]
     fn native_reports_token_permission_and_payloads() {
+        reset_native_push_state();
         report_push_permission(PushPermission::Granted);
         assert_eq!(reported_push_permission(), PushPermission::Granted);
         report_push_token("abcd");
@@ -576,7 +591,6 @@ mod native_push_tests {
         assert_eq!(drained.len(), 1);
         assert_eq!(drained[0].route.as_deref(), Some("/inbox"));
         assert!(drain_notification_payloads().is_empty());
-        report_push_permission(PushPermission::NotDetermined);
-        report_push_registration_failed("reset");
+        reset_native_push_state();
     }
 }
