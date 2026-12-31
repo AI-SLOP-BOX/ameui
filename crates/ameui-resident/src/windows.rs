@@ -3,7 +3,7 @@ use std::ptr::null_mut;
 
 use super::{
     BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane,
-    TrackedWindow, validate_custom_settings_uri,
+    TrackedWindow, windows_settings_uri,
 };
 
 #[repr(C)]
@@ -385,20 +385,7 @@ pub struct WindowsResidentBackend;
 
 impl WindowsResidentBackend {
     fn settings_uri(pane: &SystemSettingsPane) -> Result<String, BridgeError> {
-        let uri = match pane {
-            SystemSettingsPane::ScreenCapture => {
-                "ms-settings:privacy-broadfilesystemaccess".to_owned()
-            }
-            SystemSettingsPane::Accessibility => "ms-settings:easeofaccess".to_owned(),
-            SystemSettingsPane::Microphone => "ms-settings:privacy-microphone".to_owned(),
-            SystemSettingsPane::Camera => "ms-settings:privacy-webcam".to_owned(),
-            SystemSettingsPane::Privacy => "ms-settings:privacy".to_owned(),
-            SystemSettingsPane::Custom(uri) => {
-                validate_custom_settings_uri(uri, "ms-settings")?;
-                uri.clone()
-            }
-        };
-        Ok(uri)
+        windows_settings_uri(pane)
     }
 }
 

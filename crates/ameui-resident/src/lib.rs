@@ -28,7 +28,10 @@ pub enum SystemSettingsPane {
     Custom(String),
 }
 
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+    allow(dead_code)
+)]
 pub(crate) fn validate_custom_settings_uri(
     uri: &str,
     allowed_scheme: &str,
@@ -43,6 +46,24 @@ pub(crate) fn validate_custom_settings_uri(
         )));
     }
     Ok(())
+}
+
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn windows_settings_uri(pane: &SystemSettingsPane) -> Result<String, BridgeError> {
+    let uri = match pane {
+        SystemSettingsPane::ScreenCapture => {
+            "ms-settings:privacy-graphicscaptureprogrammatic".to_owned()
+        }
+        SystemSettingsPane::Accessibility => "ms-settings:easeofaccess".to_owned(),
+        SystemSettingsPane::Microphone => "ms-settings:privacy-microphone".to_owned(),
+        SystemSettingsPane::Camera => "ms-settings:privacy-webcam".to_owned(),
+        SystemSettingsPane::Privacy => "ms-settings:privacy".to_owned(),
+        SystemSettingsPane::Custom(uri) => {
+            validate_custom_settings_uri(uri, "ms-settings")?;
+            uri.clone()
+        }
+    };
+    Ok(uri)
 }
 
 /// Metadata & screen bounds for an external OS window tracked by an overlay.
@@ -466,6 +487,43 @@ mod tests {
         assert!(
             validate_custom_settings_uri("ms-settings:privacy", "x-apple.systempreferences")
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn windows_settings_uri_maps_each_pane() {
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::ScreenCapture).unwrap(),
+            "ms-settings:privacy-graphicscaptureprogrammatic"
+        );
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::Accessibility).unwrap(),
+            "ms-settings:easeofaccess"
+        );
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::Microphone).unwrap(),
+            "ms-settings:privacy-microphone"
+        );
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::Camera).unwrap(),
+            "ms-settings:privacy-webcam"
+        );
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::Privacy).unwrap(),
+            "ms-settings:privacy"
+        );
+        assert_eq!(
+            windows_settings_uri(&SystemSettingsPane::Custom(
+                "ms-settings:privacy-location".to_owned()
+            ))
+            .unwrap(),
+            "ms-settings:privacy-location"
+        );
+        assert!(
+            windows_settings_uri(&SystemSettingsPane::Custom(
+                "https://example.invalid".to_owned()
+            ))
+            .is_err()
         );
     }
 
