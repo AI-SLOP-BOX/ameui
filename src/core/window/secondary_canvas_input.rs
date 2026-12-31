@@ -206,7 +206,7 @@ pub(crate) fn handle_secondary_clipboard_shortcut(
     else {
         return false;
     };
-    if !state.widgets.accepts_text_input() {
+    if !state.widgets.has_clipboard_target() {
         return false;
     }
     if matches!(command, C::Copy | C::Cut)

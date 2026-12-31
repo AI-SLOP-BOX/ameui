@@ -257,12 +257,15 @@ pub fn spans_from_html(source: &str) -> Result<Vec<TextSpan>, String> {
                 };
                 let raw = &source[cursor + 1..end];
                 let trimmed = raw.trim();
+                let self_closing = trimmed.ends_with('/');
                 let (name, attributes) = split_tag(trimmed);
                 let lowered = name.to_ascii_lowercase();
                 match lowered.as_str() {
                     "br" => {
                         text_buf.push('\n');
                     }
+                    "b" | "strong" | "em" | "i" | "u" | "code" | "kbd" | "samp" | "a"
+                        if self_closing => {}
                     "b" | "strong" | "em" | "i" | "u" | "code" | "kbd" | "samp" | "a" => {
                         flush(&mut spans, &state, &mut text_buf);
                         let saved = state.clone();
@@ -335,8 +338,11 @@ fn tag_name_of(raw: &str) -> String {
 
 fn split_tag(raw: &str) -> (&str, &str) {
     match raw.find(|character: char| character.is_whitespace()) {
-        Some(index) => (raw[..index].trim(), raw[index..].trim()),
-        None => (raw.trim(), ""),
+        Some(index) => (
+            raw[..index].trim().trim_end_matches('/'),
+            raw[index..].trim(),
+        ),
+        None => (raw.trim().trim_end_matches('/'), ""),
     }
 }
 
@@ -549,6 +555,21 @@ mod tests {
     fn br_inserts_newline() {
         let back = spans_from_html("a<br>b").expect("parses");
         assert_eq!(back[0].text, "a\nb");
+    }
+
+    #[test]
+    fn self_closing_tags_do_not_leak_formatting_or_show_markup() {
+        let br = spans_from_html("a<br/>b").expect("parses");
+        assert_eq!(br[0].text, "a\nb");
+        assert_eq!(br[0].style, TextSpanStyle::Plain);
+
+        let empty_bold = spans_from_html("x<b/>y").expect("parses");
+        assert_eq!(empty_bold[0].text, "xy");
+        assert_eq!(empty_bold[0].style, TextSpanStyle::Plain);
+
+        let spaced = spans_from_html("x<strong />y").expect("parses");
+        assert_eq!(spaced[0].text, "xy");
+        assert_eq!(spaced[0].style, TextSpanStyle::Plain);
     }
 
     #[test]

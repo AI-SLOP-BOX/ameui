@@ -542,3 +542,18 @@ fn curve_preset_pills_fit_widest_label() {
         "pill never clips the label even when crowded: {w}"
     );
 }
+
+#[test]
+fn command_palette_fuzzy_scores_never_outrank_prefix_matches() {
+    use crate::view::CommandEntry;
+    let long_query = "a".repeat(500);
+    let fuzzy_label = "-a".repeat(500);
+    let commands = [
+        CommandEntry::new("fuzzy", fuzzy_label),
+        CommandEntry::new("prefix", long_query.clone()),
+    ];
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, &long_query, &[]),
+        vec![1, 0]
+    );
+}

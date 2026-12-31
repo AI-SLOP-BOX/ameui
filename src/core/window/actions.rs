@@ -302,7 +302,7 @@ impl<A: App> AmeApplication<A> {
         else {
             return false;
         };
-        if !self.widgets.accepts_text_input() {
+        if !self.widgets.has_clipboard_target() {
             return false;
         }
         if matches!(command, ClipboardCommand::Copy | ClipboardCommand::Cut)

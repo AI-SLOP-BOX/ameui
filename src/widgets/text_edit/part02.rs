@@ -219,6 +219,13 @@ impl WidgetRenderer {
         self.focused_text_editable() || self.palette_focused() || self.searchable_select_open()
     }
 
+    /// Whether a text surface owns clipboard shortcuts: the focused text
+    /// control (including read-only selections), a focused command palette,
+    /// or an open searchable select's filter row.
+    pub fn has_clipboard_target(&self) -> bool {
+        self.has_text_focus() || self.palette_focused() || self.searchable_select_open()
+    }
+
     pub fn toggle_password_reveal_at(&mut self, x: f64, y: f64) -> bool {
         let Some(field) = self.text_field_bounds.iter().rev().find(|field| {
             let (lx, ly) = crate::widgets::hit_test::paint_local_point(field.paint_transform, x, y);
