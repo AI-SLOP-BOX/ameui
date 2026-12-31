@@ -105,6 +105,10 @@ class AmePlayBilling(context: Context) {
     }
 
     fun purchase(activity: Activity, productId: String, onResult: (AmePurchaseResult) -> Unit) {
+        if (pendingPurchase != null) {
+            onResult(AmePurchaseResult.Cancelled)
+            return
+        }
         pendingPurchase = onResult
         val cached = detailsCache[productId]
         if (cached != null) {
@@ -123,14 +127,25 @@ class AmePlayBilling(context: Context) {
     }
 
     private fun launchFlow(activity: Activity, details: ProductDetails) {
-        run {
-            val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
-                .setProductDetails(details)
-                .build()
-            val flow = BillingFlowParams.newBuilder()
-                .setProductDetailsParamsList(listOf(productDetailsParams))
-                .build()
-            client.launchBillingFlow(activity, flow)
+        val builder = BillingFlowParams.ProductDetailsParams.newBuilder()
+            .setProductDetails(details)
+        if (details.productType == BillingClient.ProductType.SUBS) {
+            val offerToken = details.subscriptionOfferDetails?.firstOrNull()?.offerToken
+            if (offerToken.isNullOrEmpty()) {
+                pendingPurchase?.invoke(AmePurchaseResult.Cancelled)
+                pendingPurchase = null
+                return
+            }
+            builder.setOfferToken(offerToken)
+        }
+        val flow = BillingFlowParams.newBuilder()
+            .setProductDetailsParamsList(listOf(builder.build()))
+            .build()
+        val result = client.launchBillingFlow(activity, flow)
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            val callback = pendingPurchase
+            pendingPurchase = null
+            callback?.invoke(AmePurchaseResult.Cancelled)
         }
     }
 
