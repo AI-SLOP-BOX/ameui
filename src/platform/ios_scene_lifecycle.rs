@@ -71,6 +71,11 @@ fn host_scene_lifecycle_slot() -> &'static std::sync::Mutex<Option<HostSceneLife
     HOST_SCENE_LIFECYCLE_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_scene_lifecycle_backend() -> Option<HostSceneLifecycleBackend> {
+    let slot = host_scene_lifecycle_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host `UIScene` lifecycle backend. The Swift
 /// scene delegate updates the reported phase from
 /// `sceneDidBecomeActive` / `sceneWillResignActive` / `sceneDidEnterBackground`
@@ -95,13 +100,8 @@ pub struct NativeSceneLifecycleBackend;
 
 impl SceneLifecycleBackend for NativeSceneLifecycleBackend {
     fn current_phase(&self) -> ScenePhase {
-        let Ok(slot) = host_scene_lifecycle_slot().lock() else {
-            return ScenePhase::DidBecomeActive;
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.current_phase(),
-            None => ScenePhase::DidBecomeActive,
-        }
+        host_scene_lifecycle_backend()
+            .map_or(ScenePhase::DidBecomeActive, |backend| backend.current_phase())
     }
 }
 
@@ -130,6 +130,9 @@ pub fn current_scene_phase() -> ScenePhase {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     struct FixedScene(ScenePhase);
     impl SceneLifecycleBackend for FixedScene {
@@ -140,6 +143,7 @@ mod tests {
 
     #[test]
     fn maps_scene_phases_to_activity_and_suspend_flags() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert!(current_scene_phase().is_active());
         assert!(current_scene_phase().is_foreground());
         assert!(!current_scene_phase().should_suspend_rendering());
@@ -152,5 +156,27 @@ mod tests {
         assert!(bg_phase.should_suspend_rendering());
         assert!(ScenePhase::DidDisconnect.is_disconnected());
         assert!(ScenePhase::WillResignActive.is_foreground());
+    }
+
+    #[test]
+    fn host_lifecycle_can_re_register_during_phase_query_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        struct Reentrant;
+        impl SceneLifecycleBackend for Reentrant {
+            fn current_phase(&self) -> ScenePhase {
+                register_host_scene_lifecycle_backend(None);
+                ScenePhase::WillResignActive
+            }
+        }
+        register_host_scene_lifecycle_backend(Some(std::sync::Arc::new(Reentrant)));
+        assert_eq!(
+            NativeSceneLifecycleBackend.current_phase(),
+            ScenePhase::WillResignActive
+        );
+        register_host_scene_lifecycle_backend(None);
+        assert_eq!(
+            NativeSceneLifecycleBackend.current_phase(),
+            ScenePhase::DidBecomeActive
+        );
     }
 }

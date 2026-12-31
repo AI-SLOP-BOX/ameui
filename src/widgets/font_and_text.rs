@@ -157,20 +157,20 @@ pub(super) fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32
     )
 }
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct TextMeasureKey(pub(crate) String, pub(crate) u32, pub(crate) u32);
+pub(crate) struct TextMeasureKey(pub(crate) String, pub(crate) u32, pub(crate) u128);
 
 pub(crate) trait MeasureKeyLookup {
-    fn as_parts(&self) -> (&str, u32, u32);
+    fn as_parts(&self) -> (&str, u32, u128);
 }
 
 impl MeasureKeyLookup for TextMeasureKey {
-    fn as_parts(&self) -> (&str, u32, u32) {
+    fn as_parts(&self) -> (&str, u32, u128) {
         (&self.0, self.1, self.2)
     }
 }
 
-impl MeasureKeyLookup for (&str, u32, u32) {
-    fn as_parts(&self) -> (&str, u32, u32) {
+impl MeasureKeyLookup for (&str, u32, u128) {
+    fn as_parts(&self) -> (&str, u32, u128) {
         (self.0, self.1, self.2)
     }
 }

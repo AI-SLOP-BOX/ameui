@@ -297,7 +297,7 @@ fn platform_stop_scan() -> Result<(), BarcodeScannerError> {
 
 #[cfg(target_os = "android")]
 fn android_barcode_bridge(method: &str) -> bool {
-    use jni::{Env, JavaVM};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
     let Some(app) = crate::platform::android::android_app() else {
         return false;
     };
@@ -306,10 +306,12 @@ fn android_barcode_bridge(method: &str) -> bool {
         return false;
     }
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
-    let method = method.to_string();
+    let method = jni::strings::JNIString::from(method);
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, jni::errors::Error> {
-        let class = env.find_class("ui/ame/AmeBarcodeScanner")?;
-        let ok = env.call_static_method(class, &method, "()V", &[]).is_ok();
+        let class = env.find_class(jni_str!("ui/ame/AmeBarcodeScanner"))?;
+        let ok = env
+            .call_static_method(class, &method, jni_sig!("()V"), &[])
+            .is_ok();
         Ok(ok)
     })
     .unwrap_or(false)
@@ -318,7 +320,7 @@ fn android_barcode_bridge(method: &str) -> bool {
 #[cfg(target_os = "android")]
 fn android_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
 
     let app =
         crate::platform::android::android_app().ok_or(BarcodeScannerError::PermissionDenied)?;
@@ -331,9 +333,11 @@ fn android_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerErr
     let names: Vec<&str> = formats.iter().map(|f| format_mlkit_name(*f)).collect();
     let status = vm
         .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, jni::errors::Error> {
-            let class = env.find_class("ui/ame/AmeBarcodeScanner")?;
-            let activity = unsafe { jni::objects::JObject::from_raw(&*env, act_ptr) };
-            let string_class = env.find_class("java/lang/String")?;
+            let class = env.find_class(jni_str!("ui/ame/AmeBarcodeScanner"))?;
+            let activity = std::mem::ManuallyDrop::new(unsafe {
+                jni::objects::JObject::from_raw(env, act_ptr)
+            });
+            let string_class = env.find_class(jni_str!("java/lang/String"))?;
             let array = env.new_object_array(
                 names.len() as i32,
                 &string_class,
@@ -341,14 +345,14 @@ fn android_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerErr
             )?;
             for (index, name) in names.iter().enumerate() {
                 let string = env.new_string(name)?;
-                env.set_object_array_element(&array, index as i32, &string)?;
+                array.set_element(env, index, &string)?;
             }
             let value = env
                 .call_static_method(
                     &class,
-                    "start",
-                    "(Landroid/app/Activity;[Ljava/lang/String;)I",
-                    &[JValue::Object(&activity), JValue::Object(&array)],
+                    jni_str!("start"),
+                    jni_sig!("(Landroid/app/Activity;[Ljava/lang/String;)I"),
+                    &[JValue::Object(&*activity), JValue::Object(&array)],
                 )?
                 .i()?;
             Ok(value)

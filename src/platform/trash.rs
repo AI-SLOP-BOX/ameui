@@ -212,8 +212,8 @@ mod linux {
         use std::os::unix::ffi::OsStrExt;
         let mut out = String::new();
         for &byte in path.as_os_str().as_bytes() {
-            let keep = byte.is_ascii_alphanumeric()
-                || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
+            let keep =
+                byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~');
             if keep {
                 out.push(char::from(byte));
             } else {
@@ -461,10 +461,8 @@ mod tests {
             std::fs::read(trash_root.join("files").join("a b.txt")).unwrap(),
             b"hello"
         );
-        let info = std::fs::read_to_string(
-            trash_root.join("info").join("a b.txt.trashinfo"),
-        )
-        .unwrap();
+        let info =
+            std::fs::read_to_string(trash_root.join("info").join("a b.txt.trashinfo")).unwrap();
         assert!(info.contains("[Trash Info]"));
         assert!(info.contains("Path="));
         assert!(info.contains("a%20b.txt"));
@@ -476,8 +474,8 @@ mod tests {
         assert!(trash_root.join("files").join("a b.txt.2").exists());
 
         let missing = source_dir.join("missing.txt");
-        let err = crate::platform::trash::linux::move_to_trash_in(&trash_root, &missing)
-            .unwrap_err();
+        let err =
+            crate::platform::trash::linux::move_to_trash_in(&trash_root, &missing).unwrap_err();
         assert!(!err.contains("missing.txt"));
         let _ = std::fs::remove_dir_all(&base);
     }

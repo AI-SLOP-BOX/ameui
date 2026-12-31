@@ -123,6 +123,11 @@ fn host_gamepad_nav_slot() -> &'static std::sync::Mutex<Option<HostGamepadNavBac
     HOST_GAMEPAD_NAV_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_gamepad_nav_backend() -> Option<HostGamepadNavBackend> {
+    let slot = host_gamepad_nav_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host gamepad navigation backend (for example an
 /// evdev, XInput, Android `InputDevice`, or GameController shim). Registering
 /// `None` clears the host backend, causing [`NativeGamepadNavBackend`] to
@@ -142,10 +147,7 @@ pub struct NativeGamepadNavBackend;
 
 impl GamepadNavBackend for NativeGamepadNavBackend {
     fn poll_command(&self) -> Option<GamepadNavCommand> {
-        let Ok(slot) = host_gamepad_nav_slot().lock() else {
-            return None;
-        };
-        slot.as_ref().and_then(|backend| backend.poll_command())
+        host_gamepad_nav_backend().and_then(|backend| backend.poll_command())
     }
 }
 
@@ -343,5 +345,23 @@ mod tests {
         assert_eq!(queue.poll_command(), Some(GamepadNavCommand::FocusLeft));
         assert_eq!(queue.poll_command(), None);
         assert_eq!(queue.handle_stick(f32::NAN, 0.5, 300), None);
+    }
+
+    #[test]
+    fn host_gamepad_backend_can_re_register_during_poll_without_deadlock() {
+        struct Reentrant;
+        impl GamepadNavBackend for Reentrant {
+            fn poll_command(&self) -> Option<GamepadNavCommand> {
+                register_host_gamepad_nav_backend(None);
+                Some(GamepadNavCommand::FocusUp)
+            }
+        }
+        register_host_gamepad_nav_backend(Some(std::sync::Arc::new(Reentrant)));
+        assert_eq!(
+            NativeGamepadNavBackend.poll_command(),
+            Some(GamepadNavCommand::FocusUp)
+        );
+        register_host_gamepad_nav_backend(None);
+        assert_eq!(NativeGamepadNavBackend.poll_command(), None);
     }
 }

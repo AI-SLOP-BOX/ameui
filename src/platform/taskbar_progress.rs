@@ -463,7 +463,7 @@ mod tests {
             let (state, value, _) = taskbar_progress_state();
             assert_eq!(state, TaskbarProgressState::Normal);
             assert!((value - 0.4).abs() < f32::EPSILON);
-            set_jump_list_native(&[item.clone()]).unwrap();
+            set_jump_list_native(std::slice::from_ref(&item)).unwrap();
             assert_eq!(taskbar_progress_state().2, vec![item.clone()]);
             let duplicates = [item.clone(), item.clone()];
             assert!(set_jump_list_native(&duplicates).is_err());

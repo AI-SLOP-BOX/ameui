@@ -358,7 +358,7 @@ impl<A: App> UiTestHarness<A> {
                     if self.transparent_background {
                         vello::peniko::Color::TRANSPARENT
                     } else {
-                        self.app.theme().background
+                        theme.background
                     },
                 )
                 .map_err(|error| UiTestError::Render(error.to_string()))?;
@@ -429,7 +429,7 @@ impl<A: App> UiTestHarness<A> {
         }
         let snapshot = self.capture_snapshot()?;
         let report = self.measurement_report()?;
-        let background = self.app.theme().background.to_rgba8();
+        let background = self.visible_theme().background.to_rgba8();
         let visual_bounds_by_id = report
             .nodes
             .iter()

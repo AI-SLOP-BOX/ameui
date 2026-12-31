@@ -147,6 +147,13 @@ fn host_sso_slot() -> &'static Mutex<Option<HostSsoBackend>> {
     HOST_SSO_BACKEND.get_or_init(|| Mutex::new(None))
 }
 
+fn host_sso_backend() -> Result<Option<HostSsoBackend>, SsoAuthError> {
+    let slot = host_sso_slot()
+        .lock()
+        .map_err(|_| SsoAuthError::Backend("SSO slot poisoned".to_string()))?;
+    Ok(slot.clone())
+}
+
 /// Registers the process-wide host SSO backend. `None` clears it.
 pub fn register_host_sso_auth_backend(backend: Option<Arc<dyn SsoAuthBackend>>) {
     if let Ok(mut slot) = host_sso_slot().lock() {
@@ -180,33 +187,21 @@ pub struct NativeSsoAuthBackend;
 impl SsoAuthBackend for NativeSsoAuthBackend {
     fn sign_in(&self, request: &SsoAuthRequest) -> Result<SsoAuthResult, SsoAuthError> {
         validate_sso_request(request)?;
-        let Ok(slot) = host_sso_slot().lock() else {
-            return Err(SsoAuthError::Backend("SSO slot poisoned".to_string()));
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.sign_in(request),
-            None => Err(SsoAuthError::Unsupported),
-        }
+        host_sso_backend()?
+            .ok_or(SsoAuthError::Unsupported)?
+            .sign_in(request)
     }
 
     fn refresh(&self, nonce: &str) -> Result<SsoAuthResult, SsoAuthError> {
-        let Ok(slot) = host_sso_slot().lock() else {
-            return Err(SsoAuthError::Backend("SSO slot poisoned".to_string()));
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.refresh(nonce),
-            None => Err(SsoAuthError::Unsupported),
-        }
+        host_sso_backend()?
+            .ok_or(SsoAuthError::Unsupported)?
+            .refresh(nonce)
     }
 
     fn sign_out(&self) -> Result<(), SsoAuthError> {
-        let Ok(slot) = host_sso_slot().lock() else {
-            return Err(SsoAuthError::Backend("SSO slot poisoned".to_string()));
-        };
-        match slot.as_ref() {
-            Some(backend) => backend.sign_out(),
-            None => Err(SsoAuthError::Unsupported),
-        }
+        host_sso_backend()?
+            .ok_or(SsoAuthError::Unsupported)?
+            .sign_out()
     }
 }
 
@@ -306,5 +301,40 @@ mod tests {
             native.sign_in(&request(SsoProvider::Apple)),
             Err(SsoAuthError::Unsupported)
         );
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_callbacks_without_deadlock() {
+        struct Reentrant;
+        impl SsoAuthBackend for Reentrant {
+            fn sign_in(&self, request: &SsoAuthRequest) -> Result<SsoAuthResult, SsoAuthError> {
+                register_host_sso_auth_backend(Some(Arc::new(Reentrant)));
+                Ok(SsoAuthResult {
+                    provider: request.provider.clone(),
+                    id_token: "token".to_string(),
+                    authorization_code: None,
+                    nonce: request.nonce.clone(),
+                })
+            }
+            fn refresh(&self, nonce: &str) -> Result<SsoAuthResult, SsoAuthError> {
+                register_host_sso_auth_backend(Some(Arc::new(Reentrant)));
+                Ok(SsoAuthResult {
+                    provider: SsoProvider::Apple,
+                    id_token: "refreshed".to_string(),
+                    authorization_code: None,
+                    nonce: nonce.to_string(),
+                })
+            }
+            fn sign_out(&self) -> Result<(), SsoAuthError> {
+                register_host_sso_auth_backend(Some(Arc::new(Reentrant)));
+                Ok(())
+            }
+        }
+        register_host_sso_auth_backend(Some(Arc::new(Reentrant)));
+        let native = NativeSsoAuthBackend;
+        assert!(native.sign_in(&request(SsoProvider::Apple)).is_ok());
+        assert!(native.refresh("nonce-123456").is_ok());
+        assert!(native.sign_out().is_ok());
+        register_host_sso_auth_backend(None);
     }
 }

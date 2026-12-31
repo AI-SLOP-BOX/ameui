@@ -199,7 +199,12 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios", target_os = "android")))]
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "windows",
+    target_os = "ios",
+    target_os = "android"
+)))]
 fn native_set_content_protected(_protected: bool) -> Result<(), String> {
     Err("content protection is not supported on this platform".to_string())
 }
