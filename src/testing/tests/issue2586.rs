@@ -4,13 +4,11 @@ struct BorderlessAutofocusApp;
 impl crate::app::App for BorderlessAutofocusApp {
     fn view(&mut self) -> View {
         View::surface_styled(
-            vec![crate::view::HStack(vec![
-                View::TextField(
-                    crate::view::TextFieldView::new("", "検索または URL を入力")
-                        .autofocus(true)
-                        .borderless(true),
-                ),
-            ])],
+            vec![crate::view::HStack(vec![View::TextField(
+                crate::view::TextFieldView::new("", "検索または URL を入力")
+                    .autofocus(true)
+                    .borderless(true),
+            )])],
             Some("#FFFFFF".to_owned()),
             None,
             Some(24.0),
@@ -42,9 +40,7 @@ fn borderless_autofocus_paints_caret_without_focus_fill() {
     assert_eq!(harness.focused_widget_id(), Some(id));
     let [x, y, w, h] = harness.text_field_bounds(id).expect("bounds");
     let mid_y = (y + h * 0.5) as f32;
-    let interior = harness
-        .pixel_at((x + w - 12.0) as f32, mid_y)
-        .unwrap();
+    let interior = harness.pixel_at((x + w - 12.0) as f32, mid_y).unwrap();
     assert_eq!(
         interior,
         [255, 255, 255, 255],
