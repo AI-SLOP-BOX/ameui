@@ -481,29 +481,32 @@ pub(crate) fn evaluate_frame(
         let initial_snapshot = harness.snapshot_focus_state();
         let mut focus_ring_visual_changes = Vec::new();
         let mut dead_stops = 0usize;
-        let steps = forward_len.clamp(1, 64);
-        for _ in 0..steps {
-            let before = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let _ = harness
-                .tab_and_rebuild(false)
-                .map_err(|error| error.to_string())?;
-            if harness.focused_node_identity().is_none() {
-                dead_stops += 1;
+        let skipped = forward_len == 0;
+        if !skipped {
+            for _ in 0..forward_len.min(64) {
+                let before = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let _ = harness
+                    .tab_and_rebuild(false)
+                    .map_err(|error| error.to_string())?;
+                if harness.focused_node_identity().is_none() {
+                    dead_stops += 1;
+                }
+                let after = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
+                focus_ring_visual_changes.push(diff.changed_ratio);
             }
-            let after = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
-            focus_ring_visual_changes.push(diff.changed_ratio);
         }
         let _ = harness.restore_focus_state(initial_snapshot);
-        let skipped = forward_len == 0;
-        let all_focus_rings_visible = skipped
-            || (!focus_ring_visual_changes.is_empty()
-                && focus_ring_visual_changes.iter().all(|r| *r > 0.0));
-        let passed = skipped || (probe_passed && dead_stops == 0);
+        let (all_focus_rings_visible, passed) = focus_sweep_verdict(
+            skipped,
+            probe_passed,
+            dead_stops,
+            &focus_ring_visual_changes,
+        );
         all_passed &= passed;
         assertions.push(serde_json::json!({
             "kind": "focus_sweep",
@@ -776,6 +779,18 @@ pub(crate) fn evaluate_frame(
         all_passed,
         failed_kinds,
     ))
+}
+
+fn focus_sweep_verdict(
+    skipped: bool,
+    probe_passed: bool,
+    dead_stops: usize,
+    visual_changes: &[f64],
+) -> (bool, bool) {
+    let all_focus_rings_visible = skipped
+        || (!visual_changes.is_empty() && visual_changes.iter().all(|ratio| *ratio > 0.0));
+    let passed = skipped || (probe_passed && dead_stops == 0 && all_focus_rings_visible);
+    (all_focus_rings_visible, passed)
 }
 
 fn frame_benchmark_assertion(
