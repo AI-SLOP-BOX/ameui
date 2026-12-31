@@ -167,6 +167,42 @@ pub fn ble_host_backend() -> Option<HostBleBackend> {
     BLE_HOST_BACKEND.read().ok().and_then(|guard| guard.clone())
 }
 
+/// Maps the raw iOS `CBManagerState` value to [`BleAdapterState`].
+#[cfg(any(target_os = "ios", test))]
+#[must_use]
+pub(crate) const fn ble_adapter_state_from_cb_raw(raw: isize) -> BleAdapterState {
+    match raw {
+        2 => BleAdapterState::Unsupported,
+        3 => BleAdapterState::Unauthorized,
+        4 => BleAdapterState::PoweredOff,
+        5 => BleAdapterState::PoweredOn,
+        _ => BleAdapterState::Unknown,
+    }
+}
+
+/// Returns the Android runtime permission required for BLE scanning.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub(crate) const fn android_ble_scan_permission(sdk_int: i32) -> &'static str {
+    if sdk_int >= 31 {
+        "android.permission.BLUETOOTH_SCAN"
+    } else {
+        "android.permission.ACCESS_FINE_LOCATION"
+    }
+}
+
+/// Converts an adapter state into the error a scan attempt should report.
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+#[must_use]
+pub(crate) fn ble_scan_error_for_state(state: BleAdapterState) -> Option<BleError> {
+    match state {
+        BleAdapterState::PoweredOn => None,
+        BleAdapterState::PoweredOff => Some(BleError::PoweredOff),
+        BleAdapterState::Unauthorized => Some(BleError::PermissionDenied),
+        BleAdapterState::Unsupported | BleAdapterState::Unknown => Some(BleError::Unsupported),
+    }
+}
+
 /// Returns `true` when the current target has a native BLE stack bridge.
 #[must_use]
 pub const fn ble_platform_supported() -> bool {
@@ -216,7 +252,15 @@ pub fn platform_ble_adapter_state() -> BleAdapterState {
             BleAdapterState::PoweredOn
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "ios")]
+    {
+        ios::adapter_state()
+    }
+    #[cfg(target_os = "android")]
+    {
+        android::adapter_state()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "ios", target_os = "android")))]
     {
         BleAdapterState::Unsupported
     }
@@ -239,17 +283,40 @@ impl BleBackend for NativeBleBackend {
     }
 
     fn start_scan(&self, service_uuids: &[String]) -> Result<(), BleError> {
-        let Some(host) = ble_host_backend() else {
-            return Err(BleError::Unsupported);
-        };
-        host.start_scan(service_uuids)
+        if let Some(host) = ble_host_backend() {
+            return host.start_scan(service_uuids);
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::start_scan(service_uuids);
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::start_scan(service_uuids);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            let _ = service_uuids;
+            Err(BleError::Unsupported)
+        }
     }
 
     fn stop_scan(&self) -> Result<(), BleError> {
-        let Some(host) = ble_host_backend() else {
-            return Err(BleError::Unsupported);
-        };
-        host.stop_scan()
+        if let Some(host) = ble_host_backend() {
+            return host.stop_scan();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::stop_scan();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::stop_scan();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            Err(BleError::Unsupported)
+        }
     }
 
     fn connect(&self, device_id: &str) -> Result<(), BleError> {
@@ -267,12 +334,39 @@ impl BleBackend for NativeBleBackend {
     }
 
     fn poll_event(&self) -> Option<BleEvent> {
-        ble_host_backend().and_then(|host| host.poll_event())
+        if let Some(host) = ble_host_backend() {
+            return host.poll_event();
+        }
+        #[cfg(target_os = "ios")]
+        {
+            return ios::poll_event();
+        }
+        #[cfg(target_os = "android")]
+        {
+            return android::poll_event();
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            None
+        }
     }
 
     fn set_state_callback(&self, callback: Option<BleStateCallback>) {
         if let Some(host) = ble_host_backend() {
             host.set_state_callback(callback);
+            return;
+        }
+        #[cfg(target_os = "ios")]
+        {
+            ios::set_state_callback(callback);
+        }
+        #[cfg(target_os = "android")]
+        {
+            android::set_state_callback(callback);
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            let _ = callback;
         }
     }
 }
@@ -285,6 +379,428 @@ pub fn start_native_ble_scan(service_uuids: &[String]) -> Result<(), BleError> {
 /// Connects to a peripheral through the platform backend.
 pub fn connect_native_ble_device(device_id: &str) -> Result<(), BleError> {
     NativeBleBackend.connect(device_id)
+}
+
+#[cfg(target_os = "ios")]
+mod ios {
+    use super::{
+        BleAdapterState, BleDevice, BleError, BleEvent, ble_adapter_state_from_cb_raw,
+        ble_scan_error_for_state,
+    };
+    use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
+    use objc2::{
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
+    };
+    use objc2_foundation::NSString;
+    use std::collections::VecDeque;
+    use std::ffi::c_void;
+    use std::sync::Mutex;
+
+    #[link(name = "CoreBluetooth", kind = "framework")]
+    unsafe extern "C" {}
+
+    unsafe extern "C" {
+        fn dispatch_sync_f(
+            queue: *mut c_void,
+            context: *mut c_void,
+            work: extern "C" fn(*mut c_void),
+        );
+        fn dispatch_get_main_queue() -> *mut c_void;
+    }
+
+    static STATE: Mutex<BleAdapterState> = Mutex::new(BleAdapterState::Unknown);
+    static EVENTS: Mutex<Option<VecDeque<BleEvent>>> = Mutex::new(None);
+    static CALLBACK: Mutex<Option<super::BleStateCallback>> = Mutex::new(None);
+    static CENTRAL: Mutex<Option<usize>> = Mutex::new(None);
+    static DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
+
+    extern_protocol!(
+        unsafe trait CentralDelegateProtocol: NSObjectProtocol {
+            #[method(centralManagerDidUpdateState:)]
+            fn central_manager_did_update_state(&self, central: &AnyObject);
+
+            #[method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:)]
+            fn central_manager_did_discover_peripheral(
+                &self,
+                central: &AnyObject,
+                peripheral: &AnyObject,
+                advertisement_data: &AnyObject,
+                rssi: &AnyObject,
+            );
+        }
+
+        unsafe impl ProtocolType for dyn CentralDelegateProtocol {
+            const NAME: &'static str = "CBCentralManagerDelegate";
+        }
+    );
+
+    declare_class!(
+        struct AmeCentralDelegate;
+
+        unsafe impl ClassType for AmeCentralDelegate {
+            type Super = NSObject;
+            type Mutability = mutability::InteriorMutable;
+            const NAME: &'static str = "AmeBleCentralDelegate";
+        }
+
+        impl DeclaredClass for AmeCentralDelegate {}
+
+        unsafe impl CentralDelegateProtocol for AmeCentralDelegate {
+            #[method(centralManagerDidUpdateState:)]
+            fn central_manager_did_update_state(&self, central: &AnyObject) {
+                let raw: isize = unsafe { msg_send![central, state] };
+                update_state(raw);
+            }
+
+            #[method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:)]
+            fn central_manager_did_discover_peripheral(
+                &self,
+                _central: &AnyObject,
+                peripheral: &AnyObject,
+                _advertisement_data: &AnyObject,
+                rssi: &AnyObject,
+            ) {
+                let uuid: *mut AnyObject = unsafe { msg_send![peripheral, identifier] };
+                let uuid_string: *mut NSString = if uuid.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    unsafe { msg_send![uuid, UUIDString] }
+                };
+                let id = if uuid_string.is_null() {
+                    String::new()
+                } else {
+                    unsafe { (*uuid_string).to_string() }
+                };
+                let name: *mut NSString = unsafe { msg_send![peripheral, name] };
+                let name = if name.is_null() {
+                    None
+                } else {
+                    Some(unsafe { (*name).to_string() })
+                };
+                let rssi_value: isize = unsafe { msg_send![rssi, integerValue] };
+                let device = BleDevice {
+                    id,
+                    name,
+                    rssi_dbm: i16::try_from(rssi_value).ok(),
+                };
+                push_event(BleEvent::DeviceDiscovered(device));
+            }
+        }
+    );
+
+    unsafe impl NSObjectProtocol for AmeCentralDelegate {}
+
+    fn push_event(event: BleEvent) {
+        if let Ok(mut guard) = EVENTS.lock() {
+            guard.get_or_insert_with(VecDeque::new).push_back(event);
+        }
+    }
+
+    fn update_state(raw: isize) {
+        let state = ble_adapter_state_from_cb_raw(raw);
+        if let Ok(mut slot) = STATE.lock() {
+            *slot = state;
+        }
+        push_event(BleEvent::AdapterStateChanged(state));
+        let callback = CALLBACK.lock().ok().and_then(|slot| slot.clone());
+        if let Some(callback) = callback {
+            callback(state);
+        }
+    }
+
+    struct CreateContext {
+        result: *mut AnyObject,
+    }
+
+    extern "C" fn create_central_on_main(context: *mut c_void) {
+        unsafe {
+            let ctx = &mut *(context as *mut CreateContext);
+            let Some(delegate_cls) = AnyClass::get("AmeBleCentralDelegate") else {
+                ctx.result = std::ptr::null_mut();
+                return;
+            };
+            let delegate: *mut AnyObject = msg_send![delegate_cls, new];
+            if let Ok(mut slot) = DELEGATE.lock() {
+                *slot = Some(delegate as usize);
+            }
+            let Some(central_cls) = AnyClass::get("CBCentralManager") else {
+                ctx.result = std::ptr::null_mut();
+                return;
+            };
+            let allocated: *mut AnyObject = msg_send![central_cls, alloc];
+            let central: *mut AnyObject = msg_send![
+                allocated,
+                initWithDelegate: delegate,
+                queue: std::ptr::null_mut::<AnyObject>(),
+                options: std::ptr::null_mut::<AnyObject>()
+            ];
+            ctx.result = central;
+        }
+    }
+
+    fn central_ptr() -> Option<*mut AnyObject> {
+        if let Ok(mut slot) = CENTRAL.lock() {
+            if let Some(ptr) = *slot {
+                return Some(ptr as *mut AnyObject);
+            }
+            let _ = AmeCentralDelegate::class();
+            let mut ctx = CreateContext {
+                result: std::ptr::null_mut(),
+            };
+            if objc2_foundation::MainThreadMarker::new().is_some() {
+                create_central_on_main((&mut ctx as *mut CreateContext).cast());
+            } else {
+                unsafe {
+                    dispatch_sync_f(
+                        dispatch_get_main_queue(),
+                        (&mut ctx as *mut CreateContext).cast(),
+                        create_central_on_main,
+                    );
+                }
+            }
+            if ctx.result.is_null() {
+                return None;
+            }
+            *slot = Some(ctx.result as usize);
+            return Some(ctx.result);
+        }
+        None
+    }
+
+    pub(super) fn adapter_state() -> BleAdapterState {
+        if let Some(central) = central_ptr() {
+            let raw: isize = unsafe { msg_send![central, state] };
+            let state = ble_adapter_state_from_cb_raw(raw);
+            if let Ok(mut slot) = STATE.lock() {
+                *slot = state;
+            }
+            return state;
+        }
+        BleAdapterState::Unsupported
+    }
+
+    pub(super) fn start_scan(service_uuids: &[String]) -> Result<(), BleError> {
+        let state = adapter_state();
+        if let Some(error) = ble_scan_error_for_state(state) {
+            return Err(error);
+        }
+        let Some(central) = central_ptr() else {
+            return Err(BleError::Unsupported);
+        };
+        unsafe {
+            let services: *mut AnyObject = if service_uuids.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                let array_cls = AnyClass::get("NSMutableArray");
+                let uuid_cls = AnyClass::get("CBUUID");
+                match (array_cls, uuid_cls) {
+                    (Some(array_cls), Some(uuid_cls)) => {
+                        let array: *mut AnyObject = msg_send![array_cls, alloc];
+                        let array: *mut AnyObject = msg_send![array, init];
+                        for uuid in service_uuids {
+                            let text = NSString::from_str(uuid);
+                            let cb_uuid: *mut AnyObject =
+                                msg_send![uuid_cls, UUIDWithString: &*text];
+                            if !cb_uuid.is_null() {
+                                let _: () = msg_send![array, addObject: cb_uuid];
+                            }
+                        }
+                        array
+                    }
+                    _ => std::ptr::null_mut(),
+                }
+            };
+            let _: () = msg_send![
+                central,
+                scanForPeripheralsWithServices: services,
+                options: std::ptr::null_mut::<AnyObject>()
+            ];
+        }
+        Ok(())
+    }
+
+    pub(super) fn stop_scan() -> Result<(), BleError> {
+        let Some(central) = central_ptr() else {
+            return Err(BleError::Unsupported);
+        };
+        unsafe {
+            let _: () = msg_send![central, stopScan];
+        }
+        Ok(())
+    }
+
+    pub(super) fn poll_event() -> Option<BleEvent> {
+        EVENTS
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.as_mut().and_then(|events| events.pop_front()))
+    }
+
+    pub(super) fn set_state_callback(callback: Option<super::BleStateCallback>) {
+        if let Ok(mut slot) = CALLBACK.lock() {
+            *slot = callback.clone();
+        }
+        if let Some(callback) = callback {
+            callback(adapter_state());
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+mod android {
+    use super::{
+        BleAdapterState, BleError, BleEvent, android_ble_scan_permission, ble_scan_error_for_state,
+    };
+    use jni::objects::{JObject, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
+    use std::sync::Mutex;
+
+    static CALLBACK: Mutex<Option<super::BleStateCallback>> = Mutex::new(None);
+
+    struct JniError(String);
+
+    impl std::fmt::Display for JniError {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(&self.0)
+        }
+    }
+
+    impl From<jni::errors::Error> for JniError {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    fn attach<R>(
+        work: impl FnOnce(&mut Env<'_>, &JObject) -> Result<R, JniError>,
+    ) -> Result<R, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
+        if vm_ptr.is_null() || act_ptr.is_null() {
+            return Err("Android JVM or activity pointer is null".to_string());
+        }
+        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
+            let result = (|| {
+                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                work(env, &activity)
+            })();
+            if result.is_err() {
+                env.exception_clear();
+            }
+            result
+        })
+        .map_err(|error| error.to_string())
+    }
+
+    fn sdk_int(env: &mut Env<'_>) -> Result<i32, JniError> {
+        Ok(env
+            .get_static_field(
+                jni_str!("android/os/Build$VERSION"),
+                jni_str!("SDK_INT"),
+                jni_sig!("I"),
+            )?
+            .i()?)
+    }
+
+    fn check_permission(
+        env: &mut Env<'_>,
+        activity: &JObject,
+        permission: &str,
+    ) -> Result<bool, JniError> {
+        let permission = env.new_string(permission)?;
+        let granted: i32 = env
+            .call_method(
+                activity,
+                jni_str!("checkSelfPermission"),
+                jni_sig!("(Ljava/lang/String;)I"),
+                &[JValue::Object(&permission)],
+            )?
+            .i()?;
+        Ok(granted == 0)
+    }
+
+    pub(super) fn adapter_state() -> BleAdapterState {
+        let result = attach(|env, activity| {
+            let sdk = sdk_int(env)?;
+            let scan_permission = android_ble_scan_permission(sdk);
+            if !check_permission(env, activity, scan_permission)? {
+                return Ok(BleAdapterState::Unauthorized);
+            }
+            if sdk >= 31
+                && !check_permission(env, activity, "android.permission.BLUETOOTH_CONNECT")?
+            {
+                return Ok(BleAdapterState::Unauthorized);
+            }
+            let service = env.new_string("bluetooth")?;
+            let manager = env
+                .call_method(
+                    activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&service)],
+                )?
+                .l()?;
+            if manager.is_null() {
+                return Ok(BleAdapterState::Unsupported);
+            }
+            let adapter = env
+                .call_method(
+                    &manager,
+                    jni_str!("getAdapter"),
+                    jni_sig!("()Landroid/bluetooth/BluetoothAdapter;"),
+                    &[],
+                )?
+                .l()?;
+            if adapter.is_null() {
+                return Ok(BleAdapterState::Unsupported);
+            }
+            let enabled: bool = env
+                .call_method(&adapter, jni_str!("isEnabled"), jni_sig!("()Z"), &[])?
+                .z()?;
+            Ok(if enabled {
+                BleAdapterState::PoweredOn
+            } else {
+                BleAdapterState::PoweredOff
+            })
+        });
+        match result {
+            Ok(state) => state,
+            Err(_) => BleAdapterState::Unknown,
+        }
+    }
+
+    pub(super) fn start_scan(_service_uuids: &[String]) -> Result<(), BleError> {
+        let state = adapter_state();
+        if let Some(error) = ble_scan_error_for_state(state) {
+            return Err(error);
+        }
+        Err(BleError::Backend(
+            "Android BLE scanning requires a Kotlin ScanCallback bridge; register one with set_ble_host_backend"
+                .to_string(),
+        ))
+    }
+
+    pub(super) fn stop_scan() -> Result<(), BleError> {
+        Ok(())
+    }
+
+    pub(super) fn poll_event() -> Option<BleEvent> {
+        None
+    }
+
+    pub(super) fn set_state_callback(callback: Option<super::BleStateCallback>) {
+        if let Ok(mut slot) = CALLBACK.lock() {
+            *slot = callback.clone();
+        }
+        if let Some(callback) = callback {
+            callback(adapter_state());
+        }
+    }
 }
 
 #[cfg(test)]
@@ -499,5 +1015,39 @@ mod tests {
             Err(BleError::Backend("gatt busy".to_owned()))
         );
         clear_ble_host_backend();
+    }
+
+    #[test]
+    fn mobile_ble_helpers_map_platform_values() {
+        use crate::platform::ble::{
+            android_ble_scan_permission, ble_adapter_state_from_cb_raw, ble_scan_error_for_state,
+        };
+        assert_eq!(ble_adapter_state_from_cb_raw(5), BleAdapterState::PoweredOn);
+        assert_eq!(
+            ble_adapter_state_from_cb_raw(2),
+            BleAdapterState::Unsupported
+        );
+        assert_eq!(
+            ble_adapter_state_from_cb_raw(3),
+            BleAdapterState::Unauthorized
+        );
+        assert_eq!(ble_adapter_state_from_cb_raw(0), BleAdapterState::Unknown);
+        assert_eq!(
+            android_ble_scan_permission(31),
+            "android.permission.BLUETOOTH_SCAN"
+        );
+        assert_eq!(
+            android_ble_scan_permission(30),
+            "android.permission.ACCESS_FINE_LOCATION"
+        );
+        assert_eq!(
+            ble_scan_error_for_state(BleAdapterState::PoweredOff),
+            Some(BleError::PoweredOff)
+        );
+        assert_eq!(
+            ble_scan_error_for_state(BleAdapterState::Unauthorized),
+            Some(BleError::PermissionDenied)
+        );
+        assert_eq!(ble_scan_error_for_state(BleAdapterState::PoweredOn), None);
     }
 }
