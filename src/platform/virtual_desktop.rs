@@ -84,6 +84,7 @@ pub fn parse_wm_desktop_value(raw: &str) -> Option<u64> {
 /// Builds the PowerShell script querying `IVirtualDesktopManager`.
 #[must_use]
 pub fn windows_virtual_desktop_script(window_handle: u64, action: &str) -> String {
+    let action = super::escape_powershell_single_quoted(action);
     format!(
         "Add-Type -TypeDefinition @\"\nusing System;\nusing System.Runtime.InteropServices;\n[ComImport, Guid(\"aa509086-5ca9-4c25-8f95-589d3c07b48a\")]\nclass VirtualDesktopManager {{}}\n[ComImport, Guid(\"a5cd92ff-29be-454c-8d04-d82879fb3f1b\"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]\ninterface IVirtualDesktopManager {{\n  [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr topLevelWindow, out int onCurrentDesktop);\n  [PreserveSig] int GetWindowDesktopId(IntPtr topLevelWindow, out Guid desktopId);\n  [PreserveSig] int MoveWindowToDesktop(IntPtr topLevelWindow, ref Guid desktopId);\n}}\npublic static class AmeDesktop {{\n  public static string Run(long hwnd, string action) {{\n    var m = (IVirtualDesktopManager)new VirtualDesktopManager();\n    int on; m.IsWindowOnCurrentVirtualDesktop(new IntPtr(hwnd), out on);\n    Guid id; m.GetWindowDesktopId(new IntPtr(hwnd), out id);\n    if (action == \"pin\") m.MoveWindowToDesktop(new IntPtr(hwnd), ref id);\n    return id.ToString() + \"|\" + on;\n  }}\n}}\n\"@; [AmeDesktop]::Run({window_handle}, '{action}')"
     )
@@ -113,7 +114,6 @@ pub fn linux_x11_set_desktop_args(window_id: u64, desktop_id: u64) -> Vec<String
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeVirtualDesktopBackend;
 
-#[cfg(target_os = "linux")]
 fn is_wayland_session() -> bool {
     std::env::var("XDG_SESSION_TYPE")
         .map(|v| v.eq_ignore_ascii_case("wayland"))
@@ -148,22 +148,7 @@ impl VirtualDesktopBackend for NativeVirtualDesktopBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            let output = super::cli_runner::CliCommand::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-Command",
-                    &windows_virtual_desktop_script(0, "query"),
-                ])
-                .run()
-                .map_err(|e| VirtualDesktopError::Backend(format!("powershell failed: {e}")))?;
-            if !output.status.success() {
-                return Err(VirtualDesktopError::Backend("powershell failed".into()));
-            }
-            let _ = output;
-            Err(VirtualDesktopError::Backend(
-                "IVirtualDesktopManager exposes per-window ids, not a global current desktop id"
-                    .into(),
-            ))
+            Err(VirtualDesktopError::Unsupported)
         }
         #[cfg(target_os = "macos")]
         {
@@ -228,17 +213,8 @@ impl VirtualDesktopBackend for NativeVirtualDesktopBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            let _ = desktop_id;
-            let script = windows_virtual_desktop_script(window_id, "move");
-            let output = super::cli_runner::CliCommand::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .run()
-                .map_err(|e| VirtualDesktopError::Backend(format!("powershell failed: {e}")))?;
-            if output.status.success() {
-                Ok(())
-            } else {
-                Err(VirtualDesktopError::Unsupported)
-            }
+            let _ = (window_id, desktop_id);
+            Err(VirtualDesktopError::Unsupported)
         }
         #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         {
@@ -287,6 +263,9 @@ mod tests {
         let script = windows_virtual_desktop_script(1234, "query");
         assert!(script.contains("IVirtualDesktopManager"));
         assert!(script.contains("1234"));
+        let escaped = windows_virtual_desktop_script(1, "q'; Remove-Item x; '");
+        assert!(escaped.contains("q''; Remove-Item x; ''"));
+        assert!(!escaped.contains("q';"));
         let args = linux_x11_set_desktop_args(7, 3);
         assert!(args.windows(2).any(|w| w == ["-id", "7"]));
         assert_eq!(args.last().map(String::as_str), Some("3"));
