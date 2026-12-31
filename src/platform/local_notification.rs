@@ -389,15 +389,9 @@ fn native_request_permission() -> LocalNotificationPermission {
     }
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        LocalNotificationPermission::Granted
+        LocalNotificationPermission::NotDetermined
     }
-    #[cfg(not(any(
-        target_os = "ios",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "windows",
-        target_os = "linux"
-    )))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
         LocalNotificationPermission::Denied
     }
@@ -1111,7 +1105,7 @@ pub fn windows_toast_xml(
             );
             if let Some(uri) = &button.activation_uri {
                 super::external_url::validate_external_url(uri)?;
-                attrs.push_str(&format!(" activationType=\"protocol\""));
+                attrs.push_str(" activationType=\"protocol\"");
             }
             xml.push_str(&format!("<action {attrs}/>"));
         }
@@ -1342,7 +1336,7 @@ mod tests {
         ));
         assert!(matches!(
             default_local_notification_backend().request_permission(),
-            LocalNotificationPermission::Granted | LocalNotificationPermission::Denied
+            LocalNotificationPermission::NotDetermined | LocalNotificationPermission::Denied
         ));
         #[cfg(any(target_os = "linux", test))]
         {

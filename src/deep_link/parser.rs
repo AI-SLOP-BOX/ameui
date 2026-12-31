@@ -4,6 +4,19 @@ use std::fmt;
 /// Default custom URL scheme (`myapp://...`) accepted by [`parse_deep_link`].
 pub const DEFAULT_SCHEME: &str = "myapp";
 
+/// Maximum accepted deep link length in bytes.
+pub const MAX_DEEP_LINK_LEN: usize = 2048;
+
+/// Strips query and fragment from an input URL before it is stored in an error.
+fn redacted_input(url: &str) -> String {
+    let end = url.find(['?', '#']).unwrap_or(url.len());
+    if end == url.len() {
+        url.to_owned()
+    } else {
+        format!("{}?[redacted]", &url[..end])
+    }
+}
+
 /// Scheme Ame apps register with the OS (`ame://...`). This is the scheme the
 /// live application event path accepts; [`DEFAULT_SCHEME`] stays available for
 /// hosts that registered the original `myapp` scheme.
@@ -80,7 +93,7 @@ fn percent_decode(input: &str, plus_as_space: bool) -> Result<String, DeepLinkEr
                         out.push((high << 4) | low);
                         index += 3;
                     }
-                    _ => return Err(DeepLinkError::InvalidEncoding(input.to_owned())),
+                    _ => return Err(DeepLinkError::InvalidEncoding("<redacted>".to_owned())),
                 }
             }
             b'+' if plus_as_space => {
@@ -93,7 +106,7 @@ fn percent_decode(input: &str, plus_as_space: bool) -> Result<String, DeepLinkEr
             }
         }
     }
-    String::from_utf8(out).map_err(|_| DeepLinkError::InvalidEncoding(input.to_owned()))
+    String::from_utf8(out).map_err(|_| DeepLinkError::InvalidEncoding("<redacted>".to_owned()))
 }
 
 /// A parsed deep link. `raw` keeps the exact incoming string for hosts that
@@ -233,14 +246,17 @@ pub fn parse_deep_link_for_scheme(
     url: &str,
     expected_scheme: &str,
 ) -> Result<DeepLink, DeepLinkError> {
+    if url.len() > MAX_DEEP_LINK_LEN {
+        return Err(DeepLinkError::InvalidUrl(redacted_input(url)));
+    }
     if url
         .chars()
         .any(|char| char.is_control() || char.is_whitespace())
     {
-        return Err(DeepLinkError::InvalidUrl(url.to_owned()));
+        return Err(DeepLinkError::InvalidUrl(redacted_input(url)));
     }
     let (scheme, after_scheme) =
-        split_scheme(url).ok_or_else(|| DeepLinkError::InvalidUrl(url.to_owned()))?;
+        split_scheme(url).ok_or_else(|| DeepLinkError::InvalidUrl(redacted_input(url)))?;
     if !scheme.eq_ignore_ascii_case(expected_scheme) {
         return Err(DeepLinkError::WrongScheme {
             expected: expected_scheme.to_owned(),
@@ -249,7 +265,7 @@ pub fn parse_deep_link_for_scheme(
     }
     let rest = after_scheme
         .strip_prefix("//")
-        .ok_or_else(|| DeepLinkError::InvalidUrl(url.to_owned()))?;
+        .ok_or_else(|| DeepLinkError::InvalidUrl(redacted_input(url)))?;
 
     let (before_fragment, fragment) = match rest.split_once('#') {
         Some((head, fragment)) => (head, Some(percent_decode(fragment, false)?)),
@@ -264,7 +280,7 @@ pub fn parse_deep_link_for_scheme(
         None => (authority_and_path, String::new()),
     };
     if host.is_empty() {
-        return Err(DeepLinkError::InvalidUrl(url.to_owned()));
+        return Err(DeepLinkError::InvalidUrl(redacted_input(url)));
     }
     let host = percent_decode(host, false)?;
 
@@ -283,6 +299,17 @@ pub fn parse_deep_link_for_scheme(
             };
             query.push((percent_decode(key, true)?, percent_decode(value, true)?));
         }
+    }
+
+    let has_control = |value: &str| value.chars().any(char::is_control);
+    if has_control(&host)
+        || segments.iter().any(|segment| has_control(segment))
+        || query
+            .iter()
+            .any(|(key, value)| has_control(key) || has_control(value))
+        || fragment.as_deref().is_some_and(has_control)
+    {
+        return Err(DeepLinkError::InvalidUrl(redacted_input(url)));
     }
 
     Ok(DeepLink {

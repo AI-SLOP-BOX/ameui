@@ -14,10 +14,14 @@ use ame_ui::{
 use serde_json::{Value, json};
 
 pub(super) fn usage() -> &'static str {
-    "usage: amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]\n\nBatch-verifies one or more .ame files or directories (compile + lowering + bytecode + headless render + fmt check)."
+    "usage: amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]\n       amec doctor --env [--json] [--target android|ios|macos|linux|windows|web]\n\nBatch-verifies one or more .ame files or directories (compile + lowering + bytecode + headless render + fmt check). With --env, diagnoses the host toolchain and target prerequisites."
 }
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--env") {
+        let remaining: Vec<String> = args.into_iter().filter(|arg| arg != "--env").collect();
+        return crate::doctor_env::run_env(&remaining);
+    }
     let mut format = "text".to_owned();
     let mut strict_fmt = false;
     let mut fix_fmt = false;

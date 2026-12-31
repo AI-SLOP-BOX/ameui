@@ -36,6 +36,7 @@ pub struct MediaMetadata {
     pub artist: Option<String>,
     pub album: Option<String>,
     pub duration_ms: Option<u64>,
+    pub artwork_url: Option<String>,
 }
 
 impl MediaMetadata {
@@ -286,6 +287,7 @@ mod tests {
             artist: Some("Artist".to_owned()),
             album: None,
             duration_ms: Some(180_000),
+            artwork_url: None,
         };
         assert!(!meta.is_empty());
         assert!(MediaMetadata::default().is_empty());
@@ -314,6 +316,7 @@ mod tests {
             artist: Some("Artist".to_owned()),
             album: None,
             duration_ms: Some(120_000),
+            artwork_url: None,
         };
         controller.set_metadata(meta.clone(), &backend);
         controller.set_playback_state(MediaPlaybackState::Playing, Some(500), &backend);
