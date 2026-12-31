@@ -19,12 +19,12 @@ use ame_ui::visual_regression::{
 };
 
 pub(super) fn usage() -> String {
-    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --diff-image PATH write a red-highlighted diff overlay PNG to PATH\n  --mask SPEC       exclude rect:X,Y,W,H or a UI selector from the comparison\n  --ame FILE.ame    source app used to resolve selector masks\n  --report-html PATH write an offline HTML report to PATH\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
+    "usage: amec visual BASELINE.png ACTUAL.png [options]\n\nDecodes two PNG files to RGBA8, compares them with the pure CPU policy, and\nprints a JSON report. Exits nonzero when the comparison FAILS, so CI can gate\non the verdict. A size mismatch is always a FAIL.\n\n  BASELINE.png      stored reference image\n  ACTUAL.png        freshly captured image to compare against it\n  --width PX        assert the decoded baseline width (default: PNG width)\n  --per-channel N   per-channel dead zone in RGBA8 units (default 0 = exact)\n  --max-changed-pixels N  residual change budget (default 0)\n  --ignore-alpha    skip the alpha lane when comparing\n  --case NAME       baseline case name (default: baseline file stem)\n  --theme THEME     baseline theme (default: default)\n  --format json|text  stdout format (default json)\n  --diff-image PATH write a red-highlighted diff overlay PNG to PATH\n  --mask SPEC       exclude rect:X,Y,W,H or a UI selector from the comparison\n  --scale FACTOR    logical-to-physical scale for selector masks (default 1.0)\n  --allow-missing-mask  do not fail when a mask selector is missing or out of bounds\n  --ame FILE.ame    source app used to resolve selector masks\n  --report-html PATH write an offline HTML report to PATH\n  --output PATH     also write the JSON report to PATH\n  --help, -h        show this help"
         .to_owned()
 }
 
 /// Parsed `amec visual` arguments.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct VisualArgs {
     pub(super) baseline: PathBuf,
     pub(super) actual: PathBuf,
@@ -36,6 +36,8 @@ pub(super) struct VisualArgs {
     pub(super) theme: String,
     pub(super) format: &'static str,
     pub(super) masks: Vec<String>,
+    pub(super) scale: f32,
+    pub(super) allow_missing_mask: bool,
     pub(super) ame_path: Option<PathBuf>,
     pub(super) output: Option<PathBuf>,
     pub(super) report_html: Option<PathBuf>,
@@ -54,6 +56,8 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
     let mut theme = "default".to_owned();
     let mut format = "json";
     let mut masks = Vec::new();
+    let mut scale = 1.0f32;
+    let mut allow_missing_mask = false;
     let mut ame_path = None;
     let mut output = None;
     let mut report_html = None;
@@ -116,6 +120,16 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                 )?;
                 masks.push(value);
             }
+            "--scale" => {
+                let value = crate::require_option_value(iter.next(), "--scale", "a positive number")?;
+                scale = value
+                    .parse::<f32>()
+                    .map_err(|error| format!("--scale `{value}`: {error}"))?;
+                if !scale.is_finite() || scale <= 0.0 {
+                    return Err(format!("--scale must be a finite positive number, got `{value}`"));
+                }
+            }
+            "--allow-missing-mask" => allow_missing_mask = true,
             "--ame" => {
                 let value = crate::require_option_value(iter.next(), "--ame", "a .ame file path")?;
                 ame_path = Some(PathBuf::from(value));
@@ -171,6 +185,8 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
         theme,
         format,
         masks,
+        scale,
+        allow_missing_mask,
         ame_path,
         output,
         report_html,
@@ -503,7 +519,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
     let masks = crate::baseline_mask::resolve_masks(
         &args.masks,
         ame_report.as_ref(),
-        1.0,
+        args.scale,
         baseline_width,
         baseline_height,
     )?;
@@ -515,9 +531,26 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
         &masks,
     )?;
 
-    let passed = masked.changed_pixels <= args.max_changed_pixels;
+    let mask_diagnostics: Vec<String> = masked
+        .diagnostics
+        .iter()
+        .filter(|d| d.starts_with("missing_target:") || d.starts_with("out_of_bounds:"))
+        .cloned()
+        .collect();
+    let masks_ok = args.allow_missing_mask || mask_diagnostics.is_empty();
+    let compared_ok = masked.compared_pixels > 0;
+    let passed = compared_ok
+        && masks_ok
+        && masked.changed_pixels <= args.max_changed_pixels;
     let status = if passed { "PASS" } else { "FAIL" };
-    let reason = if passed {
+    let reason = if !compared_ok {
+        "no pixels compared: every pixel is masked out".to_owned()
+    } else if !masks_ok {
+        format!(
+            "mask resolution failed ({}); pass --allow-missing-mask to ignore",
+            mask_diagnostics.join("; ")
+        )
+    } else if passed {
         format!(
             "within policy: {} changed pixels across {} compared pixels ({} masked)",
             masked.changed_pixels, masked.compared_pixels, masked.masked_pixels
@@ -554,6 +587,8 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
             "per_channel": args.per_channel,
             "max_changed_pixels": args.max_changed_pixels,
             "ignore_alpha": args.ignore_alpha,
+            "scale": args.scale,
+            "allow_missing_mask": args.allow_missing_mask,
         },
         "diff": {
             "expected_size": [baseline_width, baseline_height],
@@ -572,6 +607,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
             "masked_pixels": masked.masked_pixels,
             "compared_pixels": masked.compared_pixels,
         },
+        "mask_diagnostics": mask_diagnostics,
         "status": status,
         "passed": passed,
         "reason": reason,

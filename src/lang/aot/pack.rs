@@ -47,19 +47,17 @@ fn collect_ame_imports(
     let text = String::from_utf8_lossy(&bytes);
     let parent = canonical.parent().unwrap_or(root_dir);
     for line in text.lines() {
-        let no_comment = line.split("//").next().unwrap_or("");
-        let trimmed = no_comment.trim();
-        if let Some(rest) = trimmed.strip_prefix("import")
-            && rest.starts_with(char::is_whitespace)
-            && let Some(start) = rest.find('"')
-            && let Some(end) = rest[start + 1..].find('"')
-        {
-            let import_rel = &rest[start + 1..start + 1 + end];
-            let target = parent.join(import_rel);
-            if target.exists() {
-                collect_ame_imports(root_dir, &target, visited, out)?;
-            }
+        let Some(import_rel) = crate::lang::compile::parse_import_line(line.trim()) else {
+            continue;
+        };
+        let target = parent.join(import_rel);
+        if !target.is_file() {
+            return Err(format!(
+                "{}: imported module {import_rel} does not exist",
+                canonical.display()
+            ));
         }
+        collect_ame_imports(root_dir, &target, visited, out)?;
     }
     out.push((rel, bytes));
     Ok(())
@@ -359,6 +357,23 @@ mod pack_tests {
         let decoded = decode_packed_amec(&blob).expect("decodes");
         assert_eq!(decoded.entry_rel, "main.ame");
         assert_eq!(decoded.files.len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn packed_amec_errors_on_missing_import() {
+        let dir = std::env::temp_dir().join(format!("amep_missing_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("main.ame"),
+            "app Main {\n  import \"missing.ame\";\n  view { }\n}\n",
+        )
+        .unwrap();
+        let err = emit_packed_amec(&dir.join("main.ame")).expect_err("missing import fails");
+        assert!(err.contains("missing.ame"), "{err}");
+        assert!(err.contains("does not exist"), "{err}");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -8,22 +8,20 @@
 //! horizontal slider bounds mapping.
 
 use super::*;
-use crate::widgets::knob_interaction::{
-    KnobInteraction, KnobKey, knob_spec, set_active_knob, take_active_knob,
-};
+use crate::widgets::knob_interaction::{KnobInteraction, KnobKey};
 
 impl WidgetRenderer {
     /// Begin a rotary gesture when the pressed target is a painted knob.
     /// Returns `None` for ordinary sliders so the generic path still decides.
     pub(crate) fn begin_knob_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
         // A stale active gesture would otherwise be overwritten silently.
-        let _ = take_active_knob();
+        let _ = self.take_active_knob();
         let index = (0..self.slider_bounds.len()).rev().find(|&index| {
             let bounds = &self.slider_bounds[index];
             if bounds.disabled || bounds.scrub.is_some() {
                 return false;
             }
-            let Some(spec) = knob_spec(&bounds.identity) else {
+            let Some(spec) = self.knob_spec(&bounds.identity) else {
                 return false;
             };
             if !spec_matches_bounds(&spec, bounds) {
@@ -38,12 +36,12 @@ impl WidgetRenderer {
                 && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
         })?;
         let bounds = self.slider_bounds[index].clone();
-        let spec = knob_spec(&bounds.identity)?;
+        let spec = self.knob_spec(&bounds.identity)?;
         let mut interaction = KnobInteraction::new(spec, f64::from(bounds.value));
         let (local_x, local_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
         interaction.drag_begin(local_x, local_y);
         let value = interaction.value();
-        set_active_knob(Some((bounds.identity.clone(), interaction)));
+        self.set_active_knob(Some((bounds.identity.clone(), interaction)));
         self.active_slider = Some(bounds.identity.clone());
         self.slider_drag_origin = Some((bounds.identity, bounds.value));
         self.begin_knob_undo(bounds.id, bounds.value);
@@ -53,7 +51,7 @@ impl WidgetRenderer {
     /// Continue the captured knob gesture: vertical pointer travel moves the
     /// absolute value through `KnobInteraction::drag_move`.
     pub(crate) fn update_knob_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
-        let (identity, mut interaction) = take_active_knob()?;
+        let (identity, mut interaction) = self.take_active_knob()?;
         let index = self.slider_identity_index.index_of(
             self.slider_bounds.len(),
             |index| self.slider_bounds[index].identity.clone(),
@@ -84,13 +82,13 @@ impl WidgetRenderer {
         } else {
             None
         };
-        set_active_knob(Some((identity, interaction)));
+        self.set_active_knob(Some((identity, interaction)));
         value
     }
 
     /// Release the captured knob and commit the gesture's undo transaction.
     pub(crate) fn end_knob_drag(&mut self) -> Option<(ViewId, f32)> {
-        let (identity, mut interaction) = take_active_knob()?;
+        let (identity, mut interaction) = self.take_active_knob()?;
         interaction.drag_end();
         self.active_slider = None;
         self.slider_drag_origin = None;
@@ -108,7 +106,7 @@ impl WidgetRenderer {
 
     /// Cancel a knob gesture, restoring the press-time value without an undo.
     pub(crate) fn cancel_knob_drag(&mut self) -> Option<(ViewId, f32)> {
-        let (_, mut interaction) = take_active_knob()?;
+        let (_, mut interaction) = self.take_active_knob()?;
         interaction.drag_end();
         let (identity, origin) = self.slider_drag_origin.take()?;
         self.active_slider = None;
@@ -143,7 +141,7 @@ impl WidgetRenderer {
         if bounds.disabled {
             return None;
         }
-        let spec = knob_spec(&identity)?;
+        let spec = self.knob_spec(&identity)?;
         if !spec_matches_bounds(&spec, bounds) {
             return None;
         }
@@ -198,13 +196,10 @@ mod tests {
     use super::*;
     use crate::{
         view::NodePath,
-        widgets::knob_interaction::{
-            KnobSpec, clear_knob_state, knob_drag_active, register_knob_spec,
-        },
+        widgets::knob_interaction::KnobSpec,
     };
 
     fn renderer_with_knob() -> WidgetRenderer {
-        clear_knob_state();
         let mut renderer = WidgetRenderer::default();
         let identity = NodePath::default();
         let mut spec = KnobSpec::new("Volume", 0.0, 100.0);
@@ -212,7 +207,7 @@ mod tests {
         spec.fine_step = 1.0;
         spec.default = 25.0;
         spec.drag_range_px = 180.0;
-        register_knob_spec(&identity, spec);
+        renderer.register_knob_spec(&identity, spec);
         renderer.slider_bounds.push(SliderBounds {
             id: ViewId(7),
             identity: identity.clone(),
@@ -239,7 +234,7 @@ mod tests {
             .begin_slider_drag(40.0, 70.0)
             .expect("knob press is captured");
         assert_eq!((id.0, value), (7, 25.0));
-        assert!(knob_drag_active());
+        assert!(renderer.knob_drag_active());
         let (_, up) = renderer
             .update_slider_drag(40.0, 10.0)
             .expect("knob drag reports a change");
@@ -249,7 +244,7 @@ mod tests {
         assert!((up - (25.0 + 60.0 / 180.0 * 100.0)).abs() < 0.01, "{up}");
         let (_, released) = renderer.end_slider_drag().expect("release");
         assert_eq!(released, up);
-        assert!(!knob_drag_active());
+        assert!(!renderer.knob_drag_active());
     }
 
     #[test]
@@ -263,13 +258,13 @@ mod tests {
             .adjust_focused_slider(1.0, true)
             .expect("focused knob accepts modifier keys");
         assert_eq!(fine, 31.0, "declared fine step 1");
-        clear_knob_state();
+        renderer.clear_knob_state();
     }
 
     #[test]
     fn non_knob_slider_keeps_the_generic_path() {
         let mut renderer = renderer_with_knob();
-        clear_knob_state();
+        renderer.clear_knob_state();
         assert!(renderer.adjust_focused_knob(1.0, false).is_none());
         assert!(renderer.begin_slider_drag(40.0, 40.0).is_some());
         renderer.end_slider_drag();

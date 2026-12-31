@@ -182,6 +182,16 @@ pub fn verify_rendered_snapshot_png(
             )
         })?
         .to_rgba8();
+    if baseline.dimensions() != rendered.dimensions() {
+        return Err(format!(
+            "{}: baseline is {}x{} but rendered frame is {}x{}; regenerate with {UPDATE_VISUAL_BASELINES_ENV}=1",
+            baseline_path.display(),
+            baseline.width(),
+            baseline.height(),
+            rendered.width(),
+            rendered.height()
+        ));
+    }
     let diff = compare_snapshots_cpu(
         baseline.as_raw(),
         rendered.as_raw(),
@@ -200,5 +210,82 @@ pub fn verify_rendered_snapshot_png(
 
 /// True when the environment requests baseline regeneration.
 pub fn visual_baselines_update_requested() -> bool {
-    std::env::var_os(UPDATE_VISUAL_BASELINES_ENV).is_some()
+    update_baselines_requested_from(std::env::var_os(UPDATE_VISUAL_BASELINES_ENV).as_deref())
+}
+
+fn update_baselines_requested_from(value: Option<&std::ffi::OsStr>) -> bool {
+    value
+        .and_then(|raw| raw.to_str())
+        .map(|raw| raw.trim())
+        .is_some_and(|raw| {
+            raw.eq_ignore_ascii_case("1") || raw.eq_ignore_ascii_case("true") || raw.eq_ignore_ascii_case("yes")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::snapshot_policy::SceneParams;
+    use crate::visual_regression::{ImageSize, SnapshotCase, Tolerance};
+    use std::ffi::OsStr;
+
+    #[test]
+    fn update_flag_parses_truthy_values_only() {
+        for truthy in ["1", "true", "TRUE", "yes", " Yes "] {
+            assert!(
+                update_baselines_requested_from(Some(OsStr::new(truthy))),
+                "{truthy} should enable baseline updates"
+            );
+        }
+        for falsy in ["", "0", "false", "no", "off"] {
+            assert!(
+                !update_baselines_requested_from(Some(OsStr::new(falsy))),
+                "{falsy:?} must not enable baseline updates"
+            );
+        }
+        assert!(!update_baselines_requested_from(None));
+    }
+
+    #[test]
+    fn mismatched_baseline_dimensions_are_rejected() {
+        let dir = std::env::temp_dir().join(format!("ameui_snap_dim_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let baseline_path = dir.join("case.png");
+        let case = SnapshotCase::new(
+            "dim",
+            ImageSize {
+                width: 8,
+                height: 8,
+            },
+            "light",
+        );
+        let scene = SceneParams::new("light", 8, 8, 1.0);
+        let rendered = image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 255]));
+        verify_rendered_snapshot_png(
+            &case,
+            &scene,
+            &rendered,
+            &baseline_path,
+            &Tolerance::exact(),
+            true,
+        )
+        .expect("writes baseline");
+
+        let smaller = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+        save_snapshot_png(&smaller, &baseline_path).unwrap();
+        let err = verify_rendered_snapshot_png(
+            &case,
+            &scene,
+            &rendered,
+            &baseline_path,
+            &Tolerance::exact(),
+            false,
+        )
+        .expect_err("dimension mismatch must fail");
+        assert!(err.contains("4x4"), "{err}");
+        assert!(err.contains("8x8"), "{err}");
+        assert!(err.contains(UPDATE_VISUAL_BASELINES_ENV), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
