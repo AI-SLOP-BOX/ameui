@@ -29,6 +29,11 @@ fn host_background_task_slot() -> &'static std::sync::Mutex<Option<HostBackgroun
     HOST_BACKGROUND_TASK_BACKEND.get_or_init(|| std::sync::Mutex::new(None))
 }
 
+fn host_background_task_backend() -> Option<HostBackgroundTaskBackend> {
+    let slot = host_background_task_slot().lock().ok()?;
+    slot.clone()
+}
+
 /// Registers the process-wide host background task backend (for example an iOS
 /// `UIApplication.beginBackgroundTask` or Android `WorkManager` shim).
 /// Registering `None` clears the host backend, causing
@@ -51,18 +56,14 @@ pub struct NativeBackgroundTaskBackend;
 
 impl BackgroundTaskBackend for NativeBackgroundTaskBackend {
     fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
-        if let Ok(slot) = host_background_task_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_background_task_backend() {
             return backend.begin_task(name);
         }
         platform_begin_task(name)
     }
 
     fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
-        if let Ok(slot) = host_background_task_slot().lock()
-            && let Some(backend) = slot.as_ref()
-        {
+        if let Some(backend) = host_background_task_backend() {
             return backend.end_task(handle);
         }
         platform_end_task(handle)
@@ -428,5 +429,30 @@ mod native_lease_tests {
     #[test]
     fn timeout_cap_is_bounded() {
         assert!(MAX_BACKGROUND_TASK_SECONDS > 0 && MAX_BACKGROUND_TASK_SECONDS <= 30_000);
+    }
+
+    #[test]
+    fn host_backend_can_re_register_during_callbacks_without_deadlock() {
+        struct Reentrant;
+        impl BackgroundTaskBackend for Reentrant {
+            fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
+                register_host_background_task_backend(None);
+                Ok(BackgroundTaskHandle {
+                    id: 7,
+                    name: name.to_string(),
+                })
+            }
+            fn end_task(&self, _handle: &BackgroundTaskHandle) -> Result<(), String> {
+                register_host_background_task_backend(None);
+                Ok(())
+            }
+        }
+        let native = NativeBackgroundTaskBackend;
+        register_host_background_task_backend(Some(Arc::new(Reentrant)));
+        let handle = native.begin_task("sync").unwrap();
+        assert_eq!(handle.id, 7);
+        register_host_background_task_backend(Some(Arc::new(Reentrant)));
+        native.end_task(&handle).unwrap();
+        register_host_background_task_backend(None);
     }
 }

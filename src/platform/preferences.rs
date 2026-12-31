@@ -168,11 +168,11 @@ impl MemoryPreferencesBackend {
 impl PreferencesBackend for MemoryPreferencesBackend {
     fn get(&self, key: &str) -> Result<Option<PreferencesValue>, PreferencesError> {
         validate_preferences_key(key)?;
-        Ok(self
+        let map = self
             .values
             .lock()
-            .ok()
-            .and_then(|map| map.get(key).cloned()))
+            .map_err(|_| PreferencesError::Io("preferences lock poisoned".to_string()))?;
+        Ok(map.get(key).cloned())
     }
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
@@ -489,5 +489,18 @@ mod tests {
             Err(PreferencesError::Corrupt(_))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn memory_get_reports_poisoned_lock_as_io_error() {
+        let backend = MemoryPreferencesBackend::new();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = backend.values.lock().unwrap();
+            panic!("poison preferences lock");
+        }));
+        assert!(matches!(
+            backend.get("theme"),
+            Err(PreferencesError::Io(_))
+        ));
     }
 }
