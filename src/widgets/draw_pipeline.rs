@@ -348,6 +348,17 @@ impl WidgetRenderer {
         } else {
             None
         };
+        // Measured row heights / item widths depend on the wrap width and
+        // theme typography. Drop the previous window's measurements so
+        // prepare_virtual_ranges recomputes the range from fresh estimates
+        // instead of reusing heights from the old viewport.
+        let wrap_width_changed = self
+            .last_painted_viewport
+            .is_some_and(|previous| previous.width != viewport.width);
+        if wrap_width_changed || self.last_painted_theme != Some(*theme) {
+            self.virtual_row_heights.clear();
+            self.virtual_item_widths.clear();
+        }
         let virtual_range_changed =
             if self.tree_has_virtual_lists || !self.virtual_ranges.is_empty() {
                 self.prepare_virtual_ranges(&tree.root, states, viewport.width as f32)?

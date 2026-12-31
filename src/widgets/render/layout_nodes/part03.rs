@@ -335,7 +335,7 @@ impl WidgetRenderer {
                 display: taffy::Display::Grid,
                 grid_template_columns: vec![track; columns],
                 grid_auto_flow: taffy::style::GridAutoFlow::Row,
-                grid_auto_rows: vec![taffy::prelude::auto()],
+                grid_auto_rows: vec![taffy::prelude::length(row_height_f)],
                 gap: taffy::geometry::Size {
                     width: taffy::style::LengthPercentage::length(spec.spacing as f32),
                     height: taffy::style::LengthPercentage::length(spec.spacing as f32),

@@ -131,6 +131,7 @@ impl WidgetRenderer {
                 width: length(width),
                 height: length(height),
             };
+            style.min_size.height = length(height);
             style.max_size = LayoutSize {
                 width: taffy::style::LengthPercentageAuto::percent(1.0),
                 height: taffy::style::LengthPercentageAuto::auto(),
