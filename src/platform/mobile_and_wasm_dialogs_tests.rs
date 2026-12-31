@@ -228,6 +228,52 @@ fn android_request_codes_stay_in_16_bit_range() {
 }
 
 #[test]
+fn android_dialog_wait_returns_none_when_the_host_never_responds() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let code = allocate_android_request_code();
+    let slot = register_pending_android_dialog(code);
+    let outcome =
+        wait_for_android_dialog(&slot, std::time::Duration::from_millis(20)).expect("no poison");
+    assert_eq!(outcome, None);
+    assert!(PENDING_ANDROID_DIALOGS.lock().unwrap().contains_key(&code));
+    PENDING_ANDROID_DIALOGS.lock().unwrap().remove(&code);
+    assert!(!PENDING_ANDROID_DIALOGS.lock().unwrap().contains_key(&code));
+}
+
+#[test]
+fn android_dialog_wait_wakes_when_activity_result_arrives() {
+    let _guard = ANDROID_DIALOG_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let code = allocate_android_request_code();
+    let slot = register_pending_android_dialog(code);
+    let responder = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(complete_android_file_dialog(
+            code,
+            vec![PathBuf::from("content://doc/wake")]
+        ));
+    });
+    let outcome =
+        wait_for_android_dialog(&slot, std::time::Duration::from_secs(5)).expect("wait succeeds");
+    responder.join().expect("responder joins");
+    assert_eq!(
+        outcome,
+        Some(DialogOutcome::Picked(PathBuf::from("content://doc/wake")))
+    );
+}
+
+#[test]
+fn android_dialog_rejects_main_thread_callers() {
+    assert!(require_background_dialog_thread(false).is_ok());
+    let error = require_background_dialog_thread(true).unwrap_err();
+    assert!(error.contains("background thread"));
+    assert!(error.contains("deadlock"));
+}
+
+#[test]
 fn cancel_all_android_dialogs_wakes_waiters_from_another_thread() {
     let _guard = ANDROID_DIALOG_TEST_LOCK
         .lock()
