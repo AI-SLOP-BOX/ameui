@@ -128,6 +128,17 @@ fn finite_unit(v: f32) -> f32 {
     finite_magnitude(v, 1.0)
 }
 
+/// Convert an `f64` spring quantity into a finite `f32`: values beyond the
+/// `f32` range saturate instead of becoming an infinity/NaN that would poison
+/// every later step.
+fn finite_f32(v: f64) -> f32 {
+    if v.is_nan() {
+        0.0
+    } else {
+        v.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32
+    }
+}
+
 /// Clamp a sample coordinate into the addressable `0..=1` UV range. Non-finite
 /// input lands at the texture center (`0.5`) so a rejected sample is harmless.
 fn clamp_uv(v: Vec2) -> Vec2 {
@@ -435,9 +446,17 @@ impl GlassLensSpring {
         } else {
             24.0
         };
-        let accel = (target - val) * k - vel * c;
-        self.velocity = vel + accel * h;
-        self.value = val + self.velocity * h;
+        let (target, val, vel, h) = (
+            f64::from(target),
+            f64::from(val),
+            f64::from(vel),
+            f64::from(h),
+        );
+        let accel = (target - val) * f64::from(k) - vel * f64::from(c);
+        let next_velocity = vel + accel * h;
+        let next_value = val + next_velocity * h;
+        self.velocity = finite_f32(next_velocity);
+        self.value = finite_f32(next_value);
         self.value
     }
 
@@ -677,5 +696,25 @@ mod tests {
         }
         assert!((spring.value - 1.0).abs() < 0.01, "spring={}", spring.value);
         assert!(spring.is_settled());
+    }
+
+    #[test]
+    fn spring_step_stays_finite_for_extreme_finite_state() {
+        let mut spring = GlassLensSpring {
+            value: f32::MAX,
+            velocity: f32::MAX,
+            target: 0.0,
+            stiffness: 4000.0,
+            damping: 0.1,
+        };
+        for step in 0..16 {
+            let value = spring.step(0.05);
+            assert!(value.is_finite(), "step {step}: value={value}");
+            assert!(
+                spring.velocity.is_finite(),
+                "step {step}: velocity={}",
+                spring.velocity
+            );
+        }
     }
 }

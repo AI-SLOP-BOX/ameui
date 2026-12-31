@@ -60,12 +60,12 @@ pub(super) fn paint_leading_icon(
             scene.append(&vscene, Some(Affine::translate((ix, iy))));
         }
         Some(crate::svg::SvgVectorOrRaster::Raster(image)) => {
-            let scale = if renderer.scale_factor.is_finite() && renderer.scale_factor > 0.0 {
-                renderer.scale_factor
-            } else {
-                1.0
-            };
-            let transform = Affine::translate((ix, iy)) * Affine::scale(1.0 / f64::from(scale));
+            let logical = f64::from(icon_size);
+            let transform = Affine::translate((ix, iy))
+                * Affine::scale_non_uniform(
+                    logical / f64::from(image.width),
+                    logical / f64::from(image.height),
+                );
             scene.draw_image(
                 &ImageBrush::new(image).with_quality(vello::peniko::ImageQuality::Medium),
                 transform,
