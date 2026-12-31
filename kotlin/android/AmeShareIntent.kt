@@ -2,6 +2,7 @@ package ui.ame
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
@@ -36,7 +37,12 @@ object AmeShareIntent {
         when (intent.action) {
             Intent.ACTION_SEND -> handleSingle(activity, intent)
             Intent.ACTION_SEND_MULTIPLE -> {
-                val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
+                val uris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) ?: emptyList()
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM) ?: emptyList()
+                }
                 for (uri in uris) copyAndPush(activity, uri, intent.type)
             }
         }
@@ -46,20 +52,25 @@ object AmeShareIntent {
         intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }?.let {
             nativePushText(it)
         }
-        @Suppress("DEPRECATION")
-        val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
         if (uri != null) copyAndPush(activity, uri, intent.type)
     }
 
     private fun copyAndPush(activity: Activity, uri: Uri, mimeType: String?) {
+        val input = activity.contentResolver.openInputStream(uri) ?: return
         val dir = File(activity.filesDir, "shared").apply { mkdirs() }
         val target = File(dir, UUID.randomUUID().toString())
         var copied = 0L
-        activity.contentResolver.openInputStream(uri)?.use { input ->
+        input.use { stream ->
             target.outputStream().use { output ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
-                    val read = input.read(buffer)
+                    val read = stream.read(buffer)
                     if (read < 0) break
                     copied += read
                     if (copied > MAX_SHARED_FILE_BYTES) {

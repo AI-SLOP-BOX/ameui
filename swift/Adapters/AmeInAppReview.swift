@@ -16,7 +16,7 @@ public enum AmeInAppReviewOutcome {
 }
 
 public final class AmeInAppReview {
-    private let gate: AmeReviewPromptGate
+    private var gate: AmeReviewPromptGate
 
     public init(minimumEvents: UInt32 = 3) {
         self.gate = AmeReviewPromptGate(minimumEvents: minimumEvents)

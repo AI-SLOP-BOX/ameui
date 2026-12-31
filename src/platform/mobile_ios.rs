@@ -16,6 +16,17 @@ fn responds_to(obj: *mut AnyObject, selector: &'static objc2::runtime::Sel) -> b
     unsafe { msg_send![obj, respondsToSelector: selector] }
 }
 
+/// Releases an Objective-C object owned by Rust (`alloc`, `init`, `new`).
+///
+/// # Safety
+/// `obj` must be a non-null pointer to an object with a +1 retain count that
+/// Rust owns and has not already released.
+unsafe fn release_object(obj: *mut AnyObject) {
+    if !obj.is_null() {
+        let _: () = unsafe { msg_send![obj, release] };
+    }
+}
+
 pub(crate) mod sensors {
     //! `CoreMotion` accelerometer/gyroscope/magnetometer backend.
 
@@ -38,11 +49,49 @@ pub(crate) mod sensors {
         );
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CmRotationRate {
+        x: f64,
+        y: f64,
+        z: f64,
+    }
+
+    unsafe impl objc2::encode::Encode for CmRotationRate {
+        const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
+            "CMRotationRate",
+            &[f64::ENCODING, f64::ENCODING, f64::ENCODING],
+        );
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CmMagneticField {
+        x: f64,
+        y: f64,
+        z: f64,
+    }
+
+    unsafe impl objc2::encode::Encode for CmMagneticField {
+        const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
+            "CMMagneticField",
+            &[f64::ENCODING, f64::ENCODING, f64::ENCODING],
+        );
+    }
+
     static READINGS: Mutex<Vec<(SensorKind, SensorReading)>> = Mutex::new(Vec::new());
     static MANAGER: Mutex<Option<usize>> = Mutex::new(None);
 
     fn cm_acceleration(data: *mut AnyObject) -> CmAcceleration {
         unsafe { msg_send![data, acceleration] }
+    }
+
+    fn cm_rotation_rate(data: *mut AnyObject) -> CmRotationRate {
+        unsafe { msg_send![data, rotationRate] }
+    }
+
+    fn cm_magnetic_field(data: *mut AnyObject) -> CmMagneticField {
+        unsafe { msg_send![data, magneticField] }
     }
 
     fn store(kind: SensorKind, reading: SensorReading) {
@@ -123,7 +172,7 @@ pub(crate) mod sensors {
                     msg_send![manager, setGyroUpdateInterval: UPDATE_INTERVAL_SECS];
                     let block = block2::RcBlock::new(|data: *mut AnyObject| {
                         if !data.is_null() {
-                            let r = cm_acceleration(data);
+                            let r = cm_rotation_rate(data);
                             store(
                                 SensorKind::Gyroscope,
                                 SensorReading::Vec3 {
@@ -144,7 +193,7 @@ pub(crate) mod sensors {
                     msg_send![manager, setMagnetometerUpdateInterval: UPDATE_INTERVAL_SECS];
                     let block = block2::RcBlock::new(|data: *mut AnyObject| {
                         if !data.is_null() {
-                            let m = cm_acceleration(data);
+                            let m = cm_magnetic_field(data);
                             store(
                                 SensorKind::Magnetometer,
                                 SensorReading::Vec3 {
@@ -307,6 +356,7 @@ pub(crate) mod speech {
         if !permission_status().is_granted() {
             return Err(SpeechError::PermissionDenied);
         }
+        let _ = stop();
         let Some(recognizer_cls) = class("SFSpeechRecognizer") else {
             return Err(SpeechError::Unsupported);
         };
@@ -332,16 +382,19 @@ pub(crate) mod speech {
         unsafe {
             let available: Bool = msg_send![recognizer, isAvailable];
             if !available.as_bool() {
+                release_object(recognizer);
                 return Err(SpeechError::Backend(
                     "speech recognizer is not available".to_owned(),
                 ));
             }
         }
         let Some(request_cls) = class("SFSpeechAudioBufferRecognitionRequest") else {
+            unsafe { release_object(recognizer) };
             return Err(SpeechError::Unsupported);
         };
         let request: *mut AnyObject = unsafe { msg_send![request_cls, new] };
         if request.is_null() {
+            unsafe { release_object(recognizer) };
             return Err(SpeechError::Backend(
                 "cannot create speech request".to_owned(),
             ));
@@ -379,13 +432,25 @@ pub(crate) mod speech {
             msg_send![recognizer, recognitionTaskWithRequest: request, resultHandler: &*handler]
         };
         if task.is_null() {
+            unsafe {
+                release_object(request);
+                release_object(recognizer);
+            }
             return Err(SpeechError::Backend("cannot start speech task".to_owned()));
         }
         let Some(engine_cls) = class("AVAudioEngine") else {
+            unsafe {
+                release_object(request);
+                release_object(recognizer);
+            }
             return Err(SpeechError::Unsupported);
         };
         let engine: *mut AnyObject = unsafe { msg_send![engine_cls, new] };
         if engine.is_null() {
+            unsafe {
+                release_object(request);
+                release_object(recognizer);
+            }
             return Err(SpeechError::Backend(
                 "cannot create audio engine".to_owned(),
             ));
@@ -403,6 +468,9 @@ pub(crate) mod speech {
             }
             let input: *mut AnyObject = msg_send![engine, inputNode];
             if input.is_null() {
+                release_object(engine);
+                release_object(request);
+                release_object(recognizer);
                 return Err(SpeechError::Backend(
                     "audio input node unavailable".to_owned(),
                 ));
@@ -424,6 +492,9 @@ pub(crate) mod speech {
             let mut error: *mut AnyObject = std::ptr::null_mut();
             let started: Bool = msg_send![engine, startAndReturnError: &mut error];
             if !started.as_bool() {
+                release_object(engine);
+                release_object(request);
+                release_object(recognizer);
                 return Err(SpeechError::Backend(
                     "audio engine failed to start".to_owned(),
                 ));
@@ -436,6 +507,7 @@ pub(crate) mod speech {
                 task: task as usize,
             });
         }
+        unsafe { release_object(recognizer) };
         Ok(())
     }
 
@@ -461,6 +533,8 @@ pub(crate) mod speech {
             if !task.is_null() {
                 let _: () = msg_send![task, cancel];
             }
+            release_object(engine);
+            release_object(request);
             if let Some(session_cls) = class("AVAudioSession") {
                 let audio_session: *mut AnyObject = msg_send![session_cls, sharedInstance];
                 if !audio_session.is_null() {

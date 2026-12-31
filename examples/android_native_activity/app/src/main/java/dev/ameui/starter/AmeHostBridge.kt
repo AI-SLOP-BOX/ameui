@@ -126,5 +126,6 @@ object AmeHostBridge {
         else -> null
     }
 
+    @JvmStatic
     external fun nativePermissionResult(permission: Int, status: Int)
 }

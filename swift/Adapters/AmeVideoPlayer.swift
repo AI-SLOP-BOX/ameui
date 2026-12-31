@@ -61,8 +61,16 @@ public final class AmeVideoPlayer {
         }
     }
 
-    deinit {
-        if let timeObserver { player.removeTimeObserver(timeObserver) }
+    /// Removes the periodic time observer and detaches the current item.
+    /// Call on the main actor before dropping the player.
+    public func dispose() {
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        statusObservation = nil
     }
 
     public func load(uri: String) throws -> AmePlaybackState {
@@ -74,6 +82,10 @@ public final class AmeVideoPlayer {
                 switch item.status {
                 case .failed:
                     self?.status = .error(item.error?.localizedDescription ?? "decode failed")
+                case .readyToPlay:
+                    if self?.status == .buffering {
+                        self?.status = .paused
+                    }
                 default:
                     break
                 }
@@ -154,10 +166,15 @@ public final class AmeVideoPlayer {
         }
     }
 
+    private func trackIndex(_ id: String, prefix: String) -> Int? {
+        guard id.hasPrefix(prefix) else { return nil }
+        return Int(id.dropFirst(prefix.count))
+    }
+
     public func selectAudioTrack(id: String) throws {
         guard let item,
               let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible),
-              let index = Int(id.replacingOccurrences(of: "audio-", with: "")),
+              let index = trackIndex(id, prefix: "audio-"),
               group.options.indices.contains(index) else {
             throw AmeVideoError.decodeFailed("unknown audio track")
         }
@@ -188,7 +205,7 @@ public final class AmeVideoPlayer {
             item.select(nil, in: group)
             return
         }
-        guard let index = Int(id.replacingOccurrences(of: "subtitle-", with: "")),
+        guard let index = trackIndex(id, prefix: "subtitle-"),
               group.options.indices.contains(index) else {
             throw AmeVideoError.decodeFailed("unknown subtitle track")
         }

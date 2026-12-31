@@ -37,10 +37,12 @@ object AmeKeystoreStore {
         contextRef = context.applicationContext
     }
 
-    private fun prefs(): SharedPreferences? =
+    private fun prefs(): SharedPreferences =
         contextRef?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            ?: error("secure_store is not attached")
 
-    private fun masterKey(): SecretKey? {
+    @Synchronized
+    private fun masterKey(): SecretKey {
         val keystore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (keystore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
@@ -59,18 +61,14 @@ object AmeKeystoreStore {
     /** Returns the decrypted value or an empty string when the key is absent. */
     @JvmStatic
     fun get(key: String, _unused: String): String {
-        return try {
-            val stored = prefs()?.getString(key, null) ?: return ""
-            val payload = Base64.decode(stored, Base64.NO_WRAP)
-            if (payload.size < 13) return ""
-            val iv = payload.copyOfRange(0, 12)
-            val ciphertext = payload.copyOfRange(12, payload.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-        } catch (_: Throwable) {
-            ""
-        }
+        val stored = prefs().getString(key, null) ?: return ""
+        val payload = Base64.decode(stored, Base64.NO_WRAP)
+        require(payload.size >= 13) { "secure_store payload is corrupted" }
+        val iv = payload.copyOfRange(0, 12)
+        val ciphertext = payload.copyOfRange(12, payload.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
     }
 
     /** Encrypts and stores [value]; returns an empty string on success. */
@@ -81,8 +79,10 @@ object AmeKeystoreStore {
             cipher.init(Cipher.ENCRYPT_MODE, masterKey())
             val ciphertext = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
             val payload = cipher.iv + ciphertext
-            prefs()?.edit()?.putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))?.apply()
-            ""
+            val committed = prefs().edit()
+                .putString(key, Base64.encodeToString(payload, Base64.NO_WRAP))
+                .commit()
+            if (committed) "" else "secure_store write failed"
         } catch (_: Throwable) {
             "secure_store write failed"
         }
@@ -92,8 +92,8 @@ object AmeKeystoreStore {
     @JvmStatic
     fun delete(key: String): String {
         return try {
-            prefs()?.edit()?.remove(key)?.apply()
-            ""
+            val committed = prefs().edit().remove(key).commit()
+            if (committed) "" else "secure_store delete failed"
         } catch (_: Throwable) {
             "secure_store delete failed"
         }

@@ -53,11 +53,16 @@ public final class AmePiPController: NSObject, AVPictureInPictureControllerDeleg
 
     /// iOS 15+ video-call style PiP source.
     @available(iOS 15.0, *)
-    public func attach(sampleBufferDisplayLayer: AVSampleBufferDisplayLayer, controlsStyle: AVPictureInPictureController.ContentSource.SampleBufferVideoCallControlsStyle = .default) {
+    public func attach(
+        sampleBufferDisplayLayer: AVSampleBufferDisplayLayer,
+        playbackDelegate: AVPictureInPictureSampleBufferPlaybackDelegate,
+        controlsStyle: AVPictureInPictureController.ContentSource.SampleBufferVideoCallControlsStyle = .default
+    ) {
         precondition(Thread.isMainThread, "PiP attachment must run on the main thread")
+        _ = controlsStyle
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: sampleBufferDisplayLayer,
-            playbackDelegate: self as? AVPictureInPictureSampleBufferPlaybackDelegate
+            playbackDelegate: playbackDelegate
         )
         let controller = AVPictureInPictureController(contentSource: source)
         controller.delegate = self
@@ -73,24 +78,24 @@ public final class AmePiPController: NSObject, AVPictureInPictureControllerDeleg
     }
 
     public func enter(width: Int, height: Int) -> Bool {
+        if !Thread.isMainThread {
+            return DispatchQueue.main.sync { self.enter(width: width, height: height) }
+        }
         guard width > 0, height > 0 else { return false }
         guard AVPictureInPictureController.isPictureInPictureSupported() else { return false }
         guard let controller else { return false }
         if controller.isPictureInPictureActive { return true }
         if !controller.isPictureInPicturePossible { return false }
-        DispatchQueue.main.async {
-            ame_pip_report_state(1)
-            controller.startPictureInPicture()
-        }
+        controller.startPictureInPicture()
         return true
     }
 
     public func exit() -> Bool {
-        guard let controller, controller.isPictureInPictureActive else { return false }
-        DispatchQueue.main.async {
-            ame_pip_report_state(3)
-            controller.stopPictureInPicture()
+        if !Thread.isMainThread {
+            return DispatchQueue.main.sync { self.exit() }
         }
+        guard let controller, controller.isPictureInPictureActive else { return false }
+        controller.stopPictureInPicture()
         return true
     }
 

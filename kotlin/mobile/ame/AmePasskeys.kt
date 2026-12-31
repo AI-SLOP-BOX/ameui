@@ -13,11 +13,12 @@
 package ui.ame.mobile
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CreateCredentialCancellationException
 import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetPublicKeyCredentialOption
@@ -43,7 +44,7 @@ sealed class AmePasskeyResult {
     data class Error(val message: String) : AmePasskeyResult()
 }
 
-class AmePasskeys(context: Context) {
+class AmePasskeys(private val context: Context) {
     private val manager = CredentialManager.create(context)
 
     fun register(
@@ -56,24 +57,44 @@ class AmePasskeys(context: Context) {
             onResult(AmePasskeyResult.Error("invalid passkey challenge"))
             return
         }
-        val requestJson = """
-            {"challenge":"${challenge.challenge.toBase64Url()}",
-             "rp":{"id":"${challenge.rpId}","name":"${challenge.rpId}"},
-             "user":{"id":"${userId.toBase64Url()}","name":"$userName","displayName":"$userName"},
-             "pubKeyCredParams":[{"type":"public-key","alg":-7},{"type":"public-key","alg":-257}]}
-        """.trimIndent()
+        val requestJson = JSONObject()
+            .put("challenge", challenge.challenge.toBase64Url())
+            .put(
+                "rp",
+                JSONObject()
+                    .put("id", challenge.rpId)
+                    .put("name", challenge.rpId)
+            )
+            .put(
+                "user",
+                JSONObject()
+                    .put("id", userId.toBase64Url())
+                    .put("name", userName)
+                    .put("displayName", userName)
+            )
+            .put(
+                "pubKeyCredParams",
+                JSONArray()
+                    .put(JSONObject().put("type", "public-key").put("alg", -7))
+                    .put(JSONObject().put("type", "public-key").put("alg", -257))
+            )
+            .toString()
         val request = CreatePublicKeyCredentialRequest(requestJson)
         manager.createCredentialAsync(
             request = request,
-            context = null,
+            context = context,
             cancellationSignal = null,
             executor = Runnable::run,
             callback = object : androidx.credentials.CredentialManagerCallback<
                 CreatePublicKeyCredentialResponse, androidx.credentials.exceptions.CreateCredentialException> {
                 override fun onResult(result: CreatePublicKeyCredentialResponse) {
+                    val json = result.registrationResponseJson
                     onResult(
                         AmePasskeyResult.Success(
-                            AmePasskeyResponse(result.registrationResponseJson.toByteArray(), result.registrationResponseJson.toByteArray())
+                            AmePasskeyResponse(
+                                credentialIdFromJson(json),
+                                json.toByteArray(Charsets.UTF_8)
+                            )
                         )
                     )
                 }
@@ -97,13 +118,15 @@ class AmePasskeys(context: Context) {
             onResult(AmePasskeyResult.Error("invalid passkey challenge"))
             return
         }
-        val option = GetPublicKeyCredentialOption(
-            requestJson = """{"challenge":"${challenge.challenge.toBase64Url()}","rpId":"${challenge.rpId}"}"""
-        )
+        val requestJson = JSONObject()
+            .put("challenge", challenge.challenge.toBase64Url())
+            .put("rpId", challenge.rpId)
+            .toString()
+        val option = GetPublicKeyCredentialOption(requestJson = requestJson)
         val request = GetCredentialRequest(listOf(option))
         manager.getCredentialAsync(
             request = request,
-            context = null,
+            context = context,
             cancellationSignal = null,
             executor = Runnable::run,
             callback = object : androidx.credentials.CredentialManagerCallback<
@@ -111,16 +134,17 @@ class AmePasskeys(context: Context) {
                 override fun onResult(result: GetCredentialResponse) {
                     val credential = result.credential
                     when (credential) {
-                        is PublicKeyCredential -> onResult(
-                            AmePasskeyResult.Success(
-                                AmePasskeyResponse(ByteArray(0), credential.authenticationResponseJson.toByteArray())
+                        is PublicKeyCredential -> {
+                            val json = credential.authenticationResponseJson
+                            onResult(
+                                AmePasskeyResult.Success(
+                                    AmePasskeyResponse(
+                                        credentialIdFromJson(json),
+                                        json.toByteArray(Charsets.UTF_8)
+                                    )
+                                )
                             )
-                        )
-                        is CustomCredential -> onResult(
-                            AmePasskeyResult.Success(
-                                AmePasskeyResponse(ByteArray(0), credential.data.toByteArray())
-                            )
-                        )
+                        }
                         else -> onResult(AmePasskeyResult.Error("unsupported credential type"))
                     }
                 }
@@ -139,3 +163,12 @@ class AmePasskeys(context: Context) {
 
 private fun ByteArray.toBase64Url(): String =
     java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(this)
+
+private fun credentialIdFromJson(json: String): ByteArray {
+    return try {
+        val id = JSONObject(json).optString("id", "")
+        if (id.isEmpty()) ByteArray(0) else java.util.Base64.getUrlDecoder().decode(id)
+    } catch (_: Throwable) {
+        ByteArray(0)
+    }
+}
