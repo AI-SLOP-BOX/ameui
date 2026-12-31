@@ -131,14 +131,17 @@ impl ImageDecoder {
         height: u32,
         fit: ImageFit,
     ) -> Result<Option<ImageData>, String> {
-        let kind = if source.starts_with("data:image/gif;base64,") {
-            "gif"
-        } else if source.starts_with("data:image/png;base64,") {
-            "png"
-        } else if source.starts_with("data:image/webp;base64,") {
-            "webp"
-        } else {
+        let Some((mime, payload)) = source
+            .strip_prefix("data:image/")
+            .and_then(|value| value.split_once(";base64,"))
+        else {
             return Ok(None);
+        };
+        let kind = match mime.to_ascii_lowercase().as_str() {
+            "gif" => "gif",
+            "png" => "png",
+            "webp" => "webp",
+            _ => return Ok(None),
         };
         validate_dimensions(width, height)?;
         if source.len() > MAX_SOURCE_BYTES {
@@ -157,13 +160,6 @@ impl ImageDecoder {
             self.animation_cache_bytes = self.animation_cache_bytes.saturating_sub(previous.bytes);
         }
         if !self.animations.contains_key(&key) {
-            let payload = match kind {
-                "gif" => source.strip_prefix("data:image/gif;base64,"),
-                "png" => source.strip_prefix("data:image/png;base64,"),
-                "webp" => source.strip_prefix("data:image/webp;base64,"),
-                _ => unreachable!(),
-            }
-            .ok_or_else(|| "animated image source must be a base64 data URI".to_owned())?;
             let encoded = base64::engine::general_purpose::STANDARD
                 .decode(payload)
                 .map_err(|error| format!("invalid base64 animated image data: {error}"))?;

@@ -371,6 +371,12 @@ fn is_apng(bytes: &[u8]) -> bool {
 /// Parse `#RRGGBB` or `#RRGGBBAA` image tint colors.
 fn parse_image_tint(value: &str) -> Option<[u8; 4]> {
     let hex = value.trim().strip_prefix('#')?;
+    // Reject non-ASCII before byte-range slicing: a multibyte character can
+    // make `hex.len()` look like 6 or 8 while the slice indexes land inside a
+    // UTF-8 sequence and panic.
+    if !hex.is_ascii() {
+        return None;
+    }
     let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
     match hex.len() {
         6 => Some([channel(0..2)?, channel(2..4)?, channel(4..6)?, 255]),
@@ -400,5 +406,21 @@ fn tinted_image(image: &ImageData, tint: [u8; 4]) -> ImageData {
         alpha_type: vello::peniko::ImageAlphaType::Alpha,
         width: image.width,
         height: image.height,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_image_tint;
+
+    #[test]
+    fn non_ascii_tint_is_rejected_without_panicking() {
+        assert_eq!(parse_image_tint("#€€"), None);
+        assert_eq!(parse_image_tint("#é€€"), None);
+        assert_eq!(parse_image_tint("#FF0000"), Some([255, 0, 0, 255]));
+        assert_eq!(
+            parse_image_tint("#11223344"),
+            Some([0x11, 0x22, 0x33, 0x44])
+        );
     }
 }

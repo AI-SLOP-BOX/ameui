@@ -98,6 +98,9 @@ impl WidgetRenderer {
         while let Ok((key, result)) = self.asset_decode_receiver.try_recv() {
             asset_drained = true;
             self.asset_decode_in_flight.remove(&key);
+            // The job is finished; drop its cancellation handle so decoded
+            // thumbnails do not accumulate tokens for the renderer lifetime.
+            self.asset_decode_tokens.remove(&key);
             let asset_key = key.asset.clone();
             match result {
                 Ok(image) if active_assets.contains(&key.asset) => {
