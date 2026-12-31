@@ -421,16 +421,23 @@ fn ios_now_playing_apply(metadata: &MediaMetadata) {
 
 #[cfg(target_os = "android")]
 static ANDROID_MEDIA_SESSION: std::sync::OnceLock<
-    std::sync::Mutex<Option<jni::objects::GlobalRef>>,
+    std::sync::Mutex<Option<jni::refs::Global<jni::objects::JObject<'static>>>>,
 > = std::sync::OnceLock::new();
 
 #[cfg(target_os = "android")]
-fn android_media_session(env: &mut jni::Env<'_>) -> Option<jni::objects::GlobalRef> {
-    use jni::jni_str;
+fn android_media_session(
+    env: &mut jni::Env<'_>,
+) -> Option<jni::refs::Global<jni::objects::JObject<'static>>> {
     use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
 
     let slot = ANDROID_MEDIA_SESSION.get_or_init(|| std::sync::Mutex::new(None));
-    if let Some(existing) = slot.lock().ok().and_then(|g| g.clone()) {
+    let existing = slot.lock().ok().and_then(|g| {
+        g.as_ref()
+            .and_then(|global| env.new_global_ref(global.as_obj()).ok())
+    });
+    if let Some(existing) = existing {
         return Some(existing);
     }
     let app = crate::platform::android::android_app()?;
@@ -438,15 +445,13 @@ fn android_media_session(env: &mut jni::Env<'_>) -> Option<jni::objects::GlobalR
     if act_ptr.is_null() {
         return None;
     }
-    let activity = unsafe { JObject::from_raw(&*env, act_ptr) };
+    let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+    let name: JObject = env.new_string("ame-ui").ok()?.into();
     let session = env
         .new_object(
             jni_str!("android/media/session/MediaSession"),
-            jni_str!("(Landroid/content/Context;Ljava/lang/String;)V"),
-            &[
-                JValue::Object(&activity),
-                JValue::Object(&env.new_string("ame-ui").ok()?),
-            ],
+            jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"),
+            &[JValue::Object(&*activity), JValue::Object(&name)],
         )
         .ok()?;
     if session.is_null() {
@@ -455,12 +460,14 @@ fn android_media_session(env: &mut jni::Env<'_>) -> Option<jni::objects::GlobalR
     let _ = env.call_method(
         &session,
         jni_str!("setActive"),
-        jni_str!("(Z)V"),
-        &[JValue::Bool(1)],
+        jni_sig!("(Z)V"),
+        &[JValue::Bool(true)],
     );
     let global = env.new_global_ref(&session).ok()?;
-    if let Ok(mut guard) = slot.lock() {
-        *guard = Some(global.clone());
+    if let Ok(mut guard) = slot.lock()
+        && let Ok(cached) = env.new_global_ref(&session)
+    {
+        *guard = Some(cached);
     }
     Some(global)
 }
@@ -501,45 +508,51 @@ fn android_publish_metadata(metadata: &MediaMetadata) {
                 jni_sig!("()V"),
                 &[],
             )?;
-            let title = env.new_string(title)?;
+            let title: JObject = env.new_string(title)?.into();
+            let title_key: JObject = env.new_string("android.media.metadata.TITLE")?.into();
             env.call_method(
                 &builder,
                 jni_str!("putString"),
                 jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
                 &[
-                    JValue::Object(&env.new_string("android.media.metadata.TITLE")?),
+                    JValue::Object(&title_key),
                     JValue::Object(&title),
                 ],
             )?;
             if !artist.is_empty() {
+                let artist_key: JObject = env.new_string("android.media.metadata.ARTIST")?.into();
+                let artist_val: JObject = env.new_string(artist)?.into();
                 env.call_method(
                     &builder,
                     jni_str!("putString"),
                     jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
                     &[
-                        JValue::Object(&env.new_string("android.media.metadata.ARTIST")?),
-                        JValue::Object(&env.new_string(artist)?),
+                        JValue::Object(&artist_key),
+                        JValue::Object(&artist_val),
                     ],
                 )?;
             }
             if !album.is_empty() {
+                let album_key: JObject = env.new_string("android.media.metadata.ALBUM")?.into();
+                let album_val: JObject = env.new_string(album)?.into();
                 env.call_method(
                     &builder,
                     jni_str!("putString"),
                     jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/media/MediaMetadata$Builder;"),
                     &[
-                        JValue::Object(&env.new_string("android.media.metadata.ALBUM")?),
-                        JValue::Object(&env.new_string(album)?),
+                        JValue::Object(&album_key),
+                        JValue::Object(&album_val),
                     ],
                 )?;
             }
             if duration_ms >= 0 {
+                let duration_key: JObject = env.new_string("android.media.metadata.DURATION")?.into();
                 env.call_method(
                     &builder,
                     jni_str!("putLong"),
                     jni_sig!("(Ljava/lang/String;J)Landroid/media/MediaMetadata$Builder;"),
                     &[
-                        JValue::Object(&env.new_string("android.media.metadata.DURATION")?),
+                        JValue::Object(&duration_key),
                         JValue::Long(duration_ms),
                     ],
                 )?;

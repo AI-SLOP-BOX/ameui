@@ -1040,23 +1040,23 @@ mod ios {
             };
             let config: *mut AnyObject = msg_send![config_cls, alloc];
             let config: *mut AnyObject = msg_send![config, init];
-            if config.is_null() {
+            let Some(config) = Retained::<AnyObject>::from_raw(config) else {
                 send_error("failed to create PHPickerConfiguration");
                 return;
-            }
+            };
             let filter = build_filter(setup.filter);
             if !filter.is_null() {
-                let _: () = msg_send![config, setFilter: filter];
+                let _: () = msg_send![&*config, setFilter: filter];
             }
             let limit: isize = if setup.multiple { 0 } else { 1 };
-            let _: () = msg_send![config, setSelectionLimit: limit];
+            let _: () = msg_send![&*config, setSelectionLimit: limit];
             let picker: *mut AnyObject = msg_send![picker_cls, alloc];
-            let picker: *mut AnyObject = msg_send![picker, initWithConfiguration: config];
-            if picker.is_null() {
+            let picker: *mut AnyObject = msg_send![picker, initWithConfiguration: &*config];
+            let Some(picker) = Retained::<AnyObject>::from_raw(picker) else {
                 send_error("failed to create PHPickerViewController");
                 return;
-            }
-            let _: () = msg_send![picker, setDelegate: delegate];
+            };
+            let _: () = msg_send![&*picker, setDelegate: delegate];
             let application = UIApplication::sharedApplication(marker);
             #[allow(deprecated)]
             let windows = application.windows();
@@ -1080,7 +1080,7 @@ mod ios {
             }
             let _: () = msg_send![
                 &*host,
-                presentViewController: picker,
+                presentViewController: &*picker,
                 animated: Bool::YES,
                 completion: std::ptr::null_mut::<AnyObject>()
             ];
@@ -1104,14 +1104,14 @@ mod ios {
                 unsafe {
                     let array: *mut AnyObject = msg_send![array_cls, alloc];
                     let array: *mut AnyObject = msg_send![array, init];
-                    if array.is_null() {
+                    let Some(array) = Retained::<AnyObject>::from_raw(array) else {
                         return std::ptr::null_mut();
-                    }
-                    let _: () = msg_send![array, addObject: images];
-                    let _: () = msg_send![array, addObject: videos];
+                    };
+                    let _: () = msg_send![&*array, addObject: images];
+                    let _: () = msg_send![&*array, addObject: videos];
                     let combined: *mut AnyObject = msg_send![
                         filter_cls,
-                        anyFilterMatchingSubfilters: array
+                        anyFilterMatchingSubfilters: &*array
                     ];
                     combined
                 }

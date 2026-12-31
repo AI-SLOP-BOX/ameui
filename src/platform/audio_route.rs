@@ -245,7 +245,8 @@ fn platform_audio_route() -> Option<AudioOutputRoute> {
 #[cfg(target_os = "android")]
 fn android_current_route() -> Option<AudioOutputRoute> {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM, jni_str};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use std::mem::ManuallyDrop;
 
     let app = crate::platform::android::android_app()?;
     let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
@@ -257,13 +258,15 @@ fn android_current_route() -> Option<AudioOutputRoute> {
     vm.attach_current_thread(
         |env: &mut Env<'_>| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
             let result = (|| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
-                let activity = unsafe { jni::objects::JObject::from_raw(&*env, act_ptr) };
+                let activity =
+                    ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(env, act_ptr) });
+                let audio: jni::objects::JObject = env.new_string("audio")?.into();
                 let manager = env
                     .call_method(
-                        &activity,
+                        &*activity,
                         jni_str!("getSystemService"),
-                        jni_str!("(Ljava/lang/String;)Ljava/lang/Object;"),
-                        &[JValue::Object(&env.new_string("audio")?)],
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                        &[JValue::Object(&audio)],
                     )?
                     .l()?;
                 if manager.is_null() {
@@ -273,22 +276,27 @@ fn android_current_route() -> Option<AudioOutputRoute> {
                     .call_method(
                         &manager,
                         jni_str!("getDevices"),
-                        jni_str!("(I)[Landroid/media/AudioDeviceInfo;"),
+                        jni_sig!("(I)[Landroid/media/AudioDeviceInfo;"),
                         &[JValue::Int(2)], // AudioManager.GET_DEVICES_OUTPUTS
                     )?
                     .l()?;
                 if devices.is_null() {
                     return Ok(None);
                 }
-                let array = jni::objects::JObjectArray::from(devices);
-                let len = env.get_array_length(&array)?;
+                let array = unsafe {
+                    jni::objects::JObjectArray::<jni::objects::JObject>::from_raw(
+                        env,
+                        devices.as_raw().cast(),
+                    )
+                };
+                let len = array.len(env)?;
                 for index in 0..len {
-                    let device = env.get_object_array_element(&array, index)?;
+                    let device = array.get_element(env, index)?;
                     if device.is_null() {
                         continue;
                     }
                     let device_type = env
-                        .call_method(&device, jni_str!("getType"), jni_str!("()I"), &[])?
+                        .call_method(&device, jni_str!("getType"), jni_sig!("()I"), &[])?
                         .i()?;
                     let route = route_from_android_device_type(device_type);
                     if route != AudioOutputRoute::Speaker {
