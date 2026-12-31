@@ -46,7 +46,7 @@ impl WidgetRenderer {
                     );
                     scene.push_clip_layer(
                         vello::peniko::Fill::NonZero,
-                        vello::kurbo::Affine::IDENTITY,
+                        clip.paint_transform,
                         &clip_rect,
                     );
                 }
@@ -389,7 +389,7 @@ impl WidgetRenderer {
                     );
                     scene.push_clip_layer(
                         vello::peniko::Fill::NonZero,
-                        vello::kurbo::Affine::IDENTITY,
+                        clip.paint_transform,
                         &clip_rect,
                     );
                 }
@@ -405,7 +405,14 @@ impl WidgetRenderer {
                 );
             } else {
                 let mut sub = Scene::new();
-                paint_effect_at(&mut sub, bounds, &request.effect, phase, pointer_uv);
+                paint_effect_at_with_gpu(
+                    &mut sub,
+                    bounds,
+                    &request.effect,
+                    phase,
+                    pointer_uv,
+                    self.gpu_shader_hook.as_deref(),
+                );
                 scene.append(&sub, Some(transform));
             }
             if let Some(ref clips) = clips {
