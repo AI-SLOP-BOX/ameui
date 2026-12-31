@@ -334,11 +334,64 @@ impl WebHost {
     }
 
     fn activate_control(&mut self, id: crate::view::ViewId) {
-        self.dispatch(crate::event::AmeEvent::ButtonClicked(id));
-        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
-            crate::event::action_invoked(tree, id, crate::event::ActionKind::ButtonPress, None)
-        }) {
-            self.dispatch(action);
+        use crate::event::{ActionKind, ActionValue, AmeEvent};
+        use crate::view::ViewKind;
+        let kind = self
+            .last_view_tree
+            .as_ref()
+            .and_then(|tree| tree.node(id))
+            .map(|node| node.kind.clone());
+        match kind {
+            Some(ViewKind::Button { disabled: true, .. })
+            | Some(ViewKind::Checkbox { disabled: true, .. })
+            | Some(ViewKind::Switch { disabled: true, .. }) => {}
+            Some(ViewKind::Checkbox {
+                checked,
+                indeterminate,
+                ..
+            }) => {
+                let next = indeterminate || !checked;
+                self.dispatch(AmeEvent::CheckboxChanged {
+                    target: id,
+                    checked: next,
+                });
+                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                    crate::event::action_invoked(
+                        tree,
+                        id,
+                        ActionKind::CheckboxChange,
+                        Some(ActionValue::Checked(next)),
+                    )
+                }) {
+                    self.dispatch(action);
+                }
+            }
+            Some(ViewKind::Switch { checked, .. }) => {
+                let next = !checked;
+                self.dispatch(AmeEvent::CheckboxChanged {
+                    target: id,
+                    checked: next,
+                });
+                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                    crate::event::action_invoked(
+                        tree,
+                        id,
+                        ActionKind::CheckboxChange,
+                        Some(ActionValue::Checked(next)),
+                    )
+                }) {
+                    self.dispatch(action);
+                }
+            }
+            Some(ViewKind::Button { .. }) | Some(ViewKind::AccessibleHitArea { .. }) => {
+                self.dispatch(AmeEvent::ButtonClicked(id));
+                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                    crate::event::action_invoked(tree, id, ActionKind::ButtonPress, None)
+                }) {
+                    self.dispatch(action);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -496,12 +549,15 @@ impl WebHost {
     }
 
     /// Commit IME composition text into the focused editable control.
+    ///
+    /// The DOM `compositionend` data is authoritative: discard the transient
+    /// pre-edit first and insert the committed string. Keeping the pre-edit
+    /// would commit stale text when the browser ends composition with empty
+    /// data (an IME cancel).
     pub fn ime_commit(&mut self, text: &str) -> bool {
+        let _ = self.renderer.cancel_preedit();
         let mut consumed = false;
-        if let Some((id, value)) = self.renderer.commit_preedit() {
-            self.notify_text_change(id, value);
-            consumed = true;
-        } else if !text.is_empty()
+        if !text.is_empty()
             && let Some((id, value)) = self.renderer.insert_text(text)
         {
             self.notify_text_change(id, value);
@@ -558,6 +614,7 @@ impl WebHost {
     pub fn blur(&mut self) -> bool {
         let had_preedit = self.renderer.cancel_preedit();
         let mut released = self.renderer.cancel_button_press();
+        released |= self.renderer.release_focused_button();
         if self.dragging_slider {
             self.dragging_slider = false;
             if let Some((id, value)) = self.renderer.cancel_slider_drag() {
@@ -593,10 +650,16 @@ impl WebHost {
     pub fn dispose(&mut self) {
         let _ = self.renderer.cancel_preedit();
         let _ = self.renderer.cancel_button_press();
+        let _ = self.renderer.release_focused_button();
+        self.renderer.clear_external_file_drag();
         if self.dragging_slider {
             self.dragging_slider = false;
             let _ = self.renderer.cancel_slider_drag();
         }
+        // Release the WebGPU surface/device/Vello renderer deterministically;
+        // dropping a wasm-bindgen handle alone only frees them on JS GC.
+        self.gpu = None;
+        self.last_view_tree = None;
     }
 
     /// Dispatch an IME-aware key event with DOM primitives.
@@ -614,6 +677,7 @@ impl WebHost {
         meta: bool,
     ) -> bool {
         use crate::dom_event_map::{ComposedKeyInput, dom_key_composed};
+        use crate::event::AmeEvent;
         let Some(event) = dom_key_composed(ComposedKeyInput {
             key,
             code: code.as_deref(),
@@ -627,6 +691,37 @@ impl WebHost {
         }) else {
             return false;
         };
+        if let AmeEvent::Key {
+            key,
+            pressed,
+            repeat,
+            modifiers,
+        } = &event
+        {
+            if *pressed && !is_composing {
+                if !*repeat
+                    && key == "Named(Tab)"
+                    && !modifiers.control
+                    && !modifiers.alt
+                    && !modifiers.super_key
+                {
+                    let _ = self.renderer.move_focus(modifiers.shift);
+                }
+                if let Some((id, value)) = self.renderer.edit_key(key, *modifiers) {
+                    self.notify_text_change(id, value);
+                }
+                if !self.renderer.has_text_focus()
+                    && !*repeat
+                    && matches!(key.as_str(), "Named(Enter)" | "Named(Space)")
+                    && let Some(id) = self.renderer.focused_button_id()
+                {
+                    self.renderer.press_focused_button();
+                    self.activate_control(id);
+                }
+            } else if !*pressed && matches!(key.as_str(), "Named(Enter)" | "Named(Space)") {
+                let _ = self.renderer.release_focused_button();
+            }
+        }
         self.dispatch(event);
         true
     }
@@ -810,10 +905,20 @@ pub fn resize_canvas(
     let logical_h = logical_height.max(1);
     let (physical_w, physical_h) = physical_size(logical_w, logical_h, dpr);
     // Keep explicit CSS logical dimensions decoupled from the physical backing
-    // buffer so repeated resize calls never multiply intrinsic canvas size.
-    let style = canvas.style();
-    let _ = style.set_property("width", &format!("{logical_w}px"));
-    let _ = style.set_property("height", &format!("{logical_h}px"));
+    // buffer so repeated resize calls never multiply intrinsic canvas size,
+    // but do not pin the CSS box when the caller simply read it back:
+    // writing an inline width would freeze a `max-width` clamp permanently.
+    let rect = canvas.get_bounding_client_rect();
+    if crate::dom_event_map::resize_should_write_css_style(
+        logical_w,
+        logical_h,
+        rect.width(),
+        rect.height(),
+    ) {
+        let style = canvas.style();
+        let _ = style.set_property("width", &format!("{logical_w}px"));
+        let _ = style.set_property("height", &format!("{logical_h}px"));
+    }
     canvas.set_width(physical_w);
     canvas.set_height(physical_h);
     (physical_w, physical_h)

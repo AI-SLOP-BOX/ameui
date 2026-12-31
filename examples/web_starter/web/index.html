@@ -58,6 +58,7 @@
       dirty = false;
       if (window.ameHost) {
         window.ameHost.dispose();
+        if (typeof window.ameHost.free === 'function') window.ameHost.free();
         window.ameHost = null;
       }
     }
@@ -85,6 +86,7 @@
       fit();
       window.addEventListener('resize', fit);
       window.addEventListener('beforeunload', disposeHost);
+      window.addEventListener('pagehide', disposeHost);
 
       canvas.addEventListener('pointerdown', (event) => {
         if (!window.ameHost) return;
@@ -115,7 +117,8 @@
       });
       canvas.addEventListener('wheel', (event) => {
         if (!window.ameHost) return;
-        if (window.ameHost.wheel(event.deltaX, event.deltaY)) event.preventDefault();
+        const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+        if (window.ameHost.wheel(event.deltaX * modeScale, event.deltaY * modeScale)) event.preventDefault();
         scheduleRedraw();
       }, { passive: false });
       canvas.addEventListener('keydown', (event) => {
@@ -147,6 +150,7 @@
       });
       canvas.addEventListener('compositionend', (event) => {
         if (!window.ameHost) return;
+        window.ameHost.ime_preedit('', undefined, undefined);
         window.ameHost.ime_commit(event.data || '');
         scheduleRedraw();
       });
