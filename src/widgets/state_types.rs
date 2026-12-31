@@ -379,9 +379,12 @@ impl SplitPaneTween {
             }
             return driver.state.position;
         }
-        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
-            / self.duration.as_secs_f32())
-        .clamp(0.0, 1.0);
+        let progress = if self.duration.is_zero() {
+            1.0
+        } else {
+            (raw_elapsed.saturating_sub(delay).as_secs_f32() / self.duration.as_secs_f32())
+                .clamp(0.0, 1.0)
+        };
         let eased = self
             .animation
             .sample_keyframes(progress)
@@ -402,7 +405,11 @@ impl SplitPaneTween {
         let elapsed = now
             .saturating_duration_since(self.started)
             .saturating_sub(delay);
-        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
+        let progress = if self.duration.is_zero() {
+            1.0
+        } else {
+            (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0)
+        };
         let eased = self
             .animation
             .sample_keyframes(progress)
@@ -631,9 +638,12 @@ impl FrameTween {
                 (_, target) => target,
             });
         }
-        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
-            / self.duration.as_secs_f32())
-        .clamp(0.0, 1.0);
+        let progress = if self.duration.is_zero() {
+            1.0
+        } else {
+            (raw_elapsed.saturating_sub(delay).as_secs_f32() / self.duration.as_secs_f32())
+                .clamp(0.0, 1.0)
+        };
         let eased = self
             .animation
             .sample_keyframes(progress)
@@ -711,5 +721,36 @@ mod spring_fix_tests {
             at_200.abs() < 1e-4,
             "expected keyframe hold 0.0, got {at_200}"
         );
+    }
+}
+
+#[cfg(test)]
+mod zero_duration_tween_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn zero_duration_tween_samples_are_finite() {
+        let start = Instant::now();
+        let spec = crate::view::AnimationSpec {
+            duration_ms: 0,
+            delay_ms: 0,
+            easing: crate::view::Easing::Linear,
+            keyframes: Vec::new(),
+        };
+        let mut scalar = SplitPaneTween::new_scalar(1.0, 0.0, start, Duration::ZERO, spec.clone());
+        let v = scalar.sample(start);
+        assert!(v.is_finite(), "scalar sample={v}");
+        let p = scalar.position_at(start);
+        assert!(p.is_finite(), "scalar position_at={p}");
+        let mut frame = FrameTween::new_frame(
+            [Some(1.0), Some(1.0)],
+            [Some(0.0), Some(0.0)],
+            start,
+            Duration::ZERO,
+            spec,
+        );
+        let f = frame.sample(start);
+        assert!(f[0].is_some_and(f32::is_finite), "frame sample={f:?}");
     }
 }
