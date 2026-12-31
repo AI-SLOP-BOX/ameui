@@ -391,7 +391,13 @@ fn native_request_permission() -> LocalNotificationPermission {
     {
         LocalNotificationPermission::NotDetermined
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "windows",
+        target_os = "linux"
+    )))]
     {
         LocalNotificationPermission::Denied
     }
