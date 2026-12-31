@@ -87,11 +87,14 @@ def main() -> int:
             print("cargo build failed", file=sys.stderr)
             return 1
 
-    amec = Path(args.amec) if args.amec else repo_root / "target" / "debug" / (
+    target_root = Path(os.environ.get("CARGO_TARGET_DIR") or (repo_root / "target"))
+    if not target_root.is_absolute():
+        target_root = repo_root / target_root
+    amec = Path(args.amec) if args.amec else target_root / "debug" / (
         "amec.exe" if platform.system() == "Windows" else "amec"
     )
     example_name = "clipboard_smoke.exe" if platform.system() == "Windows" else "clipboard_smoke"
-    example = repo_root / "target" / "debug" / "examples" / example_name
+    example = target_root / "debug" / "examples" / example_name
     failures: list[str] = []
 
     with contextlib.redirect_stdout(sys.stdout):

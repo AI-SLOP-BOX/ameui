@@ -1,7 +1,8 @@
 """REQ-385: headless-Chromium WebGPU smoke test for the AmeUI wasm host.
 
-Run on the Linux verification host (192.168.0.21), where wasm-bindgen 0.2.129
-and Playwright + Chromium are installed. It proves the browser host can:
+Run on a Linux verification host with wasm-bindgen (matching the Cargo.lock
+version), Playwright, and Chromium installed. CI runs it in the
+`web-browser-smoke` job. It proves the browser host can:
 
   1. load the wasm module,
   2. acquire a real WebGPU adapter + device (`navigator.gpu`),
@@ -13,13 +14,12 @@ and Playwright + Chromium are installed. It proves the browser host can:
 Usage (from the repo root on the verification host):
 
     cargo build --offline --locked --target wasm32-unknown-unknown --lib
-    ~/.cargo/bin/wasm-bindgen --target web --out-dir web/pkg \\
+    wasm-bindgen --target web --out-dir web/pkg \\
         target/wasm32-unknown-unknown/debug/ame_ui.wasm
-    ~/.venvs/playwright/bin/python tools/webgpu_smoke.py
+    python3 tools/webgpu_smoke.py
 
-The script exits non-zero if any step fails. It is intentionally NOT part of
-the normal CI suite because CI has no browser; the Rust pin in
-`src/web_host_test.rs` guards the wiring on CI instead.
+The script exits non-zero if any step fails. The Rust pin in
+`src/web_host_test.rs` also guards the page wiring on every CI run.
 """
 
 import argparse
