@@ -666,7 +666,7 @@ mod android_jni {
                 .cast_local::<JString>(html_obj)
                 .map_err(|error| error.to_string())?;
             let html = jstr.try_to_string(env).map_err(|error| error.to_string())?;
-            validate_clipboard_byte_len("HTML", html.len(), MAX_CLIPBOARD_HTML_BYTES)?;
+            super::validate_clipboard_byte_len("HTML", html.len(), super::MAX_CLIPBOARD_HTML_BYTES)?;
             Ok(Some(html))
         })
     }
