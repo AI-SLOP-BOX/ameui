@@ -49,6 +49,7 @@ fn extract_hero_color_and_radius(node: &ViewNode, theme: &crate::Theme) -> (Hero
             } => {
                 if let Some(stripped) = hex.trim().strip_prefix('#')
                     && stripped.len() == 6
+                    && stripped.is_ascii()
                     && let (Ok(r), Ok(g), Ok(b)) = (
                         u8::from_str_radix(&stripped[0..2], 16),
                         u8::from_str_radix(&stripped[2..4], 16),
