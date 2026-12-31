@@ -472,6 +472,16 @@ impl ClipboardImage {
     }
 }
 
+/// Rejects Android clipboard JNI calls from threads without a prepared `Looper`.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn require_android_clipboard_looper(has_looper: bool) -> Result<(), String> {
+    if has_looper {
+        Ok(())
+    } else {
+        Err("Android clipboard access requires a thread with a Looper; call Clipboard methods from the Android main thread".to_string())
+    }
+}
+
 #[cfg(target_os = "android")]
 mod android_jni {
     use jni::objects::{JObject, JString, JValue};
@@ -479,7 +489,7 @@ mod android_jni {
     use std::mem::ManuallyDrop;
 
     fn with_clipboard_manager<T>(
-        f: impl FnOnce(&mut Env<'_>, &JObject<'_>) -> Result<T, String>,
+        f: impl FnOnce(&mut Env<'_>, &JObject<'_>, &JObject<'_>) -> Result<T, String>,
     ) -> Result<T, String> {
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
@@ -500,6 +510,16 @@ mod android_jni {
                 // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
                 // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let current_looper = env
+                    .call_static_method(
+                        jni_str!("android/os/Looper"),
+                        jni_str!("myLooper"),
+                        jni_sig!("()Landroid/os/Looper;"),
+                        &[],
+                    )?
+                    .l()?;
+                super::require_android_clipboard_looper(!current_looper.is_null())
+                    .map_err(JniErr)?;
                 let service_name = env.new_string("clipboard")?;
                 let manager = env
                     .call_method(
@@ -514,7 +534,7 @@ mod android_jni {
                         "Android ClipboardManager service is unavailable".to_owned(),
                     ));
                 }
-                f(env, &manager).map_err(JniErr)
+                f(env, &manager, &activity).map_err(JniErr)
             })();
             if result.is_err() {
                 // Leave no pending Java exception on the attached event-loop thread.
@@ -576,11 +596,11 @@ mod android_jni {
     }
 
     pub(super) fn read_text() -> Result<Option<String>, String> {
-        with_clipboard_manager(|env, manager| {
+        with_clipboard_manager(|env, manager, activity| {
             let Some(item) = primary_clip_item(env, manager)? else {
                 return Ok(None);
             };
-            let text_cs = env
+            let mut text_cs = env
                 .call_method(
                     &item,
                     jni_str!("getText"),
@@ -590,6 +610,18 @@ mod android_jni {
                 .map_err(|error| error.to_string())?
                 .l()
                 .map_err(|error| error.to_string())?;
+            if text_cs.is_null() {
+                text_cs = env
+                    .call_method(
+                        &item,
+                        jni_str!("coerceToText"),
+                        jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
+                        &[JValue::Object(activity)],
+                    )
+                    .map_err(|error| error.to_string())?
+                    .l()
+                    .map_err(|error| error.to_string())?;
+            }
             if text_cs.is_null() {
                 return Ok(None);
             }
@@ -620,7 +652,7 @@ mod android_jni {
     }
 
     pub(super) fn write_text(text: &str) -> Result<(), String> {
-        with_clipboard_manager(|env, manager| {
+        with_clipboard_manager(|env, manager, _activity| {
             let label = env
                 .new_string("ame-ui")
                 .map_err(|error| error.to_string())?;
@@ -649,7 +681,7 @@ mod android_jni {
     }
 
     pub(super) fn read_html() -> Result<Option<String>, String> {
-        with_clipboard_manager(|env, manager| {
+        with_clipboard_manager(|env, manager, _activity| {
             let Some(item) = primary_clip_item(env, manager)? else {
                 return Ok(None);
             };
@@ -680,7 +712,7 @@ mod android_jni {
     }
 
     pub(super) fn write_html(html: &str, plain: &str) -> Result<(), String> {
-        with_clipboard_manager(|env, manager| {
+        with_clipboard_manager(|env, manager, _activity| {
             let label = env
                 .new_string("ame-ui")
                 .map_err(|error| error.to_string())?;
@@ -717,6 +749,14 @@ mod android_jni {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_clipboard_requires_a_prepared_looper() {
+        assert!(require_android_clipboard_looper(true).is_ok());
+        let error = require_android_clipboard_looper(false).unwrap_err();
+        assert!(error.contains("Looper"));
+        assert!(error.contains("Android main thread"));
+    }
 
     #[test]
     fn clipboard_image_dimensions_and_bytes_must_agree() {
