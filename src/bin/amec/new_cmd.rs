@@ -28,32 +28,38 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let mut version_code: u32 = 1;
     let mut index = 1;
     while index < arguments.len() {
-        match arguments[index].as_str() {
+        let flag = arguments[index].as_str();
+        let take_value = |expectation: &str| -> Result<String, String> {
+            let value =
+                crate::require_option_value(arguments.get(index + 1).cloned(), flag, expectation)?;
+            Ok(value)
+        };
+        match flag {
             "--android" if !android && !ios && !web => android = true,
             "--ios" if !ios && !android && !web => ios = true,
             "--web" if !web && !android && !ios => web = true,
-            "--output" if index + 1 < arguments.len() => {
-                output = arguments[index + 1].clone().into();
+            "--output" => {
+                output = take_value("a directory path")?.into();
                 index += 1;
             }
-            "--capability" if index + 1 < arguments.len() => {
-                capabilities.push(arguments[index + 1].clone());
+            "--capability" => {
+                capabilities.push(take_value("a capability name")?);
                 index += 1;
             }
-            "--package" if index + 1 < arguments.len() => {
-                package_override = Some(arguments[index + 1].clone());
+            "--package" => {
+                package_override = Some(take_value("a package identifier")?);
                 index += 1;
             }
-            "--display-name" if index + 1 < arguments.len() => {
-                display_name_override = Some(arguments[index + 1].clone());
+            "--display-name" => {
+                display_name_override = Some(take_value("a display name")?);
                 index += 1;
             }
-            "--version-name" if index + 1 < arguments.len() => {
-                version_name = arguments[index + 1].clone();
+            "--version-name" => {
+                version_name = take_value("a version name")?;
                 index += 1;
             }
-            "--version-code" if index + 1 < arguments.len() => {
-                let raw = &arguments[index + 1];
+            "--version-code" => {
+                let raw = take_value("an integer >= 1")?;
                 version_code = raw.parse::<u32>().ok().filter(|v| *v >= 1).ok_or_else(|| {
                     format!("invalid --version-code `{raw}`; expected integer >= 1")
                 })?;
@@ -65,6 +71,25 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     }
     if !android && !ios && !web {
         return Err("choose a target with `--android`, `--ios`, or `--web`".to_owned());
+    }
+    if let Some(package) = &package_override
+        && !valid_package_id(package)
+    {
+        return Err(format!(
+            "invalid --package `{package}`; use dot-separated ASCII identifier segments starting with a letter"
+        ));
+    }
+    if let Some(display) = &display_name_override
+        && !valid_display_name(display)
+    {
+        return Err(format!(
+            "invalid --display-name `{display}`; names must be non-empty and cannot contain quotes, backslashes, `<`, `>`, `&`, or control characters"
+        ));
+    }
+    if !valid_version_name(&version_name) {
+        return Err(format!(
+            "invalid --version-name `{version_name}`; use ASCII letters, digits, `.`, `-`, `_`, or `+`"
+        ));
     }
     let permissions = android_permissions_for_capabilities(&capabilities)?;
 
@@ -259,6 +284,43 @@ pub(super) fn valid_project_name(name: &str) -> bool {
         })
 }
 
+pub(super) fn valid_package_id(id: &str) -> bool {
+    if id.len() > 128 {
+        return false;
+    }
+    let mut segments = id.split('.');
+    let mut count = 0usize;
+    for segment in segments.by_ref() {
+        let mut bytes = segment.bytes();
+        let Some(first) = bytes.next() else {
+            return false;
+        };
+        if !first.is_ascii_alphabetic()
+            || !bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return false;
+        }
+        count += 1;
+    }
+    count >= 2
+}
+
+pub(super) fn valid_display_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= 128
+        && !name.chars().any(|character| {
+            character.is_control() || matches!(character, '"' | '\\' | '<' | '>' | '&')
+        })
+}
+
+pub(super) fn valid_version_name(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 64
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'+'))
+}
+
 pub(super) fn format_file(path: &str, check_only: bool) -> Result<(), String> {
     let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     let formatted = ame_ui::lang::format_source(&source);
@@ -295,6 +357,57 @@ fn strip_windows_verbatim_prefix(path: &std::path::Path) -> String {
 mod tests {
     use super::{format_file, strip_windows_verbatim_prefix};
     use std::path::Path;
+
+    #[test]
+    fn project_metadata_validators_reject_injection() {
+        use super::{valid_display_name, valid_package_id, valid_version_name};
+        assert!(valid_display_name("My App — 2"));
+        for bad in [
+            "",
+            "bad\"name",
+            "bad\\name",
+            "bad<name",
+            "bad&name",
+            "bad\nname",
+        ] {
+            assert!(
+                !valid_display_name(bad),
+                "display name should reject {bad:?}"
+            );
+        }
+        assert!(valid_package_id("dev.ameui.demo"));
+        for bad in [
+            "",
+            "single",
+            ".lead",
+            "trail.",
+            "a..b",
+            "1bad.pkg",
+            "bad-pkg.id",
+            "bad/path",
+        ] {
+            assert!(!valid_package_id(bad), "package should reject {bad:?}");
+        }
+        assert!(valid_version_name("1.2.3-beta+4"));
+        for bad in ["", "1.0\"", "1.0\\", "1.0<", "1.0\n"] {
+            assert!(!valid_version_name(bad), "version should reject {bad:?}");
+        }
+    }
+
+    #[test]
+    fn new_project_rejects_injected_metadata_options() {
+        let base = ["demo", "--android"];
+        for extra in [
+            vec!["--display-name", "ok\" /><x"],
+            vec!["--package", "com.x;evil"],
+            vec!["--version-name", "1.0\" + x"],
+        ] {
+            let mut args: Vec<String> = base.iter().map(|s| (*s).to_owned()).collect();
+            args.extend(extra.iter().map(|s| (*s).to_owned()));
+            let err = super::new_project(args).unwrap_err();
+            assert!(err.contains("invalid --"), "{err}");
+        }
+    }
 
     #[test]
     fn strip_windows_verbatim_prefix_handles_drive_and_unc_paths() {

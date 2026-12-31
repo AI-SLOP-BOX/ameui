@@ -43,16 +43,13 @@ fn parse_record_args(arguments: &[String]) -> Result<Option<RecordArgs>, String>
     let mut index = 0;
     while index < arguments.len() {
         let flag = arguments[index].as_str();
-        let value = || -> Result<&str, String> {
-            arguments
-                .get(index + 1)
-                .map(String::as_str)
-                .ok_or_else(|| format!("{flag} needs a value"))
+        let value = || -> Result<String, String> {
+            crate::require_option_value(arguments.get(index + 1).cloned(), flag, "a value")
         };
         match flag {
             "--help" | "-h" => return Ok(None),
-            "--out-dir" => out_dir = Some(value()?.to_owned()),
-            "--scenario" => scenario_path = Some(value()?.to_owned()),
+            "--out-dir" => out_dir = Some(value()?),
+            "--scenario" => scenario_path = Some(value()?),
             "--fps" => fps = value()?.parse().map_err(|_| "--fps must be a number")?,
             "--frames" => frames = Some(value()?.parse().map_err(|_| "--frames must be a number")?),
             "--transparent" => {
@@ -277,6 +274,10 @@ mod tests {
         assert_eq!(parse_record_args(&s(&["-h"])), Ok(None));
         assert!(parse_record_args(&[]).is_err());
         assert!(parse_record_args(&s(&["--out-dir"])).is_err());
+        assert!(parse_record_args(&s(&["--out-dir", "--transparent"])).is_err());
+        assert!(
+            parse_record_args(&s(&["--out-dir", "out", "--scenario", "--transparent"])).is_err()
+        );
         assert!(parse_record_args(&s(&["--out-dir", "out", "--fps", "0"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--fps", "241"])).is_err());
         assert!(parse_record_args(&s(&["--out-dir", "out", "--width", "0"])).is_err());

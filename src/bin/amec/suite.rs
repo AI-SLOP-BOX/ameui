@@ -216,9 +216,11 @@ fn parse_args(args: &[String]) -> Result<SuiteOptions, String> {
         let arg = &args[i];
         match arg.as_str() {
             "--jobs" | "-j" => {
-                let val = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--jobs requires a positive integer".to_owned())?;
+                let val = crate::require_option_value(
+                    args.get(i + 1).cloned(),
+                    arg,
+                    "a positive integer",
+                )?;
                 jobs = val
                     .parse::<usize>()
                     .map_err(|_| format!("invalid --jobs value `{val}`"))?;
@@ -228,9 +230,11 @@ fn parse_args(args: &[String]) -> Result<SuiteOptions, String> {
                 i += 2;
             }
             "--format" => {
-                let val = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--format requires `json` or `junit`".to_owned())?;
+                let val = crate::require_option_value(
+                    args.get(i + 1).cloned(),
+                    "--format",
+                    "`json` or `junit`",
+                )?;
                 format = match val.as_str() {
                     "json" => OutputFormat::Json,
                     "junit" => OutputFormat::Junit,
@@ -243,9 +247,11 @@ fn parse_args(args: &[String]) -> Result<SuiteOptions, String> {
                 i += 2;
             }
             "--artifacts" => {
-                let val = args
-                    .get(i + 1)
-                    .ok_or_else(|| "--artifacts requires a directory path".to_owned())?;
+                let val = crate::require_option_value(
+                    args.get(i + 1).cloned(),
+                    "--artifacts",
+                    "a directory path",
+                )?;
                 if val.trim().is_empty() {
                     return Err("--artifacts path cannot be empty".to_owned());
                 }
@@ -291,11 +297,10 @@ fn load_manifest(path: &Path) -> Result<Vec<SuiteCaseInput>, String> {
 
 fn resolve_case_path(manifest_dir: &Path, raw_path: &str) -> PathBuf {
     let path = PathBuf::from(raw_path);
-    if path.is_absolute() || path.exists() {
+    if path.is_absolute() {
         return path;
     }
-    let joined = manifest_dir.join(&path);
-    if joined.exists() { joined } else { path }
+    manifest_dir.join(path)
 }
 
 fn sanitize_slug(raw: &str) -> String {
@@ -476,7 +481,9 @@ fn run_single_case(
         let detail = first_non_empty(&[&check_outcome.stderr, &check_outcome.stdout])
             .unwrap_or_else(|| "amec check failed".to_owned());
         if let Some(dir) = &case_artifacts {
-            if let Err(e) = fs::write(dir.join("check_error.log"), &detail) {
+            if let Err(e) =
+                ame_ui::atomic_file::atomic_write(&dir.join("check_error.log"), detail.as_bytes())
+            {
                 eprintln!("amec suite: failed to write log: {e}");
             }
         }
@@ -580,12 +587,18 @@ fn run_single_case(
 
     if let Some(dir) = &case_artifacts {
         if !measure_outcome.stdout.trim().is_empty() {
-            if let Err(e) = fs::write(dir.join("measure.json"), &measure_outcome.stdout) {
+            if let Err(e) = ame_ui::atomic_file::atomic_write(
+                &dir.join("measure.json"),
+                measure_outcome.stdout.as_bytes(),
+            ) {
                 eprintln!("amec suite: failed to write log: {e}");
             }
         }
         if !measure_outcome.stderr.trim().is_empty() {
-            if let Err(e) = fs::write(dir.join("stderr.log"), &measure_outcome.stderr) {
+            if let Err(e) = ame_ui::atomic_file::atomic_write(
+                &dir.join("stderr.log"),
+                measure_outcome.stderr.as_bytes(),
+            ) {
                 eprintln!("amec suite: failed to write log: {e}");
             }
         }

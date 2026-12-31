@@ -40,15 +40,8 @@ fn save_step_png(
     harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
     path: &Path,
 ) -> Result<String, String> {
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
-    }
     let image = harness.capture_snapshot().map_err(|e| e.to_string())?;
-    image
-        .save(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+    ame_ui::testing::save_snapshot_png(&image, path)?;
     Ok(path.display().to_string())
 }
 
@@ -484,7 +477,7 @@ pub(super) fn run_scenario(
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let report_path: PathBuf = dir.join("scenario_report.json");
         let pretty = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
-        std::fs::write(&report_path, pretty)
+        ame_ui::atomic_file::atomic_write(&report_path, pretty.as_bytes())
             .map_err(|e| format!("{}: {e}", report_path.display()))?;
     }
 

@@ -42,21 +42,21 @@ pub(super) fn parse_snapshot_args(arguments: Vec<String>) -> Result<SnapshotArgs
         match item.as_str() {
             "--help" | "-h" => return Err(format!("__HELP__\n{}", usage())),
             "--scene" => {
-                scene = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--scene requires a JSON file path".to_owned())?,
-                ));
+                scene = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--scene",
+                    "a JSON file path",
+                )?));
             }
             "--baseline" => {
-                baseline = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--baseline requires a JSON file path".to_owned())?,
-                ));
+                baseline = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--baseline",
+                    "a JSON file path",
+                )?));
             }
             "--format" => {
-                let value = iter
-                    .next()
-                    .ok_or("--format requires json|text".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--format", "json|text")?;
                 format = match value.as_str() {
                     "json" => "json",
                     "text" => "text",
@@ -64,10 +64,11 @@ pub(super) fn parse_snapshot_args(arguments: Vec<String>) -> Result<SnapshotArgs
                 };
             }
             "--output" => {
-                output = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--output requires a file path".to_owned())?,
-                ));
+                output = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--output",
+                    "a file path",
+                )?));
             }
             other => return Err(format!("unexpected snapshot argument `{other}`")),
         }
@@ -337,6 +338,20 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_snapshot_args_rejects_flag_value_swallowing() {
+        let err = parse_snapshot_args(vec!["--scene".into(), "--baseline".into()]).unwrap_err();
+        assert!(err.contains("--scene requires"), "{err}");
+        let err = parse_snapshot_args(vec![
+            "--scene".into(),
+            "scene.json".into(),
+            "--output".into(),
+            "--baseline".into(),
+        ])
+        .unwrap_err();
+        assert!(err.contains("--output requires"), "{err}");
+    }
 
     #[test]
     fn scene_from_json_rejects_zero_dimensions_and_non_positive_scale() {

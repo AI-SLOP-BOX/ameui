@@ -57,25 +57,21 @@ pub(super) fn run(
                 return Ok(());
             }
             "--output" => {
-                let value = args.next().ok_or("--output requires a path")?;
+                let value = crate::require_option_value(args.next(), "--output", "a path")?;
                 output = Some(PathBuf::from(value));
             }
             "--width" => {
-                width = args
-                    .next()
-                    .ok_or("--width requires a value")?
+                width = crate::require_option_value(args.next(), "--width", "a value")?
                     .parse::<u32>()
                     .map_err(|_| "--width must be a positive integer".to_owned())?;
             }
             "--height" => {
-                height = args
-                    .next()
-                    .ok_or("--height requires a value")?
+                height = crate::require_option_value(args.next(), "--height", "a value")?
                     .parse::<u32>()
                     .map_err(|_| "--height must be a positive integer".to_owned())?;
             }
             "--viewport" => {
-                let value = args.next().ok_or("--viewport requires WIDTHxHEIGHT")?;
+                let value = crate::require_option_value(args.next(), "--viewport", "WIDTHxHEIGHT")?;
                 let (w, h) = value
                     .split_once('x')
                     .or_else(|| value.split_once('X'))
