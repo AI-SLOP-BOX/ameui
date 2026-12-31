@@ -1,5 +1,6 @@
 # Build output can appear in nested example crates as well as the root crate.
 target/
+*.egg-info/
 # Generated Python bytecode is never part of the source tree.
 __pycache__/
 *.pyc
