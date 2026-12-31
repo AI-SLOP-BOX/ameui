@@ -153,6 +153,11 @@ pub(crate) struct FileReadCompletion {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct FileReadError {
+    pub(crate) message: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct FileWriteCompletion {
     pub(crate) status: String,
     pub(crate) success: bool,
@@ -160,6 +165,7 @@ pub(crate) struct FileWriteCompletion {
 
 pub(crate) const FILE_DIALOG_COMPLETION_PREFIX: &str = "__ame_file_dialog_completion__";
 pub(crate) const FILE_READ_COMPLETION_PREFIX: &str = "__ame_file_read_completion__";
+pub(crate) const FILE_READ_ERROR_PREFIX: &str = "__ame_file_read_error__";
 pub(crate) const FILE_WRITE_COMPLETION_PREFIX: &str = "__ame_file_write_completion__";
 
 #[derive(Debug, Clone)]
