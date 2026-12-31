@@ -81,19 +81,50 @@ pub(crate) fn compile_headless_with_translations(
     Ok(runtime)
 }
 
+/// Read the value for a value-taking CLI option. A following option token
+/// (anything starting with `--`) is never accepted as a value, so a missing
+/// value cannot silently turn the next flag into a path or numeric argument.
+pub(crate) fn require_option_value(
+    value: Option<String>,
+    flag: &str,
+    expectation: &str,
+) -> Result<String, String> {
+    match value {
+        Some(value) if !value.is_empty() && !value.starts_with("--") => Ok(value),
+        _ => Err(format!("{flag} requires {expectation}")),
+    }
+}
+
+fn create_private_runtime_dir_in(base: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut bytes = [0u8; 16];
+    if getrandom::fill(&mut bytes).is_err() {
+        return None;
+    }
+    let mut token = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(token, "{byte:02x}");
+    }
+    let dir = base.join(format!("amec-xdg-{}-{token}", std::process::id()));
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700);
+    }
+    match builder.create(&dir) {
+        Ok(()) => Some(dir),
+        Err(_) => None,
+    }
+}
+
 fn ensure_xdg_runtime_dir() {
-    if env::var_os("XDG_RUNTIME_DIR").is_none() {
-        let dir = env::temp_dir().join(format!("amec-xdg-{}", std::process::id()));
-        if fs::create_dir_all(&dir).is_ok() {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt as _;
-                let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
-            }
-            // SAFETY: called at process startup before worker threads are spawned.
-            unsafe {
-                env::set_var("XDG_RUNTIME_DIR", &dir);
-            }
+    if env::var_os("XDG_RUNTIME_DIR").is_none()
+        && let Some(dir) = create_private_runtime_dir_in(&env::temp_dir())
+    {
+        // SAFETY: called at process startup before worker threads are spawned.
+        unsafe {
+            env::set_var("XDG_RUNTIME_DIR", &dir);
         }
     }
 }
@@ -500,6 +531,40 @@ mod eq_flag_tests {
                 "--",
                 "--raw=kept",
             ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_runtime_dir_creation_uses_unique_private_directories() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let base =
+            std::env::temp_dir().join(format!("amec_runtime_dir_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let first = super::create_private_runtime_dir_in(&base).unwrap();
+        let second = super::create_private_runtime_dir_in(&base).unwrap();
+        assert_ne!(first, second);
+        for dir in [&first, &second] {
+            let mode = std::fs::symlink_metadata(dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o700);
+            assert!(std::fs::symlink_metadata(dir).unwrap().is_dir());
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn require_option_value_rejects_missing_and_option_like_values() {
+        assert_eq!(
+            super::require_option_value(Some("out.json".into()), "--output", "a path").unwrap(),
+            "out.json"
+        );
+        assert!(super::require_option_value(None, "--output", "a path").is_err());
+        assert!(super::require_option_value(Some(String::new()), "--output", "a path").is_err());
+        assert!(super::require_option_value(Some("--other".into()), "--output", "a path").is_err());
+        assert_eq!(
+            super::require_option_value(Some("-".into()), "--output", "a path").unwrap(),
+            "-"
         );
     }
 

@@ -14,9 +14,7 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
     while let Some(item) = iter.next() {
         match item.as_str() {
             "--out" => {
-                let dir = iter
-                    .next()
-                    .ok_or_else(|| "--out requires a directory path".to_owned())?;
+                let dir = crate::require_option_value(iter.next(), "--out", "a directory path")?;
                 out_dir = Some(dir);
             }
             other if other.ends_with(".ame") && source_path.is_none() => {
@@ -47,9 +45,8 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
     while let Some(item) = iter.next() {
         match item.as_str() {
             "--target" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--target requires rust or bytecode".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--target", "rust or bytecode")?;
                 if value != "rust" && value != "bytecode" {
                     return Err(format!("unknown --target `{value}`; use rust or bytecode"));
                 }
@@ -59,29 +56,26 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
                 target = Some(value);
             }
             "--output" | "-o" => {
-                let path = iter
-                    .next()
-                    .ok_or_else(|| format!("{item} requires an output file path"))?;
+                let path = crate::require_option_value(iter.next(), &item, "an output file path")?;
                 output_path = Some(path);
             }
             "--emit-app" => {
-                let dir = iter
-                    .next()
-                    .ok_or_else(|| "--emit-app requires a directory path".to_owned())?;
+                let dir =
+                    crate::require_option_value(iter.next(), "--emit-app", "a directory path")?;
                 emit_app_dir = Some(dir);
             }
             "--minimal" if !minimal => minimal = true,
             "--platform" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--platform requires native|wasm32".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--platform", "native|wasm32")?;
                 platform = build_profile::parse_platform(&value)?;
             }
             "--manifest" => {
-                manifest_path = Some(
-                    iter.next()
-                        .ok_or_else(|| "--manifest requires a file path".to_owned())?,
-                )
+                manifest_path = Some(crate::require_option_value(
+                    iter.next(),
+                    "--manifest",
+                    "a file path",
+                )?)
             }
             other if other.ends_with(".ame") && source_path.is_none() => {
                 source_path = Some(other.to_owned())
@@ -103,14 +97,16 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
         let profile = build_profile::resolve(minimal, platform);
         let manifest = profile.manifest(&runtime.app_name, &target);
         let text = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
-        fs::write(&path, format!("{text}\n")).map_err(|error| format!("{path}: {error}"))?;
+        atomic_write(std::path::Path::new(&path), format!("{text}\n").as_bytes())
+            .map_err(|error| format!("{path}: {error}"))?;
         eprintln!("wrote build manifest to {path}");
     }
     if bytecode {
         let blob = ame_ui::lang::emit_bytecode_amec(&runtime).map_err(|error| error.to_string())?;
         match output_path {
             Some(path) => {
-                fs::write(&path, &blob).map_err(|error| format!("{path}: {error}"))?;
+                atomic_write(std::path::Path::new(&path), &blob)
+                    .map_err(|error| format!("{path}: {error}"))?;
                 eprintln!("wrote {} bytes to {path}", blob.len());
             }
             None => {
@@ -136,7 +132,8 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
     let code = ame_ui::lang::emit_static_view_rust(&runtime).map_err(|error| error.to_string())?;
     match output_path {
         Some(path) => {
-            fs::write(&path, code).map_err(|error| format!("{path}: {error}"))?;
+            atomic_write(std::path::Path::new(&path), code.as_bytes())
+                .map_err(|error| format!("{path}: {error}"))?;
             eprintln!("wrote {path}");
         }
         None => println!("{code}"),
@@ -153,9 +150,8 @@ pub(super) fn run_codegen(path: String, args: impl Iterator<Item = String>) -> R
     while let Some(item) = iter.next() {
         match item.as_str() {
             "--target" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--target requires typescript or python".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--target", "typescript or python")?;
                 if value != "typescript" && value != "python" {
                     return Err(format!(
                         "unknown codegen target `{value}`; use typescript or python"
@@ -225,9 +221,7 @@ pub(super) fn run_export_assets(
     while let Some(item) = iter.next() {
         match item.as_str() {
             "--output" | "-o" => {
-                let dir = iter
-                    .next()
-                    .ok_or_else(|| "--output requires a directory path".to_owned())?;
+                let dir = crate::require_option_value(iter.next(), &item, "a directory path")?;
                 output_dir = PathBuf::from(dir);
             }
             other if other.ends_with(".ame") && source_path.is_none() => {
@@ -253,7 +247,7 @@ pub(super) fn run_export_assets(
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
         }
-        fs::write(&dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))?;
+        atomic_write(&dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))?;
         println!("Exported {} ({} bytes)", dest.display(), bytes.len());
     }
     println!(
@@ -273,9 +267,7 @@ pub(super) fn run_pack(path: String, args: impl Iterator<Item = String>) -> Resu
     while let Some(item) = iter.next() {
         match item.as_str() {
             "-o" | "--output" => {
-                let path = iter
-                    .next()
-                    .ok_or_else(|| format!("{item} requires an output file path"))?;
+                let path = crate::require_option_value(iter.next(), &item, "an output file path")?;
                 out_path = Some(path);
             }
             other if source_path.is_none() => source_path = Some(other.to_owned()),
@@ -346,6 +338,42 @@ mod tests {
             safe_asset_destination(root, "icons/logo.png").unwrap(),
             PathBuf::from("/tmp/assets/icons/logo.png")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn build_refuses_symlink_output_and_preserves_target() {
+        let dir =
+            std::env::temp_dir().join(format!("amec_build_symlink_output_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("main.ame");
+        fs::write(
+            &source,
+            "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  view { Text(\"ok\") }\n}\n",
+        )
+        .unwrap();
+        let real = dir.join("real.rs");
+        fs::write(&real, b"keep").unwrap();
+        let link = dir.join("out.rs");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let err = run_build(
+            [
+                source.to_str().unwrap().to_owned(),
+                "--target".to_owned(),
+                "rust".to_owned(),
+                "-o".to_owned(),
+                link.to_str().unwrap().to_owned(),
+            ]
+            .into_iter(),
+        )
+        .unwrap_err();
+
+        assert!(err.contains("out.rs"), "{err}");
+        assert_eq!(fs::read(&real).unwrap(), b"keep");
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -232,10 +232,13 @@ fn normalize_arguments(remaining: Vec<String>) -> Vec<String> {
             index += 1;
         } else {
             normalized.push(remaining[index].clone());
-            if let Some(value) = remaining.get(index + 1) {
-                normalized.push(value.clone());
+            match remaining.get(index + 1) {
+                Some(value) if !value.starts_with("--") => {
+                    normalized.push(value.clone());
+                    index += 2;
+                }
+                _ => index += 1,
             }
-            index += 2;
         }
     }
     normalized

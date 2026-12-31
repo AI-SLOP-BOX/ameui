@@ -46,6 +46,7 @@ impl TraceEvent {
     }
 }
 
+#[derive(Debug)]
 struct TraceArgs {
     output: Option<PathBuf>,
     frames: usize,
@@ -67,15 +68,12 @@ fn parse_args(arguments: Vec<String>) -> Result<TraceArgs, String> {
         match item.as_str() {
             "--help" | "-h" => return Err(format!("__HELP__\n{}", usage())),
             "--output" | "-o" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--output requires a file path".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--output", "a file path")?;
                 output = Some(PathBuf::from(value));
             }
             "--frames" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--frames requires a positive integer".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--frames", "a positive integer")?;
                 frames = value
                     .parse::<usize>()
                     .map_err(|error| format!("--frames `{value}`: {error}"))?;
@@ -89,17 +87,13 @@ fn parse_args(arguments: Vec<String>) -> Result<TraceArgs, String> {
                 }
             }
             "--width" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--width requires a pixel value".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--width", "a pixel value")?;
                 width = value
                     .parse::<u32>()
                     .map_err(|error| format!("--width `{value}`: {error}"))?;
             }
             "--height" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--height requires a pixel value".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--height", "a pixel value")?;
                 height = value
                     .parse::<u32>()
                     .map_err(|error| format!("--height `{value}`: {error}"))?;
@@ -175,6 +169,16 @@ mod tests {
 
     fn s(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn parse_args_rejects_flag_value_swallowing() {
+        let err = parse_args(s(&["--output", "--frames"])).unwrap_err();
+        assert!(err.contains("--output requires"), "{err}");
+        let err = parse_args(s(&["-o", "--height"])).unwrap_err();
+        assert!(err.contains("--output requires"), "{err}");
+        let err = parse_args(s(&["--width", "--height"])).unwrap_err();
+        assert!(err.contains("--width requires"), "{err}");
     }
 
     #[test]

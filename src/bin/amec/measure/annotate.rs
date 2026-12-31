@@ -77,15 +77,7 @@ pub(super) fn write_annotated_overlay(
         draw_rect_outline(&mut overlay, geom.bounds, scale, color_for_kind(&node.kind));
         annotated_nodes += 1;
     }
-    if let Some(parent) = output_path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("{}: {error}", parent.display()))?;
-    }
-    overlay
-        .save(output_path)
-        .map_err(|error| format!("{}: {error}", output_path.display()))?;
+    ame_ui::testing::save_snapshot_png(&overlay, output_path)?;
     Ok(serde_json::json!({
         "kind": "annotate_overlay",
         "path": output_path.display().to_string(),

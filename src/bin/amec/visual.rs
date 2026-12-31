@@ -64,9 +64,8 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
         match item.as_str() {
             "--help" | "-h" => return Err(format!("__HELP__\n{}", usage())),
             "--width" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--width requires a positive pixel value".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--width", "a positive pixel value")?;
                 width = Some(
                     value
                         .parse::<u32>()
@@ -74,28 +73,33 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                 );
             }
             "--per-channel" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--per-channel requires a value (0..255)".to_owned())?;
+                let value =
+                    crate::require_option_value(iter.next(), "--per-channel", "a value (0..255)")?;
                 per_channel = value
                     .parse::<u8>()
                     .map_err(|error| format!("--per-channel `{value}`: {error}"))?;
             }
             "--max-changed-pixels" => {
-                let value = iter.next().ok_or_else(|| {
-                    "--max-changed-pixels requires a non-negative integer".to_owned()
-                })?;
+                let value = crate::require_option_value(
+                    iter.next(),
+                    "--max-changed-pixels",
+                    "a non-negative integer",
+                )?;
                 max_changed_pixels = value
                     .parse::<u64>()
                     .map_err(|error| format!("--max-changed-pixels `{value}`: {error}"))?;
             }
             "--ignore-alpha" => ignore_alpha = true,
-            "--case" => case = Some(iter.next().ok_or("--case requires a name".to_owned())?),
-            "--theme" => theme = iter.next().ok_or("--theme requires a name".to_owned())?,
+            "--case" => {
+                case = Some(crate::require_option_value(
+                    iter.next(),
+                    "--case",
+                    "a name",
+                )?)
+            }
+            "--theme" => theme = crate::require_option_value(iter.next(), "--theme", "a name")?,
             "--format" => {
-                let value = iter
-                    .next()
-                    .ok_or("--format requires json|text".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--format", "json|text")?;
                 format = match value.as_str() {
                     "json" => "json",
                     "text" => "text",
@@ -105,34 +109,37 @@ pub(super) fn parse_visual_args(arguments: Vec<String>) -> Result<VisualArgs, St
                 };
             }
             "--mask" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--mask requires `rect:X,Y,W,H` or a selector".to_owned())?;
+                let value = crate::require_option_value(
+                    iter.next(),
+                    "--mask",
+                    "`rect:X,Y,W,H` or a selector",
+                )?;
                 masks.push(value);
             }
             "--ame" => {
-                let value = iter
-                    .next()
-                    .ok_or_else(|| "--ame requires a .ame file path".to_owned())?;
+                let value = crate::require_option_value(iter.next(), "--ame", "a .ame file path")?;
                 ame_path = Some(PathBuf::from(value));
             }
             "--report-html" => {
-                report_html = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--report-html requires a file path".to_owned())?,
-                ));
+                report_html = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--report-html",
+                    "a file path",
+                )?));
             }
             "--output" => {
-                output = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--output requires a file path".to_owned())?,
-                ));
+                output = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--output",
+                    "a file path",
+                )?));
             }
             "--diff-image" => {
-                diff_image = Some(PathBuf::from(
-                    iter.next()
-                        .ok_or("--diff-image requires a file path".to_owned())?,
-                ));
+                diff_image = Some(PathBuf::from(crate::require_option_value(
+                    iter.next(),
+                    "--diff-image",
+                    "a file path",
+                )?));
             }
             other if other.starts_with('-') => {
                 return Err(format!("unexpected visual option `{other}`"));
