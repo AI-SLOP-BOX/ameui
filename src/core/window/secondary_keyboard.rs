@@ -150,9 +150,12 @@ pub(super) fn handle_secondary_keyboard_input<A: App>(
     event: &WindowEvent,
 ) {
     let scale = valid_scale_factor(state.window.scale_factor());
-    let capture_keys = state.ime_composing
-        || app.captures_keyboard_input()
-        || (!state.widgets.focused_text_editable() && app.has_global_shortcuts());
+    let capture_keys = crate::core::window::logical_events::text_input_is_captured(
+        state.ime_composing,
+        app.captures_keyboard_input(),
+        state.widgets.accepts_text_input(),
+        app.has_global_shortcuts(),
+    );
     let Some(physical) = event::translate_with_modifiers(
         event,
         state.pointer_position,

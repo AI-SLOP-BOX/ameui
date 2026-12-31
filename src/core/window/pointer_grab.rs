@@ -256,6 +256,8 @@ impl<A: App> AmeApplication<A> {
         self.widgets.end_curve_drag();
         self.widgets.end_gradient_drag();
         self.widgets.end_rating_drag();
+        self.widgets.cancel_bottom_sheet_drag();
+        self.widgets.cancel_deck_switcher_drag();
         self.widgets.cancel_pointer_drag();
     }
 

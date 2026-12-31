@@ -124,6 +124,17 @@ pub(crate) fn next_ime_composition_state(current: bool, event: &winit::event::Im
     }
 }
 
+pub(crate) fn text_input_is_captured(
+    ime_composing: bool,
+    captures_keyboard: bool,
+    accepts_text_input: bool,
+    has_global_shortcuts: bool,
+) -> bool {
+    ime_composing
+        || captures_keyboard
+        || (!accepts_text_input && has_global_shortcuts)
+}
+
 pub(crate) fn should_submit_enter(
     key: &str,
     pressed: bool,

@@ -231,11 +231,14 @@ impl WindowGraph {
             if !in_owner_scope || in_modal_scope {
                 return false;
             }
-            if let Some(target) = self.nodes.get(&id)
-                && target.is_modal()
-                && target.parent == modal.parent
-                && target.id.0 > modal.id.0
-            {
+            let inside_newer_sibling_modal = self.nodes.values().any(|other| {
+                other.is_modal()
+                    && other.id != modal.id
+                    && other.parent == modal.parent
+                    && other.id.0 > modal.id.0
+                    && self.is_in_subtree(id, other.id)
+            });
+            if inside_newer_sibling_modal {
                 return false;
             }
             true
@@ -532,5 +535,22 @@ mod tests {
         graph.reparent(modal, Some(other_root)).unwrap();
         assert!(!graph.is_blocked(editor));
         assert_eq!(graph.focus(editor), Ok(()));
+    }
+
+    #[test]
+    fn newer_stacked_modal_keeps_its_whole_subtree_focusable() {
+        let mut graph = WindowGraph::new();
+        let root = graph.create(WindowKind::Normal, None).unwrap();
+        let older_modal = graph.create(WindowKind::Modal, Some(root)).unwrap();
+        let newer_modal = graph.create(WindowKind::Modal, Some(root)).unwrap();
+        let child = graph.create(WindowKind::Normal, Some(newer_modal)).unwrap();
+
+        assert!(!graph.is_blocked(newer_modal));
+        assert!(
+            !graph.is_blocked(child),
+            "the older sibling modal must not block the newer modal's subtree"
+        );
+        assert_eq!(graph.focus(child), Ok(()));
+        assert!(graph.is_blocked(older_modal));
     }
 }

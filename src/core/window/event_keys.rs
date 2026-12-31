@@ -196,11 +196,28 @@ impl<A: App> AmeApplication<A> {
         false
     }
 
-    pub(crate) fn dispatch_ame_event_keys(
+    pub(crate) fn type_ahead_selection_from_char(
         &mut self,
-        _event_loop: &ActiveEventLoop,
-        event: &AmeEvent,
-    ) {
+        ch: char,
+        modifiers: KeyModifiers,
+    ) -> bool {
+        if let Some((target, value)) = self.widgets.type_ahead_selection_focus(
+            ch,
+            crate::wasm_time::Instant::now(),
+            modifiers,
+            crate::platform::DesktopPlatform::current(),
+        ) {
+            self.notify_selection_action(target, value);
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn dispatch_ame_event_keys(&mut self, event: &AmeEvent) {
         if self.handle_clipboard_event(event) || self.feed_key_sequences(event) {
             return;
         }
@@ -605,18 +622,8 @@ impl<A: App> AmeApplication<A> {
             {
                 // REQ-526: printable keys drive type-ahead when a selection
                 // group (e.g. a virtual list / grid row) has focus.
-                if let Some(ch) = key.chars().next()
-                    && let Some((target, value)) = self.widgets.type_ahead_selection_focus(
-                        ch,
-                        crate::wasm_time::Instant::now(),
-                        *modifiers,
-                        crate::platform::DesktopPlatform::current(),
-                    )
-                {
-                    self.notify_selection_action(target, value);
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
+                if let Some(ch) = key.chars().next() {
+                    self.type_ahead_selection_from_char(ch, *modifiers);
                 }
             }
             AmeEvent::Key {

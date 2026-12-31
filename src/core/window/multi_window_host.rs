@@ -472,6 +472,7 @@ impl MultiWindowHost {
         if key.trim().is_empty() || key == PRIMARY_WINDOW_KEY {
             return;
         }
+        let config = app.window_config_for(&key);
         if let Some(existing) = self.secondary.get(&key) {
             if let Some((x, y)) = physical_pos {
                 let (x, y) =
@@ -481,7 +482,9 @@ impl MultiWindowHost {
                     .set_outer_position(PhysicalPosition::new(x, y));
             }
             existing.window.set_visible(true);
-            existing.window.focus_window();
+            if should_focus_secondary_on_open(kind, config.nonactivating) {
+                existing.window.focus_window();
+            }
             existing.window.request_redraw();
             return;
         }
@@ -490,7 +493,6 @@ impl MultiWindowHost {
         {
             return;
         }
-        let config = app.window_config_for(&key);
         let mut attrs = crate::platform::winit_adapter::apply_opacity_attributes(
             window_attributes(&config).with_visible(false),
             crate::platform::WindowOpacityConfig {
@@ -638,7 +640,7 @@ impl MultiWindowHost {
             AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
         });
         window.set_visible(true);
-        if kind != WindowKind::Popup {
+        if should_focus_secondary_on_open(kind, config.nonactivating) {
             window.focus_window();
         }
         window.request_redraw();
@@ -734,6 +736,10 @@ impl MultiWindowHost {
         }
         self.publish_snapshot();
     }
+}
+
+fn should_focus_secondary_on_open(kind: WindowKind, nonactivating: bool) -> bool {
+    kind != WindowKind::Popup && !nonactivating
 }
 
 fn command_target_key(command: &WindowCommand) -> Option<&str> {
@@ -1100,6 +1106,15 @@ mod tests {
             crate::cross_window_dnd::WindowId(1),
             "registration ids restart after teardown"
         );
+    }
+
+    #[test]
+    fn nonactivating_and_popup_secondary_windows_do_not_steal_focus() {
+        assert!(should_focus_secondary_on_open(WindowKind::Normal, false));
+        assert!(should_focus_secondary_on_open(WindowKind::Modal, false));
+        assert!(!should_focus_secondary_on_open(WindowKind::Popup, false));
+        assert!(!should_focus_secondary_on_open(WindowKind::Normal, true));
+        assert!(!should_focus_secondary_on_open(WindowKind::Modal, true));
     }
 
     #[test]
