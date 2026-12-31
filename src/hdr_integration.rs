@@ -222,9 +222,9 @@ pub fn composite_frame(
     composite(support, &DEFAULT_MAPPER, base, bloom, spec)
 }
 
-/// All 24 semantic colors of a theme, in declaration order. Handy for hosts
+/// All 25 semantic colors of a theme, in declaration order. Handy for hosts
 /// that need to inspect or upload the whole resolved palette at once.
-pub fn theme_colors(theme: &Theme) -> [Color; 24] {
+pub fn theme_colors(theme: &Theme) -> [Color; 25] {
     [
         theme.background,
         theme.surface,
@@ -250,6 +250,7 @@ pub fn theme_colors(theme: &Theme) -> [Color; 24] {
         theme.input_border,
         theme.selection,
         theme.focus_ring,
+        theme.ime_underline,
     ]
 }
 
@@ -295,9 +296,9 @@ mod tests {
         // The HDR path keeps headroom-scaled linear light in the Color's f32
         // components: at least one channel must exceed SDR white.
         assert!(
-            resolved.accent_text.components[2] > 1.0,
-            "HDR accent_text must be wide-range, got {:?}",
-            resolved.accent_text
+            resolved.text.components[2] > 1.0,
+            "HDR text must be wide-range, got {:?}",
+            resolved.text
         );
         assert!(
             theme_colors(&resolved)
@@ -310,7 +311,7 @@ mod tests {
         let hotter = resolve_palette(CompositeProfile::hdr_dark(16.0));
         assert!(
             hotter.accent.components[2] > resolved.accent.components[2] + EPS
-                && hotter.accent_text.components[2] > resolved.accent_text.components[2] + EPS,
+                && hotter.text.components[2] > resolved.text.components[2] + EPS,
             "higher HDR peak must widen colors further"
         );
 
@@ -437,7 +438,7 @@ mod tests {
         // linear light; feeding that light back through the SDR composite path
         // must still yield a valid, finite SDR color.
         let palette = resolve_palette(CompositeProfile::hdr_dark(8.0));
-        let wide_light = color_to_linear(palette.accent_text);
+        let wide_light = color_to_linear(palette.text);
         assert!(wide_light.r > 1.0 || wide_light.g > 1.0 || wide_light.b > 1.0);
 
         let fallback = composite_frame(
