@@ -13,7 +13,8 @@
       {
         "id": "ame",
         "aliases": ["Ame", "ame"],
-        "extensions": [".ame"]
+        "extensions": [".ame"],
+        "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [

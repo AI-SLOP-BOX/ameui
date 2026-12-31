@@ -7,7 +7,7 @@ starts `amec lsp --stdio` through `vscode-languageclient`.
 
 ```sh
 npm install
-npm run package
+npx @vscode/vsce package
 ```
 
 Set `ame.amecPath` when `amec` is not on `PATH`.
