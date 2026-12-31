@@ -57,6 +57,13 @@
       await init();
       fit();
       window.addEventListener('resize', fit);
+      const disposeHost = () => {
+        if (!window.ameHost) return;
+        window.ameHost.dispose();
+        if (typeof window.ameHost.free === 'function') window.ameHost.free();
+        window.ameHost = null;
+      };
+      window.addEventListener('pagehide', disposeHost);
       canvas.tabIndex = 0;
       const toLogical = (e) => {
         const rect = canvas.getBoundingClientRect();
@@ -65,22 +72,24 @@
       canvas.addEventListener('pointerdown', (e) => {
         if (!window.ameHost) return;
         canvas.focus();
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         const [x, y] = toLogical(e);
-        window.ameHost.pointer(e.button, x, y, true);
+        if (window.ameHost.pointer(e.button, x, y, true)) e.preventDefault();
       });
       canvas.addEventListener('pointerup', (e) => {
         if (!window.ameHost) return;
+        try { canvas.releasePointerCapture(e.pointerId); } catch {}
         const [x, y] = toLogical(e);
-        window.ameHost.pointer(e.button, x, y, false);
+        if (window.ameHost.pointer(e.button, x, y, false)) e.preventDefault();
       });
       canvas.addEventListener('pointermove', (e) => {
         if (!window.ameHost) return;
         const [x, y] = toLogical(e);
-        window.ameHost.pointer_move(x, y);
+        if (window.ameHost.pointer_move(x, y)) e.preventDefault();
       });
       canvas.addEventListener('pointercancel', (e) => {
         if (!window.ameHost) return;
-        const [x, y] = toLogical(e);
+        try { canvas.releasePointerCapture(e.pointerId); } catch {}
         window.ameHost.pointer_cancel();
       });
       canvas.addEventListener('wheel', (e) => {
@@ -90,6 +99,7 @@
         window.ameHost.wheel(e.deltaX * modeScale, e.deltaY * modeScale);
       }, { passive: false });
       canvas.addEventListener('blur', () => window.ameHost?.blur());
+      canvas.addEventListener('focus', () => window.ameHost?.focus());
       canvas.addEventListener('compositionstart', (e) => window.ameHost?.ime_preedit(e.data || '', undefined, undefined));
       canvas.addEventListener('compositionupdate', (e) => window.ameHost?.ime_preedit(e.data || '', undefined, undefined));
       canvas.addEventListener('compositionend', (e) => {
@@ -97,15 +107,42 @@
         window.ameHost.ime_preedit('', undefined, undefined);
         if (e.data) window.ameHost.ime_commit(e.data);
       });
+      canvas.addEventListener('beforeinput', (e) => {
+        if (!window.ameHost || e.isComposing) return;
+        if (e.inputType === 'insertText' && e.data && window.ameHost.text_input(e.data)) {
+          e.preventDefault();
+        }
+      });
+      canvas.addEventListener('copy', (e) => {
+        if (!window.ameHost) return;
+        const text = window.ameHost.clipboard_copy();
+        if (text !== undefined && text !== null) {
+          e.clipboardData.setData('text/plain', text);
+          e.preventDefault();
+        }
+      });
+      canvas.addEventListener('cut', (e) => {
+        if (!window.ameHost) return;
+        const text = window.ameHost.clipboard_cut();
+        if (text !== undefined && text !== null) {
+          e.clipboardData.setData('text/plain', text);
+          e.preventDefault();
+        }
+      });
+      canvas.addEventListener('paste', (e) => {
+        if (!window.ameHost) return;
+        const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+        if (window.ameHost.clipboard_paste(text)) e.preventDefault();
+      });
       canvas.addEventListener('dragover', (e) => e.preventDefault());
       canvas.addEventListener('drop', (e) => e.preventDefault());
       canvas.addEventListener('keydown', (e) => {
         if (!window.ameHost) return;
-        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, true, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+        if (window.ameHost.key_composed(e.key, e.code, !!e.isComposing, true, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey)) e.preventDefault();
       });
       canvas.addEventListener('keyup', (e) => {
         if (!window.ameHost) return;
-        window.ameHost.key_composed(e.key, e.code, !!e.isComposing, false, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey);
+        if (window.ameHost.key_composed(e.key, e.code, !!e.isComposing, false, !!e.repeat, e.shiftKey, e.ctrlKey, e.altKey, e.metaKey)) e.preventDefault();
       });
       let animationHandle = 0;
       function scheduleFrame() {
@@ -120,12 +157,13 @@
         });
       }
       for (const target of [canvas, window]) {
-        for (const name of ['pointerdown','pointerup','pointermove','pointercancel','wheel','keydown','keyup','compositionend','blur','drop']) {
+        for (const name of ['pointerdown','pointerup','pointermove','pointercancel','wheel','keydown','keyup','compositionend','beforeinput','copy','cut','paste','blur','focus','drop']) {
           target.addEventListener(name, () => scheduleFrame(), { passive: true });
         }
       }
       document.getElementById('run').addEventListener('click', async () => {
         try {
+          disposeHost();
           const host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
           window.ameHost = host;
           fit();
@@ -133,6 +171,7 @@
           scheduleFrame();
           status.textContent = `webgpu ${summary}`;
         } catch (e) {
+          disposeHost();
           status.textContent = `error: ${e}`;
         }
       });

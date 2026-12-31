@@ -402,6 +402,8 @@ fn amec_new_android_scaffolds_expected_files() {
     assert!(manifest.contains("android:label=\"E2EDemo\""), "{manifest}");
     let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).expect("rust manifest");
     assert!(cargo.contains("name = \"ame_e2edemo\""), "{cargo}");
+    let source = std::fs::read_to_string(project.join("rust/src/main.ame")).expect("main.ame");
+    assert!(source.contains("app E2EDemo {"), "{source}");
 }
 
 #[test]
@@ -428,6 +430,19 @@ fn amec_new_ios_scaffolds_valid_manifest_and_plist() {
     }
     assert!(plist.contains("dev.ameui.e2eios"), "{plist}");
     assert!(project.join("rust/src/main.ame").is_file());
+    let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).expect("rust manifest");
+    assert!(cargo.contains("name = \"ame-ios-e2eios\""), "{cargo}");
+    assert!(cargo.contains("name = \"ame_ios_e2eios\""), "{cargo}");
+    assert!(
+        !cargo.contains("../../.."),
+        "generated manifest must point at the Ame UI checkout: {cargo}"
+    );
+    let host = std::fs::read_to_string(project.join("rust/src/lib.rs")).expect("host lib.rs");
+    assert!(
+        host.contains("register_host_scene_lifecycle_backend"),
+        "{host}"
+    );
+    assert!(host.contains("program.run()"), "{host}");
 }
 
 #[test]
@@ -457,6 +472,9 @@ fn amec_new_web_scaffolds_static_host_page() {
         "clipboard_paste(",
         "dragover",
         "passive: false",
+        "deltaMode",
+        "free()",
+        "pagehide",
     ] {
         assert!(html.contains(marker), "host page lost `{marker}`");
     }

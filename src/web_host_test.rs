@@ -144,6 +144,79 @@ mod host_page_tests {
         );
     }
 
+    /// The host page and starter must keep the full browser input surface
+    /// wired (text insertion, clipboard, pointer capture, focus, teardown), and
+    /// `resize` / teardown must not regress to the CSS-pinning or leaked-GPU
+    /// paths found in the mobile/web host audit.
+    #[test]
+    fn web_host_input_and_lifecycle_are_wired() {
+        let page = include_str!("../web/index.html");
+        for marker in [
+            "beforeinput",
+            "clipboard_copy()",
+            "clipboard_cut()",
+            "clipboard_paste(",
+            "setPointerCapture(",
+            "ameHost?.focus()",
+            "pagehide",
+            "disposeHost()",
+            "key_composed(",
+        ] {
+            assert!(page.contains(marker), "web/index.html lost `{marker}`");
+        }
+
+        let starter = include_str!("../examples/web_starter/web/index.html");
+        for marker in ["deltaMode", "pagehide", "free()"] {
+            assert!(starter.contains(marker), "web starter lost `{marker}`");
+        }
+        let comp_start = starter
+            .find("compositionend")
+            .expect("starter must handle compositionend");
+        let comp_body = &starter[comp_start..];
+        let clear = comp_body
+            .find("ime_preedit('', undefined, undefined)")
+            .expect("compositionend must clear the preedit before committing");
+        let commit = comp_body
+            .find("ime_commit(")
+            .expect("compositionend must commit the composition");
+        assert!(clear < commit, "preedit must be cleared before ime_commit");
+
+        let runner = include_str!("wasm_runner.rs");
+        for marker in [
+            "resize_should_write_css_style(",
+            "self.renderer.edit_key(",
+            "self.renderer.move_focus(",
+            "AmeEvent::CheckboxChanged",
+            "ActionKind::CheckboxChange",
+            "self.gpu = None;",
+        ] {
+            assert!(runner.contains(marker), "WebHost lost `{marker}`");
+        }
+        let commit_start = runner
+            .find("pub fn ime_commit(")
+            .expect("ime_commit must exist");
+        let commit_body = &runner[commit_start..];
+        let commit_end = commit_body
+            .find("\n    }")
+            .map(|index| &commit_body[..index])
+            .unwrap_or(commit_body);
+        assert!(
+            commit_end.contains("self.renderer.cancel_preedit()"),
+            "ime_commit must discard transient preedit before inserting composition data"
+        );
+        assert!(
+            !commit_end.contains("commit_preedit("),
+            "ime_commit must not commit a stale preedit snapshot"
+        );
+
+        let dispose_start = runner.find("pub fn dispose(").expect("dispose must exist");
+        let dispose_body = &runner[dispose_start..];
+        assert!(
+            dispose_body.contains("self.gpu = None;"),
+            "dispose must release retained WebGPU state"
+        );
+    }
+
     #[test]
     fn web_starter_only_calls_exported_web_host_methods() {
         let starter = include_str!("../examples/web_starter/web/index.html");
