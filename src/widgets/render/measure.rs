@@ -1,6 +1,23 @@
 use super::*;
 use unicode_segmentation::UnicodeSegmentation;
 
+fn measurement_config_key(
+    weight: TextWeight,
+    line_height: Option<f32>,
+    wrap_width: Option<f32>,
+) -> u128 {
+    let mut key = weight as u128;
+    if let Some(line_height) = line_height {
+        key |= 1u128 << 8;
+        key |= u128::from(line_height.to_bits()) << 9;
+    }
+    if let Some(width) = wrap_width {
+        key |= 1u128 << 41;
+        key |= u128::from(width.to_bits()) << 42;
+    }
+    key
+}
+
 impl WidgetRenderer {
     /// Measures the actual single-line painted width produced by `cosmic_text`
     /// with the same metrics and tracking as `draw_text`.
@@ -352,10 +369,9 @@ impl WidgetRenderer {
         weight: TextWeight,
         line_height: Option<f32>,
     ) -> (f32, f32) {
-        let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
-        let font_size_key = font_size.round() as u32;
-        let flags_key = (lh_key << 4) | (weight as u32 & 0xF);
-        let lookup: (&str, u32, u32) = (text, font_size_key, flags_key);
+        let font_size_key = font_size.to_bits();
+        let flags_key = measurement_config_key(weight, line_height, None);
+        let lookup: (&str, u32, u128) = (text, font_size_key, flags_key);
         if let Some(size) = self.text_measurements.get(&lookup as &dyn MeasureKeyLookup) {
             return *size;
         }
@@ -483,12 +499,9 @@ impl WidgetRenderer {
         if intrinsic_width <= width {
             return (width, intrinsic_height);
         }
-        let lh_key = line_height.map_or(0u32, |lh| lh.round().max(1.0) as u32);
-        let width_key = (f64::from(width).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
-        let width_key =
-            width_key.saturating_mul(4).saturating_add(weight as u32) ^ (lh_key.rotate_left(16));
-        let font_size_key = font_size.round() as u32;
-        let lookup: (&str, u32, u32) = (text, font_size_key, width_key);
+        let width_key = measurement_config_key(weight, line_height, Some(width));
+        let font_size_key = font_size.to_bits();
+        let lookup: (&str, u32, u128) = (text, font_size_key, width_key);
         if let Some(size) = self.text_measurements.get(&lookup as &dyn MeasureKeyLookup) {
             return *size;
         }
@@ -532,5 +545,40 @@ impl WidgetRenderer {
             measured,
         );
         measured
+    }
+}
+
+#[cfg(test)]
+mod measurement_cache_regression_tests {
+    use super::*;
+
+    #[test]
+    fn line_height_measurement_does_not_collide_with_wrapped_measurement() {
+        let mut renderer = WidgetRenderer::new();
+        let text = "hello wrapped measurement";
+        let _ = renderer.measure_text_weighted_with_line_height(text, 14.0, TextWeight::Regular, Some(1.0));
+        let (width, _) = renderer.measure_text_wrapped_weighted_with_line_height(
+            text,
+            14.0,
+            4.0,
+            TextWeight::Regular,
+            None,
+        );
+        assert!(
+            width <= 4.0001,
+            "wrapped measurement reused an unrelated line-height cache entry: width={width}"
+        );
+    }
+
+    #[test]
+    fn fractional_font_sizes_do_not_share_measurement_cache_entries() {
+        let mut renderer = WidgetRenderer::new();
+        let small = renderer.measure_text_weighted("i", 12.25, TextWeight::Regular);
+        let large = renderer.measure_text_weighted("i", 12.75, TextWeight::Regular);
+        assert_ne!(
+            small.0.to_bits(),
+            large.0.to_bits(),
+            "12.25px and 12.75px text must not share a rounded font-size cache key"
+        );
     }
 }
