@@ -31,6 +31,8 @@ import java.util.UUID
  */
 object AmeShareIntent {
     const val MAX_SHARED_FILE_BYTES = 16 * 1024 * 1024
+    const val MAX_SHARED_FILES = 32
+    const val MAX_TOTAL_SHARED_BYTES = 64 * 1024 * 1024
 
     fun handle(activity: Activity) {
         val intent = activity.intent ?: return
@@ -43,7 +45,12 @@ object AmeShareIntent {
                     @Suppress("DEPRECATION")
                     intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM) ?: emptyList()
                 }
-                for (uri in uris) copyAndPush(activity, uri, intent.type)
+                var total = 0L
+                for (uri in uris.take(MAX_SHARED_FILES)) {
+                    val copied = copyAndPush(activity, uri, intent.type, MAX_TOTAL_SHARED_BYTES - total) ?: continue
+                    total += copied
+                    if (total >= MAX_TOTAL_SHARED_BYTES) break
+                }
             }
         }
     }
@@ -58,30 +65,37 @@ object AmeShareIntent {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
-        if (uri != null) copyAndPush(activity, uri, intent.type)
+        if (uri != null) copyAndPush(activity, uri, intent.type, MAX_SHARED_FILE_BYTES)
     }
 
-    private fun copyAndPush(activity: Activity, uri: Uri, mimeType: String?) {
-        val input = activity.contentResolver.openInputStream(uri) ?: return
+    private fun copyAndPush(activity: Activity, uri: Uri, mimeType: String?, available: Long): Long? {
+        if (available <= 0) return null
         val dir = File(activity.filesDir, "shared").apply { mkdirs() }
         val target = File(dir, UUID.randomUUID().toString())
+        val limit = minOf(MAX_SHARED_FILE_BYTES.toLong(), available)
         var copied = 0L
-        input.use { stream ->
-            target.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = stream.read(buffer)
-                    if (read < 0) break
-                    copied += read
-                    if (copied > MAX_SHARED_FILE_BYTES) {
-                        target.delete()
-                        return
+        try {
+            val input = activity.contentResolver.openInputStream(uri) ?: return null
+            input.use { stream ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        copied += read
+                        if (copied > limit) {
+                            throw java.io.IOException("shared file exceeds size limit")
+                        }
+                        output.write(buffer, 0, read)
                     }
-                    output.write(buffer, 0, read)
                 }
             }
+        } catch (_: Throwable) {
+            target.delete()
+            return null
         }
         nativePushFile(target.absolutePath, mimeType ?: "application/octet-stream")
+        return copied
     }
 
     private fun displayName(activity: Activity, uri: Uri): String? =

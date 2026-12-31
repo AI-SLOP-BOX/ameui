@@ -17,7 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.credentials.CreatePublicKeyCredentialRequest
 import androidx.credentials.CreatePublicKeyCredentialResponse
-import androidx.credentials.CreateCredentialCancellationException
+import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
@@ -162,12 +162,18 @@ class AmePasskeys(private val context: Context) {
 }
 
 private fun ByteArray.toBase64Url(): String =
-    java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(this)
+    android.util.Base64.encodeToString(
+        this,
+        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+    )
 
 private fun credentialIdFromJson(json: String): ByteArray {
     return try {
         val id = JSONObject(json).optString("id", "")
-        if (id.isEmpty()) ByteArray(0) else java.util.Base64.getUrlDecoder().decode(id)
+        if (id.isEmpty()) ByteArray(0) else android.util.Base64.decode(
+            id,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+        )
     } catch (_: Throwable) {
         ByteArray(0)
     }
