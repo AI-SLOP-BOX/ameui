@@ -187,8 +187,16 @@ fn applications_dir() -> Result<std::path::PathBuf, String> {
 
 fn linux_write_desktop(desktop_id: &str, content: &str) -> Result<(), String> {
     let dir = applications_dir()?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create applications dir: {e}"))?;
-    std::fs::write(dir.join(desktop_id), content)
+    write_desktop_entry(&dir, desktop_id, content)
+}
+
+fn write_desktop_entry(
+    dir: &std::path::Path,
+    desktop_id: &str,
+    content: &str,
+) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create applications dir: {e}"))?;
+    crate::atomic_file::write_file_atomic(&dir.join(desktop_id), content.as_bytes())
         .map_err(|e| format!("cannot write desktop entry: {e}"))
 }
 
@@ -534,5 +542,39 @@ mod tests {
                 .register_scheme("ame", "app")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn desktop_entries_are_replaced_atomically() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-file-association-atomic-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        write_desktop_entry(&dir, "ame.desktop", "[Desktop Entry]\n").unwrap();
+        write_desktop_entry(&dir, "ame.desktop", "[Desktop Entry]\nName=Ame\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("ame.desktop")).unwrap(),
+            "[Desktop Entry]\nName=Ame\n"
+        );
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries.len(), 1, "atomic write must not leave temp files");
+
+        #[cfg(unix)]
+        {
+            let real = dir.join("real.desktop");
+            std::fs::write(&real, "keep").unwrap();
+            let link = dir.join("link.desktop");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            assert!(write_desktop_entry(&dir, "link.desktop", "replace").is_err());
+            assert_eq!(std::fs::read_to_string(&real).unwrap(), "keep");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
