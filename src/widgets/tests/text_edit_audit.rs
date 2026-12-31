@@ -206,7 +206,7 @@ fn repro_2586_borderless_autofocus() {
     let context = StateContext::default();
     let mut states = context.view_state_store();
     let theme = Theme::light();
-    let viewport = Viewport { width: 320.0, height: 120.0 };
+    let viewport = Viewport { width: 320, height: 120 };
     let mut renderer = WidgetRenderer::new();
     let mut s1 = vello::Scene::new();
     renderer.draw(&mut s1, &tree, viewport, &mut states, &theme, 1.0).expect("draw1");
