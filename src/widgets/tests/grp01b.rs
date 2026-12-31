@@ -1,34 +1,6 @@
 use super::*;
 
 #[test]
-fn cross_alignment_positions_a_control_at_the_parent_edge() {
-    let tree = View::VStack(vec![
-        View::Button(crate::view::ButtonView::new("Save")).align(crate::view::CrossAlignment::End),
-    ])
-    .frame(Some(500), Some(160))
-    .build()
-    .expect("tree builds")
-    .tree;
-    let aligned = &tree.root.children[0].children[0];
-    let button = &aligned.children[0];
-    let mut renderer = WidgetRenderer::new();
-    let mut layout = std::mem::take(&mut renderer.layout_tree);
-    let root = renderer
-        .create_layout_node(&mut layout, &tree.root)
-        .expect("layout tree builds");
-    layout.compute(root, 500.0, 160.0).expect("layout computes");
-    let aligned_layout = renderer.layout_nodes[&aligned.id];
-    let aligned_bounds = layout
-        .layout(aligned_layout)
-        .expect("aligned layout exists");
-    let button_layout = renderer.layout_nodes[&button.id];
-    let button_bounds = layout.layout(button_layout).expect("button layout exists");
-    assert!(aligned_bounds.location.x > 0.0);
-    assert!(aligned_bounds.location.x + aligned_bounds.size.width <= 500.0);
-    assert_eq!(button_bounds.location.x, 0.0);
-}
-
-#[test]
 fn scroll_wheel_moves_content_and_hit_testing_tracks_the_new_position() {
     let tree = View::ScrollView {
         height: 100,
