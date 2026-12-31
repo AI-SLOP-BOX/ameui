@@ -118,6 +118,285 @@ impl SecureStore for NoopSecureStore {
     }
 }
 
+/// Default Keychain service identifier for [`KeychainSecureStore`].
+pub const DEFAULT_KEYCHAIN_SERVICE: &str = "ameui.secure-store";
+
+fn validate_keychain_service(service: &str) -> Result<(), String> {
+    if service.is_empty() || service.len() > MAX_SECURE_STORE_KEY_BYTES {
+        return Err("secure store service identifier is invalid".to_string());
+    }
+    if service.chars().any(char::is_control) {
+        return Err("secure store service identifier is invalid".to_string());
+    }
+    Ok(())
+}
+
+/// Native secure credential store.
+///
+/// On iOS this stores generic password items in the Keychain scoped by
+/// `service` (`kSecAttrService`) and the validated key (`kSecAttrAccount`),
+/// using `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. Other targets
+/// report that the store is not connected.
+#[derive(Clone, Copy, Debug)]
+pub struct KeychainSecureStore {
+    service: &'static str,
+}
+
+impl Default for KeychainSecureStore {
+    fn default() -> Self {
+        Self::new(DEFAULT_KEYCHAIN_SERVICE)
+    }
+}
+
+impl KeychainSecureStore {
+    /// Creates a Keychain store scoped to `service`.
+    #[must_use]
+    pub const fn new(service: &'static str) -> Self {
+        Self { service }
+    }
+
+    /// Returns the Keychain service identifier used by this store.
+    #[must_use]
+    pub const fn service(&self) -> &'static str {
+        self.service
+    }
+}
+
+impl SecureStore for KeychainSecureStore {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        validate_secure_store_key(key)?;
+        validate_keychain_service(self.service)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_keychain::get(self.service, key)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            Err("secure_store is not connected on this platform".to_string())
+        }
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        validate_secure_store_key(key)?;
+        validate_secure_store_value(value)?;
+        validate_keychain_service(self.service)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_keychain::set(self.service, key, value)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let _ = value;
+            Err("secure_store is not connected on this platform".to_string())
+        }
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        validate_secure_store_key(key)?;
+        validate_keychain_service(self.service)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_keychain::delete(self.service, key)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            Err("secure_store is not connected on this platform".to_string())
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+static KEYCHAIN_STORE: KeychainSecureStore = KeychainSecureStore::new(DEFAULT_KEYCHAIN_SERVICE);
+
+/// Returns the default secure store backend for the current target.
+#[must_use]
+pub fn default_secure_store_backend() -> &'static (dyn SecureStore + Sync) {
+    #[cfg(target_os = "ios")]
+    {
+        &KEYCHAIN_STORE
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        &NoopSecureStore
+    }
+}
+
+#[cfg(target_os = "ios")]
+mod ios_keychain {
+    use core_foundation::base::{CFType, TCFType};
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::data::CFData;
+    use core_foundation::dictionary::CFDictionary;
+    use core_foundation::string::CFString;
+    use core_foundation_sys::base::{CFRelease, CFTypeRef};
+    use core_foundation_sys::data::CFDataRef;
+    use core_foundation_sys::dictionary::CFDictionaryRef;
+    use core_foundation_sys::string::CFStringRef;
+
+    const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+    const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
+
+    #[link(name = "Security", kind = "framework")]
+    unsafe extern "C" {
+        static kSecClass: CFStringRef;
+        static kSecClassGenericPassword: CFStringRef;
+        static kSecAttrService: CFStringRef;
+        static kSecAttrAccount: CFStringRef;
+        static kSecAttrAccessible: CFStringRef;
+        static kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFStringRef;
+        static kSecValueData: CFStringRef;
+        static kSecReturnData: CFStringRef;
+        static kSecMatchLimit: CFStringRef;
+        static kSecMatchLimitOne: CFStringRef;
+        fn SecItemCopyMatching(query: CFTypeRef, result: *mut CFTypeRef) -> i32;
+        fn SecItemAdd(attributes: CFTypeRef, result: *mut CFTypeRef) -> i32;
+        fn SecItemUpdate(query: CFTypeRef, attributes: CFDictionaryRef) -> i32;
+        fn SecItemDelete(query: CFTypeRef) -> i32;
+    }
+
+    fn wipe(bytes: &mut [u8]) {
+        for byte in bytes.iter_mut() {
+            // SAFETY: `byte` is a valid, uniquely borrowed byte.
+            unsafe {
+                std::ptr::write_volatile(byte, 0);
+            }
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn security_string(reference: CFStringRef) -> CFString {
+        // SAFETY: Security framework constants are static, immortal CFStrings.
+        unsafe { CFString::wrap_under_get_rule(reference) }
+    }
+
+    fn key_type() -> CFType {
+        security_string(unsafe { kSecClass }).into_CFType()
+    }
+
+    fn base_pairs(service: &str, key: &str) -> Vec<(CFType, CFType)> {
+        vec![
+            (
+                key_type(),
+                security_string(unsafe { kSecClassGenericPassword }).into_CFType(),
+            ),
+            (
+                security_string(unsafe { kSecAttrService }).into_CFType(),
+                CFString::new(service).into_CFType(),
+            ),
+            (
+                security_string(unsafe { kSecAttrAccount }).into_CFType(),
+                CFString::new(key).into_CFType(),
+            ),
+        ]
+    }
+
+    fn value_pairs(value: &str) -> Vec<(CFType, CFType)> {
+        let mut scratch = value.as_bytes().to_vec();
+        let data = CFData::from_buffer(&scratch);
+        wipe(&mut scratch);
+        vec![
+            (
+                security_string(unsafe { kSecValueData }).into_CFType(),
+                data.into_CFType(),
+            ),
+            (
+                security_string(unsafe { kSecAttrAccessible }).into_CFType(),
+                security_string(unsafe { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly })
+                    .into_CFType(),
+            ),
+        ]
+    }
+
+    pub(super) fn get(service: &str, key: &str) -> Result<Option<String>, String> {
+        let mut pairs = base_pairs(service, key);
+        pairs.push((
+            security_string(unsafe { kSecReturnData }).into_CFType(),
+            CFBoolean::true_value().into_CFType(),
+        ));
+        pairs.push((
+            security_string(unsafe { kSecMatchLimit }).into_CFType(),
+            security_string(unsafe { kSecMatchLimitOne }).into_CFType(),
+        ));
+        let query = CFDictionary::from_CFType_pairs(&pairs);
+        let mut result: CFTypeRef = std::ptr::null();
+        // SAFETY: `query` is a valid CFDictionary and `result` is a valid out pointer.
+        let status = unsafe { SecItemCopyMatching(query.as_CFTypeRef(), &mut result) };
+        if status == ERR_SEC_ITEM_NOT_FOUND {
+            return Ok(None);
+        }
+        if status != 0 {
+            if !result.is_null() {
+                // SAFETY: non-null result was retained by the Security framework.
+                unsafe { CFRelease(result) };
+            }
+            return Err("keychain read failed".to_string());
+        }
+        if result.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: on success `result` is a +1 CFData reference owned by us.
+        let data = unsafe { CFData::wrap_under_create_rule(result as CFDataRef) };
+        let mut scratch = data.bytes().to_vec();
+        let value = std::str::from_utf8(&scratch)
+            .map(str::to_owned)
+            .map_err(|_| "stored secure value is not valid UTF-8".to_string());
+        wipe(&mut scratch);
+        value.map(Some)
+    }
+
+    pub(super) fn set(service: &str, key: &str, value: &str) -> Result<(), String> {
+        let mut pairs = base_pairs(service, key);
+        pairs.extend(value_pairs(value));
+        let query = CFDictionary::from_CFType_pairs(&base_pairs(service, key));
+        let attributes = CFDictionary::from_CFType_pairs(&value_pairs(value));
+        // SAFETY: both dictionaries are valid CFDictionary values.
+        let status = unsafe {
+            SecItemUpdate(
+                query.as_CFTypeRef(),
+                attributes.as_CFTypeRef() as CFDictionaryRef,
+            )
+        };
+        match status {
+            0 => Ok(()),
+            ERR_SEC_ITEM_NOT_FOUND => {
+                let add = CFDictionary::from_CFType_pairs(&pairs);
+                // SAFETY: `add` is a valid item attribute dictionary.
+                let status = unsafe { SecItemAdd(add.as_CFTypeRef(), std::ptr::null_mut()) };
+                if status == 0 {
+                    Ok(())
+                } else {
+                    Err("keychain set failed".to_string())
+                }
+            }
+            ERR_SEC_DUPLICATE_ITEM => {
+                // A concurrent writer added the item between update and add.
+                let status = unsafe {
+                    SecItemUpdate(
+                        query.as_CFTypeRef(),
+                        attributes.as_CFTypeRef() as CFDictionaryRef,
+                    )
+                };
+                if status == 0 {
+                    Ok(())
+                } else {
+                    Err("keychain set failed".to_string())
+                }
+            }
+            _ => Err("keychain set failed".to_string()),
+        }
+    }
+
+    pub(super) fn delete(service: &str, key: &str) -> Result<(), String> {
+        let query = CFDictionary::from_CFType_pairs(&base_pairs(service, key));
+        // SAFETY: `query` is a valid CFDictionary value.
+        let status = unsafe { SecItemDelete(query.as_CFTypeRef()) };
+        match status {
+            0 | ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+            _ => Err("keychain delete failed".to_string()),
+        }
+    }
+}
+
 /// Validates that a secure store key is a non-empty identifier without
 /// surrounding whitespace, embedded whitespace, or control characters.
 pub fn validate_secure_store_key(key: &str) -> Result<(), String> {
@@ -317,5 +596,32 @@ mod tests {
         assert!(!err.contains('\n'));
         let err = secure_store_get_with("token", &FailingStore).unwrap_err();
         assert!(!err.contains('\n'));
+    }
+
+    #[test]
+    fn keychain_store_validates_inputs_before_touching_the_backend() {
+        let store = KeychainSecureStore::default();
+        assert_eq!(store.service(), DEFAULT_KEYCHAIN_SERVICE);
+        assert!(store.get(" bad").is_err());
+        assert!(store.set("token", "").is_err());
+        assert!(store.set("token", "bad\0value").is_err());
+        assert!(store.delete("").is_err());
+        assert!(KeychainSecureStore::new("").get("token").is_err());
+        assert!(
+            KeychainSecureStore::new("bad\nservice")
+                .set("token", "v")
+                .is_err()
+        );
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    #[test]
+    fn keychain_store_reports_unsupported_platform_without_leaking_values() {
+        let store = KeychainSecureStore::default();
+        let err = secure_store_set_with("token", "top-secret", &store).unwrap_err();
+        assert!(!err.contains("top-secret"));
+        assert!(secure_store_get_with("token", &store).is_err());
+        assert!(secure_store_delete_with("token", &store).is_err());
+        assert!(default_secure_store_backend().get("token").is_err());
     }
 }
