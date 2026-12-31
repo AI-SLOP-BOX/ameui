@@ -126,6 +126,10 @@ pub fn paint_gpu_effect_with_gpu(
         || bounds.height() <= 0.0
         || !bounds.width().is_finite()
         || !bounds.height().is_finite()
+        || !bounds.x0.is_finite()
+        || !bounds.y0.is_finite()
+        || bounds.x0 + bounds.width() <= bounds.x0
+        || bounds.y0 + bounds.height() <= bounds.y0
     {
         return;
     }
@@ -374,6 +378,22 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let c = raster_shader(&tinted_node, 32, 32);
         assert!(visible(&a) > visible(&b), "amplitude must move coverage");
         assert_ne!(a, c, "tint uniform must change raster bytes");
+    }
+
+    #[test]
+    fn non_finite_origin_bounds_are_a_no_op() {
+        let kind =
+            GpuEffectKind::from_sdf_expr(&SdfExpr::shape(sdf::SdfShape::circle(0.0, 0.0, 0.6)));
+        let mut scene = Scene::new();
+        paint_gpu_effect(&mut scene, &kind, Rect::new(f64::NAN, 0.0, 32.0, 32.0));
+        paint_gpu_effect(&mut scene, &kind, Rect::new(0.0, f64::INFINITY, 32.0, 32.0));
+        assert!(
+            scene.encoding().resources.patches.is_empty(),
+            "non-finite origins must not emit draw operations"
+        );
+        let mut valid = Scene::new();
+        paint_gpu_effect(&mut valid, &kind, Rect::new(0.0, 0.0, 32.0, 32.0));
+        assert!(!valid.encoding().resources.patches.is_empty());
     }
 
     #[test]

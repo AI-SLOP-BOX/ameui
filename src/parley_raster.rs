@@ -152,6 +152,11 @@ pub(crate) fn rasterize_glyph_run<F>(
         return;
     };
     let font_size = run.font_size();
+    if !font_size.is_finite() || font_size <= 0.0 {
+        return;
+    }
+    let scroll_x = if scroll_x.is_finite() { scroll_x } else { 0.0 };
+    let scroll_y = if scroll_y.is_finite() { scroll_y } else { 0.0 };
     let synthesis = run.synthesis();
     let normalized_coords = run.normalized_coords();
     let [brush_r, brush_g, brush_b, brush_a] = glyph_run.style().brush;
@@ -179,6 +184,9 @@ pub(crate) fn rasterize_glyph_run<F>(
     for glyph in glyph_run.positioned_glyphs() {
         let gx = glyph.x - scroll_x;
         let gy = glyph.y - scroll_y;
+        if !gx.is_finite() || !gy.is_finite() {
+            continue;
+        }
         let floor_x = gx.floor();
         let floor_y = gy.floor();
         let sub_x = gx - floor_x;
@@ -204,24 +212,37 @@ pub(crate) fn rasterize_glyph_run<F>(
         if w <= 0 || h <= 0 {
             continue;
         }
-        let origin_x = floor_x as i32 + image.placement.left;
-        let origin_y = floor_y as i32 - image.placement.top;
+        let Some((origin_x, origin_y)) =
+            glyph_origin(floor_x, floor_y, image.placement.left, image.placement.top)
+        else {
+            continue;
+        };
+        let pixels = (w as usize).saturating_mul(h as usize);
+        let channel_count = match image.content {
+            Content::Mask => 1usize,
+            Content::Color => 4usize,
+            Content::SubpixelMask => 3usize,
+        };
+        if image.data.len() < pixels.saturating_mul(channel_count) {
+            continue;
+        }
+        let emit_at = |emit: &mut F, col: i32, row: i32, rgba: [u8; 4]| {
+            if let (Some(px), Some(py)) = (origin_x.checked_add(col), origin_y.checked_add(row)) {
+                emit(px, py, rgba);
+            }
+        };
 
         match image.content {
             Content::Mask => {
                 for row in 0..h {
                     for col in 0..w {
-                        let mask_a = image.data[(row * w + col) as usize];
+                        let mask_a = image.data[row as usize * w as usize + col as usize];
                         if mask_a == 0 {
                             continue;
                         }
                         let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
                         if a > 0 {
-                            emit(
-                                origin_x + col,
-                                origin_y + row,
-                                [brush_r, brush_g, brush_b, a],
-                            );
+                            emit_at(&mut emit, col, row, [brush_r, brush_g, brush_b, a]);
                         }
                     }
                 }
@@ -229,7 +250,7 @@ pub(crate) fn rasterize_glyph_run<F>(
             Content::Color => {
                 for row in 0..h {
                     for col in 0..w {
-                        let idx = ((row * w + col) as usize) * 4;
+                        let idx = (row as usize * w as usize + col as usize) * 4;
                         let r = image.data[idx];
                         let g = image.data[idx + 1];
                         let b = image.data[idx + 2];
@@ -237,7 +258,7 @@ pub(crate) fn rasterize_glyph_run<F>(
                         if a > 0 {
                             let scaled_a = ((u16::from(brush_a) * u16::from(a) + 127) / 255) as u8;
                             if scaled_a > 0 {
-                                emit(origin_x + col, origin_y + row, [r, g, b, scaled_a]);
+                                emit_at(&mut emit, col, row, [r, g, b, scaled_a]);
                             }
                         }
                     }
@@ -246,7 +267,7 @@ pub(crate) fn rasterize_glyph_run<F>(
             Content::SubpixelMask => {
                 for row in 0..h {
                     for col in 0..w {
-                        let idx = ((row * w + col) as usize) * 3;
+                        let idx = (row as usize * w as usize + col as usize) * 3;
                         let mask_a = ((u16::from(image.data[idx])
                             + u16::from(image.data[idx + 1])
                             + u16::from(image.data[idx + 2]))
@@ -256,17 +277,25 @@ pub(crate) fn rasterize_glyph_run<F>(
                         }
                         let a = ((u16::from(brush_a) * u16::from(mask_a) + 127) / 255) as u8;
                         if a > 0 {
-                            emit(
-                                origin_x + col,
-                                origin_y + row,
-                                [brush_r, brush_g, brush_b, a],
-                            );
+                            emit_at(&mut emit, col, row, [brush_r, brush_g, brush_b, a]);
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// Converts a glyph's floor-snapped origin and swash placement offsets into
+/// absolute pixel coordinates, failing closed when the inputs are non-finite
+/// or would overflow `i32`.
+fn glyph_origin(floor_x: f32, floor_y: f32, left: i32, top: i32) -> Option<(i32, i32)> {
+    if !floor_x.is_finite() || !floor_y.is_finite() {
+        return None;
+    }
+    let origin_x = (floor_x as i32).checked_add(left)?;
+    let origin_y = (floor_y as i32).checked_sub(top)?;
+    Some((origin_x, origin_y))
 }
 
 /// Iterates every inked pixel of `layout` in layout coordinates shifted by
@@ -315,14 +344,33 @@ pub(crate) fn rasterize_layout_rgba(
         scroll_y,
         max_lines,
         |px, py, [r, g, b, a]| {
-            if px < 0 || py < 0 || px >= width as i32 || py >= height as i32 {
+            if px < 0 || py < 0 {
                 return;
             }
-            let offset = (py as usize * width as usize + px as usize) * 4;
+            let px = px as usize;
+            let py = py as usize;
+            if px >= width as usize || py >= height as usize {
+                return;
+            }
+            let offset = (py * width as usize + px) * 4;
             if a >= pixels[offset + 3] {
                 pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
             }
         },
     );
     Some(pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::glyph_origin;
+
+    #[test]
+    fn glyph_origin_rejects_non_finite_and_overflowing_positions() {
+        assert_eq!(glyph_origin(10.0, 20.0, -2, 5), Some((8, 15)));
+        assert_eq!(glyph_origin(f32::NAN, 0.0, 0, 0), None);
+        assert_eq!(glyph_origin(0.0, f32::INFINITY, 0, 0), None);
+        assert_eq!(glyph_origin(i32::MAX as f32, 0.0, 1, 0), None);
+        assert_eq!(glyph_origin(0.0, i32::MIN as f32, 0, 1), None);
+    }
 }
