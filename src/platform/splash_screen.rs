@@ -1,4 +1,9 @@
 //! Mobile startup splash screen hold/hide contract (`SplashScreen` / `LaunchScreen`) (#868).
+//!
+//! Reference adapters: `kotlin/android/AmeSplashScreen.kt` (installs
+//! `installSplashScreen()` before `super.onCreate()` and drives
+//! `setKeepOnScreenCondition { isHeld }`) and
+//! `swift/Mobile/AmeSplashScreen.swift` (fades out the launch overlay once).
 
 /// Host backend contract for keeping the native splash screen visible until first ready frame.
 pub trait SplashScreenBackend: Send + Sync {
@@ -114,6 +119,13 @@ impl SplashScreenTracker {
         self.held = false;
         true
     }
+
+    /// Unconditionally hides the splash screen so an app can never remain
+    /// stuck when `hold` was skipped or the tracker was out of sync.
+    pub fn release(&mut self, backend: &dyn SplashScreenBackend) {
+        backend.hide();
+        self.held = false;
+    }
 }
 
 #[cfg(test)]
@@ -164,5 +176,30 @@ mod tests {
         assert!(tracker.hide(&backend));
         assert!(!tracker.is_held());
         assert_eq!(backend.calls.load(Ordering::SeqCst), 2);
+    }
+}
+
+#[cfg(test)]
+mod release_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingSplash(AtomicUsize);
+    impl SplashScreenBackend for CountingSplash {
+        fn hold(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        fn hide(&self) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    #[test]
+    fn release_hides_even_when_not_held() {
+        let backend = CountingSplash(AtomicUsize::new(0));
+        let mut tracker = SplashScreenTracker::default();
+        tracker.release(&backend);
+        assert_eq!(backend.0.load(Ordering::SeqCst), 1);
+        assert!(!tracker.is_held());
     }
 }

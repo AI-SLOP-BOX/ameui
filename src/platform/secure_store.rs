@@ -397,6 +397,90 @@ mod ios_keychain {
     }
 }
 
+/// Android Keystore-backed [`SecureStore`] (`AES/GCM/NoPadding` master key in
+/// `AndroidKeyStore`, ciphertext stored in private `SharedPreferences`).
+///
+/// The Rust side validates key/value bounds and never logs or embeds secret
+/// material in errors. The Kotlin bridge lives in
+/// `kotlin/android/AmeKeystoreStore.kt` and is addressed through the
+/// `ui.ame.AmeKeystoreStore` static helpers.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AndroidKeystoreSecureStore;
+
+impl SecureStore for AndroidKeystoreSecureStore {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        validate_secure_store_key(key)?;
+        let value = keystore_call("get", Some(key), None)?;
+        if value.is_empty() {
+            return Ok(None);
+        }
+        validate_secure_store_value(&value)?;
+        Ok(Some(value))
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        validate_secure_store_key(key)?;
+        validate_secure_store_value(value)?;
+        let _ = keystore_call("set", Some(key), Some(value))?;
+        Ok(())
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        validate_secure_store_key(key)?;
+        let _ = keystore_call("delete", Some(key), None)?;
+        Ok(())
+    }
+}
+
+/// Reference Kotlin class path for the Android Keystore bridge.
+pub const ANDROID_KEYSTORE_BRIDGE_CLASS: &str = "ui/ame/AmeKeystoreStore";
+
+#[cfg(target_os = "android")]
+fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result<String, String> {
+    use jni::objects::JValue;
+    use jni::{Env, JavaVM};
+
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "secure_store bridge is not connected".to_string())?;
+    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
+    if vm_ptr.is_null() {
+        return Err("secure_store bridge is not connected".to_string());
+    }
+    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    let key = key.map(str::to_owned);
+    let value = value.map(str::to_owned);
+    let result =
+        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, jni::errors::Error> {
+            let class = env.find_class(ANDROID_KEYSTORE_BRIDGE_CLASS)?;
+            let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
+            let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
+            let returned = env
+                .call_static_method(
+                    &class,
+                    method,
+                    "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                    &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                )?
+                .l()?;
+            if returned.is_null() {
+                return Ok(String::new());
+            }
+            let java_string: &mut jni::objects::JString<'_> = unsafe { &mut *returned.cast_mut() };
+            let text = env.get_string(java_string)?.into();
+            Ok(text)
+        });
+    result.map_err(|_| "secure_store bridge call failed".to_string())
+}
+
+#[cfg(not(target_os = "android"))]
+fn keystore_call(
+    _method: &str,
+    _key: Option<&str>,
+    _value: Option<&str>,
+) -> Result<String, String> {
+    Err("secure_store is not connected on this platform".to_string())
+}
+
 /// Validates that a secure store key is a non-empty identifier without
 /// surrounding whitespace, embedded whitespace, or control characters.
 pub fn validate_secure_store_key(key: &str) -> Result<(), String> {
@@ -623,5 +707,23 @@ mod tests {
         assert!(secure_store_get_with("token", &store).is_err());
         assert!(secure_store_delete_with("token", &store).is_err());
         assert!(default_secure_store_backend().get("token").is_err());
+    }
+}
+
+#[cfg(test)]
+mod android_keystore_tests {
+    use super::*;
+
+    #[test]
+    fn android_store_validates_before_bridge_and_hides_errors() {
+        let store = AndroidKeystoreSecureStore;
+        assert!(store.get(" ").is_err());
+        assert!(store.set("key", "").is_err());
+        assert!(store.delete("").is_err());
+        if !cfg!(target_os = "android") {
+            let err = store.get("token").unwrap_err();
+            assert_eq!(err, "secure_store is not connected on this platform");
+        }
+        assert_eq!(ANDROID_KEYSTORE_BRIDGE_CLASS, "ui/ame/AmeKeystoreStore");
     }
 }
