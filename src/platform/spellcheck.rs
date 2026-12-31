@@ -124,6 +124,8 @@ impl SpellcheckBackend for NoopSpellcheckBackend {
     }
 }
 
+const MAX_DICTIONARY_BYTES: usize = 4 * 1024 * 1024;
+
 /// Dictionary-backed spellchecker usable by native and custom backends.
 #[derive(Clone, Debug, Default)]
 pub struct WordListSpellcheckBackend {
@@ -171,7 +173,9 @@ impl WordListSpellcheckBackend {
     /// space-separated entries), returning an error when the file is unreadable
     /// or contains no usable words.
     pub fn from_dictionary_file(path: &std::path::Path) -> Result<Self, String> {
-        let raw = std::fs::read_to_string(path)
+        let bytes = crate::atomic_file::read_file_bounded(path, MAX_DICTIONARY_BYTES)
+            .map_err(|e| format!("cannot read dictionary {}: {e}", path.display()))?;
+        let raw = String::from_utf8(bytes)
             .map_err(|e| format!("cannot read dictionary {}: {e}", path.display()))?;
         let backend = Self::from_words(raw.split_whitespace());
         if backend.is_empty() {
@@ -744,5 +748,32 @@ mod edge_case_tests {
             },
         ];
         assert_eq!(apply_all_primary_suggestions(text, issues), "あい the end");
+    }
+
+    #[test]
+    fn dictionary_file_loader_is_bounded_and_rejects_oversized_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "ameui-spellcheck-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok_path = dir.join("ok.dic");
+        let big_path = dir.join("big.dic");
+        std::fs::write(&ok_path, "hello\nworld\n").unwrap();
+        std::fs::write(&big_path, "a".repeat(MAX_DICTIONARY_BYTES + 1)).unwrap();
+
+        let backend = WordListSpellcheckBackend::from_dictionary_file(&ok_path).unwrap();
+        assert_eq!(backend.word_count(), 2);
+        assert!(
+            WordListSpellcheckBackend::from_dictionary_file(&big_path)
+                .unwrap_err()
+                .contains("bounded read limit")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -66,6 +66,24 @@ struct MockIpcState {
     next_pid: u64,
 }
 
+/// Holds the primary handler while it runs and restores it into the broker on
+/// drop, including when the handler unwinds.
+struct PrimaryHandlerGuard<'a> {
+    state: &'a Rc<RefCell<MockIpcState>>,
+    entry: Option<(ProcessId, UrlHandler)>,
+}
+
+impl Drop for PrimaryHandlerGuard<'_> {
+    fn drop(&mut self) {
+        if let Some((pid, handler)) = self.entry.take() {
+            let mut state = self.state.borrow_mut();
+            if state.primary.is_none() {
+                state.primary = Some((pid, handler));
+            }
+        }
+    }
+}
+
 /// Deterministic, single-threaded stand-in for an OS single-instance lock and
 /// deep-link channel. Clones share the same state, so a host can keep a handle
 /// to the broker for diagnostics while instances come and go.
@@ -216,11 +234,13 @@ impl SingleInstance {
                 }
             }
         };
-        if let Some((pid, mut handler)) = primary_entry {
-            handler(event);
-            let mut state = self.broker.state.borrow_mut();
-            if state.primary.is_none() {
-                state.primary = Some((pid, handler));
+        if let Some(entry) = primary_entry {
+            let mut guard = PrimaryHandlerGuard {
+                state: &self.broker.state,
+                entry: Some(entry),
+            };
+            if let Some((_, handler)) = guard.entry.as_mut() {
+                handler(event);
             }
         }
         Ok(delivery)
