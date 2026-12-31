@@ -58,13 +58,13 @@ impl Clipboard {
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         ))]
         {
-            self.inner
-                .get_text()
-                .map(Some)
-                .or_else(|error| match error {
-                    arboard::Error::ContentNotAvailable => Ok(None),
-                    other => Err(other.to_string()),
-                })
+            let text = match self.inner.get_text() {
+                Ok(text) => text,
+                Err(arboard::Error::ContentNotAvailable) => return Ok(None),
+                Err(error) => return Err(error.to_string()),
+            };
+            validate_clipboard_byte_len("text", text.len(), MAX_CLIPBOARD_TEXT_BYTES)?;
+            Ok(Some(text))
         }
         #[cfg(target_os = "ios")]
         {
@@ -77,7 +77,9 @@ impl Clipboard {
             let Some(text) = (unsafe { pasteboard.string() }) else {
                 return Ok(None);
             };
-            Ok(Some(text.to_string()))
+            let text = text.to_string();
+            validate_clipboard_byte_len("text", text.len(), MAX_CLIPBOARD_TEXT_BYTES)?;
+            Ok(Some(text))
         }
         #[cfg(target_os = "android")]
         {
@@ -382,12 +384,10 @@ impl Clipboard {
     }
 }
 
-#[cfg(any(target_os = "ios", test))]
 const MAX_CLIPBOARD_HTML_BYTES: usize = crate::platform::MAX_RICH_CLIPBOARD_BYTES;
-#[cfg(any(target_os = "ios", test))]
 const MAX_CLIPBOARD_IMAGE_BYTES: usize = crate::image::MAX_SOURCE_BYTES;
+const MAX_CLIPBOARD_TEXT_BYTES: usize = crate::cap_policy::MAX_PASTE_BYTES;
 
-#[cfg(any(target_os = "ios", test))]
 fn validate_clipboard_byte_len(kind: &str, len: usize, max: usize) -> Result<(), String> {
     if len > max {
         return Err(format!(
@@ -606,9 +606,9 @@ mod android_jni {
             let jstr = env
                 .cast_local::<JString>(text_obj)
                 .map_err(|error| error.to_string())?;
-            jstr.try_to_string(env)
-                .map(Some)
-                .map_err(|error| error.to_string())
+            let text = jstr.try_to_string(env).map_err(|error| error.to_string())?;
+            validate_clipboard_byte_len("text", text.len(), MAX_CLIPBOARD_TEXT_BYTES)?;
+            Ok(Some(text))
         })
     }
 
