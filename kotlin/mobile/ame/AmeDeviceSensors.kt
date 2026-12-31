@@ -35,8 +35,9 @@ sealed class AmeSensorReading {
 
 class AmeDeviceSensors(activity: Activity) : SensorEventListener {
     private val sensorManager =
-        activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        activity.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     private val listeners = ConcurrentHashMap<AmeSensorKind, Sensor>()
+    private val samplingPeriods = ConcurrentHashMap<AmeSensorKind, Int>()
     private val paused = ConcurrentHashMap.newKeySet<AmeSensorKind>()
     private val latest = ConcurrentHashMap<AmeSensorKind, AmeSensorReading>()
 
@@ -49,15 +50,17 @@ class AmeDeviceSensors(activity: Activity) : SensorEventListener {
 
     /** Returns true when the device exposes the sensor. */
     fun isSupported(kind: AmeSensorKind): Boolean =
-        sensorManager.getDefaultSensor(androidType(kind)) != null
+        sensorManager?.getDefaultSensor(androidType(kind)) != null
 
     /** Returns null when `getDefaultSensor(type)` is null (maps to `Unsupported`). */
     fun subscribe(kind: AmeSensorKind, samplingPeriodUs: Int = SensorManager.SENSOR_DELAY_UI): Boolean {
         if (listeners.containsKey(kind)) return true
-        val sensor = sensorManager.getDefaultSensor(androidType(kind)) ?: return false
-        val registered = sensorManager.registerListener(this, sensor, samplingPeriodUs)
+        val manager = sensorManager ?: return false
+        val sensor = manager.getDefaultSensor(androidType(kind)) ?: return false
+        val registered = manager.registerListener(this, sensor, samplingPeriodUs)
         if (registered) {
             listeners[kind] = sensor
+            samplingPeriods[kind] = samplingPeriodUs
             paused.remove(kind)
         }
         return registered
@@ -65,18 +68,22 @@ class AmeDeviceSensors(activity: Activity) : SensorEventListener {
 
     fun pause(kind: AmeSensorKind) {
         val sensor = listeners[kind] ?: return
-        if (paused.add(kind)) sensorManager.unregisterListener(this, sensor)
+        if (paused.add(kind)) sensorManager?.unregisterListener(this, sensor)
     }
 
     fun resume(kind: AmeSensorKind) {
         val sensor = listeners[kind] ?: return
-        if (paused.remove(kind)) {
-            sensorManager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        if (paused.contains(kind)) {
+            val period = samplingPeriods[kind] ?: SensorManager.SENSOR_DELAY_UI
+            if (sensorManager?.registerListener(this, sensor, period) == true) {
+                paused.remove(kind)
+            }
         }
     }
 
     fun unsubscribe(kind: AmeSensorKind) {
-        listeners.remove(kind)?.let { sensorManager.unregisterListener(this, it) }
+        listeners.remove(kind)?.let { sensorManager?.unregisterListener(this, it) }
+        samplingPeriods.remove(kind)
         paused.remove(kind)
         latest.remove(kind)
     }

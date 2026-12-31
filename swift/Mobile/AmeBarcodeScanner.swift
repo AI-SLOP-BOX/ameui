@@ -16,7 +16,7 @@ func ame_barcode_set_scanning(_ active: Bool)
 @_cdecl("ame_ios_barcode_start")
 public func ame_ios_barcode_start(_ formats: UnsafePointer<UInt32>?, _ count: Int) -> Int32 {
     var selected: [BarcodeFormatCode] = []
-    if let formats {
+    if let formats, count > 0 {
         selected = (0..<count).compactMap { BarcodeFormatCode(rawValue: Int(formats[$0])) }
     }
     return AmeBarcodeScanner.shared.start(formats: selected) ? 1 : 0
@@ -70,6 +70,7 @@ public final class AmeBarcodeScanner: NSObject, AVCaptureMetadataOutputObjectsDe
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "ame.barcode.scanner")
     private var configured = false
+    private var metadataOutput: AVCaptureMetadataOutput?
 
     /// Returns `false` when camera permission is denied or unavailable.
     public func start(formats: [BarcodeFormatCode]) -> Bool {
@@ -99,10 +100,13 @@ public final class AmeBarcodeScanner: NSObject, AVCaptureMetadataOutputObjectsDe
                 guard self.session.canAddOutput(output) else { return }
                 self.session.addOutput(output)
                 output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
+                self.metadataOutput = output
+                self.configured = true
+            }
+            if let output = self.metadataOutput {
                 let available = output.availableMetadataObjectTypes
                 let wanted = formats.map(\.metadataType).filter { available.contains($0) }
                 output.metadataObjectTypes = wanted
-                self.configured = true
             }
             if !self.session.isRunning {
                 self.session.startRunning()
