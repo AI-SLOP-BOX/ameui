@@ -51,27 +51,45 @@ public final class AmeSpeechRecognition {
 
     public func start(locale: String? = nil) throws {
         guard permissionStatus() == .granted else { throw SpeechError.permissionDenied }
-        guard let recognizer, recognizer.isAvailable else {
+        let activeRecognizer: SFSpeechRecognizer?
+        if let locale {
+            activeRecognizer = SFSpeechRecognizer(locale: Locale(identifier: locale))
+        } else {
+            activeRecognizer = recognizer
+        }
+        guard let recognizer = activeRecognizer, recognizer.isAvailable else {
             throw SpeechError.backend("speech recognizer unavailable")
         }
-        stopEngine()
+        lock.lock()
+        stopEngineLocked()
+        lock.unlock()
+
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        lock.lock()
         self.request = request
+        lock.unlock()
 
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .measurement, options: .duckOthers)
-        try session.setActive(true, options: .notifyOthersOnDeactivation)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
 
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            request.append(buffer)
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+                request.append(buffer)
+            }
+            engine.prepare()
+            try engine.start()
+        } catch {
+            lock.lock()
+            stopEngineLocked()
+            lock.unlock()
+            throw error
         }
-        engine.prepare()
-        try engine.start()
 
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        let task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             self.lock.lock()
             defer { self.lock.unlock() }
@@ -83,13 +101,16 @@ public final class AmeSpeechRecognition {
             let text = result.bestTranscription.formattedString
             self.events.append(result.isFinal ? .finalTranscript(text) : .partialTranscript(text))
         }
+        lock.lock()
+        self.task = task
+        lock.unlock()
     }
 
     public func stop() throws {
         lock.lock()
         defer { lock.unlock() }
         guard task != nil else { throw SpeechError.backend("no active session") }
-        stopEngine()
+        stopEngineLocked()
     }
 
     public func pollEvent() -> AmeSpeechEvent? {
@@ -98,7 +119,7 @@ public final class AmeSpeechRecognition {
         return events.isEmpty ? nil : events.removeFirst()
     }
 
-    private func stopEngine() {
+    private func stopEngineLocked() {
         if engine.isRunning { engine.stop() }
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
