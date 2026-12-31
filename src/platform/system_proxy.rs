@@ -404,8 +404,14 @@ mod tests {
         assert_eq!(parse_proxy_env(Some("http://"), None, None), None);
         assert_eq!(parse_proxy_env(Some("http://proxy:abc"), None, None), None);
         assert_eq!(parse_proxy_env(Some("ftp://proxy:21"), None, None), None);
-        assert_eq!(parse_proxy_env(Some("http://proxy:8080\n"), None, None), None);
-        assert_eq!(parse_proxy_env(Some("http://proxy\r:8080"), None, None), None);
+        assert_eq!(
+            parse_proxy_env(Some("http://proxy:8080\n"), None, None),
+            None
+        );
+        assert_eq!(
+            parse_proxy_env(Some("http://proxy\r:8080"), None, None),
+            None
+        );
         assert_eq!(
             parse_proxy_env(Some("http://user:pass@proxy:99999"), None, None),
             None

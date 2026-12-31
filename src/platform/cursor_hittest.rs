@@ -85,7 +85,10 @@ impl NativeCursorHittestBackend {
 
 impl CursorHittestBackend for NativeCursorHittestBackend {
     fn set_ignore_cursor_events(&self, ignore: bool) -> Result<(), CursorHittestError> {
-        if matches!(self.target, super::window_opacity::NativeWindowTarget::Raw(0)) {
+        if matches!(
+            self.target,
+            super::window_opacity::NativeWindowTarget::Raw(0)
+        ) {
             return Err(CursorHittestError::Backend(
                 "invalid null window handle".to_string(),
             ));

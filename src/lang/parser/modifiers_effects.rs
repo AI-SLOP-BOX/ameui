@@ -447,14 +447,15 @@ impl Parser {
                         Expr::Literal(crate::lang::Value::Int(value)) => -(value as f64),
                         Expr::Literal(crate::lang::Value::Float(value)) => -value,
                         _ => {
-                            return Err(self.error_here(
-                                "press_scale minimum must be a numeric literal",
-                            ));
+                            return Err(
+                                self.error_here("press_scale minimum must be a numeric literal")
+                            );
                         }
                     },
                     _ => {
-                        return Err(self
-                            .error_here("press_scale minimum must be a numeric literal"));
+                        return Err(
+                            self.error_here("press_scale minimum must be a numeric literal")
+                        );
                     }
                 };
                 self.expect_symbol(')')?;
@@ -480,9 +481,7 @@ impl Parser {
             };
             self.expect_symbol(')')?;
             if duration_ms == 0 || duration_ms > 10_000 {
-                return Err(
-                    self.error_here("ripple duration must be in (0, 10000] milliseconds")
-                );
+                return Err(self.error_here("ripple duration must be in (0, 10000] milliseconds"));
             }
             widget = Widget::Ripple {
                 duration_ms,
@@ -502,8 +501,9 @@ impl Parser {
                     Expr::Literal(crate::lang::Value::Int(value)) => value as f64,
                     Expr::Literal(crate::lang::Value::Float(value)) => value,
                     _ => {
-                        return Err(self
-                            .error_here("drag_inertia options must be numeric literals"));
+                        return Err(
+                            self.error_here("drag_inertia options must be numeric literals")
+                        );
                     }
                 };
                 match field.as_str() {

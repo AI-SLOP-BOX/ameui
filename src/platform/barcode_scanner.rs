@@ -230,10 +230,7 @@ mod host_callback_tests {
         register_host_barcode_scanner_backend(Some(std::sync::Arc::new(ClearingScanner)));
         let native = NativeBarcodeScannerBackend;
         assert_eq!(native.start_scan(&[BarcodeFormat::QrCode]), Ok(()));
-        assert_eq!(
-            native.stop_scan(),
-            Err(BarcodeScannerError::Unsupported)
-        );
+        assert_eq!(native.stop_scan(), Err(BarcodeScannerError::Unsupported));
         register_host_barcode_scanner_backend(None);
     }
 }

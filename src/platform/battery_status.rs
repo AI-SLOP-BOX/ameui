@@ -63,7 +63,6 @@ impl BatteryStatusBackend for NoopBatteryStatusBackend {
     }
 }
 
-
 /// Native battery status backend using the Linux sysfs power-supply interface.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeBatteryStatusBackend;
@@ -86,7 +85,13 @@ impl BatteryStatusBackend for NativeBatteryStatusBackend {
                 let charging = std::fs::read_to_string(path.join("status"))
                     .map(|raw| matches!(raw.trim(), "Charging" | "Full"))
                     .unwrap_or(false);
-                return Some(BatteryStatus { level: capacity, charging }.sanitized());
+                return Some(
+                    BatteryStatus {
+                        level: capacity,
+                        charging,
+                    }
+                    .sanitized(),
+                );
             }
             None
         }

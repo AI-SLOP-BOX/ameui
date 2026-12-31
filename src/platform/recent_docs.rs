@@ -338,9 +338,8 @@ impl NativeRecentDocsBackend {
                     .map(std::path::PathBuf::from)
                     .map(|home| home.join(".local/share"))
             });
-        let base = base.ok_or_else(|| {
-            RecentDocsError::Backend("HOME/XDG_DATA_HOME is not set".to_string())
-        })?;
+        let base = base
+            .ok_or_else(|| RecentDocsError::Backend("HOME/XDG_DATA_HOME is not set".to_string()))?;
         Ok(XbelRecentStore::new(base.join("recently-used.xbel")))
     }
 }
@@ -355,7 +354,7 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
         #[cfg(target_os = "macos")]
         {
             use objc2_app_kit::NSDocumentController;
-            use objc2_foundation::{MainThreadMarker, NSURL, NSString};
+            use objc2_foundation::{MainThreadMarker, NSString, NSURL};
             let mtm = MainThreadMarker::new().ok_or_else(|| {
                 RecentDocsError::Backend(
                     "recent documents must be updated on the main thread".to_string(),
@@ -365,8 +364,7 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
                 NSURL::fileURLWithPath(&NSString::from_str(&normalized.to_string_lossy()))
             };
             unsafe {
-                NSDocumentController::sharedDocumentController(mtm)
-                    .noteNewRecentDocumentURL(&url);
+                NSDocumentController::sharedDocumentController(mtm).noteNewRecentDocumentURL(&url);
             }
             Ok(())
         }
@@ -443,7 +441,8 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
                     "recent documents must be read on the main thread".to_string(),
                 )
             })?;
-            let urls = unsafe { NSDocumentController::sharedDocumentController(mtm).recentDocumentURLs() };
+            let urls =
+                unsafe { NSDocumentController::sharedDocumentController(mtm).recentDocumentURLs() };
             Ok(urls
                 .iter()
                 .filter_map(|url| unsafe { url.path() })
@@ -711,17 +710,31 @@ mod tests {
         let dir_store = XbelRecentStore::new(dir.join("as-directory"));
         std::fs::create_dir(dir_store.path()).unwrap();
         assert!(dir_store.list_recent_documents().is_err());
-        assert!(dir_store.add_recent_document(Path::new("/tmp/a.txt")).is_err());
+        assert!(
+            dir_store
+                .add_recent_document(Path::new("/tmp/a.txt"))
+                .is_err()
+        );
 
         let invalid = XbelRecentStore::new(dir.join("invalid.xbel"));
         std::fs::write(invalid.path(), [0xff, 0xfe, 0xfd]).unwrap();
         assert!(invalid.list_recent_documents().is_err());
-        assert!(invalid.add_recent_document(Path::new("/tmp/a.txt")).is_err());
-        assert_eq!(std::fs::read(invalid.path()).unwrap(), vec![0xff, 0xfe, 0xfd]);
+        assert!(
+            invalid
+                .add_recent_document(Path::new("/tmp/a.txt"))
+                .is_err()
+        );
+        assert_eq!(
+            std::fs::read(invalid.path()).unwrap(),
+            vec![0xff, 0xfe, 0xfd]
+        );
 
         let huge = XbelRecentStore::new(dir.join("huge.xbel"));
         let mut payload = b"<xbel><bookmark href=\"".to_vec();
-        payload.extend(std::iter::repeat_n(b'a', (MAX_RECENT_STORE_BYTES as usize) + 16));
+        payload.extend(std::iter::repeat_n(
+            b'a',
+            (MAX_RECENT_STORE_BYTES as usize) + 16,
+        ));
         payload.extend_from_slice(b"\" /></xbel>");
         std::fs::write(huge.path(), &payload).unwrap();
         assert!(huge.list_recent_documents().is_err());
@@ -796,7 +809,9 @@ mod tests {
         store
             .add_recent_document(Path::new("/tmp/first file.txt"))
             .unwrap();
-        store.add_recent_document(Path::new("/tmp/second.txt")).unwrap();
+        store
+            .add_recent_document(Path::new("/tmp/second.txt"))
+            .unwrap();
         store
             .add_recent_document(Path::new("/tmp/rock & roll <3>.txt"))
             .unwrap();

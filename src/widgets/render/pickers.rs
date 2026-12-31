@@ -126,7 +126,10 @@ impl WidgetRenderer {
                 }
                 if fraction > 0.0 {
                     let (active_left, active_right) = if rtl {
-                        (thumb_x.min(track_x + track_width - 1.0), track_x + track_width)
+                        (
+                            thumb_x.min(track_x + track_width - 1.0),
+                            track_x + track_width,
+                        )
                     } else {
                         (track_x, thumb_x.max(track_x + 1.0))
                     };

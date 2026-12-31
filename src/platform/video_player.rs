@@ -56,9 +56,8 @@ pub struct NativeVideoPlayerBackend;
 
 impl VideoPlayerBackend for NativeVideoPlayerBackend {
     fn load(&self, uri: &str) -> Result<PlaybackState, VideoError> {
-        host_video_player_backend().map_or(Err(VideoError::Unsupported), |backend| {
-            backend.load(uri)
-        })
+        host_video_player_backend()
+            .map_or(Err(VideoError::Unsupported), |backend| backend.load(uri))
     }
 
     fn set_playing(&self, playing: bool) -> Result<PlaybackState, VideoError> {
@@ -134,10 +133,7 @@ mod host_callback_tests {
         register_host_video_player_backend(Some(std::sync::Arc::new(ClearingVideoPlayer)));
         let native = NativeVideoPlayerBackend;
         assert_eq!(native.load("file:///demo.mp4"), Ok(PlaybackState::Playing));
-        assert_eq!(
-            native.set_playing(true),
-            Err(VideoError::Unsupported)
-        );
+        assert_eq!(native.set_playing(true), Err(VideoError::Unsupported));
         register_host_video_player_backend(None);
     }
 }

@@ -188,7 +188,11 @@ impl WidgetRenderer {
             max_offset,
             true,
             scrollbar,
-            if rtl { x + paint_offset } else { x - paint_offset },
+            if rtl {
+                x + paint_offset
+            } else {
+                x - paint_offset
+            },
             y,
             canvas,
         )?;
@@ -197,9 +201,8 @@ impl WidgetRenderer {
             let thumb_width = (track_width * bounds.size.width / content_width)
                 .clamp(18.0_f32.min(track_width), track_width);
             let ratio = (current_offset / max_offset).clamp(0.0, 1.0);
-            let thumb_left = x
-                + 5.0
-                + (track_width - thumb_width) * if rtl { 1.0 - ratio } else { ratio };
+            let thumb_left =
+                x + 5.0 + (track_width - thumb_width) * if rtl { 1.0 - ratio } else { ratio };
             self.paint_horizontal_scrollbar_with(
                 scene,
                 theme,
@@ -385,7 +388,11 @@ impl WidgetRenderer {
                     max_offset,
                     true,
                     *scrollbar,
-                    if rtl { x + paint_offset } else { x - paint_offset },
+                    if rtl {
+                        x + paint_offset
+                    } else {
+                        x - paint_offset
+                    },
                     y,
                     canvas,
                 )?;

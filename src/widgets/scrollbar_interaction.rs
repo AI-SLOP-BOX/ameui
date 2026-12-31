@@ -147,12 +147,8 @@ impl WidgetRenderer {
                 crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);
             self.overlay_allows_identity(&bounds.identity)
                 && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-                && ScrollbarGeometry::from_bounds(
-                    bounds,
-                    bounds.motion.get().offset,
-                    direction,
-                )
-                .is_some_and(|geom| geom.contains_hit_strip(bounds, lx, ly))
+                && ScrollbarGeometry::from_bounds(bounds, bounds.motion.get().offset, direction)
+                    .is_some_and(|geom| geom.contains_hit_strip(bounds, lx, ly))
         })
     }
 
@@ -240,9 +236,11 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let Some(geom) =
-            ScrollbarGeometry::from_bounds(&bounds, bounds.motion.get().offset, self.text_direction)
-        else {
+        let Some(geom) = ScrollbarGeometry::from_bounds(
+            &bounds,
+            bounds.motion.get().offset,
+            self.text_direction,
+        ) else {
             return false;
         };
         let (lx, ly) = crate::widgets::hit_test::paint_local_point(bounds.paint_transform, x, y);

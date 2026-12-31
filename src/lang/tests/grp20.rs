@@ -303,7 +303,9 @@ app NamedGridApp {
     // must be clearly taller than the 1-unit header track.
     let header_id = harness.tree().root.children[0].id;
     let body_id = harness.tree().root.children[1].id;
-    let header_bounds = harness.layout_bounds(header_id).expect("header cell bounds");
+    let header_bounds = harness
+        .layout_bounds(header_id)
+        .expect("header cell bounds");
     let body_bounds = harness.layout_bounds(body_id).expect("body cell bounds");
     assert!(
         body_bounds[3] > header_bounds[3] * 2.5,
@@ -330,13 +332,22 @@ app FillAvailableApp {
     let tree = runtime.build_view_tree().expect("fill_available builds");
     fn has_fill(node: &crate::view::ViewNode) -> bool {
         matches!(node.kind, crate::view::ViewKind::LayoutLimits { .. })
-            && matches!(node.children.first().map(|c| &c.kind), Some(crate::view::ViewKind::Text(_)))
+            && matches!(
+                node.children.first().map(|c| &c.kind),
+                Some(crate::view::ViewKind::Text(_))
+            )
             || node.children.iter().any(has_fill)
     }
-    assert!(has_fill(&tree.root), "fill_available must lower to Grow + LayoutLimits + child");
+    assert!(
+        has_fill(&tree.root),
+        "fill_available must lower to Grow + LayoutLimits + child"
+    );
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,
-        crate::app::Viewport { width: 480, height: 400 },
+        crate::app::Viewport {
+            width: 480,
+            height: 400,
+        },
     )
     .expect("harness init");
     fn find_fill(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {

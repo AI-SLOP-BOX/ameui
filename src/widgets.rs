@@ -95,14 +95,14 @@ pub(crate) use virtual_and_assets::*;
 #[path = "widgets/text_helpers.rs"]
 pub(super) mod text_helpers;
 use text_helpers::*;
-#[path = "widgets/control_interactions.rs"]
-pub(crate) mod control_interactions;
-#[path = "widgets/drag_drop.rs"]
-pub(crate) mod drag_drop;
-#[path = "widgets/deck_switcher.rs"]
-pub(crate) mod deck_switcher;
 #[path = "widgets/bottom_sheet.rs"]
 pub(crate) mod bottom_sheet;
+#[path = "widgets/control_interactions.rs"]
+pub(crate) mod control_interactions;
+#[path = "widgets/deck_switcher.rs"]
+pub(crate) mod deck_switcher;
+#[path = "widgets/drag_drop.rs"]
+pub(crate) mod drag_drop;
 #[path = "widgets/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
 pub use draw_pipeline::{effect_dispatch, media_dispatch};
@@ -133,8 +133,6 @@ pub(crate) use cache::*;
 pub(crate) mod animated_number;
 #[path = "widgets/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
-#[path = "widgets/property_transitions.rs"]
-pub(crate) mod property_transitions;
 #[path = "widgets/audio_meter.rs"]
 pub(crate) mod audio_meter;
 #[path = "widgets/baseline.rs"]
@@ -153,6 +151,8 @@ pub(crate) mod layout_motion;
 pub(crate) mod magnetic_snap;
 #[path = "widgets/marquee.rs"]
 pub(crate) mod marquee;
+#[path = "widgets/property_transitions.rs"]
+pub(crate) mod property_transitions;
 // REQ-443 renderer adapter: applies the pure alpha-mask profile to a recorded
 // RGBA8 scene buffer. Registration only; owned slice is render/mask_apply.rs.
 #[path = "widgets/render/mask_apply.rs"]
@@ -476,8 +476,7 @@ pub struct WidgetRenderer {
     tactile_press:
         HashMap<crate::view::NodePath, (crate::tactile::TapSpring, crate::wasm_time::Instant)>,
     /// Active ripple per `.ripple` wrapper: `(started, x, y, was_down)`.
-    tactile_ripples:
-        HashMap<crate::view::NodePath, (crate::wasm_time::Instant, f32, f32, bool)>,
+    tactile_ripples: HashMap<crate::view::NodePath, (crate::wasm_time::Instant, f32, f32, bool)>,
     /// Drag springs per `.drag_inertia` wrapper: `(x, y, last_tick, origin)`.
     tactile_drags: HashMap<
         crate::view::NodePath,
@@ -656,7 +655,10 @@ pub struct WidgetRenderer {
     design_tokens: Option<std::rc::Rc<std::cell::RefCell<crate::design_tokens::TokenSet>>>,
     /// Per-node paint-property transitions (non-opacity) sampled each frame.
     property_transitions: HashMap<
-        (crate::view::NodePath, crate::design_tokens::TransitionProperty),
+        (
+            crate::view::NodePath,
+            crate::design_tokens::TransitionProperty,
+        ),
         property_transitions::PropertyTransitionSlot,
     >,
     svg_rasterizer: SvgRasterizer,

@@ -61,10 +61,7 @@ static TEXT_AA_MODE: RwLock<TextAntialiasMode> = RwLock::new(TextAntialiasMode::
 
 /// Returns the currently configured text antialiasing mode.
 pub fn text_antialias_mode() -> TextAntialiasMode {
-    TEXT_AA_MODE
-        .read()
-        .map(|guard| *guard)
-        .unwrap_or_default()
+    TEXT_AA_MODE.read().map(|guard| *guard).unwrap_or_default()
 }
 
 /// Updates the global text antialiasing mode preference.

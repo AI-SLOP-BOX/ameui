@@ -15,7 +15,9 @@ fn next_file_write_sequence(path: &str) -> u64 {
 }
 
 fn write_file_if_latest(path: &str, content: &[u8], sequence: u64) -> bool {
-    let _exec = FILE_WRITE_EXEC.lock().unwrap_or_else(|error| error.into_inner());
+    let _exec = FILE_WRITE_EXEC
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let state = FILE_WRITE_ORDER.get_or_init(|| Mutex::new((0, HashMap::new())));
     let latest = state
         .lock()
@@ -50,8 +52,7 @@ impl AmeRuntime {
             }
             let _ = self.async_guards.try_begin(name);
         }
-        let is_local_action =
-            self.actions.contains_key(name) && !self.host_actions.contains(name);
+        let is_local_action = self.actions.contains_key(name) && !self.host_actions.contains(name);
         let result = self.invoke_action_with_context_inner(name, value, target, modifiers, false);
         let _ = is_local_action;
         if result.is_err() {

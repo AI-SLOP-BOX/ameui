@@ -748,7 +748,6 @@ impl WidgetRenderer {
     }
 }
 
-
 #[cfg(test)]
 mod rtl_layout_tests {
     use super::*;

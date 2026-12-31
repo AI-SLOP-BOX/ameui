@@ -192,15 +192,7 @@ fn tarjan_strongconnect(
             }
             if !indices.contains_key(&w) {
                 tarjan_strongconnect(
-                    w,
-                    adj,
-                    allowed,
-                    next_index,
-                    indices,
-                    low,
-                    stack,
-                    on_stack,
-                    components,
+                    w, adj, allowed, next_index, indices, low, stack, on_stack, components,
                 );
                 let w_low = low.get(&w).copied().unwrap_or(usize::MAX);
                 let v_low = low.get(&v).copied().unwrap_or(v_index);

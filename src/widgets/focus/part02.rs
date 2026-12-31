@@ -377,17 +377,10 @@ mod focus_target_tests {
         .build()
         .expect("grid builds")
         .tree;
-        let columns = crate::layout::AdaptiveGridMetrics::resolve(
-            400.0,
-            80,
-            None,
-            4,
-            5,
-            total,
-        )
-        .unwrap()
-        .columns
-        .max(1);
+        let columns = crate::layout::AdaptiveGridMetrics::resolve(400.0, 80, None, 4, 5, total)
+            .unwrap()
+            .columns
+            .max(1);
         let ctx = crate::state::StateContext::default();
         let mut states = ctx.view_state_store();
         let mut renderer = WidgetRenderer::new();

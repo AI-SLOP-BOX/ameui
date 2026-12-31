@@ -174,8 +174,9 @@ impl SpeechRecognitionBackend for NativeSpeechRecognitionBackend {
     }
 
     fn permission_status(&self) -> PermissionStatus {
-        speech_recognition_host_backend()
-            .map_or(PermissionStatus::NotDetermined, |host| host.permission_status())
+        speech_recognition_host_backend().map_or(PermissionStatus::NotDetermined, |host| {
+            host.permission_status()
+        })
     }
 
     fn request_permission(&self) -> PermissionStatus {
@@ -292,7 +293,10 @@ mod tests {
     fn mock_speech_backend_streams_partial_and_final_transcripts() {
         let mock = MockSpeech::new(PermissionStatus::Granted);
         mock.start(Some("en-US")).unwrap();
-        assert_eq!(mock.started_locales.lock().unwrap().as_slice(), &[Some("en-US".to_owned())]);
+        assert_eq!(
+            mock.started_locales.lock().unwrap().as_slice(),
+            &[Some("en-US".to_owned())]
+        );
         assert!(mock.stop().is_ok());
         assert!(mock.stop().is_err());
 
@@ -365,7 +369,8 @@ mod tests {
     #[test]
     fn backend_errors_are_reported_and_leave_session_inactive() {
         let mock = MockSpeech::new(PermissionStatus::Granted);
-        *mock.start_error.lock().unwrap() = Some(SpeechError::Backend("recognizer unavailable".to_owned()));
+        *mock.start_error.lock().unwrap() =
+            Some(SpeechError::Backend("recognizer unavailable".to_owned()));
         assert_eq!(
             mock.start(None),
             Err(SpeechError::Backend("recognizer unavailable".to_owned()))

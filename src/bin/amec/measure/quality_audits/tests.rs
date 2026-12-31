@@ -449,7 +449,10 @@ app BenchInteractionProbe {
 }
 "#;
     let runtime = ame_ui::lang::compile("bench_interaction_probe.ame", source).unwrap();
-    let viewport = ame_ui::app::Viewport { width: 320, height: 200 };
+    let viewport = ame_ui::app::Viewport {
+        width: 320,
+        height: 200,
+    };
     let mut harness =
         ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
     let report = harness.measurement_report().unwrap();
@@ -479,7 +482,11 @@ app BenchInteractionProbe {
     let (json_fail, passed_fail, failed_kinds) =
         evaluate_frame(&mut harness, &report, None, &tight, viewport, 1.0, None).unwrap();
     assert!(!passed_fail);
-    assert!(failed_kinds.iter().any(|kind| kind == "interaction_benchmark"));
+    assert!(
+        failed_kinds
+            .iter()
+            .any(|kind| kind == "interaction_benchmark")
+    );
     assert!(
         json_fail["quality_assertions"]
             .as_array()
@@ -518,8 +525,14 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         max_gpu_p95_ms: Some(4.0),
         ..Default::default()
     };
-    let (entry, passed) =
-        frame_benchmark_assertion(&mut total_ms, &mut layout_ms, &mut record_ms, &mut gpu_ms, &opts, true);
+    let (entry, passed) = frame_benchmark_assertion(
+        &mut total_ms,
+        &mut layout_ms,
+        &mut record_ms,
+        &mut gpu_ms,
+        &opts,
+        true,
+    );
     assert!(passed, "benchmark should pass under budget: {entry}");
     assert_eq!(entry["layout_p50_ms"], 6.0);
     assert_eq!(entry["paint_p50_ms"], 7.0);
@@ -542,7 +555,16 @@ fn frame_benchmark_gpu_metrics_use_gpu_samples_not_total_frame_time() {
         max_gpu_p95_ms: Some(3.5),
         ..opts
     };
-    let (_, passed_tight) =
-        frame_benchmark_assertion(&mut total_ms, &mut layout_ms, &mut record_ms, &mut gpu_ms, &tight, true);
-    assert!(!passed_tight, "gpu p95 above budget must fail the benchmark");
+    let (_, passed_tight) = frame_benchmark_assertion(
+        &mut total_ms,
+        &mut layout_ms,
+        &mut record_ms,
+        &mut gpu_ms,
+        &tight,
+        true,
+    );
+    assert!(
+        !passed_tight,
+        "gpu p95 above budget must fail the benchmark"
+    );
 }

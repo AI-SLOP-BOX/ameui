@@ -320,7 +320,11 @@ mod tests {
         ];
         let events = tracker.update_monitors(&monitors);
         assert_eq!(events.len(), 2);
-        assert!(events.iter().all(|event| matches!(event, MonitorScaleEvent::Entered { .. })));
+        assert!(
+            events
+                .iter()
+                .all(|event| matches!(event, MonitorScaleEvent::Entered { .. }))
+        );
         assert_eq!(tracker.scale_factor("builtin"), Some(2.0));
         assert_eq!(tracker.scale_factor("external"), Some(1.0));
         assert_eq!(tracker.layout_generation(), 1);
@@ -333,11 +337,12 @@ mod tests {
         // Mark the builtin panel as active, then move the window to the 1x
         // external display; leaving the 2x panel emits a Left event and bumps
         // generations.
-        assert!(tracker
-            .enter_monitor(MonitorScaleSnapshot::new("builtin", 2.0, 1440, 900))
-            .is_empty());
-        let moved = tracker
-            .enter_monitor(MonitorScaleSnapshot::new("external", 1.0, 1920, 1080));
+        assert!(
+            tracker
+                .enter_monitor(MonitorScaleSnapshot::new("builtin", 2.0, 1440, 900))
+                .is_empty()
+        );
+        let moved = tracker.enter_monitor(MonitorScaleSnapshot::new("external", 1.0, 1920, 1080));
         assert_eq!(tracker.active_monitor(), Some("external"));
         assert!(moved
             .iter()
@@ -367,8 +372,14 @@ mod tests {
         assert_eq!(snapshot.scale_factor, 1.0);
 
         // Physical buffers differ per monitor scale for the same logical size.
-        assert_eq!(physical_size_for_fractional_scale(800, 600, 2.0), (1600, 1200));
-        assert_eq!(physical_size_for_fractional_scale(800, 600, 1.0), (800, 600));
+        assert_eq!(
+            physical_size_for_fractional_scale(800, 600, 2.0),
+            (1600, 1200)
+        );
+        assert_eq!(
+            physical_size_for_fractional_scale(800, 600, 1.0),
+            (800, 600)
+        );
 
         let left = tracker.leave_active_monitor();
         assert!(matches!(left, Some(MonitorScaleEvent::Left { .. })));
@@ -376,7 +387,11 @@ mod tests {
         assert_eq!(tracker.leave_active_monitor(), None);
         let removal = tracker.update_monitors(&[]);
         assert_eq!(removal.len(), 2);
-        assert!(removal.iter().all(|event| matches!(event, MonitorScaleEvent::Left { .. })));
+        assert!(
+            removal
+                .iter()
+                .all(|event| matches!(event, MonitorScaleEvent::Left { .. }))
+        );
     }
 
     #[test]
@@ -397,10 +412,15 @@ mod tests {
         for monitor in &monitors {
             let events = tracker.enter_monitor(monitor.clone());
             assert_eq!(tracker.active_monitor(), Some(monitor.monitor_id.as_str()));
-            assert_eq!(tracker.scale_factor(&monitor.monitor_id), Some(monitor.scale_factor));
+            assert_eq!(
+                tracker.scale_factor(&monitor.monitor_id),
+                Some(monitor.scale_factor)
+            );
             if monitor.monitor_id != "m100" {
                 assert!(
-                    events.iter().any(|event| matches!(event, MonitorScaleEvent::Left { .. })),
+                    events
+                        .iter()
+                        .any(|event| matches!(event, MonitorScaleEvent::Left { .. })),
                     "moving to {} must leave the previous monitor: {events:?}",
                     monitor.monitor_id
                 );

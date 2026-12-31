@@ -125,12 +125,8 @@ fn row_reorder_requires_the_pointer_to_start_inside_a_row() {
         clips: Vec::new(),
         paint_transform: vello::kurbo::Affine::IDENTITY,
     };
-    renderer
-        .selection_bounds
-        .push(row(1, "left", "a", 10.0));
-    renderer
-        .selection_bounds
-        .push(row(2, "right", "b", 300.0));
+    renderer.selection_bounds.push(row(1, "left", "a", 10.0));
+    renderer.selection_bounds.push(row(2, "right", "b", 300.0));
 
     // Clicking the gap between the two row groups must not start a drag.
     assert!(!renderer.begin_row_reorder(200.0, 5.0));

@@ -392,33 +392,45 @@ mod tests {
             .unwrap();
         assert_eq!(products.len(), 1);
         assert_eq!(products[0].formatted_price, "$4.99");
-        assert!(manager
-            .fetch_products(&store, &["missing".to_owned()])
-            .unwrap_err()
-            .is_not_found());
+        assert!(
+            manager
+                .fetch_products(&store, &["missing".to_owned()])
+                .unwrap_err()
+                .is_not_found()
+        );
 
         // Success activates entitlement.
         let success = manager.purchase(&store, "pro_monthly", 100).unwrap();
         assert!(success.is_purchased());
         assert_eq!(
             manager.ledger().state("pro_monthly"),
-            EntitlementState::Active { product_id: "pro_monthly".to_owned() }
+            EntitlementState::Active {
+                product_id: "pro_monthly".to_owned()
+            }
         );
 
         // Cancellation leaves entitlements untouched.
         let cancelled = manager.purchase(&store, "coins_100", 200).unwrap();
         assert_eq!(cancelled, PurchaseResult::Cancelled);
-        assert_eq!(manager.ledger().state("coins_100"), EntitlementState::Inactive);
+        assert_eq!(
+            manager.ledger().state("coins_100"),
+            EntitlementState::Inactive
+        );
 
         // Deferred purchase stays pending until confirmed.
         let deferred = manager.purchase(&store, "coins_100", 300).unwrap();
         assert_eq!(deferred, PurchaseResult::Pending);
-        assert_eq!(manager.ledger().state("coins_100"), EntitlementState::Pending);
+        assert_eq!(
+            manager.ledger().state("coins_100"),
+            EntitlementState::Pending
+        );
         assert_eq!(
             manager
                 .confirm_pending(&store, "coins_100", "tx-deferred", 350)
                 .unwrap(),
-            EntitlementState::Active { product_id: "coins_100".to_owned() }
+            EntitlementState::Active {
+                product_id: "coins_100".to_owned()
+            }
         );
         assert_eq!(store.confirmed.lock().unwrap().as_slice(), &["tx-deferred"]);
 
@@ -429,7 +441,9 @@ mod tests {
         );
         assert_eq!(
             manager.ledger().state("pro_monthly"),
-            EntitlementState::Active { product_id: "pro_monthly".to_owned() }
+            EntitlementState::Active {
+                product_id: "pro_monthly".to_owned()
+            }
         );
 
         // Restore activates returned products.
@@ -457,23 +471,37 @@ mod tests {
         let _guard = HOST_LOCK.lock().unwrap();
         clear_in_app_purchase_host_plugin();
         let native = NativeInAppPurchasePlugin;
-        assert_eq!(native.purchase("pro_monthly"), Err(PurchaseError::Unsupported));
+        assert_eq!(
+            native.purchase("pro_monthly"),
+            Err(PurchaseError::Unsupported)
+        );
         assert_eq!(native.restore_purchases(), Err(PurchaseError::Unsupported));
-        assert_eq!(native.confirm_pending("tx"), Err(PurchaseError::Unsupported));
+        assert_eq!(
+            native.confirm_pending("tx"),
+            Err(PurchaseError::Unsupported)
+        );
 
         let store = Arc::new(MockStore::new(vec![Ok(PurchaseResult::Purchased {
             transaction_id: "tx-host".to_owned(),
         })]));
         set_in_app_purchase_host_plugin(Arc::clone(&store) as HostPurchasePlugin);
-        let products = native
-            .fetch_products(&["coins_100".to_owned()])
-            .unwrap();
+        let products = native.fetch_products(&["coins_100".to_owned()]).unwrap();
         assert_eq!(products[0].id, "coins_100");
         assert!(native.purchase("coins_100").unwrap().is_purchased());
-        assert_eq!(native.restore_purchases().unwrap(), vec!["coins_100".to_owned()]);
+        assert_eq!(
+            native.restore_purchases().unwrap(),
+            vec!["coins_100".to_owned()]
+        );
         native.confirm_pending("tx-host").unwrap();
         assert_eq!(store.confirmed.lock().unwrap().as_slice(), &["tx-host"]);
-        assert!(in_app_purchase_platform_supported() == cfg!(any(target_os = "ios", target_os = "macos", target_os = "android")));
+        assert!(
+            in_app_purchase_platform_supported()
+                == cfg!(any(
+                    target_os = "ios",
+                    target_os = "macos",
+                    target_os = "android"
+                ))
+        );
         clear_in_app_purchase_host_plugin();
     }
 }

@@ -454,9 +454,7 @@ fn visual_decode_rejects_oversized_png_dimensions() {
         .err()
         .expect("oversized dimensions must be rejected before allocation");
     assert!(
-        error.contains("limit")
-            || error.contains("dimension")
-            || error.contains("large"),
+        error.contains("limit") || error.contains("dimension") || error.contains("large"),
         "{error}"
     );
     let _ = std::fs::remove_dir_all(&dir);

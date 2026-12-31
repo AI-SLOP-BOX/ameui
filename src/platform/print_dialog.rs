@@ -464,11 +464,7 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(
-                std::fs::metadata(&first_path)
-                    .unwrap()
-                    .permissions()
-                    .mode()
-                    & 0o777,
+                std::fs::metadata(&first_path).unwrap().permissions().mode() & 0o777,
                 0o600
             );
         }

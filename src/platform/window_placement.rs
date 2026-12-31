@@ -164,11 +164,7 @@ impl WindowPlacement {
     }
 }
 
-fn nearest_work_area_index(
-    x: i32,
-    y: i32,
-    monitors: &[(MonitorWorkArea, f64)],
-) -> Option<usize> {
+fn nearest_work_area_index(x: i32, y: i32, monitors: &[(MonitorWorkArea, f64)]) -> Option<usize> {
     let px = i64::from(x);
     let py = i64::from(y);
     let mut best: Option<(i64, usize)> = None;
@@ -402,8 +398,14 @@ mod tests {
             width: 1440,
             height: 876,
         };
-        assert_eq!(clamp_physical_position(3200, 200, 800, 600, &[laptop]), (640, 200));
-        assert_eq!(clamp_physical_position(-50, -50, 800, 600, &[laptop]), (0, 24));
+        assert_eq!(
+            clamp_physical_position(3200, 200, 800, 600, &[laptop]),
+            (640, 200)
+        );
+        assert_eq!(
+            clamp_physical_position(-50, -50, 800, 600, &[laptop]),
+            (0, 24)
+        );
         assert_eq!(
             clamp_physical_position(100, 100, 800, 600, &[laptop]),
             (100, 100)

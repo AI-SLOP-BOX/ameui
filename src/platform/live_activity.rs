@@ -117,11 +117,11 @@ impl LiveActivityBridge for NoopLiveActivityBridge {
 /// ActivityKit framework (`Activity.request`, `Activity.update`, `Activity.end`)
 /// and registers the resulting operations here.
 pub struct HostLiveActivityBridge {
-    start: Box<dyn Fn(&LiveActivityPayload) -> Result<LiveActivityId, LiveActivityError> + Send + Sync>,
-    update: Box<dyn Fn(&LiveActivityId, &str) -> Result<(), LiveActivityError> + Send + Sync>,
-    end: Box<
-        dyn Fn(&LiveActivityId, Option<&str>) -> Result<(), LiveActivityError> + Send + Sync,
+    start: Box<
+        dyn Fn(&LiveActivityPayload) -> Result<LiveActivityId, LiveActivityError> + Send + Sync,
     >,
+    update: Box<dyn Fn(&LiveActivityId, &str) -> Result<(), LiveActivityError> + Send + Sync>,
+    end: Box<dyn Fn(&LiveActivityId, Option<&str>) -> Result<(), LiveActivityError> + Send + Sync>,
 }
 
 impl HostLiveActivityBridge {
@@ -183,8 +183,8 @@ static HOST_LIVE_ACTIVITY_BRIDGE: std::sync::OnceLock<
     std::sync::Mutex<Option<std::sync::Arc<dyn LiveActivityBridge + Send + Sync>>>,
 > = std::sync::OnceLock::new();
 
-fn host_bridge_slot(
-) -> &'static std::sync::Mutex<Option<std::sync::Arc<dyn LiveActivityBridge + Send + Sync>>> {
+fn host_bridge_slot()
+-> &'static std::sync::Mutex<Option<std::sync::Arc<dyn LiveActivityBridge + Send + Sync>>> {
     HOST_LIVE_ACTIVITY_BRIDGE.get_or_init(|| std::sync::Mutex::new(None))
 }
 
@@ -385,7 +385,10 @@ mod tests {
             activity_type: "Timer".to_owned(),
             state_json: "not json".to_owned(),
         };
-        assert!(matches!(invalid.validate(), Err(LiveActivityError::Backend(_))));
+        assert!(matches!(
+            invalid.validate(),
+            Err(LiveActivityError::Backend(_))
+        ));
         assert!(invalid.encode().is_err());
     }
 
@@ -408,18 +411,14 @@ mod tests {
                 .next_id
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
                 + 1;
-            self.state
-                .lock()
-                .unwrap()
-                .push(format!("start:{}:{}", payload.activity_type, payload.state_json));
+            self.state.lock().unwrap().push(format!(
+                "start:{}:{}",
+                payload.activity_type, payload.state_json
+            ));
             Ok(LiveActivityId(format!("act-{n}")))
         }
 
-        fn update(
-            &self,
-            id: &LiveActivityId,
-            state_json: &str,
-        ) -> Result<(), LiveActivityError> {
+        fn update(&self, id: &LiveActivityId, state_json: &str) -> Result<(), LiveActivityError> {
             self.state
                 .lock()
                 .unwrap()
@@ -454,7 +453,9 @@ mod tests {
         assert_eq!(id, LiveActivityId("act-1".to_owned()));
         assert!(manager.start(&bridge, &payload, 1_000, None).is_err());
 
-        manager.update(&bridge, "{\"remaining\":59}", 2_000).unwrap();
+        manager
+            .update(&bridge, "{\"remaining\":59}", 2_000)
+            .unwrap();
         assert!(manager.update(&bridge, "[]", 2_000).is_ok());
 
         // Expired activity end + update rejection.
@@ -468,7 +469,9 @@ mod tests {
             Err(LiveActivityError::NotFound)
         );
 
-        manager.start(&bridge, &payload, 8_000, Some(1_000)).unwrap();
+        manager
+            .start(&bridge, &payload, 8_000, Some(1_000))
+            .unwrap();
         assert!(!manager.expire_if_needed(&bridge, 8_500).unwrap());
         assert!(manager.expire_if_needed(&bridge, 9_500).unwrap());
         assert!(manager.end(&bridge, None).unwrap_err().is_not_found());
@@ -539,9 +542,7 @@ mod host_callback_tests {
     #[test]
     fn host_bridge_can_unregister_during_start_without_deadlock() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        register_live_activity_bridge(Some(std::sync::Arc::new(
-            ClearingLiveActivityBridge,
-        )));
+        register_live_activity_bridge(Some(std::sync::Arc::new(ClearingLiveActivityBridge)));
         let native = NativeLiveActivityBridge;
         let payload = LiveActivityPayload {
             activity_type: "Timer".to_owned(),

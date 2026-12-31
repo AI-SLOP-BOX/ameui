@@ -801,8 +801,7 @@ fn frame_benchmark_assertion(
     let gpu_render_p50_ms = percentile_ms(gpu_samples_ms, 0.50);
     let gpu_render_p95_ms = percentile_ms(gpu_samples_ms, 0.95);
     let gpu_render_max_ms = gpu_samples_ms.last().copied().unwrap_or(0.0);
-    let budget_ok =
-        !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
+    let budget_ok = !samples_ms.is_empty() && opts.max_p95_ms.is_none_or(|budget| p95_ms <= budget);
     let gpu_budget_ok = !samples_ms.is_empty()
         && opts
             .max_gpu_p95_ms
@@ -832,9 +831,8 @@ fn frame_benchmark_assertion(
         entry["record_p50_ms"] = serde_json::json!(percentile_ms(record_samples_ms, 0.50));
         entry["gpu_render_p50_ms"] = serde_json::json!(gpu_render_p50_ms);
         entry["gpu_render_p95_ms"] = serde_json::json!(gpu_render_p95_ms);
-        entry["timing_scope"] = serde_json::json!(
-            "wgpu + Vello offscreen render (persistent pipeline, no readback)"
-        );
+        entry["timing_scope"] =
+            serde_json::json!("wgpu + Vello offscreen render (persistent pipeline, no readback)");
     }
     (entry, passed)
 }

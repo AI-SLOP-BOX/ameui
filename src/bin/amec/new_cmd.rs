@@ -114,12 +114,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
 
     if web {
-        return scaffold_web_project(
-            name,
-            &output,
-            &temp,
-            &display_name,
-        );
+        return scaffold_web_project(name, &output, &temp, &display_name);
     }
 
     let files = [

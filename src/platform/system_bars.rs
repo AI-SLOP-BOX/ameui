@@ -284,7 +284,10 @@ pub fn sync_theme_system_bars(is_dark: bool) -> Result<(), String> {
         .lock()
         .map_err(|_| "system bar theme tracker is poisoned".to_string())?;
     tracker
-        .apply(system_bar_style_for_theme(is_dark), &NativeSystemBarsBackend)
+        .apply(
+            system_bar_style_for_theme(is_dark),
+            &NativeSystemBarsBackend,
+        )
         .map(|_| ())
 }
 

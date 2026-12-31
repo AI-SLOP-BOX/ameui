@@ -93,7 +93,9 @@ mod tests {
     fn sorts_deduplicates_and_trims_font_families() {
         let native = enumerate_system_fonts();
         assert!(
-            native.windows(2).all(|pair| pair[0].to_lowercase() <= pair[1].to_lowercase()),
+            native
+                .windows(2)
+                .all(|pair| pair[0].to_lowercase() <= pair[1].to_lowercase()),
             "system fonts must be sorted and deduplicated"
         );
 

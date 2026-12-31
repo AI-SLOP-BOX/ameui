@@ -231,12 +231,14 @@ impl GeolocationBackend for NativeGeolocationBackend {
     }
 
     fn permission_status(&self) -> PermissionStatus {
-        geolocation_host_backend()
-            .map_or(PermissionStatus::NotDetermined, |host| host.permission_status())
+        geolocation_host_backend().map_or(PermissionStatus::NotDetermined, |host| {
+            host.permission_status()
+        })
     }
 
     fn request_permission(&self) -> PermissionStatus {
-        geolocation_host_backend().map_or(PermissionStatus::Denied, |host| host.request_permission())
+        geolocation_host_backend()
+            .map_or(PermissionStatus::Denied, |host| host.request_permission())
     }
 
     fn poll_position(&self) -> Option<GeoPosition> {
@@ -358,10 +360,7 @@ impl GeolocationSession {
         self.last_fix.map(|fix| fix.position)
     }
 
-    fn ensure_permission(
-        &self,
-        backend: &dyn GeolocationBackend,
-    ) -> Result<(), GeolocationError> {
+    fn ensure_permission(&self, backend: &dyn GeolocationBackend) -> Result<(), GeolocationError> {
         let status = match backend.permission_status() {
             PermissionStatus::NotDetermined => backend.request_permission(),
             status => status,
@@ -384,7 +383,8 @@ impl GeolocationSession {
         self.begin_one_shot(now_ms);
         let started = std::time::Instant::now();
         let result = backend.current_position(accuracy);
-        let timed_out = started.elapsed() > std::time::Duration::from_millis(self.policy.timeout_ms);
+        let timed_out =
+            started.elapsed() > std::time::Duration::from_millis(self.policy.timeout_ms);
         self.finish_one_shot();
         if timed_out {
             return Err(GeolocationError::Timeout);
@@ -409,7 +409,10 @@ impl GeolocationSession {
     }
 
     /// Stops continuous updates.
-    pub fn stop_watching(&mut self, backend: &dyn GeolocationBackend) -> Result<(), GeolocationError> {
+    pub fn stop_watching(
+        &mut self,
+        backend: &dyn GeolocationBackend,
+    ) -> Result<(), GeolocationError> {
         backend.stop_watching()?;
         self.watching = false;
         Ok(())
@@ -644,12 +647,14 @@ mod tests {
             longitude_deg: 0.0,
             accuracy_m: None,
         };
-        assert!(session
-            .record_fix(LocationFix {
-                position: invalid,
-                timestamp_ms: 2000,
-            })
-            .is_err());
+        assert!(
+            session
+                .record_fix(LocationFix {
+                    position: invalid,
+                    timestamp_ms: 2000,
+                })
+                .is_err()
+        );
         assert_eq!(session.cached_position(), Some(TOKYO));
     }
 
@@ -765,8 +770,7 @@ mod timeout_regression_tests {
             delay: std::time::Duration::from_millis(15),
             calls: Mutex::new(0),
         };
-        let mut session =
-            GeolocationSession::new(LocationSamplePolicy::new(1, 60_000));
+        let mut session = GeolocationSession::new(LocationSamplePolicy::new(1, 60_000));
         assert_eq!(
             session.request_position(LocationAccuracy::High, 100, &backend),
             Err(GeolocationError::Timeout)
@@ -779,8 +783,7 @@ mod timeout_regression_tests {
             delay: std::time::Duration::ZERO,
             calls: Mutex::new(0),
         };
-        let mut session =
-            GeolocationSession::new(LocationSamplePolicy::new(1_000, 60_000));
+        let mut session = GeolocationSession::new(LocationSamplePolicy::new(1_000, 60_000));
         let position = session
             .request_position(LocationAccuracy::Balanced, 200, &fast)
             .unwrap();

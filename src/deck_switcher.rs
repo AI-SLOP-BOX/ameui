@@ -485,7 +485,10 @@ mod tests {
         let config = DeckConfig::default();
         let mut state = DeckState::new(3, config);
         state.begin_drag(400.0, 100.0);
-        state.update_drag(400.0 - (config.card_width + config.stack_offset + 80.0), 101.0);
+        state.update_drag(
+            400.0 - (config.card_width + config.stack_offset + 80.0),
+            101.0,
+        );
         assert!(state.offset > config.card_width + config.stack_offset);
         let release = state.end_drag(-900.0, 0.0);
         assert_eq!(release, DeckRelease::Page(1));
@@ -524,7 +527,10 @@ mod tests {
     fn header_tracks_active_card_with_visibility() {
         let config = DeckConfig::default();
         assert!(deck_header_pose(0.5, &config).visible);
-        let hidden = DeckConfig { header_height: 0.0, ..config };
+        let hidden = DeckConfig {
+            header_height: 0.0,
+            ..config
+        };
         assert!(!deck_header_pose(0.5, &hidden).visible);
     }
 }

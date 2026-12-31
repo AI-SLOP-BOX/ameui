@@ -427,14 +427,16 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
     {
         entry.insert(
             "custom_actions".to_owned(),
-            json!(properties
-                .custom_actions
-                .iter()
-                .map(|action| json!({
-                    "name": action.name,
-                    "action_id": action.action_id,
-                }))
-                .collect::<Vec<_>>()),
+            json!(
+                properties
+                    .custom_actions
+                    .iter()
+                    .map(|action| json!({
+                        "name": action.name,
+                        "action_id": action.action_id,
+                    }))
+                    .collect::<Vec<_>>()
+            ),
         );
     }
     Some(Value::Object(entry))
@@ -443,11 +445,7 @@ fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
 fn parse_table_counts(text: &str) -> Option<(u32, u32)> {
     let rest = text.strip_prefix("Table, ")?;
     let mut parts = rest.split(", ");
-    let rows = parts
-        .next()?
-        .strip_suffix(" rows")?
-        .parse::<u32>()
-        .ok()?;
+    let rows = parts.next()?.strip_suffix(" rows")?.parse::<u32>().ok()?;
     let cols = parts
         .next()?
         .strip_suffix(" columns")?

@@ -37,7 +37,9 @@ impl AppBadgeBackend for NativeAppBadgeBackend {
                 return Ok(());
             };
             let app = NSApplication::sharedApplication(mtm);
-            let label = count.filter(|n| *n > 0).map(|n| NSString::from_str(&n.to_string()));
+            let label = count
+                .filter(|n| *n > 0)
+                .map(|n| NSString::from_str(&n.to_string()));
             unsafe {
                 app.dockTile().setBadgeLabel(label.as_deref());
             }

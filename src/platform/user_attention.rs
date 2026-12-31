@@ -105,7 +105,10 @@ impl NativeUserAttentionBackend {
 
 impl UserAttentionBackend for NativeUserAttentionBackend {
     fn request_user_attention(&self, level: UserAttentionLevel) -> Result<(), UserAttentionError> {
-        if matches!(self.target, super::window_opacity::NativeWindowTarget::Raw(0)) {
+        if matches!(
+            self.target,
+            super::window_opacity::NativeWindowTarget::Raw(0)
+        ) {
             return Err(UserAttentionError::Backend(
                 "invalid null window handle".to_string(),
             ));

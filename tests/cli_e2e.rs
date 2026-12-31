@@ -668,7 +668,10 @@ fn amec_measure_accepts_source_after_flag_values_ending_in_ame() {
         "--output",
         "summary",
     ]);
-    assert_ok(&output, "measure with a flag value ending in .ame before the source");
+    assert_ok(
+        &output,
+        "measure with a flag value ending in .ame before the source",
+    );
     let report = json_stdout(&output, "measure summary");
     assert_eq!(report["passed"], true);
 }

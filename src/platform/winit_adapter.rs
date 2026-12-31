@@ -70,7 +70,8 @@ impl<'a> WinitWindowAdapter<'a> {
         #[cfg(target_os = "windows")]
         {
             use winit::platform::windows::WindowExtWindows;
-            self.window.set_skip_taskbar(super::skip_taskbar::skip_taskbar());
+            self.window
+                .set_skip_taskbar(super::skip_taskbar::skip_taskbar());
         }
     }
 

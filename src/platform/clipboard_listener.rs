@@ -59,7 +59,6 @@ pub trait ClipboardListenerBackend {
     fn change_count(&self) -> Option<u64>;
 }
 
-
 /// Native clipboard polling backend backed by the desktop clipboard adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeClipboardListenerBackend;
@@ -72,10 +71,7 @@ impl ClipboardListenerBackend for NativeClipboardListenerBackend {
             let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
             Some(unsafe { pasteboard.changeCount() } as u64)
         }
-        #[cfg(all(
-            feature = "clipboard",
-            any(target_os = "windows", target_os = "linux")
-        ))]
+        #[cfg(all(feature = "clipboard", any(target_os = "windows", target_os = "linux")))]
         {
             use std::hash::{Hash, Hasher};
             let mut clipboard = arboard::Clipboard::new().ok()?;

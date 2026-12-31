@@ -381,7 +381,7 @@ fn run() -> Result<(), String> {
             runtime.apply_os_locale();
             runtime.run()
         }
-            .map_err(|error| format!("failed to run native Ame app: {error}")),
+        .map_err(|error| format!("failed to run native Ame app: {error}")),
         _ => Err(usage()),
     }
 }
@@ -390,8 +390,7 @@ fn select_measure_source_index(all: &[String]) -> Option<usize> {
     all.iter()
         .enumerate()
         .find_map(|(idx, item)| {
-            (item.ends_with(".ame") && (idx == 0 || !all[idx - 1].starts_with('-')))
-                .then_some(idx)
+            (item.ends_with(".ame") && (idx == 0 || !all[idx - 1].starts_with('-'))).then_some(idx)
         })
         .or_else(|| all.iter().position(|item| item.ends_with(".ame")))
 }

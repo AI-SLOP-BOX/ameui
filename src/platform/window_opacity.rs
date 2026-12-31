@@ -143,7 +143,9 @@ impl WindowOpacityBackend for NativeWindowOpacityBackend {
                 "opacity must be a finite value in 0.0..=1.0".to_string(),
             ));
         }
-        self.target.validate().map_err(WindowOpacityError::Backend)?;
+        self.target
+            .validate()
+            .map_err(WindowOpacityError::Backend)?;
         native_set_opacity(self.target, alpha)
     }
 }
