@@ -72,7 +72,8 @@ pub(crate) fn palette_filter(
                     1.0 + position as f64 * 0.01
                 }
             } else if let Some(m) = crate::fuzzy_palette::fuzzy_match(&query, &command.label) {
-                2.0 - (m.score.max(0) as f64) * 0.0001
+                let fuzzy_bonus = (m.score.clamp(0, 9_999) as f64) * 0.0001;
+                2.0 - fuzzy_bonus
             } else {
                 let hint = command
                     .hint
