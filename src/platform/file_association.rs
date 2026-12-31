@@ -439,7 +439,6 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
 
 #[cfg(target_os = "linux")]
 fn apps_remove_by_mime(mime_type: &str) -> bool {
-    use std::path::Path;
     let Ok(dir) = applications_dir() else {
         return false;
     };
