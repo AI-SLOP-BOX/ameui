@@ -297,6 +297,7 @@ impl<A: App> AmeApplication<A> {
         self.widgets.invalidate_paint_cache();
         if let Some(window) = &self.window {
             window.set_ime_allowed(false);
+            crate::platform::report_platform_ime_allowed(false);
             window.request_redraw();
         }
     }

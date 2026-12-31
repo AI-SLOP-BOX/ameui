@@ -173,6 +173,7 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     let state_context = StateContext::default();
     let proxy = event_loop.create_proxy();
     install_tray_handlers(&proxy);
+    install_overlay_ime_listener(&proxy);
     state_context.bind(proxy.clone());
     let app = app_factory(&state_context);
     let view_state = state_context.view_state_store();
@@ -180,6 +181,15 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     application.set_event_loop_proxy(proxy);
     let result = event_loop.run_app(&mut application);
     application.finish_event_loop(result)
+}
+
+/// Routes host overlay IME events (for example an Android InputConnection
+/// shim) back into the event loop as [`RuntimeEvent::ImeInput`].
+pub(crate) fn install_overlay_ime_listener(proxy: &EventLoopProxy<RuntimeEvent>) {
+    let proxy = proxy.clone();
+    crate::platform::set_android_ime_event_listener(Some(std::sync::Arc::new(move |event| {
+        let _ = proxy.send_event(RuntimeEvent::ImeInput(event));
+    })));
 }
 
 pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
@@ -190,6 +200,7 @@ pub(crate) fn run_on_event_loop_with_smoke<A: App + 'static>(
     let state_context = StateContext::default();
     let proxy = event_loop.create_proxy();
     install_tray_handlers(&proxy);
+    install_overlay_ime_listener(&proxy);
     state_context.bind(proxy.clone());
     let app = app_factory(&state_context);
     let view_state = state_context.view_state_store();

@@ -259,6 +259,23 @@ impl<A: App> AmeApplication<A> {
             RuntimeEvent::SmokeStep => {
                 self.advance_smoke_step(event_loop);
             }
+            RuntimeEvent::ImeInput(event) => {
+                if let Some(ime) = event.to_winit() {
+                    if let Some(window) = self.window.as_ref() {
+                        let window_id = window.id();
+                        ApplicationHandler::window_event(
+                            self,
+                            event_loop,
+                            window_id,
+                            WindowEvent::Ime(ime),
+                        );
+                    }
+                } else if let crate::platform::AndroidImeEvent::Backspace(count) = event {
+                    for _ in 0..count {
+                        self.dispatch_platform_backspace(Some(event_loop));
+                    }
+                }
+            }
         }
         self.sync_window_title();
     }
