@@ -343,6 +343,48 @@ pub(crate) fn parse_flag(
     }
 }
 
+fn no_jitter_assertion(
+    report: &HeadlessMeasurementReport,
+    next_report: Result<HeadlessMeasurementReport, String>,
+) -> (serde_json::Value, bool) {
+    match next_report {
+        Ok(next_report) => {
+            let mut shifted_nodes = 0usize;
+            for before in &report.nodes {
+                let Some(b_geom) = before.geometry else {
+                    continue;
+                };
+                if let Some(after) = next_report.nodes.iter().find(|n| n.id == before.id)
+                    && let Some(a_geom) = after.geometry
+                {
+                    let dx = (a_geom.bounds[0] - b_geom.bounds[0]).abs();
+                    let dy = (a_geom.bounds[1] - b_geom.bounds[1]).abs();
+                    if dx > 0.5 || dy > 0.5 {
+                        shifted_nodes += 1;
+                    }
+                }
+            }
+            let passed = shifted_nodes == 0;
+            (
+                serde_json::json!({
+                    "kind": "no_jitter",
+                    "shifted_nodes": shifted_nodes,
+                    "passed": passed,
+                }),
+                passed,
+            )
+        }
+        Err(error) => (
+            serde_json::json!({
+                "kind": "no_jitter",
+                "passed": false,
+                "error": error,
+            }),
+            false,
+        ),
+    }
+}
+
 pub(crate) fn evaluate_frame(
     harness: &mut UiTestHarness<ame_ui::lang::AmeRuntime>,
     report: &HeadlessMeasurementReport,
@@ -371,21 +413,36 @@ pub(crate) fn evaluate_frame(
     }
 
     let mut contrast_json = serde_json::Value::Null;
-    if let (Some(max_low), Some(image)) = (opts.max_low_contrast_texts, snapshot_image) {
-        let occluded = occluded_overlay_node_ids(harness.tree(), report);
-        let audit =
-            audit_text_contrast_with_occluded(image, report, opts.min_contrast_ratio, &occluded);
-        let passed = audit.low_contrast_count <= max_low;
-        all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "text_contrast",
-            "observed_low_contrast": audit.low_contrast_count,
-            "maximum": max_low,
-            "min_contrast_ratio": audit.min_contrast_ratio,
-            "required_ratio": opts.min_contrast_ratio,
-            "passed": passed,
-        }));
-        contrast_json = serde_json::to_value(audit).unwrap_or(serde_json::Value::Null);
+    if let Some(max_low) = opts.max_low_contrast_texts {
+        if let Some(image) = snapshot_image {
+            let occluded = occluded_overlay_node_ids(harness.tree(), report);
+            let audit = audit_text_contrast_with_occluded(
+                image,
+                report,
+                opts.min_contrast_ratio,
+                &occluded,
+            );
+            let passed = audit.low_contrast_count <= max_low;
+            all_passed &= passed;
+            assertions.push(serde_json::json!({
+                "kind": "text_contrast",
+                "observed_low_contrast": audit.low_contrast_count,
+                "maximum": max_low,
+                "min_contrast_ratio": audit.min_contrast_ratio,
+                "required_ratio": opts.min_contrast_ratio,
+                "passed": passed,
+            }));
+            contrast_json = serde_json::to_value(audit).unwrap_or(serde_json::Value::Null);
+        } else {
+            all_passed = false;
+            assertions.push(serde_json::json!({
+                "kind": "text_contrast",
+                "maximum": max_low,
+                "required_ratio": opts.min_contrast_ratio,
+                "passed": false,
+                "error": "text contrast audit requires a captured snapshot",
+            }));
+        }
     }
 
     let mut a11y_json = serde_json::Value::Null;
@@ -411,30 +468,12 @@ pub(crate) fn evaluate_frame(
     // run before any audit that mutates scroll offsets; measuring after the
     // sweep made every scrollable example look jittery even with stable layout.
     if opts.assert_no_jitter {
-        let mut shifted_nodes = 0usize;
-        if let Ok(next_report) = harness.measurement_report() {
-            for before in &report.nodes {
-                let Some(b_geom) = before.geometry else {
-                    continue;
-                };
-                if let Some(after) = next_report.nodes.iter().find(|n| n.id == before.id)
-                    && let Some(a_geom) = after.geometry
-                {
-                    let dx = (a_geom.bounds[0] - b_geom.bounds[0]).abs();
-                    let dy = (a_geom.bounds[1] - b_geom.bounds[1]).abs();
-                    if dx > 0.5 || dy > 0.5 {
-                        shifted_nodes += 1;
-                    }
-                }
-            }
-        }
-        let passed = shifted_nodes == 0;
+        let (assertion, passed) = no_jitter_assertion(
+            report,
+            harness.measurement_report().map_err(|error| error.to_string()),
+        );
         all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "no_jitter",
-            "shifted_nodes": shifted_nodes,
-            "passed": passed,
-        }));
+        assertions.push(assertion);
     }
 
     // Run render parity before mutating audits (sweep_scroll, sweep_focus, probe_ime)
@@ -481,29 +520,32 @@ pub(crate) fn evaluate_frame(
         let initial_snapshot = harness.snapshot_focus_state();
         let mut focus_ring_visual_changes = Vec::new();
         let mut dead_stops = 0usize;
-        let steps = forward_len.clamp(1, 64);
-        for _ in 0..steps {
-            let before = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let _ = harness
-                .tab_and_rebuild(false)
-                .map_err(|error| error.to_string())?;
-            if harness.focused_node_identity().is_none() {
-                dead_stops += 1;
+        let skipped = forward_len == 0;
+        if !skipped {
+            for _ in 0..forward_len.min(64) {
+                let before = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let _ = harness
+                    .tab_and_rebuild(false)
+                    .map_err(|error| error.to_string())?;
+                if harness.focused_node_identity().is_none() {
+                    dead_stops += 1;
+                }
+                let after = harness
+                    .capture_snapshot()
+                    .map_err(|error| error.to_string())?;
+                let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
+                focus_ring_visual_changes.push(diff.changed_ratio);
             }
-            let after = harness
-                .capture_snapshot()
-                .map_err(|error| error.to_string())?;
-            let diff = ame_ui::testing::compare_snapshots(&before, &after, 4)?;
-            focus_ring_visual_changes.push(diff.changed_ratio);
         }
         let _ = harness.restore_focus_state(initial_snapshot);
-        let skipped = forward_len == 0;
-        let all_focus_rings_visible = skipped
-            || (!focus_ring_visual_changes.is_empty()
-                && focus_ring_visual_changes.iter().all(|r| *r > 0.0));
-        let passed = skipped || (probe_passed && dead_stops == 0);
+        let (all_focus_rings_visible, passed) = focus_sweep_verdict(
+            skipped,
+            probe_passed,
+            dead_stops,
+            &focus_ring_visual_changes,
+        );
         all_passed &= passed;
         assertions.push(serde_json::json!({
             "kind": "focus_sweep",
@@ -639,13 +681,20 @@ pub(crate) fn evaluate_frame(
         assertions.push(probe);
     }
 
-    if opts.assert_media_ink
-        && let Some(image) = snapshot_image
-    {
-        let probe = visual_gap_audits::audit_media_ink(image, report);
-        let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
-        all_passed &= passed;
-        assertions.push(probe);
+    if opts.assert_media_ink {
+        if let Some(image) = snapshot_image {
+            let probe = visual_gap_audits::audit_media_ink(image, report);
+            let passed = probe.get("passed").and_then(serde_json::Value::as_bool) == Some(true);
+            all_passed &= passed;
+            assertions.push(probe);
+        } else {
+            all_passed = false;
+            assertions.push(serde_json::json!({
+                "kind": "media_ink",
+                "passed": false,
+                "error": "media-ink audit requires a captured snapshot",
+            }));
+        }
     }
 
     if opts.assert_no_scroll_dead_space {
@@ -687,7 +736,8 @@ pub(crate) fn evaluate_frame(
         assertions.push(probe);
     }
 
-    if let (Some(path), Some(image)) = (&opts.annotate_path, snapshot_image) {
+    if let Some(path) = &opts.annotate_path {
+        let image = snapshot_image.ok_or("--annotate requires a captured snapshot")?;
         let entry = annotate::write_annotated_overlay(image, report, scale, path)?;
         assertions.push(entry);
     }
@@ -776,6 +826,18 @@ pub(crate) fn evaluate_frame(
         all_passed,
         failed_kinds,
     ))
+}
+
+fn focus_sweep_verdict(
+    skipped: bool,
+    probe_passed: bool,
+    dead_stops: usize,
+    visual_changes: &[f64],
+) -> (bool, bool) {
+    let all_focus_rings_visible = skipped
+        || (!visual_changes.is_empty() && visual_changes.iter().all(|ratio| *ratio > 0.0));
+    let passed = skipped || (probe_passed && dead_stops == 0 && all_focus_rings_visible);
+    (all_focus_rings_visible, passed)
 }
 
 fn frame_benchmark_assertion(
