@@ -39,6 +39,54 @@ impl<A: App> UiTestHarness<A> {
         steps: usize,
         measure_gpu: bool,
     ) -> Result<DragStepTrace, UiTestError> {
+        self.drag_pointer_timed_with_modifiers(
+            start_x,
+            start_y,
+            end_x,
+            end_y,
+            steps,
+            measure_gpu,
+            crate::event::KeyModifiers::default(),
+        )
+    }
+
+    /// Like [`Self::drag_pointer_timed`], but holds the given modifier keys for
+    /// the duration of the drag and restores them afterwards even on error.
+    pub fn drag_pointer_timed_with_modifiers(
+        &mut self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+        steps: usize,
+        measure_gpu: bool,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<DragStepTrace, UiTestError> {
+        self.renderer
+            .set_drag_value_modifiers(modifiers.shift, modifiers.alt);
+        let result = self.run_drag_pointer_timed(
+            start_x,
+            start_y,
+            end_x,
+            end_y,
+            steps,
+            measure_gpu,
+            modifiers,
+        );
+        self.renderer.set_drag_value_modifiers(false, false);
+        result
+    }
+
+    fn run_drag_pointer_timed(
+        &mut self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+        steps: usize,
+        measure_gpu: bool,
+        mods: crate::event::KeyModifiers,
+    ) -> Result<DragStepTrace, UiTestError> {
         if ![start_x, start_y, end_x, end_y]
             .into_iter()
             .all(f64::is_finite)
@@ -49,7 +97,6 @@ impl<A: App> UiTestHarness<A> {
         }
         let steps = steps.max(1);
         let button = crate::event::PointerButton::Primary;
-        let mods = crate::event::KeyModifiers::default();
         let mut captured_canvas = self
             .renderer
             .canvas_at(start_x, start_y)
@@ -303,6 +350,111 @@ app CanvasDrag {
             phases[4].2
         );
         assert_eq!(phases[5].1, CanvasPointerPhase::Up);
+    }
+
+    #[test]
+    fn drag_pointer_timed_with_modifiers_applies_shift_fine_step() {
+        struct RecordingApp {
+            inner: crate::lang::AmeRuntime,
+            values: Vec<f32>,
+        }
+        impl App for RecordingApp {
+            fn view(&mut self) -> crate::view::View {
+                App::view(&mut self.inner)
+            }
+            fn theme(&self) -> crate::theme::Theme {
+                self.inner.theme()
+            }
+            fn asset_store(&self) -> crate::asset::AssetStore {
+                self.inner.asset_store()
+            }
+            fn on_event(&mut self, event: &crate::event::AmeEvent) {
+                if let crate::event::AmeEvent::SliderChanged { value, .. } = event {
+                    self.values.push(*value);
+                }
+                self.inner.on_event(event);
+            }
+            fn try_shared_view_tree_arc(
+                &mut self,
+            ) -> Result<Option<std::sync::Arc<crate::view::ViewTree>>, String> {
+                self.inner.try_shared_view_tree_arc()
+            }
+        }
+        fn drag_center<A: App>(harness: &UiTestHarness<A>) -> (f64, f64) {
+            fn find(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+                match &node.kind {
+                    crate::view::ViewKind::TextField { scrub: Some(_), .. } => Some(node.id),
+                    _ => node.children.iter().find_map(find),
+                }
+            }
+            let id = find(&harness.tree().root).expect("drag value widget exists");
+            let [x, y, width, height] = harness
+                .renderer()
+                .slider_paint_bounds(id)
+                .expect("drag value paint bounds");
+            (
+                f64::from(x) + f64::from(width) * 0.5,
+                f64::from(y) + f64::from(height) * 0.5,
+            )
+        }
+        let src = r#"
+app ModifierDrag {
+  window { title: "Drag" size: 480, 320 min_size: 240, 160 }
+  bind amount: Float = 1.0;
+  action changed {}
+  view {
+    DragValue(amount, min: -10.0, max: 10.0, action: changed,
+      compact: true, step: 0.5, fine_step: 0.05, default: 0.0, precision: 1)
+  }
+}
+"#;
+        let viewport = Viewport {
+            width: 480,
+            height: 320,
+        };
+        let runtime = compile("modifier_drag.ame", src).unwrap();
+        let mut coarse = UiTestHarness::new(
+            RecordingApp {
+                inner: runtime,
+                values: Vec::new(),
+            },
+            viewport,
+        )
+        .unwrap();
+        let (start_x, start_y) = drag_center(&coarse);
+        coarse
+            .drag_pointer_timed(start_x, start_y, start_x + 16.0, start_y, 4, false)
+            .unwrap();
+        let coarse_value = *coarse.app().values.last().expect("coarse slider change");
+
+        let runtime = compile("modifier_drag.ame", src).unwrap();
+        let mut fine = UiTestHarness::new(
+            RecordingApp {
+                inner: runtime,
+                values: Vec::new(),
+            },
+            viewport,
+        )
+        .unwrap();
+        let (start_x, start_y) = drag_center(&fine);
+        fine.drag_pointer_timed_with_modifiers(
+            start_x,
+            start_y,
+            start_x + 16.0,
+            start_y,
+            4,
+            false,
+            crate::event::KeyModifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let fine_value = *fine.app().values.last().expect("fine slider change");
+        assert!(
+            coarse_value > fine_value && fine_value > 1.0,
+            "coarse={coarse_value} fine={fine_value}"
+        );
     }
 
     #[test]
