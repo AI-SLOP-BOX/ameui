@@ -357,6 +357,32 @@ fn write_relative(out: &Path, relative: &str, contents: &[u8]) -> Result<(), Str
     atomic_write(&dest, contents).map_err(|error| format!("{}: {error}", dest.display()))
 }
 
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn single_line(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
+fn quoted(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".to_owned())
+}
+
 pub(super) fn write_platform_manifests(
     out: &Path,
     platform: BundlePlatform,
@@ -365,12 +391,15 @@ pub(super) fn write_platform_manifests(
     version: &str,
 ) -> Result<Vec<String>, String> {
     let app = sanitize_identifier(app_name);
+    let app_name_xml = xml_escape(app_name);
+    let bundle_id_xml = xml_escape(bundle_id);
+    let version_xml = xml_escape(version);
     let mut written = Vec::new();
     match platform {
         BundlePlatform::Desktop => {}
         BundlePlatform::Macos => {
             let plist = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>{bundle_id}</string>\n  <key>CFBundleName</key>\n  <string>{app_name}</string>\n  <key>CFBundleShortVersionString</key>\n  <string>{version}</string>\n  <key>CFBundleExecutable</key>\n  <string>{app}</string>\n  <key>NSSupportsLiveActivities</key>\n  <true/>\n</dict>\n</plist>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>{bundle_id_xml}</string>\n  <key>CFBundleName</key>\n  <string>{app_name_xml}</string>\n  <key>CFBundleShortVersionString</key>\n  <string>{version_xml}</string>\n  <key>CFBundleExecutable</key>\n  <string>{app}</string>\n  <key>NSSupportsLiveActivities</key>\n  <true/>\n</dict>\n</plist>\n"
             );
             write_relative(out, &format!("{app}.app/Contents/Info.plist"), plist.as_bytes())?;
             let entitlements = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.cs.allow-jit</key>\n  <true/>\n</dict>\n</plist>\n";
@@ -380,11 +409,11 @@ pub(super) fn write_platform_manifests(
         }
         BundlePlatform::Windows => {
             let wxs = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">\n  <Package Name=\"{app_name}\" Manufacturer=\"AmeUI\" Version=\"{version}\" UpgradeCode=\"00000000-0000-0000-0000-000000000000\">\n    <MajorUpgrade DowngradeErrorMessage=\"A newer version is already installed.\" />\n  </Package>\n</Wix>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Wix xmlns=\"http://wixtoolset.org/schemas/v4/wxs\">\n  <Package Name=\"{app_name_xml}\" Manufacturer=\"AmeUI\" Version=\"{version_xml}\" UpgradeCode=\"00000000-0000-0000-0000-000000000000\">\n    <MajorUpgrade DowngradeErrorMessage=\"A newer version is already installed.\" />\n  </Package>\n</Wix>\n"
             );
             write_relative(out, &format!("{app}.wxs"), wxs.as_bytes())?;
             let manifest = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">\n  <Identity Name=\"{bundle_id}\" Publisher=\"CN=AmeUI\" Version=\"{version}.0\" />\n  <Properties><DisplayName>{app_name}</DisplayName><PublisherDisplayName>AmeUI</PublisherDisplayName></Properties>\n</Package>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">\n  <Identity Name=\"{bundle_id_xml}\" Publisher=\"CN=AmeUI\" Version=\"{version_xml}.0\" />\n  <Properties><DisplayName>{app_name_xml}</DisplayName><PublisherDisplayName>AmeUI</PublisherDisplayName></Properties>\n</Package>\n"
             );
             write_relative(out, &format!("{app}.appxmanifest"), manifest.as_bytes())?;
             written.push(format!("{app}.wxs"));
@@ -392,11 +421,14 @@ pub(super) fn write_platform_manifests(
         }
         BundlePlatform::Linux => {
             let desktop = format!(
-                "[Desktop Entry]\nType=Application\nName={app_name}\nExec={app}\nIcon={app}\nCategories=Utility;\n"
+                "[Desktop Entry]\nType=Application\nName={}\nExec={app}\nIcon={app}\nCategories=Utility;\n",
+                single_line(app_name)
             );
             write_relative(out, &format!("{app}.desktop"), desktop.as_bytes())?;
             let flatpak = format!(
-                "{{\n  \"app-id\": \"{bundle_id}\",\n  \"runtime\": \"org.freedesktop.Platform/x86_64/24.08\",\n  \"sdk\": \"org.freedesktop.Sdk/x86_64/24.08\",\n  \"command\": \"{app}\",\n  \"finish-args\": [\"--share=ipc\", \"--socket=wayland\", \"--socket=x11\"],\n  \"modules\": []\n}}\n"
+                "{{\n  \"app-id\": {},\n  \"runtime\": \"org.freedesktop.Platform/x86_64/24.08\",\n  \"sdk\": \"org.freedesktop.Sdk/x86_64/24.08\",\n  \"command\": {},\n  \"finish-args\": [\"--share=ipc\", \"--socket=wayland\", \"--socket=x11\"],\n  \"modules\": []\n}}\n",
+                quoted(bundle_id),
+                quoted(&app)
             );
             write_relative(out, &format!("{app}.flatpak.json"), flatpak.as_bytes())?;
             written.push(format!("{app}.desktop"));
@@ -404,14 +436,17 @@ pub(super) fn write_platform_manifests(
         }
         BundlePlatform::Android => {
             let gradle = format!(
-                "android {{\n    namespace = \"{bundle_id}\"\n    defaultConfig {{\n        applicationId = \"{bundle_id}\"\n        versionName = \"{version}\"\n    }}\n}}\n"
+                "android {{\n    namespace = {}\n    defaultConfig {{\n        applicationId = {}\n        versionName = {}\n    }}\n}}\n",
+                quoted(bundle_id),
+                quoted(bundle_id),
+                quoted(version)
             );
             write_relative(out, "build.gradle.kts", gradle.as_bytes())?;
             written.push("build.gradle.kts".to_string());
         }
         BundlePlatform::Ios => {
             let plist = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>{bundle_id}</string>\n  <key>CFBundleShortVersionString</key>\n  <string>{version}</string>\n  <key>NSSupportsLiveActivities</key>\n  <true/>\n</dict>\n</plist>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleIdentifier</key>\n  <string>{bundle_id_xml}</string>\n  <key>CFBundleShortVersionString</key>\n  <string>{version_xml}</string>\n  <key>NSSupportsLiveActivities</key>\n  <true/>\n</dict>\n</plist>\n"
             );
             write_relative(out, &format!("{app}.Info.plist"), plist.as_bytes())?;
             let export = format!(
@@ -439,6 +474,48 @@ mod tests {
         assert_eq!(BundlePlatform::parse("ios").unwrap(), BundlePlatform::Ios);
         assert_eq!(BundlePlatform::parse("desktop").unwrap(), BundlePlatform::Desktop);
         assert!(BundlePlatform::parse("solaris").is_err());
+    }
+
+    #[test]
+    fn packaged_manifests_escape_xml_json_and_gradle_metadata() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec_bundle_plan_escape_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let app = "A\"<&'";
+        let id = "x\"<&";
+        let version = "1.0\"<&";
+        let mac = std::env::temp_dir().join(format!("amec_bp_mac_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mac);
+        std::fs::create_dir_all(&mac).unwrap();
+        write_platform_manifests(&mac, BundlePlatform::Macos, app, id, version).unwrap();
+        let plist = std::fs::read_to_string(mac.join(format!(
+            "{}.app/Contents/Info.plist",
+            sanitize_identifier(app)
+        )))
+        .unwrap();
+        assert!(!plist.contains("A\"<"));
+        assert!(plist.contains("A&quot;&lt;&amp;&apos;"), "{plist}");
+        assert!(plist.contains("x&quot;&lt;&amp;"), "{plist}");
+
+        write_platform_manifests(&dir, BundlePlatform::Linux, app, id, version).unwrap();
+        let flatpak =
+            std::fs::read_to_string(dir.join(format!("{}.flatpak.json", sanitize_identifier(app))))
+                .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&flatpak).expect("valid JSON");
+        assert_eq!(parsed["app-id"], id);
+        let desktop =
+            std::fs::read_to_string(dir.join(format!("{}.desktop", sanitize_identifier(app))))
+                .unwrap();
+        assert!(desktop.contains("Name=A\"<&'"), "{desktop}");
+
+        write_platform_manifests(&dir, BundlePlatform::Android, app, id, version).unwrap();
+        let gradle = std::fs::read_to_string(dir.join("build.gradle.kts")).unwrap();
+        assert!(gradle.contains("namespace = \"x\\\"<&\""), "{gradle}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&mac);
     }
 
     #[test]
