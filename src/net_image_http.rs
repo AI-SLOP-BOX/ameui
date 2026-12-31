@@ -690,7 +690,10 @@ mod tests {
         assert_eq!(parse_http_authority("https://user:pass@example.com/"), None);
         assert_eq!(parse_http_authority("https://example.com@127.0.0.1/"), None);
         assert_eq!(parse_http_authority("https://a@b@example.com/"), None);
-        assert_eq!(parse_http_authority("https://example.com\\@127.0.0.1/"), None);
+        assert_eq!(
+            parse_http_authority("https://example.com\\@127.0.0.1/"),
+            None
+        );
         assert_eq!(parse_http_authority("file:///etc/passwd"), None);
         assert_eq!(parse_http_authority("https://example.com/a b"), None);
         assert_eq!(parse_http_authority("https://[::1/a"), None);
