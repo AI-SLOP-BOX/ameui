@@ -513,7 +513,10 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
     #[cfg(target_os = "macos")]
     {
         use objc2_app_kit::{NSPasteboard, NSPasteboardTypeRTF, NSPasteboardTypeString};
-        use objc2_foundation::{NSData, NSString};
+        use objc2_foundation::{MainThreadMarker, NSData, NSString};
+        let Some(_mtm) = MainThreadMarker::new() else {
+            return Err("native RTF clipboard writes must run on the main thread".to_string());
+        };
         let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
         unsafe { pasteboard.clearContents() };
         let data = NSData::from_vec(rtf.as_bytes().to_vec());
@@ -742,6 +745,16 @@ mod tests {
             rtf_bytes_to_string(&[b'{', b'c', b'a', b'f', 0xE9, b'}']),
             "{café}"
         );
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn write_native_rtf_rejects_off_main_thread() {
+        let result = std::thread::spawn(|| write_native_rtf("{\\rtf1 hi}", None))
+            .join()
+            .expect("write thread should not panic");
+        let error = result.expect_err("off-main-thread RTF write should fail");
+        assert!(error.contains("main thread"));
     }
 
     #[test]
