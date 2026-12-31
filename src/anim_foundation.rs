@@ -409,7 +409,7 @@ impl UnifiedMotion {
 
         let needs_new = match self.slots[idx] {
             None => true,
-            Some(slot) => !slot.active || slot.target != target,
+            Some(slot) => slot.target != target,
         };
         if needs_new {
             self.slots[idx] = Some(EventSlot {
@@ -417,7 +417,7 @@ impl UnifiedMotion {
                 from: current,
                 target,
                 start_ms: now_ms,
-                active: true,
+                active: current != target,
             });
         }
 
@@ -428,16 +428,13 @@ impl UnifiedMotion {
         }
 
         let slot = self.slots[idx].expect("slot just ensured");
-        let finished = self.slot_finished(slot, now_ms);
-        let sampled = if finished {
-            slot.target
-        } else {
-            self.sample_slot(slot, now_ms)
-        };
-        if finished && let Some(slot_mut) = self.slots[idx].as_mut() {
-            slot_mut.active = false;
+        if !slot.active || self.slot_finished(slot, now_ms) {
+            if let Some(slot_mut) = self.slots[idx].as_mut() {
+                slot_mut.active = false;
+            }
+            return target;
         }
-        sampled
+        self.sample_slot(slot, now_ms)
     }
 
     fn slot_finished(&self, slot: EventSlot, now_ms: u64) -> bool {

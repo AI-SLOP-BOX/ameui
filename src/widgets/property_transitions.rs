@@ -72,6 +72,18 @@ impl WidgetRenderer {
         }
         let now = self.animation_now();
         let key = (identity.clone(), property);
+        if self.reduced_motion {
+            self.property_transitions.insert(
+                key,
+                PropertyTransitionSlot {
+                    state: PropertyTransitionState::new(to, to, 0, ease, 0),
+                    started: now,
+                    settled_notified: true,
+                },
+            );
+            self.invalidate_paint_cache();
+            return;
+        }
         if let Some(slot) = self.property_transitions.get_mut(&key) {
             let elapsed = elapsed_ms(now, slot.started);
             let current = slot.state.sample_at(elapsed);

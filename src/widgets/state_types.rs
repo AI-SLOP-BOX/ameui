@@ -410,6 +410,21 @@ impl SplitPaneTween {
         self.from + (self.target - self.from) * eased
     }
 
+    /// Whether this tween still has a value to finish moving.
+    pub(crate) fn is_animating(&self) -> bool {
+        self.from != self.target || (self.spring.is_some() && !self.spring_settled)
+    }
+
+    /// Pin the spring at rest on `target` so a later retarget cannot inherit
+    /// stale momentum from a deadline-forced settle.
+    pub(crate) fn pin_spring_to_target(&mut self, target: f32) {
+        if let Some(driver) = self.spring.as_mut() {
+            driver.target = target;
+            driver.state = crate::motion::spring::SpringState::new(target, 0.0);
+        }
+        self.spring_settled = true;
+    }
+
     /// Velocity of the spring driver; zero for time-based tweens.
     pub(crate) fn spring_velocity(&self) -> f32 {
         self.spring
@@ -491,6 +506,30 @@ pub(crate) struct FrameTween {
 }
 
 impl FrameTween {
+    /// Whether either axis still has to finish moving.
+    pub(crate) fn is_animating(&self) -> bool {
+        self.from != self.target
+            || self.spring.as_ref().is_some_and(|drivers| {
+                drivers
+                    .iter()
+                    .zip(self.spring_settled)
+                    .any(|(driver, settled)| driver.is_some() && !settled)
+            })
+    }
+
+    pub(crate) fn pin_springs_to_target(&mut self) {
+        if let Some(drivers) = self.spring.as_mut() {
+            for (axis, driver) in drivers.iter_mut().enumerate() {
+                if let Some(driver) = driver.as_mut() {
+                    let target = self.target[axis].unwrap_or(driver.target);
+                    driver.target = target;
+                    driver.state = crate::motion::spring::SpringState::new(target, 0.0);
+                }
+            }
+        }
+        self.spring_settled = [true, true];
+    }
+
     pub(crate) fn new_frame(
         target: [Option<f32>; 2],
         from: [Option<f32>; 2],

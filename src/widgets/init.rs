@@ -418,8 +418,18 @@ impl WidgetRenderer {
             self.reduced_motion = enabled;
             if enabled {
                 self.layout_motion_tweens.clear();
+                self.vanished_motion_tweens.clear();
                 self.presence_records.clear();
                 self.reentry_records.clear();
+                self.split_pane_tweens.clear();
+                self.opacity_tweens.clear();
+                self.scale_tweens.clear();
+                self.frame_tweens.clear();
+                self.card_hover_tweens.clear();
+                self.control_hover_tweens.clear();
+                self.control_press_tweens.clear();
+                self.control_value_tweens.clear();
+                self.property_transitions.clear();
             }
             self.invalidate_paint_cache();
         }
