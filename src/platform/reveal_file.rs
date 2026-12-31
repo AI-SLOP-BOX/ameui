@@ -117,11 +117,10 @@ impl RevealFileBackend for NativeRevealFileBackend {
             if let Some(uri) = file_uri_for_path(path)
                 && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
             {
-                let mut command =
-                    super::cli_runner::CliCommand::new("dbus-send");
+                let mut command = super::cli_runner::CliCommand::new("dbus-send");
                 command.args(file_manager_show_items_args(&uri));
                 command.timeout(std::time::Duration::from_secs(3));
-                if command.run().is_ok() {
+                if command.run_checked().is_ok() {
                     return Ok(());
                 }
             }
@@ -129,7 +128,7 @@ impl RevealFileBackend for NativeRevealFileBackend {
         let mut command = super::cli_runner::CliCommand::new(program);
         command.args(args);
         command
-            .run()
+            .run_checked()
             .map(|_| ())
             .map_err(|_| "could not reveal the path in the file manager".to_string())
     }
@@ -198,14 +197,15 @@ mod tests {
         }
 
         assert!(reveal_in_file_manager(Path::new("")).is_err());
-        let noop_error = reveal_in_file_manager_with(
-            Path::new("/tmp/a.txt"),
-            &NoopRevealFileBackend,
-        )
-        .unwrap_err();
+        let noop_error =
+            reveal_in_file_manager_with(Path::new("/tmp/a.txt"), &NoopRevealFileBackend)
+                .unwrap_err();
         assert!(!noop_error.contains("/tmp/a.txt"));
         let args = file_manager_show_items_args("file:///tmp/a%20b.txt");
-        assert!(args.iter().any(|arg| arg.contains("FileManager1.ShowItems")));
+        assert!(
+            args.iter()
+                .any(|arg| arg.contains("FileManager1.ShowItems"))
+        );
         assert!(args.iter().any(|arg| arg.contains("a%20b.txt")));
 
         let backend = RecordingRevealBackend(RefCell::new(Vec::new()));
