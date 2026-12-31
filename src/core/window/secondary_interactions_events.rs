@@ -317,7 +317,7 @@ pub(crate) fn handle_secondary_palette_key<A: App>(
                 }
                 true
             } else {
-                false
+                state.widgets.blur_palette()
             }
         }
         "Named(Enter)" if !repeat => {
