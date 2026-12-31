@@ -124,6 +124,32 @@ pub(crate) const fn ios_notification_status_from_raw(raw: isize) -> PermissionSt
     }
 }
 
+/// Maps the raw iOS `CNAuthorizationStatus` value to [`PermissionStatus`].
+#[cfg(any(target_os = "ios", test))]
+#[must_use]
+pub(crate) const fn ios_contacts_status_from_raw(raw: isize) -> PermissionStatus {
+    match raw {
+        0 => PermissionStatus::NotDetermined,
+        1 => PermissionStatus::PermanentlyDenied,
+        2 => PermissionStatus::Denied,
+        3 | 4 => PermissionStatus::Granted,
+        _ => PermissionStatus::NotDetermined,
+    }
+}
+
+/// Maps the raw iOS `EKAuthorizationStatus` value to [`PermissionStatus`].
+#[cfg(any(target_os = "ios", test))]
+#[must_use]
+pub(crate) const fn ios_calendar_status_from_raw(raw: isize) -> PermissionStatus {
+    match raw {
+        0 => PermissionStatus::NotDetermined,
+        1 => PermissionStatus::PermanentlyDenied,
+        2 => PermissionStatus::Denied,
+        3 | 4 => PermissionStatus::Granted,
+        _ => PermissionStatus::NotDetermined,
+    }
+}
+
 /// Returns the Android runtime permission string for `permission`.
 #[cfg(any(target_os = "android", test))]
 #[must_use]
@@ -240,6 +266,7 @@ mod ios {
         Permission, PermissionStatus, ios_capture_status_from_raw, ios_location_status_from_raw,
         ios_notification_status_from_raw, ios_photo_status_from_raw,
     };
+    use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2::sel;
     use objc2_foundation::NSString;
@@ -273,7 +300,8 @@ mod ios {
             Permission::Photos => photo_status(),
             Permission::Location => location_status(),
             Permission::Notifications => notification_status(),
-            Permission::Contacts | Permission::Calendar => PermissionStatus::NotDetermined,
+            Permission::Contacts => contacts_status(),
+            Permission::Calendar => calendar_status(),
         }
     }
 
@@ -284,7 +312,8 @@ mod ios {
             Permission::Photos => request_photos(),
             Permission::Location => request_location(),
             Permission::Notifications => request_notifications(),
-            Permission::Contacts | Permission::Calendar => PermissionStatus::Denied,
+            Permission::Contacts => request_contacts(),
+            Permission::Calendar => request_calendar(),
         }
     }
 
@@ -379,15 +408,26 @@ mod ios {
         ios_location_status_from_raw(raw)
     }
 
+    static LOCATION_MANAGER: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
+
     extern "C" fn request_location_on_main(_: *mut std::ffi::c_void) {
         let Some(cls) = AnyClass::get("CLLocationManager") else {
             return;
         };
+        let Ok(mut slot) = LOCATION_MANAGER.lock() else {
+            return;
+        };
+        if let Some(old) = slot.take() {
+            unsafe {
+                let _: () = objc2::msg_send![old as *mut AnyObject, release];
+            }
+        }
         unsafe {
             let manager: *mut AnyObject = objc2::msg_send![cls, alloc];
             let manager: *mut AnyObject = objc2::msg_send![manager, init];
-            if !manager.is_null() {
-                let _: () = objc2::msg_send![manager, requestWhenInUseAuthorization];
+            if let Some(manager) = Retained::from_raw(manager) {
+                let _: () = objc2::msg_send![&*manager, requestWhenInUseAuthorization];
+                *slot = Some(Retained::into_raw(manager) as usize);
             }
         }
     }
@@ -405,6 +445,93 @@ mod ios {
             );
         }
         status
+    }
+
+    fn contacts_status() -> PermissionStatus {
+        let Some(cls) = AnyClass::get("CNContactStore") else {
+            return PermissionStatus::NotDetermined;
+        };
+        let raw: isize = unsafe {
+            objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
+        };
+        super::ios_contacts_status_from_raw(raw)
+    }
+
+    fn request_contacts() -> PermissionStatus {
+        let Some(cls) = AnyClass::get("CNContactStore") else {
+            return PermissionStatus::Denied;
+        };
+        let (tx, rx) = mpsc::sync_channel::<bool>(1);
+        let block = block2::RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
+            let _ = tx.send(granted.as_bool());
+        });
+        let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        unsafe {
+            let _: () = objc2::msg_send![
+                cls,
+                requestAccessForEntityType: 0isize,
+                completionHandler: block_ref
+            ];
+        }
+        match rx.recv_timeout(WAIT_DURATION) {
+            Ok(true) => PermissionStatus::Granted,
+            Ok(false) => PermissionStatus::Denied,
+            Err(_) => PermissionStatus::NotDetermined,
+        }
+    }
+
+    fn calendar_status() -> PermissionStatus {
+        let Some(cls) = AnyClass::get("EKEventStore") else {
+            return PermissionStatus::NotDetermined;
+        };
+        let raw: isize = unsafe {
+            objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
+        };
+        super::ios_calendar_status_from_raw(raw)
+    }
+
+    fn request_calendar() -> PermissionStatus {
+        let Some(cls) = AnyClass::get("EKEventStore") else {
+            return PermissionStatus::Denied;
+        };
+        let store: Retained<AnyObject> = unsafe {
+            let raw: *mut AnyObject = objc2::msg_send![cls, alloc];
+            let raw: *mut AnyObject = objc2::msg_send![raw, init];
+            match Retained::from_raw(raw) {
+                Some(store) => store,
+                None => return PermissionStatus::Denied,
+            }
+        };
+        let (tx, rx) = mpsc::sync_channel::<bool>(1);
+        let block = block2::RcBlock::new(move |granted: Bool, _error: *mut AnyObject| {
+            let _ = tx.send(granted.as_bool());
+        });
+        let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        let has_full_access: Bool = unsafe {
+            objc2::msg_send![
+                &*store,
+                respondsToSelector: sel!(requestFullAccessToEventsWithCompletion:)
+            ]
+        };
+        unsafe {
+            if has_full_access.as_bool() {
+                let _: () = objc2::msg_send![
+                    &*store,
+                    requestFullAccessToEventsWithCompletion: block_ref
+                ];
+            } else {
+                let _: () = objc2::msg_send![
+                    &*store,
+                    requestAccessToEntityType: 0isize,
+                    completionHandler: block_ref
+                ];
+            }
+        }
+        match rx.recv_timeout(WAIT_DURATION) {
+            Ok(true) => PermissionStatus::Granted,
+            Ok(false) => PermissionStatus::Denied,
+            Err(_) => PermissionStatus::NotDetermined,
+        }
     }
 
     fn notification_status() -> PermissionStatus {
@@ -824,6 +951,14 @@ mod tests {
         assert_eq!(
             android_permission_name(Permission::Photos, 33),
             "android.permission.READ_MEDIA_IMAGES"
+        );
+        assert_eq!(
+            android_permission_name(Permission::Contacts, 33),
+            "android.permission.READ_CONTACTS"
+        );
+        assert_eq!(
+            android_permission_name(Permission::Calendar, 33),
+            "android.permission.READ_CALENDAR"
         );
         assert!(android_permission_granted_by_default(
             Permission::Notifications,

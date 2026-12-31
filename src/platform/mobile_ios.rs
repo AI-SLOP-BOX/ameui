@@ -12,8 +12,9 @@ fn class(name: &str) -> Option<&'static AnyClass> {
     AnyClass::get(name)
 }
 
-fn responds_to(obj: *mut AnyObject, selector: &'static objc2::runtime::Sel) -> bool {
-    unsafe { msg_send![obj, respondsToSelector: selector] }
+fn responds_to(obj: *mut AnyObject, selector: objc2::runtime::Sel) -> bool {
+    let responds: Bool = unsafe { msg_send![obj, respondsToSelector: selector] };
+    responds.as_bool()
 }
 
 /// Releases an Objective-C object owned by Rust (`alloc`, `init`, `new`).
@@ -148,7 +149,8 @@ pub(crate) mod sensors {
                     if !available.as_bool() {
                         return Err(SensorError::Unsupported);
                     }
-                    msg_send![manager, setAccelerometerUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let _: () =
+                        msg_send![manager, setAccelerometerUpdateInterval: UPDATE_INTERVAL_SECS];
                     let block = block2::RcBlock::new(|data: *mut AnyObject| {
                         if !data.is_null() {
                             let a = cm_acceleration(data);
@@ -162,14 +164,18 @@ pub(crate) mod sensors {
                             );
                         }
                     });
-                    msg_send![manager, startAccelerometerUpdatesToQueue: queue, withHandler: &*block];
+                    let _: () = msg_send![
+                        manager,
+                        startAccelerometerUpdatesToQueue: queue,
+                        withHandler: &*block
+                    ];
                 }
                 SensorKind::Gyroscope => {
                     let available: Bool = msg_send![manager, isGyroAvailable];
                     if !available.as_bool() {
                         return Err(SensorError::Unsupported);
                     }
-                    msg_send![manager, setGyroUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let _: () = msg_send![manager, setGyroUpdateInterval: UPDATE_INTERVAL_SECS];
                     let block = block2::RcBlock::new(|data: *mut AnyObject| {
                         if !data.is_null() {
                             let r = cm_rotation_rate(data);
@@ -183,14 +189,21 @@ pub(crate) mod sensors {
                             );
                         }
                     });
-                    msg_send![manager, startGyroUpdatesToQueue: queue, withHandler: &*block];
+                    let _: () = msg_send![
+                        manager,
+                        startGyroUpdatesToQueue: queue,
+                        withHandler: &*block
+                    ];
                 }
                 SensorKind::Magnetometer => {
                     let available: Bool = msg_send![manager, isMagnetometerAvailable];
                     if !available.as_bool() {
                         return Err(SensorError::Unsupported);
                     }
-                    msg_send![manager, setMagnetometerUpdateInterval: UPDATE_INTERVAL_SECS];
+                    let _: () = msg_send![
+                        manager,
+                        setMagnetometerUpdateInterval: UPDATE_INTERVAL_SECS
+                    ];
                     let block = block2::RcBlock::new(|data: *mut AnyObject| {
                         if !data.is_null() {
                             let m = cm_magnetic_field(data);
@@ -204,7 +217,11 @@ pub(crate) mod sensors {
                             );
                         }
                     });
-                    msg_send![manager, startMagnetometerUpdatesToQueue: queue, withHandler: &*block];
+                    let _: () = msg_send![
+                        manager,
+                        startMagnetometerUpdatesToQueue: queue,
+                        withHandler: &*block
+                    ];
                 }
                 SensorKind::AmbientLight => return Err(SensorError::Unsupported),
             }
@@ -294,16 +311,41 @@ pub(crate) mod speech {
         }
     }
 
+    const RECORD_PERMISSION_GRANTED: i64 = 0x6772_6E74;
+    const RECORD_PERMISSION_DENIED: i64 = 0x6465_6E79;
+
+    fn permission_status_from_raw(speech: i64, mic: i64) -> PermissionStatus {
+        match (speech, mic) {
+            (3, RECORD_PERMISSION_GRANTED) => PermissionStatus::Granted,
+            (1 | 2, _) | (_, RECORD_PERMISSION_DENIED) => PermissionStatus::Denied,
+            _ => PermissionStatus::NotDetermined,
+        }
+    }
+
     /// Maps `SFSpeechRecognizerAuthorizationStatus` + microphone permission.
     pub(crate) fn permission_status() -> PermissionStatus {
-        let speech = speech_status();
-        let mic = microphone_status();
-        if speech == 3 && mic == 2 {
-            PermissionStatus::Granted
-        } else if speech == 1 || speech == 2 || mic == 1 {
-            PermissionStatus::Denied
-        } else {
-            PermissionStatus::NotDetermined
+        permission_status_from_raw(speech_status(), microphone_status())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{RECORD_PERMISSION_DENIED, RECORD_PERMISSION_GRANTED, permission_status_from_raw};
+        use crate::platform::PermissionStatus;
+
+        #[test]
+        fn permission_status_uses_record_permission_fourcc() {
+            assert_eq!(
+                permission_status_from_raw(3, RECORD_PERMISSION_GRANTED),
+                PermissionStatus::Granted
+            );
+            assert_eq!(
+                permission_status_from_raw(3, RECORD_PERMISSION_DENIED),
+                PermissionStatus::Denied
+            );
+            assert_eq!(
+                permission_status_from_raw(3, 0x756E_6474),
+                PermissionStatus::NotDetermined
+            );
         }
     }
 
@@ -320,7 +362,7 @@ pub(crate) mod speech {
                 }
             });
             unsafe {
-                msg_send![cls, requestAuthorization: &*block];
+                let _: () = msg_send![cls, requestAuthorization: &*block];
             }
         }
         if let Some(cls) = class("AVAudioSession") {
@@ -333,7 +375,7 @@ pub(crate) mod speech {
             unsafe {
                 let session: *mut AnyObject = msg_send![cls, sharedInstance];
                 if !session.is_null() {
-                    msg_send![session, requestRecordPermission: &*block];
+                    let _: () = msg_send![session, requestRecordPermission: &*block];
                 }
             }
         }
@@ -400,7 +442,7 @@ pub(crate) mod speech {
             ));
         }
         unsafe {
-            msg_send![request, setShouldReportPartialResults: Bool::YES];
+            let _: () = msg_send![request, setShouldReportPartialResults: Bool::YES];
         }
         let handler = block2::RcBlock::new(|result: *mut AnyObject, error: *mut AnyObject| {
             if !error.is_null() {
@@ -521,7 +563,7 @@ pub(crate) mod speech {
         let task = session.task as *mut AnyObject;
         unsafe {
             if !engine.is_null() {
-                msg_send![engine, stop];
+                let _: () = msg_send![engine, stop];
                 let input: *mut AnyObject = msg_send![engine, inputNode];
                 if !input.is_null() {
                     let _: () = msg_send![input, removeTapOnBus: 0u32];

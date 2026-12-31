@@ -306,7 +306,7 @@ impl PictureInPictureBackend for NativePictureInPictureBackend {
 }
 
 #[cfg(target_os = "ios")]
-extern "C" {
+unsafe extern "C" {
     fn ame_ios_pip_is_supported() -> bool;
     fn ame_ios_pip_enter(width: u32, height: u32) -> bool;
     fn ame_ios_pip_exit() -> bool;
@@ -366,6 +366,14 @@ fn platform_pip_exit() -> Result<(), PipError> {
     Err(PipError::Unsupported)
 }
 
+/// Returns whether `PictureInPictureParams.Builder.setAutoEnterEnabled` is
+/// available on the given Android API level.
+#[cfg(any(target_os = "android", test))]
+#[must_use]
+pub(crate) const fn android_auto_enter_supported(sdk_int: i32) -> bool {
+    sdk_int >= 31
+}
+
 #[cfg(target_os = "android")]
 fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Option<bool> {
     use jni::objects::JObject;
@@ -398,13 +406,14 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
                             &[],
                         )?
                         .l()?;
+                    let feature: JObject = env
+                        .new_string("android.software.picture_in_picture")?
+                        .into();
                     env.call_method(
                         &pm,
                         jni_str!("hasSystemFeature"),
                         jni_sig!("(Ljava/lang/String;)Z"),
-                        &[jni::objects::JValue::Object(
-                            &env.new_string("android.software.picture_in_picture")?,
-                        )],
+                        &[jni::objects::JValue::Object(&feature)],
                     )?
                     .z()?
                 }
@@ -416,15 +425,6 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
                         args,
                     )?
                     .z()?,
-                "exit" => env
-                    .call_method(
-                        &*activity,
-                        jni_str!("exitPictureInPictureMode"),
-                        jni_sig!("()Z"),
-                        &[],
-                    )
-                    .map(|_| true)
-                    .unwrap_or(false),
                 _ => false,
             };
             let _ = env.exception_clear();
@@ -492,14 +492,16 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
                         jni_sig!("I"),
                     )?
                     .i()?;
-                let set_auto = env.call_method(
-                    &builder,
-                    jni_str!("setAutoEnterEnabled"),
-                    jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
-                    &[JValue::Bool(auto_enter as u8)],
-                );
-                if set_auto.is_err() || sdk < 31 {
-                    let _ = env.exception_clear();
+                if android_auto_enter_supported(sdk) {
+                    let set_auto = env.call_method(
+                        &builder,
+                        jni_str!("setAutoEnterEnabled"),
+                        jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
+                        &[JValue::Bool(auto_enter)],
+                    );
+                    if set_auto.is_err() {
+                        let _ = env.exception_clear();
+                    }
                 }
             }
             let params = env
@@ -536,12 +538,9 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
 
 #[cfg(target_os = "android")]
 fn android_exit_pip() -> Result<(), PipError> {
-    if android_call_boolean("exit", &[]).unwrap_or(false) {
-        report_pip_state(PipState::Stopping);
-        Ok(())
-    } else {
-        Err(PipError::Unsupported)
-    }
+    // Android exposes no public Activity method to leave Picture-in-Picture
+    // programmatically; the system close action is the supported path.
+    Err(PipError::Unsupported)
 }
 
 #[cfg(target_os = "android")]
@@ -567,6 +566,16 @@ fn android_set_auto_enter(enabled: bool) {
     }
     let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let _ = (|| -> Result<(), JniErr> {
+            let sdk = env
+                .get_static_field(
+                    jni_str!("android/os/Build$VERSION"),
+                    jni_str!("SDK_INT"),
+                    jni_sig!("I"),
+                )?
+                .i()?;
+            if !android_auto_enter_supported(sdk) {
+                return Ok(());
+            }
             let activity =
                 ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(env, act_ptr) });
             let builder = env.new_object(
@@ -578,7 +587,7 @@ fn android_set_auto_enter(enabled: bool) {
                 &builder,
                 jni_str!("setAutoEnterEnabled"),
                 jni_sig!("(Z)Landroid/app/PictureInPictureParams$Builder;"),
-                &[JValue::Bool(enabled as u8)],
+                &[JValue::Bool(enabled)],
             )?;
             let params = env
                 .call_method(
@@ -637,6 +646,13 @@ impl PictureInPictureBackend for NoopPictureInPictureBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_auto_enter_requires_api_31() {
+        assert!(!android_auto_enter_supported(30));
+        assert!(android_auto_enter_supported(31));
+        assert!(android_auto_enter_supported(34));
+    }
 
     #[test]
     fn noop_pip_backend_reports_unsupported() {

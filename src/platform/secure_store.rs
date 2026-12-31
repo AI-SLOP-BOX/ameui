@@ -445,8 +445,8 @@ pub const ANDROID_KEYSTORE_BRIDGE_CLASS: &str = "ui/ame/AmeKeystoreStore";
 
 #[cfg(target_os = "android")]
 fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result<String, String> {
-    use jni::objects::JValue;
-    use jni::{Env, JavaVM};
+    use jni::objects::{JString, JValue};
+    use jni::{Env, JavaVM, jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "secure_store bridge is not connected".to_string())?;
@@ -460,32 +460,41 @@ fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result
     let result =
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, jni::errors::Error> {
             let outcome = (|| -> Result<String, jni::errors::Error> {
-                let class = env.find_class(ANDROID_KEYSTORE_BRIDGE_CLASS)?;
+                let class = env.find_class(jni_str!("ui/ame/AmeKeystoreStore"))?;
                 let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
-                let returned = if method == "delete" {
-                    env.call_static_method(
-                        &class,
-                        method,
-                        "(Ljava/lang/String;)Ljava/lang/String;",
-                        &[JValue::Object(&key_string)],
-                    )?
-                    .l()?
-                } else {
-                    let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
-                    env.call_static_method(
-                        &class,
-                        method,
-                        "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                    )?
-                    .l()?
+                let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
+                let returned = match method {
+                    "delete" => env
+                        .call_static_method(
+                            &class,
+                            jni_str!("delete"),
+                            jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&key_string)],
+                        )?
+                        .l()?,
+                    "get" => env
+                        .call_static_method(
+                            &class,
+                            jni_str!("get"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                        )?
+                        .l()?,
+                    "set" => env
+                        .call_static_method(
+                            &class,
+                            jni_str!("set"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                            &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                        )?
+                        .l()?,
+                    _ => return Ok(String::new()),
                 };
                 if returned.is_null() {
                     return Ok(String::new());
                 }
-                let java_string: &mut jni::objects::JString<'_> =
-                    unsafe { &mut *returned.cast_mut() };
-                let text = env.get_string(java_string)?.into();
+                let java_string = JString::cast_local(env, returned)?;
+                let text: String = env.get_string(&java_string)?.into();
                 Ok(text)
             })();
             if outcome.is_err() {

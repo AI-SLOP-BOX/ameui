@@ -193,7 +193,7 @@ mod apple {
         unsafe { (*ptr).to_string() }
     }
 
-    fn first_labeled_value_string(array: *mut AnyObject) -> Option<String> {
+    fn first_labeled_value(array: *mut AnyObject) -> Option<*mut AnyObject> {
         if array.is_null() {
             return None;
         }
@@ -206,9 +206,21 @@ mod apple {
             return None;
         }
         let value: *mut AnyObject = unsafe { objc2::msg_send![item, value] };
-        if value.is_null() {
-            return None;
-        }
+        (!value.is_null()).then_some(value)
+    }
+
+    fn first_labeled_email_string(array: *mut AnyObject) -> Option<String> {
+        let value = first_labeled_value(array)?;
+        let text = string_of(value);
+        (!text.trim().is_empty()).then_some(text)
+    }
+
+    fn first_labeled_phone_string(array: *mut AnyObject) -> Option<String> {
+        let number = first_labeled_value(array)?;
+        // `phoneNumbers` holds CNLabeledValue<CNPhoneNumber *>; convert the
+        // CNPhoneNumber to its string representation instead of casting it
+        // directly to NSString.
+        let value: *mut AnyObject = unsafe { objc2::msg_send![number, stringValue] };
         let text = string_of(value);
         (!text.trim().is_empty()).then_some(text)
     }
@@ -220,11 +232,14 @@ mod apple {
         let Some(cls) = AnyClass::get("CNContactStore") else {
             return Err("CNContactStore is unavailable".to_string());
         };
-        let store: *mut AnyObject = unsafe { objc2::msg_send![cls, alloc] };
-        let store: *mut AnyObject = unsafe { objc2::msg_send![store, init] };
-        if store.is_null() {
-            return Err("could not create CNContactStore".to_string());
-        }
+        let store: Retained<AnyObject> = unsafe {
+            let raw: *mut AnyObject = objc2::msg_send![cls, alloc];
+            let raw: *mut AnyObject = objc2::msg_send![raw, init];
+            match Retained::from_raw(raw) {
+                Some(store) => store,
+                None => return Err("could not create CNContactStore".to_string()),
+            }
+        };
         let keys: Vec<Retained<AnyObject>> = [
             "identifier",
             "givenName",
@@ -251,7 +266,7 @@ mod apple {
         let mut error: *mut AnyObject = std::ptr::null_mut();
         let result: *mut AnyObject = unsafe {
             objc2::msg_send![
-                store,
+                &*store,
                 unifiedContactsMatchingPredicate: predicate,
                 keysToFetch: &*keys_array,
                 error: &mut error
@@ -281,8 +296,8 @@ mod apple {
             contacts.push(ContactSummary {
                 id: string_of(identifier),
                 display_name,
-                email: first_labeled_value_string(emails),
-                phone: first_labeled_value_string(phones),
+                email: first_labeled_email_string(emails),
+                phone: first_labeled_phone_string(phones),
             });
         }
         Ok(contacts)
@@ -416,7 +431,7 @@ mod android {
                 let text = env.new_string(column)?;
                 projection.set_element(env, index, &text)?;
             }
-            let (selection, selection_args) = if query.is_empty() {
+            let (selection, selection_args): (JObject, JObject) = if query.is_empty() {
                 (JObject::null(), JObject::null())
             } else {
                 let selection = env.new_string("display_name LIKE ?")?;
@@ -424,7 +439,7 @@ mod android {
                     env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
                 let pattern = env.new_string(format!("%{query}%"))?;
                 args.set_element(env, 0, &pattern)?;
-                (selection, args)
+                (selection.into(), args.into())
             };
             let cursor = env
                 .call_method(
@@ -443,47 +458,54 @@ mod android {
             if cursor.is_null() {
                 return Ok(Vec::new());
             }
-            let mut contacts = Vec::new();
-            let count: i32 = env
-                .call_method(&cursor, jni_str!("getCount"), jni_sig!("()I"), &[])?
-                .i()?;
-            let max = (count.max(0) as usize).min(limit);
-            for _ in 0..max {
-                let has_next: bool = env
-                    .call_method(&cursor, jni_str!("moveToNext"), jni_sig!("()Z"), &[])?
-                    .z()?;
-                if !has_next {
-                    break;
-                }
-                let mut values = [String::new(), String::new(), String::new()];
-                for (index, value) in values.iter_mut().enumerate() {
-                    let column: i32 = index as i32;
-                    let text: JObject = env
-                        .call_method(
-                            &cursor,
-                            jni_str!("getString"),
-                            jni_sig!("(I)Ljava/lang/String;"),
-                            &[JValue::Int(column)],
-                        )?
-                        .l()?;
-                    if !text.is_null() {
-                        let text: &jni::objects::JString = text.as_ref();
-                        *value = env.get_string(text)?.into();
+            let rows = (|| -> Result<Vec<ContactSummary>, JniError> {
+                let mut contacts = Vec::new();
+                let count: i32 = env
+                    .call_method(&cursor, jni_str!("getCount"), jni_sig!("()I"), &[])?
+                    .i()?;
+                let max = (count.max(0) as usize).min(limit);
+                for _ in 0..max {
+                    let has_next: bool = env
+                        .call_method(&cursor, jni_str!("moveToNext"), jni_sig!("()Z"), &[])?
+                        .z()?;
+                    if !has_next {
+                        break;
                     }
+                    let mut values = [String::new(), String::new(), String::new()];
+                    for (index, value) in values.iter_mut().enumerate() {
+                        let column: i32 = index as i32;
+                        let text: JObject = env
+                            .call_method(
+                                &cursor,
+                                jni_str!("getString"),
+                                jni_sig!("(I)Ljava/lang/String;"),
+                                &[JValue::Int(column)],
+                            )?
+                            .l()?;
+                        if !text.is_null() {
+                            let text =
+                                jni::objects::JString::cast_local(env, text)?;
+                            *value = env.get_string(&text)?.into();
+                        }
+                    }
+                    let display_name = values[1].trim().to_string();
+                    if display_name.is_empty() && values[2].trim().is_empty() {
+                        continue;
+                    }
+                    contacts.push(ContactSummary {
+                        id: values[0].clone(),
+                        display_name,
+                        email: None,
+                        phone: (!values[2].trim().is_empty()).then(|| values[2].clone()),
+                    });
                 }
-                let display_name = values[1].trim().to_string();
-                if display_name.is_empty() && values[2].trim().is_empty() {
-                    continue;
-                }
-                contacts.push(ContactSummary {
-                    id: values[0].clone(),
-                    display_name,
-                    email: None,
-                    phone: (!values[2].trim().is_empty()).then(|| values[2].clone()),
-                });
+                Ok(contacts)
+            })();
+            let closed = env.call_method(&cursor, jni_str!("close"), jni_sig!("()V"), &[]);
+            if rows.is_ok() {
+                closed?;
             }
-            env.call_method(&cursor, jni_str!("close"), jni_sig!("()V"), &[])?;
-            Ok(contacts)
+            rows
         })
     }
 }
