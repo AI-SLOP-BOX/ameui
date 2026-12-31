@@ -100,8 +100,9 @@ impl WebKeyValueStore for MemoryWebStore {
         Ok(self
             .entries
             .lock()
-            .ok()
-            .and_then(|guard| guard.get(key).cloned()))
+            .map_err(|_| PreferencesError::Io("web store lock poisoned".into()))?
+            .get(key)
+            .cloned())
     }
 
     fn set_item(&self, key: &str, value: &str) -> Result<(), PreferencesError> {
@@ -161,7 +162,9 @@ fn preference_from_json(text: &str) -> Option<PreferencesValue> {
         "b" => payload.as_bool().map(PreferencesValue::Bool),
         "i" => payload.as_i64().map(PreferencesValue::I64),
         "f" => payload.as_f64().map(PreferencesValue::F64),
-        "s" => payload.as_str().map(|v| PreferencesValue::String(v.to_string())),
+        "s" => payload
+            .as_str()
+            .map(|v| PreferencesValue::String(v.to_string())),
         "l" => payload.as_array().map(|items| {
             PreferencesValue::StringList(
                 items
@@ -188,10 +191,12 @@ impl<S: WebKeyValueStore> WebPreferencesBackend<S> {
 impl<S: WebKeyValueStore> PreferencesBackend for WebPreferencesBackend<S> {
     fn get(&self, key: &str) -> Result<Option<PreferencesValue>, PreferencesError> {
         validate_preferences_key(key)?;
-        Ok(self
-            .store
-            .get_item(key)?
-            .and_then(|text| preference_from_json(&text)))
+        match self.store.get_item(key)? {
+            None => Ok(None),
+            Some(text) => preference_from_json(&text)
+                .map(Some)
+                .ok_or_else(|| PreferencesError::Corrupt("invalid web preference JSON".into())),
+        }
     }
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
@@ -303,8 +308,13 @@ impl WebHistoryState {
         let (path, hash) = path_and_fragment
             .split_once('#')
             .map_or((path_and_fragment, ""), |(p, h)| (p, h));
+        let path = path.split_once('?').map_or(path, |(p, _)| p);
         Self {
-            path: if path.is_empty() { "/".into() } else { path.to_string() },
+            path: if path.is_empty() {
+                "/".into()
+            } else {
+                path.to_string()
+            },
             hash: hash.to_string(),
             depth: 0,
         }
@@ -322,10 +332,12 @@ impl WebHistoryState {
 
     /// Pushes a new route, returning false when it is already current.
     pub fn push(&mut self, path: &str) -> bool {
+        let path = if path.is_empty() { "/" } else { path };
+        let path = path.split_once('?').map_or(path, |(p, _)| p);
         if self.path == path && self.hash.is_empty() {
             return false;
         }
-        self.path = if path.is_empty() { "/".into() } else { path.into() };
+        self.path = path.to_string();
         self.hash.clear();
         self.depth += 1;
         true
@@ -507,9 +519,7 @@ mod tests {
     #[test]
     fn web_preferences_roundtrip_all_value_types() {
         let backend = WebPreferencesBackend::new(MemoryWebStore::new());
-        backend
-            .set("bool", PreferencesValue::Bool(true))
-            .unwrap();
+        backend.set("bool", PreferencesValue::Bool(true)).unwrap();
         backend.set("int", PreferencesValue::I64(-3)).unwrap();
         backend.set("float", PreferencesValue::F64(0.5)).unwrap();
         backend
@@ -573,7 +583,9 @@ mod tests {
         assert!(prefs.apply(MEDIA_QUERY_REDUCED_MOTION, true));
         assert!(prefs.apply(MEDIA_QUERY_PREFERS_CONTRAST, true));
         assert!(prefs.apply(MEDIA_QUERY_FORCED_COLORS, true));
-        assert!(prefs.dark_mode && prefs.reduced_motion && prefs.high_contrast && prefs.forced_colors);
+        assert!(
+            prefs.dark_mode && prefs.reduced_motion && prefs.high_contrast && prefs.forced_colors
+        );
         assert!(!prefs.apply("(min-width: 100px)", true));
     }
 
