@@ -189,6 +189,31 @@ impl WidgetRenderer {
             .map(|(id, _)| (id, option.id.clone()))
     }
 
+    /// Commits a specific option of a select identified by its view id, for
+    /// screen-reader Click actions on the synthetic option nodes. Closes the
+    /// popup even when the chosen option is already selected.
+    pub fn commit_select_option(
+        &mut self,
+        id: ViewId,
+        option_index: usize,
+    ) -> Option<(ViewId, String)> {
+        let bounds = self
+            .select_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .cloned()?;
+        let option = bounds.options.get(option_index)?;
+        if option.disabled {
+            return None;
+        }
+        self.close_select_menu();
+        self.focused_text_field = None;
+        self.focused_slider = None;
+        self.focused_button = Some(bounds.identity.clone());
+        self.invalidate_paint_cache();
+        (option.id != bounds.selected).then(|| (bounds.id, option.id.clone()))
+    }
+
     pub fn select_menu_contains(&self, x: f64, y: f64) -> bool {
         let Some(identity) = self.open_select.as_ref() else {
             return false;

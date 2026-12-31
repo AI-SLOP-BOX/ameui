@@ -61,6 +61,91 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
     }
 
+    /// Focuses a palette by its view id, for synthetic accessibility nodes
+    /// (query field and command rows). Returns false when no painted palette
+    /// matches the id.
+    pub fn focus_palette_by_id(&mut self, id: ViewId) -> bool {
+        let Some(identity) = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| bounds.identity.clone())
+        else {
+            return false;
+        };
+        if self.active_palette.as_ref() != Some(&identity) {
+            self.focus_palette_identity(identity);
+        }
+        true
+    }
+
+    /// Replaces the query of the palette identified by `id`, as a screen
+    /// reader's SetValue action does. Returns true when the palette exists.
+    pub fn palette_set_query(
+        &mut self,
+        states: &mut ViewStateStore,
+        id: ViewId,
+        query: &str,
+    ) -> bool {
+        let Some(bounds) = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .cloned()
+        else {
+            return false;
+        };
+        if self.active_palette.as_ref() != Some(&bounds.identity) {
+            self.focus_palette_identity(bounds.identity.clone());
+        }
+        let (clamped, _) = crate::cap_policy::clamp_paste_text(query);
+        let filtered: String = clamped.chars().filter(|c| !c.is_control()).collect();
+        let Some(state) = self.palette_state(states, &bounds.identity) else {
+            return false;
+        };
+        let mut next = state.get();
+        next.query = filtered;
+        next.selected = 0;
+        self.palette_preedit.clear();
+        if next != state.get() {
+            state.set(next);
+            self.invalidate_paint_cache();
+        }
+        true
+    }
+
+    /// Activates a specific visible palette row by its rendered row index,
+    /// used by screen-reader Click/Focus actions on synthetic row nodes.
+    pub fn palette_activate_row(
+        &mut self,
+        states: &mut ViewStateStore,
+        id: ViewId,
+        row_index: usize,
+    ) -> Option<(ViewId, String)> {
+        let bounds = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .cloned()?;
+        let state = self.palette_state(states, &bounds.identity)?;
+        let current = state.get();
+        let (_, _, rows) = palette_visible_layout(
+            &bounds.commands,
+            None,
+            [bounds.x, bounds.y, bounds.width, bounds.height],
+            &current.query,
+            current.selected,
+            &current.recent,
+        );
+        let entry = rows.get(row_index)?.0;
+        if entry.disabled {
+            return None;
+        }
+        self.focus_palette_identity(bounds.identity.clone());
+        self.record_palette_use(states, &bounds.identity, &entry.id);
+        Some((bounds.id, entry.id.clone()))
+    }
+
     /// Focuses or activates a palette under the pointer. Clicking the query
     /// row focuses the palette; clicking a filtered command row activates it.
     pub fn palette_pointer_down(

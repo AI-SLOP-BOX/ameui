@@ -313,13 +313,13 @@ pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> ac
 }
 
 /// Stable auxiliary node ID for a `CommandPalette` query input.
-pub(super) fn palette_query_accesskit_id(view_id: ViewId) -> accesskit::NodeId {
+pub(crate) fn palette_query_accesskit_id(view_id: ViewId) -> accesskit::NodeId {
     let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
     accesskit::NodeId(0xC000_0000_0000_0000 | (slot << 32))
 }
 
 /// Stable auxiliary node ID for an option row inside an open `Select` popup.
-pub(super) fn select_option_accesskit_id(
+pub(crate) fn select_option_accesskit_id(
     view_id: ViewId,
     option_index: usize,
 ) -> accesskit::NodeId {
@@ -329,10 +329,61 @@ pub(super) fn select_option_accesskit_id(
 }
 
 /// Stable auxiliary node ID for a visible `CommandPalette` row.
-pub(super) fn palette_command_accesskit_id(view_id: ViewId, row_index: usize) -> accesskit::NodeId {
+pub(crate) fn palette_command_accesskit_id(view_id: ViewId, row_index: usize) -> accesskit::NodeId {
     let slot = (view_id.0.saturating_add(1)) & 0x3FFF_FFFF;
     let item_slot = (row_index.saturating_add(1) as u64) & 0xFFFF_FFFF;
     accesskit::NodeId(0xC000_0000_0000_0000 | (slot << 32) | item_slot)
+}
+
+/// Synthetic accessibility nodes that map back to a declarative view and a
+/// child index inside that view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SyntheticAccessibilityTarget {
+    SelectOption {
+        view_id: ViewId,
+        option_index: usize,
+    },
+    PaletteQuery {
+        view_id: ViewId,
+    },
+    PaletteCommand {
+        view_id: ViewId,
+        row_index: usize,
+    },
+}
+
+/// Decodes the synthetic NodeId namespaces emitted for select options and
+/// command-palette query/rows. Canvas items and password-reveal buttons keep
+/// their own handling paths.
+pub(crate) fn decode_synthetic_accessibility_target(
+    node_id: accesskit::NodeId,
+) -> Option<SyntheticAccessibilityTarget> {
+    let tag = node_id.0 & 0xF000_0000_0000_0000;
+    // The 0xA select-option tag shares bit 61 with the 30-bit slot, so its
+    // slot payload only carries 29 bits (view ids up to 2^29).
+    let slot_mask = if tag == 0xA000_0000_0000_0000 {
+        0x1FFF_FFFF
+    } else {
+        0x3FFF_FFFF
+    };
+    let slot = ((node_id.0 >> 32) & slot_mask) as usize;
+    let slot = slot.checked_sub(1)?;
+    let view_id = ViewId(slot as u64);
+    let item = (node_id.0 & 0xFFFF_FFFF) as usize;
+    match tag {
+        0xA000_0000_0000_0000 if item >= 1 => Some(SyntheticAccessibilityTarget::SelectOption {
+            view_id,
+            option_index: item - 1,
+        }),
+        0xC000_0000_0000_0000 if item == 0 => {
+            Some(SyntheticAccessibilityTarget::PaletteQuery { view_id })
+        }
+        0xC000_0000_0000_0000 => Some(SyntheticAccessibilityTarget::PaletteCommand {
+            view_id,
+            row_index: item - 1,
+        }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -721,5 +772,37 @@ mod a11y_bridge_wiring_tests {
             .expect("declared-field node exists");
         assert_eq!(node.role(), accesskit::Role::PasswordInput);
         assert_ne!(node.value(), Some("1234"));
+    }
+}
+
+#[cfg(test)]
+mod synthetic_accessibility_id_tests {
+    use super::*;
+
+    #[test]
+    fn synthetic_ids_decode_back_to_view_and_row() {
+        let view = ViewId(42);
+        assert_eq!(
+            decode_synthetic_accessibility_target(select_option_accesskit_id(view, 3)),
+            Some(SyntheticAccessibilityTarget::SelectOption {
+                view_id: view,
+                option_index: 3,
+            })
+        );
+        assert_eq!(
+            decode_synthetic_accessibility_target(palette_query_accesskit_id(view)),
+            Some(SyntheticAccessibilityTarget::PaletteQuery { view_id: view })
+        );
+        assert_eq!(
+            decode_synthetic_accessibility_target(palette_command_accesskit_id(view, 2)),
+            Some(SyntheticAccessibilityTarget::PaletteCommand {
+                view_id: view,
+                row_index: 2,
+            })
+        );
+        assert_eq!(
+            decode_synthetic_accessibility_target(accesskit::NodeId(1)),
+            None
+        );
     }
 }
