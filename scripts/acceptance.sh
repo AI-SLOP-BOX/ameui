@@ -3,13 +3,22 @@
 # starts with preflight; this script aggregates the full bar so a hand-off can
 # be checked with one command.
 set -u
-cd "$(dirname "$0")/.."
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$REPO_ROOT"
 
 LINUX_HOST="${AMEUI_LINUX_HOST:-aislopbox@192.168.0.21}"
-REMOTE_DIR="${AMEUI_REMOTE_DIR:-/home/aislopbox/work/ameui}"
-REMOTE_BIN="${REMOTE_DIR}/target/debug/examples"
 LOCAL=0
 [ "$(uname -s)" = "Linux" ] && [ "$(id -un)" = "aislopbox" ] && LOCAL=1
+if [ "$LOCAL" = "1" ]; then
+    REMOTE_DIR="${AMEUI_REMOTE_DIR:-$REPO_ROOT}"
+else
+    REMOTE_DIR="${AMEUI_REMOTE_DIR:-/home/aislopbox/work/ameui}"
+fi
+REMOTE_BIN="${REMOTE_DIR}/target/debug/examples"
+case "$REMOTE_DIR" in
+    '~/'*) REMOTE_DIR_Q="\"\$HOME/${REMOTE_DIR#\~/}\"" ;;
+    *) REMOTE_DIR_Q=$(printf '%q' "$REMOTE_DIR") ;;
+esac
 
 fail=0
 record() {
@@ -25,12 +34,12 @@ printf '=== preflight ===\n'
 scripts/preflight.sh || true
 
 if [ "$LOCAL" = "1" ]; then
-    run_cargo() { sh -c "cd '$REMOTE_DIR' && $*"; }
+    run_cargo() { sh -c "cd $REMOTE_DIR_Q && $*"; }
 else
     run_cargo() {
         timeout 600 ssh -o BatchMode=yes -o ConnectTimeout=15 \
             -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$LINUX_HOST" \
-            "cd '$REMOTE_DIR' && $*" 2>/dev/null
+            "cd $REMOTE_DIR_Q && $*" 2>/dev/null
     }
 fi
 

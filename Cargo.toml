@@ -38,6 +38,7 @@ include = [
     "examples/web_starter/*.toml",
     "examples/web_starter/web/**",
     "tests/**",
+    "tools/webgpu_smoke.py",
 ]
 
 [lib]
