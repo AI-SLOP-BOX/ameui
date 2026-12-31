@@ -79,8 +79,8 @@ Neovim (`nvim-lspconfig`), Helix, and Emacs (`eglot`) live in
 | Preset | Features |
 |---|---|
 | `minimal` | `aot-runtime` |
-| `desktop` | `aot-runtime`, `compiler`, `svg`, `tray`, `ffi` |
-| `studio` (default) | `aot-runtime`, `compiler`, `watch`, `svg`, `tray`, `ffi`, `motion-fx` |
+| `desktop` | `aot-runtime`, `compiler`, `svg`, `clipboard`, `tray`, `ffi` |
+| `studio` (default) | `aot-runtime`, `compiler`, `watch`, `svg`, `clipboard`, `tray`, `ffi`, `motion-fx` |
 
 See `src/feature_presets.rs` for the preset-to-dependency model. `aot-runtime`
 and `ffi` are marker flags: they currently activate no dependency and gate no

@@ -3,7 +3,7 @@
 # validate that the Rust examples build cleanly. Rust examples are not
 # referenced by any lib test (they are entry points), so this script is the
 # only gate that catches bitrot there.
-set -e
+set -eu
 cd "$(dirname "$0")/.."
 
 # REQ-...: environment health is checked and remediated before every example
@@ -13,8 +13,7 @@ if [ "${AMEUI_PREFLIGHT:-1}" = "1" ] && [ -x scripts/preflight.sh ]; then
     scripts/preflight.sh || true
 fi
 
-if [ -n "$AMEC" ]; then
-    amec_cmd="$AMEC"
+if [ -n "${AMEC:-}" ]; then
     amec_path="$AMEC"
 else
     # Build once, then reuse the cached binary for every example. On hosts
@@ -36,13 +35,12 @@ else
     # Use the freshly built binary directly instead of `cargo run`, which
     # would re-evaluate the fingerprint and may recompile inside every
     # example iteration on hosts with unstable target dirs.
-    amec_cmd="$amec_path"
 fi
 
 failed=0
 for file in examples/*.ame; do
     grep -qE '^app ' "$file" || continue
-    if ! $amec_cmd check "$file" >/dev/null 2>&1; then
+    if ! "$amec_path" check "$file" >/dev/null 2>&1; then
         echo "amec check failed: $file"
         failed=$((failed + 1))
     fi
@@ -71,7 +69,7 @@ for file in examples/*.ame; do
         continue
     fi
     for args in "" "--width 400 --height 240"; do
-        out="$($amec_path measure "$file" $args 2>&1)"
+        out="$("$amec_path" measure "$file" $args 2>&1)"
         if [ -z "$out" ] || ! printf '%s' "$out" | python3 -c 'import json, sys; d = json.load(sys.stdin); assert isinstance(d, dict); assert d.get("overflow_assertions_passed") and d.get("paint_clip_assertions_passed"), "layout-overflow regression at %s" % d.get("window_title")' 2>/dev/null; then
             echo "amec measure failed (at $args): $file" >&2
             printf '%s\n' "$out" >&2

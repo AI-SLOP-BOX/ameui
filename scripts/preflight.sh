@@ -5,7 +5,7 @@
 set -u
 
 if command -v python3 >/dev/null 2>&1; then
-    python3 "$(dirname "$0")/../tools/lint_invariants.py"
+    python3 "$(dirname "$0")/../tools/lint_invariants.py" || exit 1
 fi
 
 LINUX_HOST="${AMEUI_LINUX_HOST:-aislopbox@192.168.0.21}"
@@ -68,9 +68,19 @@ esac
 linux_free=$(ssh_cmd "df -k /home | awk 'NR==2 {printf \"%.0f\", \$4/1024/1024}'")
 if [ -n "$linux_free" ] && [ "$linux_free" -lt "$LINUX_MIN_GIB" ]; then
     warn "Linux free space ${linux_free}GiB < ${LINUX_MIN_GIB}GiB"
-    ssh_cmd 'rm -rf ~/work/ameui/target ~/work/ameui-verify/target'
-    linux_free=$(ssh_cmd "df -k /home | awk 'NR==2 {printf \"%.0f\", \$4/1024/1024}'")
-    ok "Linux free space after cleanup: ${linux_free}GiB"
+    remote_repo="${AMEUI_REMOTE_DIR:-}"
+    if [ -n "$remote_repo" ]; then
+        remote_repo="${remote_repo%/}"
+        case "$remote_repo" in
+            '~/'*) remote_target="\"\$HOME/${remote_repo#\~/}/target\"" ;;
+            *) remote_target="$(printf '%q' "$remote_repo/target")" ;;
+        esac
+        ssh_cmd "rm -rf $remote_target"
+        linux_free=$(ssh_cmd "df -k /home | awk 'NR==2 {printf \"%.0f\", \$4/1024/1024}'")
+        ok "Linux free space after cleanup: ${linux_free}GiB"
+    else
+        warn "set AMEUI_REMOTE_DIR to reclaim that checkout's target/ automatically"
+    fi
 else
     ok "Linux free space ${linux_free:-unknown}GiB"
 fi
