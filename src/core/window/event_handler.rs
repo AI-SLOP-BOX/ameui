@@ -668,9 +668,12 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             event::translate_with_modifiers(
                 &event,
                 self.pointer_position,
-                self.ime_composing
-                    || self.app.captures_keyboard_input()
-                    || (!self.widgets.accepts_text_input() && self.app.has_global_shortcuts()),
+                crate::core::window::logical_events::text_input_is_captured(
+                    self.ime_composing,
+                    self.app.captures_keyboard_input(),
+                    self.widgets.accepts_text_input(),
+                    self.app.has_global_shortcuts(),
+                ),
                 self.modifiers,
             )
         }) {
