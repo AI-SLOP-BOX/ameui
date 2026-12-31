@@ -119,7 +119,7 @@ objc2-user-notifications = { version = "0.2.2", features = [
     "UNUserNotificationCenter",
 ] }
 objc2-core-location = { version = "0.2.2", features = ["CLLocation", "CLLocationManager"] }
-objc2-ui-kit = { version = "0.2.2", features = [
+objc2-ui-kit = { version = "0.3.2", features = [
     "block2",
     "UIActivity",
     "UIActivityViewController",
