@@ -249,6 +249,12 @@ pub(super) fn decode_rgba(path: &Path) -> Result<(u32, Vec<u8>), String> {
     Ok((image.width(), image.to_rgba8().into_raw()))
 }
 
+/// Decode an image to tightly packed RGBA8 bytes plus both dimensions.
+pub(super) fn decode_rgba_sized(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
+    let image = open_image_limited(path)?;
+    Ok((image.width(), image.height(), image.to_rgba8().into_raw()))
+}
+
 struct VisualReportArgs<'a> {
     args: &'a VisualArgs,
     name: &'a str,
