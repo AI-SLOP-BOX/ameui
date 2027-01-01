@@ -413,6 +413,16 @@ impl Parser {
         for component_name in component_names {
             templates.extend(widget_templates(&components[component_name].body));
         }
+        for menu in native_menus {
+            templates.push(menu.title.as_str());
+            let mut items: Vec<&crate::app::NativeMenuItem> = menu.items.iter().collect();
+            while let Some(item) = items.pop() {
+                if !item.separator {
+                    templates.push(item.label.as_str());
+                }
+                items.extend(item.submenu.iter());
+            }
+        }
         let fallback_locale = translation_fallback_locale;
         for template in templates {
             for key in localization_references(template) {

@@ -2,6 +2,8 @@ use super::Locale;
 
 /// Formats a number with fixed fractional precision and optional thousands
 /// separators. Uses Latin digits and falls back to English separators.
+/// Halfway values round away from zero, and a value that rounds to zero never
+/// keeps a negative sign.
 pub fn format_number(locale: &Locale, value: f64, grouping: bool, decimals: u8) -> String {
     if !value.is_finite() {
         return value.to_string();
@@ -13,21 +15,26 @@ pub fn format_number(locale: &Locale, value: f64, grouping: bool, decimals: u8) 
         ("de" | "es" | "it" | "pt", _) => (',', '.'),
         _ => ('.', ','),
     };
-    let rounded = format!("{value:.precision$}", precision = usize::from(decimals));
+    let magnitude = value.abs();
+    let scale = 10f64.powi(i32::from(decimals));
+    let rounded = if scale.is_finite() && (magnitude * scale).is_finite() {
+        (magnitude * scale).round() / scale
+    } else {
+        magnitude
+    };
+    let rounded = format!("{rounded:.precision$}", precision = usize::from(decimals));
     let (whole, fraction) = rounded
         .split_once('.')
         .map_or((rounded.as_str(), None), |(whole, fraction)| {
             (whole, Some(fraction))
         });
-    let mut result = String::with_capacity(rounded.len());
-    let digits = if let Some(digits) = whole.strip_prefix('-') {
+    let negative = value.is_sign_negative() && whole.bytes().any(|digit| digit != b'0');
+    let mut result = String::with_capacity(rounded.len() + usize::from(negative));
+    if negative {
         result.push('-');
-        digits
-    } else {
-        whole
-    };
-    for (index, digit) in digits.bytes().enumerate() {
-        if grouping && index > 0 && (digits.len() - index).is_multiple_of(3) {
+    }
+    for (index, digit) in whole.bytes().enumerate() {
+        if grouping && index > 0 && (whole.len() - index).is_multiple_of(3) {
             result.push(separator);
         }
         result.push(char::from(digit));
@@ -113,6 +120,16 @@ mod tests {
             assert_eq!(format_number(&locale, 1234.5, true, 1), number);
             assert_eq!(format_date_time(&locale, local).as_deref(), Some(date));
         }
+    }
+
+    #[test]
+    fn rounds_half_away_from_zero_and_never_signs_rounded_zero() {
+        let en = Locale::parse("en").unwrap();
+        assert_eq!(format_number(&en, 2.5, false, 0), "3");
+        assert_eq!(format_number(&en, -2.5, false, 0), "-3");
+        assert_eq!(format_number(&en, 0.5, false, 0), "1");
+        assert_eq!(format_number(&en, -0.001, false, 2), "0.00");
+        assert_eq!(format_number(&en, -0.0, true, 0), "0");
     }
 
     #[test]
