@@ -444,7 +444,12 @@ module AmeUI
           Native.ame_runtime_new_with_edition(source, edition, slot)
         end
       end
-      raise Error, err || "failed to compile Ame source" if @handle.nil? || @handle.null?
+      if err
+        Native.ame_runtime_free(@handle) unless @handle.nil? || @handle.null?
+        @handle = nil
+        raise Error, err
+      end
+      raise Error, "failed to compile Ame source" if @handle.nil? || @handle.null?
 
       @finalizer_state = AmeUI.attach_finalizer(self, @handle, :runtime)
     end

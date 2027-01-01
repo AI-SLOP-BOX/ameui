@@ -345,6 +345,25 @@ class ViewBuilderTests(unittest.TestCase):
                     dump_tree(build_tree(view(kind, value, [text("a"), text("b")])))
 
 
+    def test_timeline_rejects_inverted_region_bounds(self):
+        base = {"playhead": 1.0, "duration": 10.0, "height": 64}
+        for region in ("loop_region", "selection"):
+            with self.subTest(region=region):
+                valid = build_tree(view("timeline", {**base, region: [2.0, 8.0]}))
+                self.assertEqual(json.loads(dump_tree(valid)), valid)
+                reversed_tree = build_tree(view("timeline", {**base, region: [8.0, 2.0]}))
+                with self.assertRaisesRegex(ValueError, "start must not exceed end"):
+                    dump_tree(reversed_tree)
+
+    def test_curve_editor_rejects_non_monotonic_x(self):
+        valid = build_tree(view("curve_editor", {"points": [
+            {"x": 0, "y": 0}, {"x": 0.5, "y": 0.8}, {"x": 1, "y": 1},
+        ]}))
+        self.assertEqual(json.loads(dump_tree(valid)), valid)
+        points = [{"x": 0, "y": 0}, {"x": 0.75, "y": 0.5}, {"x": 0.25, "y": 0.2}, {"x": 1, "y": 1}]
+        with self.assertRaisesRegex(ValueError, "ordered by x"):
+            dump_tree(build_tree(view("curve_editor", {"points": points})))
+
     def test_v80_slider_styles_text_field_validation_and_accessibility(self):
         styled_slider = build_tree(
             slider(

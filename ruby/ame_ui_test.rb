@@ -16,6 +16,23 @@ class AmeUITest < Minitest::Test
     AmeUI::Native.load!(ENV.fetch("AME_UI_LIB", nil) || nil) unless AmeUI::Native.instance_variable_get(:@bound)
   end
 
+  def with_stubbed_native(stubs)
+    originals = {}
+    stubs.each_key do |name|
+      originals[name] = AmeUI::Native.method(name) if AmeUI::Native.respond_to?(name)
+    end
+    stubs.each { |name, impl| AmeUI::Native.define_singleton_method(name, &impl) }
+    yield
+  ensure
+    stubs.each_key do |name|
+      if originals[name]
+        AmeUI::Native.define_singleton_method(name, originals[name])
+      else
+        AmeUI::Native.singleton_class.send(:remove_method, name)
+      end
+    end
+  end
+
   def test_runtime_round_trip
     runtime = AmeUI::Runtime.new(SOURCE)
     assert_equal "Counter", runtime.app_name
@@ -23,6 +40,26 @@ class AmeUITest < Minitest::Test
     runtime.set_int("count", 42)
     assert_equal 42, runtime.get_int("count")
     runtime.close
+  end
+
+  def test_runtime_initialize_rejects_error_out_with_non_null_handle
+    handle = Fiddle::Pointer.malloc(Fiddle::SIZEOF_VOIDP, Fiddle::RUBY_FREE)
+    message = Fiddle::Pointer.malloc(8, Fiddle::RUBY_FREE)
+    message[0, 8] = "boom\0\0\0\0"
+    freed = []
+    stubs = {
+      ame_runtime_new: lambda do |_source, slot|
+        slot[0, Fiddle::SIZEOF_VOIDP] = [message.to_i].pack("J")
+        handle
+      end,
+      ame_runtime_free: ->(ptr) { freed << ptr.to_i },
+      ame_string_free: ->(_ptr) {},
+    }
+    error = assert_raises(AmeUI::Error) do
+      with_stubbed_native(stubs) { AmeUI::Runtime.new(SOURCE) }
+    end
+    assert_equal "boom", error.message
+    assert_equal [handle.to_i], freed
   end
 
   def test_canvas_round_trip
