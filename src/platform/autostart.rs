@@ -52,6 +52,17 @@ pub fn validate_autostart_app_id(app_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Validates an autostart program path against control-character injection.
+pub fn validate_autostart_program(program: &str) -> Result<(), String> {
+    if program.is_empty() {
+        return Err("autostart program path must not be empty".to_string());
+    }
+    if program.chars().any(char::is_control) {
+        return Err("autostart program path contains control characters".to_string());
+    }
+    Ok(())
+}
+
 /// Validates autostart launch arguments against control-character injection.
 pub fn validate_autostart_args(args: &[String]) -> Result<(), String> {
     if args.len() > 32 {
@@ -97,10 +108,12 @@ fn windows_quote_arg(arg: &str) -> String {
 }
 
 /// Builds the Windows `Run` registry command line for `path` and `args`.
-pub fn windows_run_command(path: &str, args: &[String]) -> String {
-    let mut parts = vec![windows_quote_arg(path)];
+pub fn windows_run_command(path: &str, args: &[String]) -> Result<String, String> {
+    validate_autostart_program(path)?;
+    validate_autostart_args(args)?;
+    let mut parts = vec![windows_quote_arg(path), windows_quote_arg("--autostart")];
     parts.extend(args.iter().map(|arg| windows_quote_arg(arg)));
-    parts.join(" ")
+    Ok(parts.join(" "))
 }
 
 /// Escapes text for XML plist string content.
@@ -120,6 +133,7 @@ pub fn macos_launch_agent_plist(
     args: &[String],
 ) -> Result<String, String> {
     validate_autostart_app_id(app_id)?;
+    validate_autostart_program(program)?;
     validate_autostart_args(args)?;
     let label = format!("com.ameui.autostart.{app_id}");
     let mut arguments = format!(
@@ -149,8 +163,12 @@ pub fn desktop_exec_quote(arg: &str) -> String {
 /// Builds the XDG autostart desktop entry for `app_id`.
 pub fn linux_desktop_entry(app_id: &str, program: &str, args: &[String]) -> Result<String, String> {
     validate_autostart_app_id(app_id)?;
+    validate_autostart_program(program)?;
     validate_autostart_args(args)?;
-    let mut exec = vec![desktop_exec_quote(program)];
+    let mut exec = vec![
+        desktop_exec_quote(program),
+        desktop_exec_quote("--autostart"),
+    ];
     exec.extend(args.iter().map(|arg| desktop_exec_quote(arg)));
     Ok(format!(
         "[Desktop Entry]\nType=Application\nName={app_id}\nExec={}\nX-GNOME-Autostart-enabled=true\nTerminal=false\n",
@@ -261,7 +279,7 @@ impl AutostartBackend for NativeAutostartBackend {
         }
         #[cfg(target_os = "windows")]
         {
-            let command = windows_run_command(&exe, args);
+            let command = windows_run_command(&exe, args)?;
             let output = super::cli_runner::CliCommand::new("reg")
                 .args([
                     "add",
@@ -360,18 +378,35 @@ mod tests {
     #[test]
     fn builds_platform_registrations() {
         let args = vec!["--minimized".to_string()];
-        let run = windows_run_command(r"C:\Program Files\App\app.exe", &args);
-        assert_eq!(run, r#""C:\Program Files\App\app.exe" "--minimized""#);
-        assert!(windows_run_command("a b", &["x\"y".into()]).contains("\\\""));
+        let run = windows_run_command(r"C:\Program Files\App\app.exe", &args).unwrap();
+        assert_eq!(
+            run,
+            r#""C:\Program Files\App\app.exe" "--autostart" "--minimized""#
+        );
+        assert!(windows_run_command("a b", &["x\"y".into()]).is_err());
+        assert!(windows_quote_arg("x\"y").contains("\\\""));
         let entry = linux_desktop_entry("app", "/opt/app", &args).unwrap();
-        assert!(entry.contains("Exec=\"/opt/app\" \"--minimized\""));
+        assert!(entry.contains("Exec=\"/opt/app\" \"--autostart\" \"--minimized\""));
         let plist = macos_launch_agent_plist("app", "/Applications/App.app", &args).unwrap();
         assert!(plist.contains("com.ameui.autostart.app"));
+        assert!(plist.contains("<string>--autostart</string>"));
         assert!(plist.contains("<string>--minimized</string>"));
         let escaped = macos_launch_agent_plist("app", "/tmp/a&b", &[]).unwrap();
         assert!(escaped.contains("/tmp/a&amp;b"));
         assert!(linux_desktop_entry("bad/id", "/opt/app", &[]).is_err());
         assert!(desktop_exec_quote("a%b").contains("%%"));
+    }
+
+    #[test]
+    fn rejects_control_characters_in_program_paths() {
+        assert!(validate_autostart_program("/opt/app").is_ok());
+        assert!(validate_autostart_program("").is_err());
+        assert!(validate_autostart_program("/opt/app\nExec=/bin/sh").is_err());
+        assert!(validate_autostart_program("/opt/app\r").is_err());
+        assert!(validate_autostart_program("/opt/app\0").is_err());
+        assert!(linux_desktop_entry("app", "/opt/app\nExec=/bin/sh", &[]).is_err());
+        assert!(macos_launch_agent_plist("app", "/Applications/App\n.plist", &[]).is_err());
+        assert!(windows_run_command("C:\\App\n.exe", &[]).is_err());
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]

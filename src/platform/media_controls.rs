@@ -676,9 +676,11 @@ fn android_playback_state_args(
 /// C-ABI bridge used by native adapters to queue a remote transport command.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_media_controls_push_command(code: i32, seek_ms: i64) {
-    if let Some(command) = media_command_from_code(code, seek_ms) {
-        push_media_command(command);
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if let Some(command) = media_command_from_code(code, seek_ms) {
+            push_media_command(command);
+        }
+    }));
 }
 
 /// C-ABI bridge used by native adapters to pop the next queued command code.

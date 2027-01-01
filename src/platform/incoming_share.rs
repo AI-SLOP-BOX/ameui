@@ -179,14 +179,16 @@ mod tests {
 /// C-ABI bridge: pushes shared text or a link from a native share intent.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_share_push_text(text: *const std::os::raw::c_char) {
-    if text.is_null() {
-        return;
-    }
-    if let Ok(text) = unsafe { std::ffi::CStr::from_ptr(text) }.to_str()
-        && let Some(item) = classify_shared_text(text)
-    {
-        push_incoming_share(item);
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if text.is_null() {
+            return;
+        }
+        if let Ok(text) = unsafe { std::ffi::CStr::from_ptr(text) }.to_str()
+            && let Some(item) = classify_shared_text(text)
+        {
+            push_incoming_share(item);
+        }
+    }));
 }
 
 /// C-ABI bridge: pushes a shared file copied into app-private storage.
@@ -195,22 +197,24 @@ pub extern "C" fn ame_share_push_file(
     path: *const std::os::raw::c_char,
     mime_type: *const std::os::raw::c_char,
 ) {
-    if path.is_null() {
-        return;
-    }
-    let Ok(path) = unsafe { std::ffi::CStr::from_ptr(path) }.to_str() else {
-        return;
-    };
-    let mime = if mime_type.is_null() {
-        ""
-    } else {
-        unsafe { std::ffi::CStr::from_ptr(mime_type) }
-            .to_str()
-            .unwrap_or("")
-    };
-    if let Ok(item) = shared_file_item(path, mime, None) {
-        push_incoming_share(item);
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if path.is_null() {
+            return;
+        }
+        let Ok(path) = unsafe { std::ffi::CStr::from_ptr(path) }.to_str() else {
+            return;
+        };
+        let mime = if mime_type.is_null() {
+            ""
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(mime_type) }
+                .to_str()
+                .unwrap_or("")
+        };
+        if let Ok(item) = shared_file_item(path, mime, None) {
+            push_incoming_share(item);
+        }
+    }));
 }
 
 #[cfg(test)]

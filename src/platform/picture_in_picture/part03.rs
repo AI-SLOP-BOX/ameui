@@ -144,7 +144,9 @@ mod pip_mode_tests {
 /// C-ABI bridge used by the Swift PiP controller to report delegate callbacks.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_pip_report_state(raw: i32) {
-    report_pip_state(pip_state_from_u8(raw.clamp(0, 3) as u8));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        report_pip_state(pip_state_from_u8(raw.clamp(0, 3) as u8));
+    }));
 }
 
 /// C-ABI bridge used by the Swift PiP controller to push lifecycle state.

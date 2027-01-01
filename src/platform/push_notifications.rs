@@ -247,31 +247,37 @@ fn native_request_permission() -> PushPermission {
 /// 1 = granted, 2 = denied, 3 = unsupported).
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_push_report_permission(raw: i32) {
-    report_push_permission(permission_from_u8(raw.clamp(0, 3) as u8));
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        report_push_permission(permission_from_u8(raw.clamp(0, 3) as u8));
+    }));
 }
 
 /// C-ABI bridge: reports the hex-encoded APNs / FCM device token.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_push_report_token(token: *const std::os::raw::c_char) {
-    if token.is_null() {
-        return;
-    }
-    if let Ok(token) = unsafe { std::ffi::CStr::from_ptr(token) }.to_str() {
-        report_push_token(token);
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if token.is_null() {
+            return;
+        }
+        if let Ok(token) = unsafe { std::ffi::CStr::from_ptr(token) }.to_str() {
+            report_push_token(token);
+        }
+    }));
 }
 
 /// C-ABI bridge: reports a device token registration failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_push_report_registration_failed(reason: *const std::os::raw::c_char) {
-    let reason = if reason.is_null() {
-        "remote notification registration failed"
-    } else {
-        unsafe { std::ffi::CStr::from_ptr(reason) }
-            .to_str()
-            .unwrap_or("remote notification registration failed")
-    };
-    report_push_registration_failed(reason);
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let reason = if reason.is_null() {
+            "remote notification registration failed"
+        } else {
+            unsafe { std::ffi::CStr::from_ptr(reason) }
+                .to_str()
+                .unwrap_or("remote notification registration failed")
+        };
+        report_push_registration_failed(reason);
+    }));
 }
 
 /// C-ABI bridge: routes a notification tap into [`NotificationPayload`].
@@ -282,27 +288,29 @@ pub extern "C" fn ame_push_deliver_payload(
     route: *const std::os::raw::c_char,
     launch_kind: i32,
 ) {
-    let read = |ptr: *const std::os::raw::c_char| -> Option<String> {
-        if ptr.is_null() {
-            return None;
-        }
-        unsafe { std::ffi::CStr::from_ptr(ptr) }
-            .to_str()
-            .ok()
-            .map(str::to_owned)
-    };
-    let Some(id) = read(id) else {
-        return;
-    };
-    push_notification_payload(NotificationPayload {
-        id,
-        route: read(route),
-        launch_kind: if launch_kind == 0 {
-            NotificationLaunchKind::Cold
-        } else {
-            NotificationLaunchKind::Warm
-        },
-    });
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let read = |ptr: *const std::os::raw::c_char| -> Option<String> {
+            if ptr.is_null() {
+                return None;
+            }
+            unsafe { std::ffi::CStr::from_ptr(ptr) }
+                .to_str()
+                .ok()
+                .map(str::to_owned)
+        };
+        let Some(id) = read(id) else {
+            return;
+        };
+        push_notification_payload(NotificationPayload {
+            id,
+            route: read(route),
+            launch_kind: if launch_kind == 0 {
+                NotificationLaunchKind::Cold
+            } else {
+                NotificationLaunchKind::Warm
+            },
+        });
+    }));
 }
 
 static PUSH_BACKEND: RwLock<Option<Arc<dyn PushNotificationBackend>>> = RwLock::new(None);

@@ -429,6 +429,12 @@ jobs:
       - name: Run Clippy on mobile library target
         run: cargo clippy --locked --lib --target ${{ matrix.target }} -- -D warnings
 
+      - name: Check Android native activity starter template
+        if: matrix.target == 'aarch64-linux-android'
+        run: |
+          cp examples/android_native_activity/rust/Cargo.toml.template examples/android_native_activity/rust/Cargo.toml
+          cargo check --manifest-path examples/android_native_activity/rust/Cargo.toml --target ${{ matrix.target }}
+
       - name: Install fontconfig build dependencies for host tests
         if: runner.os == 'Linux' && matrix.target != 'wasm32-unknown-unknown'
         run: |

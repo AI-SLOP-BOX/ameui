@@ -13,3 +13,6 @@ ame-ui = { path = "../../.." }
 [target.'cfg(target_os = "android")'.dependencies]
 # JNI glue for the Kotlin reference host bridge (AmeHostBridge / AmeImeOverlay).
 jni = "0.22.4"
+
+# Keep the starter self-contained when materialized inside the AmeUI checkout.
+[workspace]
