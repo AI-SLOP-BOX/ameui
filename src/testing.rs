@@ -104,6 +104,21 @@ struct OffscreenTarget {
     view: vello::wgpu::TextureView,
 }
 
+/// Full pointer event specification for injecting one canvas pointer phase
+/// (`down` / `move` / `up`, plus hover phases) with explicit button, click
+/// count, modifiers, pressure, and coalesced stylus samples.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanvasPointerInput {
+    pub phase: crate::app::CanvasPointerPhase,
+    pub x: f64,
+    pub y: f64,
+    pub button: Option<crate::event::PointerButton>,
+    pub click_count: u32,
+    pub modifiers: crate::event::KeyModifiers,
+    pub pressure: Option<f32>,
+    pub coalesced_samples: Vec<crate::app::CanvasPointerSample>,
+}
+
 /// Per-frame timing breakdown from [`UiTestHarness::render_frame_no_readback`].
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct FrameTimingSample {
@@ -572,8 +587,10 @@ pub use contrast::{
 };
 pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
 pub use headless_probe::{
-    headless_probe_requested, resolve_canvas_bounds_any, resolve_widget_bounds_any,
-    serve_headless_probe_io, serve_headless_probe_stdio,
+    headless_probe_requested, parse_coalesced_samples, parse_modifier_schedule_json,
+    parse_modifiers_json, parse_pointer_button_name, parse_pointer_phase_name,
+    resolve_canvas_bounds_any, resolve_widget_bounds_any, serve_headless_probe_io,
+    serve_headless_probe_stdio,
 };
 
 #[cfg(test)]

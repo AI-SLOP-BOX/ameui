@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::measure_args::{ParsedArgs, parse_arguments};
-use super::measure_helpers::{MeasureInteraction, TextMatchMode, TextRequest};
+use super::measure_helpers::{MeasureInteraction, TextMatchMode, TextRequest, modifier_names};
 
 const MAX_PROBE_LINE_BYTES: usize = 16 * 1024 * 1024;
 const PROBE_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
@@ -18,7 +18,7 @@ fn kill_and_reap(child: &mut Child) {
 
 fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
     let default_quality = super::QualityAuditOptions::default();
-    let checks: [(&'static str, bool); 46] = [
+    let checks: [(&'static str, bool); 45] = [
         ("--canvas-image", !parsed.canvas_images.is_empty()),
         ("--report-html", parsed.report_html_path.is_some()),
         ("--assets", parsed.assets_dir.is_some()),
@@ -74,10 +74,6 @@ fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
         ),
         ("--assert-centered", !parsed.centering_requests.is_empty()),
         ("--assert-bounds", !parsed.bounds_requests.is_empty()),
-        (
-            "--assert-region-color",
-            !parsed.region_color_requests.is_empty(),
-        ),
         ("--assert-focused", !parsed.focus_requests.is_empty()),
         ("--probe-focus-order", parsed.probe_focus_order),
         (
@@ -261,6 +257,14 @@ fn interaction_name(interaction: &MeasureInteraction) -> &'static str {
     }
 }
 
+fn modifiers_at_json(schedule: &[(f64, ame_ui::event::KeyModifiers)]) -> Value {
+    let mut map = serde_json::Map::new();
+    for (at, modifiers) in schedule {
+        map.insert(format!("{at}"), json!(modifier_names(*modifiers)));
+    }
+    Value::Object(map)
+}
+
 fn decode_snapshot(path: &Path, label: &str) -> Result<image::RgbaImage, String> {
     let (width, height, raw) = crate::visual::decode_rgba_sized(path)
         .map_err(|error| format!("failed to open {label} snapshot: {error}"))?;
@@ -299,7 +303,11 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         "scale_factor": scale_factor,
     }))?;
 
-    let needs_visual_diff = parsed.assert_visual_changed || parsed.min_changed_ratio.is_some();
+    let needs_visual_diff = parsed.assert_visual_changed
+        || parsed.min_changed_ratio.is_some()
+        || !parsed.region_color_requests.is_empty()
+        || !parsed.region_diff_requests.is_empty()
+        || parsed.snap_stable_frames.is_some();
     let temp_dir_guard = if needs_visual_diff {
         Some(crate::io_guard::create_private_temp_dir(
             "amec-host-probe-",
@@ -348,6 +356,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                 end_x,
                 end_y,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 let data = client.call(json!({
                     "op": "drag",
@@ -356,6 +366,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                     "x2": end_x,
                     "y2": end_y,
                     "steps": steps.unwrap_or(parsed.drag_steps),
+                    "modifiers": modifier_names(*modifiers),
+                    "modifiers_at": modifiers_at_json(modifiers_at),
                 }))?;
                 drag_timings.push(data);
             }
@@ -364,6 +376,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                 dx,
                 dy,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 let data = client.call(json!({
                     "op": "drag_canvas",
@@ -371,6 +385,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                     "dx": dx,
                     "dy": dy,
                     "steps": steps.unwrap_or(parsed.drag_steps),
+                    "modifiers": modifier_names(*modifiers),
+                    "modifiers_at": modifiers_at_json(modifiers_at),
                 }))?;
                 drag_timings.push(data);
             }
@@ -379,6 +395,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                 dx,
                 dy,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 let data = client.call(json!({
                     "op": "drag_widget",
@@ -386,6 +404,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
                     "dx": dx,
                     "dy": dy,
                     "steps": steps.unwrap_or(parsed.drag_steps),
+                    "modifiers": modifier_names(*modifiers),
+                    "modifiers_at": modifiers_at_json(modifiers_at),
                 }))?;
                 drag_timings.push(data);
             }
@@ -433,11 +453,34 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         None
     };
 
+    let mut snap_stability_frames: Vec<PathBuf> = Vec::new();
+    if let Some(frames) = parsed.snap_stable_frames {
+        let dir = temp_dir
+            .as_ref()
+            .ok_or("--assert-snap-stable requires a temporary snapshot directory")?;
+        for frame in 0..frames {
+            if frame > 0 {
+                client.call(json!({ "op": "advance_ms", "ms": 16 }))?;
+            }
+            let path = dir.join(format!("stable-{frame}.png"));
+            client.call(json!({
+                "op": "snapshot",
+                "path": path.to_string_lossy(),
+                "full_page": parsed.full_page,
+            }))?;
+            snap_stability_frames.push(path);
+        }
+    }
+
     let final_state = client.call(json!({ "op": "state" }))?;
     client.shutdown()?;
 
     let mut visual_changed_ratio = None;
     let mut visual_changed_failed = false;
+    let mut region_color_results = Vec::new();
+    let mut region_color_failed = false;
+    let mut region_diff_results = Vec::new();
+    let mut region_diff_failed = false;
     if let (Some(before_path), Some(after_path)) = (&before_png_path, &final_snapshot_path) {
         let before = decode_snapshot(before_path, "initial")?;
         let after = decode_snapshot(after_path, "final")?;
@@ -451,6 +494,84 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         {
             visual_changed_failed = true;
         }
+        if !parsed.region_color_requests.is_empty() {
+            let (results, passed) = super::assertions::region_color_assertions(
+                &after,
+                scale_factor,
+                &parsed.region_color_requests,
+            );
+            region_color_results = results;
+            region_color_failed = !passed;
+        }
+        if !parsed.region_diff_requests.is_empty() {
+            let (results, passed) = super::assertions::region_diff_assertions(
+                &before,
+                &after,
+                scale_factor,
+                &parsed.region_diff_requests,
+                parsed.pixel_threshold,
+            )?;
+            region_diff_results = results;
+            region_diff_failed = !passed;
+        }
+    }
+
+    let mut no_jump = None;
+    let mut no_jump_failed = false;
+    if let Some(max_px) = parsed.no_jump_max_px {
+        let mut observed = 0.0f64;
+        let mut checked = 0usize;
+        for entry in &drag_timings {
+            if let Some(step_max) = entry["max_step_delta_px"].as_f64() {
+                observed = observed.max(step_max);
+                checked += 1;
+            }
+        }
+        if checked == 0 {
+            return Err(
+                "--assert-no-jump requires at least one drag interaction with step metadata".into(),
+            );
+        }
+        no_jump_failed = observed > max_px;
+        no_jump = Some(json!({
+            "max_px": max_px,
+            "max_step_delta_px": observed,
+            "checked_drags": checked,
+            "passed": !no_jump_failed,
+        }));
+    }
+
+    let mut snap_stability = None;
+    let mut snap_stability_failed = false;
+    if let Some(frames) = parsed.snap_stable_frames {
+        let mut previous: Option<image::RgbaImage> = None;
+        let mut frame_diffs = Vec::new();
+        let mut max_changed_ratio = 0.0f64;
+        let mut all_stable = true;
+        for (index, path) in snap_stability_frames.iter().enumerate() {
+            let image = decode_snapshot(path, "stability")?;
+            if let Some(prev) = &previous {
+                let diff =
+                    ame_ui::testing::compare_snapshots(prev, &image, parsed.pixel_threshold)?;
+                max_changed_ratio = max_changed_ratio.max(diff.changed_ratio);
+                if diff.changed_pixels > 0 {
+                    all_stable = false;
+                }
+                frame_diffs.push(json!({
+                    "frame": index,
+                    "changed_pixels": diff.changed_pixels,
+                    "changed_ratio": diff.changed_ratio,
+                }));
+            }
+            previous = Some(image);
+        }
+        snap_stability_failed = !all_stable;
+        snap_stability = Some(json!({
+            "frames": frames,
+            "max_changed_ratio": max_changed_ratio,
+            "frame_diffs": frame_diffs,
+            "passed": all_stable,
+        }));
     }
 
     let mut text_failed = false;
@@ -493,6 +614,10 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         "snapshot": final_snapshot_info,
         "visual_changed_ratio": visual_changed_ratio,
         "visual_changed_failed": visual_changed_failed,
+        "region_color_assertions": region_color_results,
+        "region_diff_assertions": region_diff_results,
+        "no_jump": no_jump,
+        "snap_stability": snap_stability,
         "text_assertions": text_assertions,
     });
 
@@ -509,6 +634,21 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
             visual_changed_ratio, parsed.min_changed_ratio
         ));
     }
+    if region_color_failed {
+        return Err("region color assertion failed in host app probe".to_owned());
+    }
+    if region_diff_failed {
+        return Err("region diff assertion failed in host app probe".to_owned());
+    }
+    if no_jump_failed {
+        return Err(format!(
+            "--assert-no-jump failed (max_step_delta_px exceeded {})",
+            parsed.no_jump_max_px.unwrap_or_default()
+        ));
+    }
+    if snap_stability_failed {
+        return Err("--assert-snap-stable failed: frames were not stable".to_owned());
+    }
     if text_failed {
         return Err("one or more text assertions failed in host app probe".to_owned());
     }
@@ -520,6 +660,9 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::sync::Mutex;
+
+    static PROBE_TEMP_LOCK: Mutex<()> = Mutex::new(());
 
     fn write_probe_script(name: &str, body: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
@@ -659,6 +802,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn removes_probe_temp_dir_when_a_probe_call_fails() {
+        let _guard = PROBE_TEMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let probe_dirs = || {
             std::fs::read_dir(std::env::temp_dir())
                 .unwrap()
@@ -682,5 +826,188 @@ mod tests {
         assert!(err.contains("boom"), "unexpected error: {err}");
         assert_eq!(before, probe_dirs(), "probe temp directory leaked");
         let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn drag_modifiers_are_sent_and_no_jump_is_evaluated() {
+        let log = std::env::temp_dir().join(format!(
+            "amec-host-probe-drag-modifiers-{}.log",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&log);
+        let body = format!(
+            r#"while read line; do
+  printf '%s\n' "$line" >> '{log}'
+  case "$line" in
+    *'"op":"drag_canvas"'*) echo '{{"ok":true,"data":{{"steps":4,"per_step_delta_px":[2.5,2.5,2.5,2.5],"max_step_delta_px":2.5}}}}' ;;
+    *) echo '{{"ok":true,"data":{{}}}}' ;;
+  esac
+done"#,
+            log = log.display()
+        );
+        let script = write_probe_script("drag_modifiers", &body);
+        let args = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@4".to_owned(),
+            "--drag-modifiers".to_owned(),
+            "shift".to_owned(),
+            "--drag-modifiers-at".to_owned(),
+            "0.5=".to_owned(),
+            "--assert-no-jump".to_owned(),
+            "5".to_owned(),
+        ];
+        run_host_app_probe(script.clone(), args).expect("probe should pass");
+        let recorded = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            recorded.contains("\"modifiers\":[\"shift\"]"),
+            "drag request missing modifiers: {recorded}"
+        );
+        assert!(
+            recorded.contains("\"modifiers_at\":{\"0.5\":[]}"),
+            "drag request missing modifiers_at: {recorded}"
+        );
+        let failing_args = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@4".to_owned(),
+            "--assert-no-jump".to_owned(),
+            "1".to_owned(),
+        ];
+        let err = run_host_app_probe(script.clone(), failing_args).unwrap_err();
+        assert!(err.contains("--assert-no-jump failed"), "unexpected: {err}");
+        let _ = std::fs::remove_file(script);
+        let _ = std::fs::remove_file(log);
+    }
+
+    fn write_snapshot_region_script(
+        name: &str,
+        before: &Path,
+        after: &Path,
+        alternate: bool,
+    ) -> PathBuf {
+        let dir = before.parent().unwrap();
+        let count = dir.join(format!("snapshot-count-{name}"));
+        let _ = std::fs::remove_file(&count);
+        let tail = if alternate {
+            format!(
+                "      if [ \"$n\" -eq 1 ]; then cp '{}' \"$path\"; elif [ \"$n\" -eq 2 ]; then cp '{}' \"$path\"; elif [ $((n % 2)) -eq 0 ]; then cp '{}' \"$path\"; else cp '{}' \"$path\"; fi",
+                before.display(),
+                after.display(),
+                before.display(),
+                after.display()
+            )
+        } else {
+            format!(
+                "      if [ \"$n\" -eq 1 ]; then cp '{}' \"$path\"; else cp '{}' \"$path\"; fi",
+                before.display(),
+                after.display()
+            )
+        };
+        let body = format!(
+            r#"while read line; do
+  case "$line" in
+    *'"op":"snapshot"'*)
+      path=$(printf '%s' "$line" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')
+      n=$(cat '{count}' 2>/dev/null || echo 0)
+      n=$((n + 1))
+      printf '%s' "$n" > '{count}'
+{tail}
+      echo '{{"ok":true,"data":{{}}}}'
+      ;;
+    *) echo '{{"ok":true,"data":{{}}}}' ;;
+  esac
+done"#,
+            count = count.display(),
+            tail = tail,
+        );
+        write_probe_script(name, &body)
+    }
+
+    fn write_test_snapshots() -> (PathBuf, PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("amec-region-fixture-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let before_path = dir.join("fixture-before.png");
+        let after_path = dir.join("fixture-after.png");
+        let before = image::RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 0, 255]));
+        let mut after = before.clone();
+        for y in 10..30 {
+            for x in 10..30 {
+                after.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+        ame_ui::testing::save_snapshot_png(&before, &before_path).unwrap();
+        ame_ui::testing::save_snapshot_png(&after, &after_path).unwrap();
+        (dir, before_path, after_path)
+    }
+
+    #[test]
+    fn region_color_and_region_diff_are_evaluated() {
+        let _guard = PROBE_TEMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (dir, before_path, after_path) = write_test_snapshots();
+        let script = write_snapshot_region_script("region_ok", &before_path, &after_path, false);
+        let args = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@2".to_owned(),
+            "--assert-region-diff".to_owned(),
+            "10,10,20,20=0.9".to_owned(),
+            "--assert-region-color".to_owned(),
+            "10,10,20,20=#ff0000,2,0.9".to_owned(),
+        ];
+        run_host_app_probe(script.clone(), args).expect("region assertions should pass");
+        let _ = std::fs::remove_file(&dir.join(format!("snapshot-count-region_ok")));
+        let bad_diff = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@2".to_owned(),
+            "--assert-region-diff".to_owned(),
+            "40,40,10,10=0.5".to_owned(),
+        ];
+        let err = run_host_app_probe(script.clone(), bad_diff).unwrap_err();
+        assert!(
+            err.contains("region diff assertion failed"),
+            "unexpected: {err}"
+        );
+        let _ = std::fs::remove_file(&dir.join("snapshot-count-region_ok"));
+        let bad_color = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@2".to_owned(),
+            "--assert-region-color".to_owned(),
+            "10,10,20,20=#00ff00,2,0.9".to_owned(),
+        ];
+        let err = run_host_app_probe(script.clone(), bad_color).unwrap_err();
+        assert!(
+            err.contains("region color assertion failed"),
+            "unexpected: {err}"
+        );
+        let _ = std::fs::remove_file(script);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn snap_stability_requires_identical_frames() {
+        let _guard = PROBE_TEMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (dir, before_path, after_path) = write_test_snapshots();
+        let script = write_snapshot_region_script("stable", &before_path, &after_path, false);
+        let args = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@2".to_owned(),
+            "--assert-snap-stable".to_owned(),
+            "3".to_owned(),
+        ];
+        run_host_app_probe(script.clone(), args).expect("stable frames should pass");
+        let _ = std::fs::remove_file(dir.join("snapshot-count-stable"));
+        let wobble_script = write_snapshot_region_script("wobble", &before_path, &after_path, true);
+        let wobble_args = vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@2".to_owned(),
+            "--assert-snap-stable".to_owned(),
+            "4".to_owned(),
+        ];
+        let err = run_host_app_probe(wobble_script.clone(), wobble_args).unwrap_err();
+        assert!(
+            err.contains("--assert-snap-stable failed"),
+            "unexpected: {err}"
+        );
+        let _ = std::fs::remove_file(script);
+        let _ = std::fs::remove_file(wobble_script);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

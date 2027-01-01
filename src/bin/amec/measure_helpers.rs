@@ -40,18 +40,24 @@ pub enum MeasureInteraction {
         end_x: f64,
         end_y: f64,
         steps: Option<usize>,
+        modifiers: ame_ui::event::KeyModifiers,
+        modifiers_at: Vec<(f64, ame_ui::event::KeyModifiers)>,
     },
     DragCanvas {
         canvas_id: String,
         dx: f64,
         dy: f64,
         steps: Option<usize>,
+        modifiers: ame_ui::event::KeyModifiers,
+        modifiers_at: Vec<(f64, ame_ui::event::KeyModifiers)>,
     },
     DragWidget {
         label: String,
         dx: f64,
         dy: f64,
         steps: Option<usize>,
+        modifiers: ame_ui::event::KeyModifiers,
+        modifiers_at: Vec<(f64, ame_ui::event::KeyModifiers)>,
     },
     ScaleChange {
         scale_factor: f32,
@@ -112,12 +118,61 @@ pub(crate) struct BoundsRequest {
     pub(super) expected: [f32; 4],
 }
 
+pub(crate) struct RegionDiffRequest {
+    pub(super) rect: [f32; 4],
+    pub(super) min_ratio: f64,
+}
+
 pub(crate) struct RegionColorRequest {
     pub(super) rect: [f32; 4],
     pub(super) expected_rgba: [u8; 4],
     pub(super) expected_hex: String,
     pub(super) tolerance: u8,
     pub(super) min_ratio: f64,
+}
+
+fn parse_modifier_name(raw: &str) -> Result<ame_ui::event::KeyModifiers, String> {
+    let mut modifiers = ame_ui::event::KeyModifiers::default();
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" => {}
+        "shift" => modifiers.shift = true,
+        "alt" | "option" => modifiers.alt = true,
+        "ctrl" | "control" => modifiers.control = true,
+        "meta" | "super" | "cmd" | "command" => modifiers.super_key = true,
+        other => return Err(format!("unknown modifier `{other}`")),
+    }
+    Ok(modifiers)
+}
+
+/// Parse a comma-separated modifier list such as `shift,alt`.
+pub(crate) fn parse_modifier_list(spec: &str) -> Result<ame_ui::event::KeyModifiers, String> {
+    let mut combined = ame_ui::event::KeyModifiers::default();
+    for raw in spec.split(',') {
+        let modifiers = parse_modifier_name(raw)?;
+        combined.shift |= modifiers.shift;
+        combined.control |= modifiers.control;
+        combined.alt |= modifiers.alt;
+        combined.super_key |= modifiers.super_key;
+    }
+    Ok(combined)
+}
+
+/// Names used in the headless probe protocol for held modifier keys.
+pub(crate) fn modifier_names(modifiers: ame_ui::event::KeyModifiers) -> Vec<&'static str> {
+    let mut names = Vec::new();
+    if modifiers.shift {
+        names.push("shift");
+    }
+    if modifiers.alt {
+        names.push("alt");
+    }
+    if modifiers.control {
+        names.push("ctrl");
+    }
+    if modifiers.super_key {
+        names.push("meta");
+    }
+    names
 }
 
 /// Require a visible or accessible node label to match the expected text.

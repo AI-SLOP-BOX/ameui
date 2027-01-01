@@ -30,6 +30,50 @@ fn resolve_target(
         .ok_or_else(|| format!("could not find an interactive target `{raw}`"))
 }
 
+fn step_string_list(step: &Value, field: &str) -> Result<Option<Vec<String>>, String> {
+    match step.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                out.push(
+                    item.as_str()
+                        .ok_or_else(|| format!("`{field}` entries must be strings"))?
+                        .to_owned(),
+                );
+            }
+            Ok(Some(out))
+        }
+        _ => Err(format!("`{field}` must be an array of strings")),
+    }
+}
+
+fn step_coalesced_samples(step: &Value) -> Result<Vec<ame_ui::app::CanvasPointerSample>, String> {
+    let Some(raw) = step.get("coalesced_samples") else {
+        return Ok(Vec::new());
+    };
+    if raw.is_null() {
+        return Ok(Vec::new());
+    }
+    let entries = raw
+        .as_array()
+        .ok_or("`coalesced_samples` must be an array")?;
+    let mut samples = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let values = entry
+            .as_array()
+            .ok_or("`coalesced_samples` entries must be arrays")?
+            .iter()
+            .map(|v| {
+                v.as_f64()
+                    .ok_or("`coalesced_samples` values must be numbers")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        samples.push(values);
+    }
+    ame_ui::testing::parse_coalesced_samples(Some(&samples))
+}
+
 fn step_target_str(step: &Value) -> Option<&str> {
     step.get("target")
         .or_else(|| step.get("selector"))
@@ -209,9 +253,26 @@ fn execute_step(
                 .and_then(Value::as_u64)
                 .map_or(drag_steps, |s| s as usize)
                 .clamp(1, 500);
-            harness
-                .drag_pointer_timed(sx, sy, ex, ey, steps, gpu_probe)
+            let modifiers = ame_ui::testing::parse_modifiers_json(
+                step_string_list(step, "modifiers")?.as_ref(),
+            )?;
+            let schedule = ame_ui::testing::parse_modifier_schedule_json(step.get("modifiers_at"))?;
+            let trace = harness
+                .drag_pointer_timed_with_modifier_schedule(
+                    sx, sy, ex, ey, steps, gpu_probe, modifiers, &schedule,
+                )
                 .map_err(|e| e.to_string())?;
+            if let Some(max_px) = step.get("assert_no_jump").and_then(Value::as_f64) {
+                if !max_px.is_finite() || max_px < 0.0 {
+                    return Err("drag `assert_no_jump` must be a finite non-negative number".into());
+                }
+                if trace.max_step_delta_px > max_px {
+                    return Err(format!(
+                        "drag assert_no_jump failed: max_step_delta_px={:.3} > {:.3}",
+                        trace.max_step_delta_px, max_px
+                    ));
+                }
+            }
         }
         "action" => {
             let name = step
@@ -243,7 +304,101 @@ fn execute_step(
                 .get("y")
                 .and_then(Value::as_f64)
                 .ok_or("pointer step requires `y`")?;
-            harness.move_pointer(x, y).map_err(|e| e.to_string())?;
+            let modifiers = ame_ui::testing::parse_modifiers_json(
+                step_string_list(step, "modifiers")?.as_ref(),
+            )?;
+            if modifiers.is_empty() {
+                harness.move_pointer(x, y).map_err(|e| e.to_string())?;
+            } else {
+                harness
+                    .move_pointer_with_modifiers(x, y, modifiers)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        "canvas_pointer" => {
+            let canvas_id = step
+                .get("canvas_id")
+                .and_then(Value::as_str)
+                .ok_or("canvas_pointer requires `canvas_id`")?;
+            let phase_raw = step
+                .get("phase")
+                .and_then(Value::as_str)
+                .ok_or("canvas_pointer requires `phase`")?;
+            let phase = ame_ui::testing::parse_pointer_phase_name(phase_raw)?;
+            let x = step
+                .get("x")
+                .and_then(Value::as_f64)
+                .ok_or("canvas_pointer requires `x`")?;
+            let y = step
+                .get("y")
+                .and_then(Value::as_f64)
+                .ok_or("canvas_pointer requires `y`")?;
+            let button = ame_ui::testing::parse_pointer_button_name(
+                step.get("button").and_then(Value::as_str),
+            )?;
+            let click_count = step
+                .get("click_count")
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .max(1) as u32;
+            let modifiers = ame_ui::testing::parse_modifiers_json(
+                step_string_list(step, "modifiers")?.as_ref(),
+            )?;
+            let pressure = match step.get("pressure") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    value
+                        .as_f64()
+                        .ok_or("canvas_pointer `pressure` must be a number")?
+                        as f32,
+                ),
+            };
+            let coalesced_samples = step_coalesced_samples(step)?;
+            let input = ame_ui::testing::CanvasPointerInput {
+                phase,
+                x,
+                y,
+                button,
+                click_count,
+                modifiers,
+                pressure,
+                coalesced_samples,
+            };
+            harness
+                .canvas_pointer_full(canvas_id, input)
+                .map_err(|e| e.to_string())?;
+        }
+        "assert_snap_stable" => {
+            let frames = step.get("frames").and_then(Value::as_u64).unwrap_or(3) as usize;
+            if frames == 0 || frames > 600 {
+                return Err("assert_snap_stable `frames` must be between 1 and 600".into());
+            }
+            let interval_ms = step
+                .get("interval_ms")
+                .and_then(Value::as_u64)
+                .unwrap_or(16);
+            let threshold = step
+                .get("pixel_threshold")
+                .and_then(Value::as_u64)
+                .unwrap_or(2)
+                .min(255) as u8;
+            let mut previous = harness.capture_snapshot().map_err(|e| e.to_string())?;
+            for frame in 1..frames {
+                if interval_ms > 0 {
+                    harness
+                        .advance_animation_time(Duration::from_millis(interval_ms))
+                        .map_err(|e| e.to_string())?;
+                }
+                let current = harness.capture_snapshot().map_err(|e| e.to_string())?;
+                let diff = ame_ui::testing::compare_snapshots(&previous, &current, threshold)?;
+                if diff.changed_pixels > 0 {
+                    return Err(format!(
+                        "assert_snap_stable failed at frame {frame}: {} px changed",
+                        diff.changed_pixels
+                    ));
+                }
+                previous = current;
+            }
         }
         "wait" | "wait_for" => run_wait_for(harness, source, step)?,
         "assert_text" | "assert_state" | "assert_target" | "assert_enabled" | "assert_visible"
@@ -393,8 +548,12 @@ pub(super) fn run_scenario(
 ) -> Result<Value, String> {
     let bytes = ame_ui::atomic_file::read_file_bounded(scenario_path, MAX_SCENARIO_BYTES)
         .map_err(|e| format!("{}: {e}", scenario_path.display()))?;
-    let raw = String::from_utf8(bytes)
-        .map_err(|e| format!("{}: scenario is not valid UTF-8: {e}", scenario_path.display()))?;
+    let raw = String::from_utf8(bytes).map_err(|e| {
+        format!(
+            "{}: scenario is not valid UTF-8: {e}",
+            scenario_path.display()
+        )
+    })?;
     let parsed: Value = serde_json::from_str(&raw)
         .map_err(|e| format!("{}: invalid scenario JSON: {e}", scenario_path.display()))?;
     let steps: Vec<Value> = match &parsed {

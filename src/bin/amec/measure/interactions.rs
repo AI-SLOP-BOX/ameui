@@ -243,16 +243,20 @@ pub(super) fn run_measure_interactions(
                 end_x,
                 end_y,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 pointer_position = Some((*end_x, *end_y));
                 let trace = harness
-                    .drag_pointer_timed(
+                    .drag_pointer_timed_with_modifier_schedule(
                         *start_x,
                         *start_y,
                         *end_x,
                         *end_y,
                         steps.unwrap_or(ctx.drag_steps),
                         ctx.gpu_probe,
+                        *modifiers,
+                        modifiers_at,
                     )
                     .map_err(|error| error.to_string())?;
                 push_drag_timing(
@@ -270,6 +274,8 @@ pub(super) fn run_measure_interactions(
                 dx,
                 dy,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 let bounds = ame_ui::testing::resolve_canvas_bounds_any(harness, canvas_id)?;
                 let start_x = f64::from(bounds[0] + bounds[2] * 0.5);
@@ -278,13 +284,15 @@ pub(super) fn run_measure_interactions(
                 let end_y = start_y + *dy;
                 pointer_position = Some((end_x, end_y));
                 let trace = harness
-                    .drag_pointer_timed(
+                    .drag_pointer_timed_with_modifier_schedule(
                         start_x,
                         start_y,
                         end_x,
                         end_y,
                         steps.unwrap_or(ctx.drag_steps),
                         ctx.gpu_probe,
+                        *modifiers,
+                        modifiers_at,
                     )
                     .map_err(|error| error.to_string())?;
                 push_drag_timing(
@@ -302,6 +310,8 @@ pub(super) fn run_measure_interactions(
                 dx,
                 dy,
                 steps,
+                modifiers,
+                modifiers_at,
             } => {
                 let bounds = ame_ui::testing::resolve_widget_bounds_any(harness, label)?;
                 let start_x = f64::from(bounds[0] + bounds[2] * 0.5);
@@ -310,13 +320,15 @@ pub(super) fn run_measure_interactions(
                 let end_y = start_y + *dy;
                 pointer_position = Some((end_x, end_y));
                 let trace = harness
-                    .drag_pointer_timed(
+                    .drag_pointer_timed_with_modifier_schedule(
                         start_x,
                         start_y,
                         end_x,
                         end_y,
                         steps.unwrap_or(ctx.drag_steps),
                         ctx.gpu_probe,
+                        *modifiers,
+                        modifiers_at,
                     )
                     .map_err(|error| error.to_string())?;
                 push_drag_timing(
@@ -587,6 +599,7 @@ fn push_drag_timing(
         "steps": trace.steps,
         "p50_ms": trace.p50_ms,
         "p95_ms": trace.p95_ms,
+        "pointer_to_paint_p95_ms": trace.p95_ms,
         "max_ms": trace.max_ms,
         "mean_ms": trace.mean_ms,
         "layout_jitter_count": trace.layout_jitter_count,
@@ -595,6 +608,8 @@ fn push_drag_timing(
         "gpu_p95_ms": trace.gpu_p95_ms,
         "timing_scope": trace.timing_scope,
         "samples_ms": trace.samples_ms,
+        "per_step_delta_px": trace.per_step_delta_px,
+        "max_step_delta_px": trace.max_step_delta_px,
         "viewport": [viewport.width, viewport.height],
         "scale_factor": scale_factor,
     });

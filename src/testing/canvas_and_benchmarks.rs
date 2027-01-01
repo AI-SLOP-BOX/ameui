@@ -457,7 +457,6 @@ impl<A: App> UiTestHarness<A> {
     ) -> Result<bool, UiTestError> {
         let [x, y] = pos;
         let [delta_x, delta_y] = delta;
-        let bounds = self.resolve_canvas_bounds(canvas_id)?;
         let button = match phase {
             crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
                 Some(crate::event::PointerButton::Primary)
@@ -481,6 +480,70 @@ impl<A: App> UiTestHarness<A> {
             delta_y,
             locked: false,
         };
+        self.dispatch_canvas_pointer_event(canvas_id, event)
+    }
+
+    /// Inject one fully specified canvas pointer event (phase, button, click
+    /// count, modifiers, pressure, coalesced samples). Down/Up default to the
+    /// primary button when `button` is omitted.
+    pub fn canvas_pointer_full(
+        &mut self,
+        canvas_id: &str,
+        input: CanvasPointerInput,
+    ) -> Result<bool, UiTestError> {
+        if !input.x.is_finite() || !input.y.is_finite() {
+            return Err(UiTestError::Layout(
+                "canvas pointer coordinates must be finite".into(),
+            ));
+        }
+        if let Some(pressure) = input.pressure
+            && (!pressure.is_finite() || !(0.0..=1.0).contains(&pressure))
+        {
+            return Err(UiTestError::Layout(
+                "canvas pointer pressure must be between 0.0 and 1.0".into(),
+            ));
+        }
+        let button = input.button.or(match input.phase {
+            crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
+                Some(crate::event::PointerButton::Primary)
+            }
+            _ => None,
+        });
+        let kind = if input.pressure.is_some() {
+            crate::app::CanvasPointerKind::Stylus
+        } else {
+            crate::app::CanvasPointerKind::Mouse
+        };
+        let event = crate::app::CanvasPointerEvent {
+            phase: input.phase,
+            kind,
+            pointer_id: None,
+            x: input.x,
+            y: input.y,
+            button,
+            modifiers: input.modifiers,
+            pressure: input.pressure,
+            tilt: None,
+            coalesced_samples: input.coalesced_samples,
+            click_count: input.click_count.max(1),
+            space_pressed: false,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            locked: false,
+        };
+        self.dispatch_canvas_pointer_event(canvas_id, event)
+    }
+
+    fn dispatch_canvas_pointer_event(
+        &mut self,
+        canvas_id: &str,
+        event: crate::app::CanvasPointerEvent,
+    ) -> Result<bool, UiTestError> {
+        let bounds = self.resolve_canvas_bounds(canvas_id)?;
+        let phase = event.phase;
+        let button = event.button;
+        let x = event.x;
+        let y = event.y;
         let mut consumed = self
             .app
             .on_canvas_pointer_event_with_bounds(canvas_id, event, bounds);

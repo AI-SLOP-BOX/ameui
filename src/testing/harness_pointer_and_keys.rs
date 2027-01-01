@@ -300,12 +300,25 @@ impl<A: App> UiTestHarness<A> {
         self.move_pointer_timed(x, y).map(|(changed, _)| changed)
     }
 
+    /// Move the synthetic pointer while holding the given modifier keys for
+    /// hover canvas events (`Enter` / `Moved`).
+    pub fn move_pointer_with_modifiers(
+        &mut self,
+        x: f64,
+        y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<bool, UiTestError> {
+        self.move_pointer_timed_with_modifiers(x, y, modifiers)
+            .map(|(changed, _)| changed)
+    }
+
     fn emit_canvas_hover_phase(
         &mut self,
         canvas_id: &str,
         phase: crate::app::CanvasPointerPhase,
         x: f64,
         y: f64,
+        modifiers: crate::event::KeyModifiers,
     ) -> bool {
         self.app.on_canvas_pointer_event(
             canvas_id,
@@ -316,7 +329,7 @@ impl<A: App> UiTestHarness<A> {
                 x,
                 y,
                 button: None,
-                modifiers: crate::event::KeyModifiers::default(),
+                modifiers,
                 pressure: None,
                 tilt: None,
                 coalesced_samples: Vec::new(),
@@ -332,6 +345,16 @@ impl<A: App> UiTestHarness<A> {
     /// Move the synthetic pointer and return the renderer hit-test time in ms.
     /// The timing excludes the app callback and any redraw after hover changes.
     pub fn move_pointer_timed(&mut self, x: f64, y: f64) -> Result<(bool, f64), UiTestError> {
+        self.move_pointer_timed_with_modifiers(x, y, crate::event::KeyModifiers::default())
+    }
+
+    /// Like [`Self::move_pointer_timed`], but hover events carry `modifiers`.
+    pub fn move_pointer_timed_with_modifiers(
+        &mut self,
+        x: f64,
+        y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<(bool, f64), UiTestError> {
         if !x.is_finite() || !y.is_finite() {
             return Ok((false, 0.0));
         }
@@ -353,6 +376,7 @@ impl<A: App> UiTestHarness<A> {
                     crate::app::CanvasPointerPhase::Leave,
                     lx,
                     ly,
+                    modifiers,
                 );
             }
             if let Some((new_id, bounds)) = &next_canvas {
@@ -362,6 +386,7 @@ impl<A: App> UiTestHarness<A> {
                     crate::app::CanvasPointerPhase::Enter,
                     x - f64::from(bounds.x),
                     y - f64::from(bounds.y),
+                    modifiers,
                 );
             }
         }
@@ -371,6 +396,7 @@ impl<A: App> UiTestHarness<A> {
                 crate::app::CanvasPointerPhase::Moved,
                 x - f64::from(bounds.x),
                 y - f64::from(bounds.y),
+                modifiers,
             );
         }
         let hit_test_started = Instant::now();
@@ -407,6 +433,7 @@ impl<A: App> UiTestHarness<A> {
                 crate::app::CanvasPointerPhase::Leave,
                 0.0,
                 0.0,
+                crate::event::KeyModifiers::default(),
             );
         }
         let changed = self.renderer.clear_hover();
