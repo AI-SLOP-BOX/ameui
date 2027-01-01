@@ -215,6 +215,7 @@ impl WidgetRenderer {
                         let shared = self
                             .frame_tweens
                             .get(&node.identity)
+                            .filter(|tween| !tween.is_finished(now))
                             .map(|tween| (tween.started, tween.duration, tween.animation.easing));
                         let (started, duration, easing) = shared.unwrap_or((
                             now,

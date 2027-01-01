@@ -729,8 +729,11 @@ impl WidgetRenderer {
             .unwrap_or(0.0)
             .clamp(0.0, 0.1);
         self.auto_hide_last_tick = Some(now);
-        if dt <= 0.0 || self.reduced_motion {
+        if self.reduced_motion {
             self.auto_hide_progress = self.auto_hide_target;
+            return;
+        }
+        if dt <= 0.0 {
             return;
         }
         let delta = self.auto_hide_target - self.auto_hide_progress;

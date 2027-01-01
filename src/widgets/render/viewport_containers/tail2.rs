@@ -45,6 +45,7 @@ impl WidgetRenderer {
                 let progress: f32 = animation_progress(elapsed, *duration_ms);
                 let visible_height = bounds.size.height * progress;
                 if progress < 1.0 {
+                    self.active_time_animations.set(true);
                     let clip_rect = vello::kurbo::Rect::new(
                         f64::from(x),
                         f64::from(y),
@@ -97,6 +98,9 @@ impl WidgetRenderer {
                     * 1000.0;
                 let progress: f32 = animation_progress(elapsed, *duration_ms);
                 let eased = 1.0 - (1.0 - progress).powi(3);
+                if progress < 1.0 {
+                    self.active_time_animations.set(true);
+                }
                 let scale = 1.0 - eased * 0.82;
                 let cy = y + bounds.size.height;
                 let tx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
@@ -142,6 +146,9 @@ impl WidgetRenderer {
                     * 1000.0;
                 let progress: f32 = animation_progress(elapsed, *duration_ms);
                 let eased = f64::from(1.0 - (1.0 - progress).powi(3));
+                if progress < 1.0 {
+                    self.active_time_animations.set(true);
+                }
                 let shown = ((*value as f64) * eased).round() as i64;
                 for child in &node.children {
                     self.paint_node(
@@ -238,6 +245,7 @@ impl WidgetRenderer {
                     (1.0_f32, Color::from_rgba8(90, 220, 255, 200)),
                 ]);
                 if width_f < bounds.size.width {
+                    self.active_time_animations.set(true);
                     let clip_rect = vello::kurbo::Rect::new(
                         f64::from(x) - 4.0,
                         f64::from(y) - 16.0,
@@ -277,6 +285,7 @@ impl WidgetRenderer {
                 let bar_height = 8.0_f64;
                 let bar_y = f64::from(y + bounds.size.height * 0.5) - bar_height * 0.5;
                 if progress < 1.0 {
+                    self.active_time_animations.set(true);
                     let bg = vello::kurbo::RoundedRect::new(
                         f64::from(x),
                         bar_y,
@@ -337,6 +346,7 @@ impl WidgetRenderer {
                 let phase = if *duration_ms == 0 {
                     0.0
                 } else {
+                    self.active_time_animations.set(true);
                     (elapsed % *duration_ms as f32) / *duration_ms as f32
                 };
                 // Center travels slightly beyond the node on both sides.
