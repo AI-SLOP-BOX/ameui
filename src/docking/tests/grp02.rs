@@ -502,3 +502,34 @@ fn dock_panel_temporary_maximize_and_restore_preserves_split_topology() {
     assert!(texts.iter().any(|t| t == "Timeline"));
     assert!(texts.iter().any(|t| t == "Inspector"));
 }
+
+#[test]
+fn reinserting_a_workspace_key_clears_its_pending_emptied_close_request() {
+    let context = StateContext::default();
+    let group = DockWorkspaceGroup::new(
+        &context,
+        [("floating", DockLayout::single("panel", "tabs").unwrap())],
+    )
+    .unwrap();
+
+    group
+        .apply_action(
+            "floating",
+            DockAction::ClosePanel {
+                panel: "panel".into(),
+            },
+        )
+        .unwrap();
+    assert!(!group.layout_state().get().contains_key("floating"));
+
+    group
+        .insert_workspace(
+            "floating",
+            DockLayout::single("fresh", "fresh_tabs").unwrap(),
+        )
+        .unwrap();
+    assert!(
+        group.take_emptied_workspace_keys().is_empty(),
+        "a re-created workspace key must not keep the close request from its previous occupant"
+    );
+}

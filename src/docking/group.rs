@@ -93,24 +93,37 @@ impl DockWorkspaceGroup {
         let key = key.into();
         validate_workspace_key(&key)?;
         layout.validate()?;
-        self.update_layouts(|layouts| {
+        let pending_key = key.clone();
+        let result = self.update_layouts(|layouts| {
             if layouts.contains_key(&key) {
                 return Err(DockError::DuplicateWorkspaceKey(key));
             }
             layouts.insert(key, layout);
             validate_workspace_layouts(layouts)?;
             Ok(((), true))
-        })
+        });
+        if result.is_ok() {
+            self.emptied_workspaces
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .retain(|pending| pending != &pending_key);
+        }
+        result
     }
 
     /// Removes a workspace after its native window closes.
     pub fn remove_workspace(&self, key: &str) -> Result<DockLayout, DockError> {
-        self.update_layouts(|layouts| {
+        let removed = self.update_layouts(|layouts| {
             let removed = layouts
                 .remove(key)
                 .ok_or_else(|| DockError::MissingWorkspace(key.to_owned()))?;
             Ok((removed, true))
-        })
+        });
+        self.emptied_workspaces
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|pending| pending != key);
+        removed
     }
 
     /// Applies a dock action in the named window. If a dropped panel belongs
@@ -281,6 +294,10 @@ impl DockWorkspaceGroup {
             validate_workspace_layouts(layouts)?;
             Ok((source_is_empty.then(|| source_key.to_owned()), true))
         })?;
+        self.emptied_workspaces
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|pending| pending != floating_key);
 
         if let Some(key) = emptied {
             self.publish_emptied_workspace(key);

@@ -513,7 +513,7 @@ impl WidgetRenderer {
                 .collect::<Vec<_>>();
                 (!values.is_empty()).then(|| values.join("  ·  "))
             }),
-            depth: node.identity.segments.len().saturating_sub(1),
+            depth: node.identity.segments.len(),
             x,
             y,
             width: bounds.size.width,

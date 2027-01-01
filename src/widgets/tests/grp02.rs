@@ -638,3 +638,91 @@ fn modal_overlay_clears_stepper_hit_bounds_behind_scrim() {
         "modal overlay must clear base stepper hit bounds behind the scrim"
     );
 }
+
+#[test]
+fn remounted_modal_overlay_restarts_entrance_transition() {
+    let overlay_tree = |mounted: bool| {
+        View::If {
+            condition: mounted,
+            then_view: Box::new(View::Overlay {
+                base: Box::new(View::Text("Base".to_owned())),
+                foreground: Box::new(View::Text("Modal".to_owned())),
+                dismiss_action_id: None,
+            }),
+            else_view: None,
+        }
+        .build()
+        .expect("overlay builds")
+        .tree
+    };
+    let viewport = crate::app::Viewport {
+        width: 600,
+        height: 400,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &overlay_tree(true),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draws overlay");
+    assert_eq!(renderer.overlay_transition_states.len(), 1);
+    renderer.set_animation_time_override(Some(start + std::time::Duration::from_millis(500)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &overlay_tree(true),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("settles overlay");
+    assert!(renderer
+        .overlay_transition_states
+        .values()
+        .all(|(state, _)| state.is_settled()));
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &overlay_tree(false),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draws without overlay");
+    assert!(
+        renderer.overlay_transition_states.is_empty(),
+        "unmounted overlay transition state must be pruned"
+    );
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &overlay_tree(true),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("redraws overlay");
+    let (state, _) = renderer
+        .overlay_transition_states
+        .values()
+        .next()
+        .expect("overlay state exists");
+    assert!(
+        !state.is_settled(),
+        "re-mounted overlay must restart its entrance transition"
+    );
+}

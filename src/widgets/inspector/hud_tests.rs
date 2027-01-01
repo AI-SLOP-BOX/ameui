@@ -109,3 +109,43 @@ fn inspector_api_measures_painted_bounds_and_live_frame_timing() {
     assert_eq!(json["distances"].as_array().map(Vec::len), Some(3));
     assert_eq!(json["frame_timing"]["fps"], 60.0);
 }
+
+#[test]
+fn inspector_depth_counts_each_nesting_level() {
+    use crate::app::Viewport;
+    use crate::state::StateContext;
+    use crate::view::View;
+
+    let tree = View::VStack(vec![View::VStack(vec![View::Text("child".to_owned())])])
+        .build()
+        .expect("builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_layout_inspector_enabled(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    let root_depth = renderer.inspector_nodes[0].depth;
+    let text = renderer
+        .inspector_nodes
+        .iter()
+        .find(|node| node.kind == "Text")
+        .expect("text node recorded");
+    assert_eq!(
+        text.depth,
+        root_depth + 2,
+        "a grandchild must be two levels deeper than the root"
+    );
+}
