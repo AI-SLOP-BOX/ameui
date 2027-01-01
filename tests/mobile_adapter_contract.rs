@@ -434,3 +434,191 @@ fn kotlin_keystore_get_reports_failures_and_rust_surfaces_them() {
         "secure_store.rs",
     );
 }
+
+#[test]
+fn swift_live_activity_validates_before_removal_and_serializes_tasks() {
+    let source = read("swift/Sources/AmeHost/LiveActivityAdapter.swift");
+    contains_all(
+        &source,
+        &[
+            "private var pendingTasks: [String: Task<Void, Never>] = [:]",
+            "private let lock = NSLock()",
+            "enqueueLocked(id: id)",
+            "await previous?.value",
+        ],
+        "LiveActivityAdapter.swift",
+    );
+    let end = source
+        .split("public func end(id: String")
+        .nth(1)
+        .and_then(|rest| rest.split("private func enqueueLocked").next())
+        .expect("end body");
+    let decode = end.find("decodeState").expect("end must decode finalStateJSON");
+    let remove = end
+        .find("activities.removeValue(forKey: id)")
+        .expect("end must remove the activity");
+    assert!(
+        decode < remove,
+        "end must validate finalStateJSON before removing the activity from the table"
+    );
+}
+
+#[test]
+fn swift_now_playing_bounds_seek_and_clears_stale_elapsed_time() {
+    let source = read("swift/Mobile/AmeNowPlaying.swift");
+    assert!(
+        !source.contains("Int64(event.positionTime * 1000.0)"),
+        "seek positions must not convert an unchecked Double to Int64"
+    );
+    contains_all(
+        &source,
+        &[
+            "seconds.isFinite",
+            "Double(Int64.max / 2)",
+            "seekMilliseconds(fromSeconds: event.positionTime)",
+        ],
+        "AmeNowPlaying.swift",
+    );
+    let set_state = source
+        .split("public func setState")
+        .nth(1)
+        .expect("setState body");
+    let else_branch = set_state
+        .split("} else {")
+        .nth(1)
+        .and_then(|rest| rest.split("info[MPNowPlayingInfoPropertyPlaybackRate]").next())
+        .expect("setState nil-position branch");
+    assert!(
+        else_branch.contains("removeValue(forKey: MPNowPlayingInfoPropertyElapsedPlaybackTime)"),
+        "setState must clear stale elapsed time when positionMs is nil"
+    );
+}
+
+#[test]
+fn swift_background_task_handler_survives_pre_assignment_expiration() {
+    let source = read("swift/Mobile/AmeBackgroundTasks.swift");
+    assert!(
+        !source.contains("var newId = 0"),
+        "the expiration handler must not depend on an id assigned after beginBackgroundTask returns"
+    );
+    let begin = source
+        .split("public func begin(name: String)")
+        .nth(1)
+        .and_then(|rest| rest.split("public func end(id: Int)").next())
+        .expect("begin body");
+    let allocate = begin
+        .find("let newId = self.nextId")
+        .expect("lease id must be allocated before beginBackgroundTask");
+    let request = begin
+        .find("beginBackgroundTask(")
+        .expect("begin must request a background task");
+    assert!(
+        allocate < request,
+        "lease id must be allocated before calling beginBackgroundTask"
+    );
+    contains_all(
+        begin,
+        &[
+            "expiredEarly",
+            "UIApplication.shared.endBackgroundTask(identifier)",
+            "self.leases.removeValue(forKey: newId)",
+        ],
+        "AmeBackgroundTasks.begin",
+    );
+}
+
+#[test]
+fn swift_passkeys_validates_relying_party_and_missing_attestation() {
+    let source = read("swift/Adapters/AmePasskeys.swift");
+    assert!(
+        !source.contains("rawAttestationObject ?? Data()"),
+        "missing attestation must fail instead of returning empty Data()"
+    );
+    contains_all(
+        &source,
+        &[
+            "missing attestation object",
+            "does not match relying party",
+            "try validate(challenge)",
+        ],
+        "AmePasskeys.swift",
+    );
+    let init_block = source
+        .split("public init(relyingParty: String)")
+        .nth(1)
+        .and_then(|rest| rest.split("private func validate").next())
+        .expect("init body");
+    contains_all(
+        init_block,
+        &["trimmingCharacters", "lowercased"],
+        "AmePasskeys.init",
+    );
+    let validate = source
+        .split("private func validate")
+        .nth(1)
+        .and_then(|rest| rest.split("public func register").next())
+        .expect("validate body");
+    contains_all(
+        validate,
+        &["challengeRpId", "relyingParty", "!relyingParty.isEmpty"],
+        "AmePasskeys.validate",
+    );
+    let register = source
+        .split("public func register")
+        .nth(1)
+        .and_then(|rest| rest.split("public func authenticate").next())
+        .expect("register body");
+    let authenticate = source
+        .split("public func authenticate")
+        .nth(1)
+        .and_then(|rest| rest.split("private func perform").next())
+        .expect("authenticate body");
+    assert!(register.contains("try validate(challenge)"));
+    assert!(authenticate.contains("try validate(challenge)"));
+}
+
+#[test]
+fn kotlin_home_widget_reload_is_explicit_and_skips_empty_ids() {
+    let source = read("kotlin/android/AmeHomeWidget.kt");
+    let reload = source
+        .split("fun reload()")
+        .nth(1)
+        .expect("reload body");
+    contains_all(
+        reload,
+        &[
+            "installedProviders",
+            "appContext.packageName",
+            "ids.isEmpty()",
+            "component = provider",
+            "putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)",
+        ],
+        "AmeHomeWidget.reload",
+    );
+    assert!(
+        !reload.contains("Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)\n"),
+        "reload must not construct an unaddressed implicit appwidget broadcast"
+    );
+}
+
+#[test]
+fn kotlin_foldable_reads_density_per_observation_with_guard() {
+    let source = read("kotlin/android/AmeFoldable.kt");
+    assert!(
+        !source.contains("private val density ="),
+        "display density must not be cached at construction time"
+    );
+    let observe = source
+        .split("fun observe(info: WindowLayoutInfo)")
+        .nth(1)
+        .and_then(|rest| rest.split("fun observeOrientation").next())
+        .expect("observe body");
+    contains_all(
+        observe,
+        &[
+            "activity.resources.displayMetrics.density",
+            "if (density > 0f) density else 1f",
+        ],
+        "AmeFoldable.observe",
+    );
+}

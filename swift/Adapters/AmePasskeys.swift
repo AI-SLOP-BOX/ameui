@@ -44,8 +44,20 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
     private var continuation: CheckedContinuation<AmePasskeyResponse, Error>?
 
     public init(relyingParty: String) {
-        self.relyingParty = relyingParty
+        self.relyingParty = relyingParty.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         super.init()
+    }
+
+    private func validate(_ challenge: AmePasskeyChallenge) throws {
+        guard challenge.isValid else {
+            throw AmePasskeyError.backend("invalid passkey challenge")
+        }
+        let challengeRpId = challenge.rpId
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard !relyingParty.isEmpty, challengeRpId == relyingParty else {
+            throw AmePasskeyError.backend("passkey challenge rpId does not match relying party")
+        }
     }
 
     public func register(
@@ -53,11 +65,9 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
         userName: String,
         userId: Data
     ) async throws -> AmePasskeyResponse {
-        guard challenge.isValid else {
-            throw AmePasskeyError.backend("invalid passkey challenge")
-        }
+        try validate(challenge)
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: challenge.rpId
+            relyingPartyIdentifier: relyingParty
         )
         let request = provider.createCredentialRegistrationRequest(
             challenge: challenge.challenge,
@@ -68,11 +78,9 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
     }
 
     public func authenticate(challenge: AmePasskeyChallenge) async throws -> AmePasskeyResponse {
-        guard challenge.isValid else {
-            throw AmePasskeyError.backend("invalid passkey challenge")
-        }
+        try validate(challenge)
         let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-            relyingPartyIdentifier: challenge.rpId
+            relyingPartyIdentifier: relyingParty
         )
         let request = provider.createCredentialAssertionRequest(challenge: challenge.challenge)
         return try await perform(ASAuthorizationController(requests: [request]))
@@ -102,29 +110,26 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
         controller: ASAuthorizationController,
         didCompleteWithAuthorization authorization: ASAuthorization
     ) {
-        let response: AmePasskeyResponse?
         if let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialRegistration {
-            response = AmePasskeyResponse(
+            guard let attestation = credential.rawAttestationObject else {
+                finish(.failure(AmePasskeyError.backend("missing attestation object")))
+                return
+            }
+            finish(.success(AmePasskeyResponse(
                 credentialId: credential.credentialID,
-                payload: credential.rawAttestationObject ?? Data(),
+                payload: attestation,
                 clientDataJSON: credential.rawClientDataJSON
-            )
+            )))
         } else if let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion {
-            response = AmePasskeyResponse(
+            finish(.success(AmePasskeyResponse(
                 credentialId: credential.credentialID,
                 payload: credential.rawAuthenticatorData,
                 clientDataJSON: credential.rawClientDataJSON,
                 signature: credential.signature
-            )
+            )))
         } else {
-            response = nil
+            finish(.failure(AmePasskeyError.backend("unsupported credential type")))
         }
-        if let response {
-            continuation?.resume(returning: response)
-        } else {
-            continuation?.resume(throwing: AmePasskeyError.backend("unsupported credential type"))
-        }
-        continuation = nil
     }
 
     public func authorizationController(
@@ -132,11 +137,16 @@ public final class AmePasskeys: NSObject, ASAuthorizationControllerDelegate,
         didCompleteWithError error: Error
     ) {
         if let authError = error as? ASAuthorizationError, authError.code == .canceled {
-            continuation?.resume(throwing: AmePasskeyError.cancelled)
+            finish(.failure(AmePasskeyError.cancelled))
         } else {
-            continuation?.resume(throwing: AmePasskeyError.backend(error.localizedDescription))
+            finish(.failure(AmePasskeyError.backend(error.localizedDescription)))
         }
-        continuation = nil
+    }
+
+    private func finish(_ result: Result<AmePasskeyResponse, Error>) {
+        guard let continuation else { return }
+        self.continuation = nil
+        continuation.resume(with: result)
     }
 
     public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
