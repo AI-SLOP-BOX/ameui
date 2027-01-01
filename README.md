@@ -1,7 +1,11 @@
-# Ame UI
+# AmeUI
+
+> **AmeUI — After the rain, a stronger UI.**
+> 雨のあとに、より強いUIを。
 
 Ame is becoming a cross-platform GUI programming language, with Rust as its
-implementation and embedding layer. Authors can define apps in `.ame`; Rust
+implementation and embedding layer. `amec` is the Ame Compiler: it checks, runs,
+measures, and packages `.ame` sources. Authors can define apps in `.ame`; Rust
 and C++ hosts can load that same source through the native runtime. The shared
 `ViewTree` is a backend contract, not the language users write. The language
 subset and current limits are documented in [docs/ame-language.md](docs/ame-language.md)
