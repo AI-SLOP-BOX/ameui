@@ -273,6 +273,58 @@ fn panicking_primary_handler_is_restored_for_later_links() {
 }
 
 #[test]
+fn handler_runs_while_primary_lock_is_still_held_against_reentrant_launch() {
+    let broker = MockIpcBroker::new();
+    let seen = Rc::new(RefCell::new(None));
+    let sink = Rc::clone(&seen);
+    let handler_broker = broker.clone();
+    let primary = SingleInstance::launch(&broker, move |_| {
+        let nested = SingleInstance::launch(&handler_broker, |_| {});
+        *sink.borrow_mut() = Some((
+            handler_broker.primary_pid(),
+            handler_broker.process_count(),
+            nested.role(),
+        ));
+    });
+    let pid = primary.pid();
+    primary
+        .open_url("myapp://oauth/cb?code=reentrant")
+        .expect("valid link");
+    assert_eq!(
+        *seen.borrow(),
+        Some((Some(pid), 1, LaunchRole::Secondary)),
+        "a re-entrant launch inside the handler must see the live primary lock"
+    );
+    assert_eq!(broker.process_count(), 1);
+    assert_eq!(broker.primary_pid(), Some(pid));
+}
+
+#[test]
+fn dropping_primary_inside_handler_releases_lock_and_does_not_resurrect_it() {
+    let broker = MockIpcBroker::new();
+    let slot: Rc<RefCell<Option<SingleInstance>>> = Rc::new(RefCell::new(None));
+    let slot_in_handler = Rc::clone(&slot);
+    let primary = SingleInstance::launch(&broker, move |_| {
+        slot_in_handler.borrow_mut().take();
+    });
+    *slot.borrow_mut() = Some(primary);
+    let secondary = SingleInstance::launch(&broker, |_| {});
+    assert_eq!(
+        secondary
+            .open_url("myapp://oauth/cb?code=quit")
+            .expect("valid link"),
+        Delivery::ForwardedToPrimary
+    );
+    assert_eq!(
+        broker.process_count(),
+        0,
+        "dropping the primary inside its handler must release the lock"
+    );
+    assert_eq!(broker.primary_pid(), None);
+    assert!(SingleInstance::launch(&broker, |_| {}).is_primary());
+}
+
+#[test]
 fn parses_ame_scheme_and_envelope_roundtrips() {
     let link = parse_ame_deep_link("ame://oauth/callback?code=a%2Bb&state=s#done").unwrap();
     assert_eq!(link.scheme, "ame");
@@ -300,6 +352,17 @@ fn oversized_decoded_control_and_error_redaction_are_enforced() {
         parse_deep_link(&oversized),
         Err(DeepLinkError::InvalidUrl(_))
     ));
+    let rendered = parse_deep_link(&oversized).unwrap_err().to_string();
+    assert!(
+        rendered.len() < MAX_DEEP_LINK_LEN,
+        "oversized link must not be echoed unbounded into errors (got {} bytes)",
+        rendered.len()
+    );
+    let rendered = parse_deep_link(&format!("myapp://{}", "é".repeat(MAX_DEEP_LINK_LEN)))
+        .unwrap_err()
+        .to_string();
+    assert!(rendered.len() < MAX_DEEP_LINK_LEN);
+    assert!(rendered.ends_with('…') || rendered.contains("[redacted]"));
     assert!(parse_deep_link("myapp://app/path%00name").is_err());
     assert!(parse_deep_link("myapp://app?code=a%0Ab").is_err());
     assert!(parse_deep_link("myapp://app#frag%0D").is_err());

@@ -227,9 +227,6 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
     let mut guard = TempFileGuard::new(temp_path.clone());
 
     (|| -> std::io::Result<()> {
-        if let Some(permissions) = existing_permissions {
-            temp_file.set_permissions(permissions)?;
-        }
         temp_file.write_all(bytes)?;
         temp_file.sync_all()?;
         if !temp_file.metadata()?.file_type().is_file() {
@@ -237,6 +234,13 @@ pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()
                 std::io::ErrorKind::Unsupported,
                 "atomic file write temporary path is not a regular file",
             ));
+        }
+        // Apply the destination's permissions only after the payload is on
+        // disk, so a permissive destination mode never exposes a partially
+        // written temporary file (or allows another local user to modify it).
+        if let Some(permissions) = existing_permissions {
+            temp_file.set_permissions(permissions)?;
+            temp_file.sync_all()?;
         }
         // Re-check the destination right before replacement to narrow the
         // window between the initial type check and the atomic rename.
@@ -441,6 +445,72 @@ mod tests {
         let mode = std::fs::metadata(&preserved).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o640);
         assert_eq!(std::fs::read(&preserved).unwrap(), b"updated");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_atomic_does_not_expose_temp_with_destination_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!(
+            "ameui_atomic_write_permission_window_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("shared.txt");
+        std::fs::write(&target, b"old").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let payload = vec![0xABu8; 64 * 1024 * 1024];
+        let payload_len = payload.len() as u64;
+        let stop = Arc::new(AtomicBool::new(false));
+        let exposed = Arc::new(AtomicBool::new(false));
+        let monitor = {
+            let stop = Arc::clone(&stop);
+            let exposed = Arc::clone(&exposed);
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok(entries) = std::fs::read_dir(&dir) {
+                        for entry in entries.flatten() {
+                            if !entry
+                                .file_name()
+                                .to_string_lossy()
+                                .starts_with(".ameui-")
+                            {
+                                continue;
+                            }
+                            if let Ok(metadata) = entry.metadata()
+                                && metadata.permissions().mode() & 0o077 != 0
+                                && metadata.len() < payload_len
+                            {
+                                exposed.store(true, Ordering::Relaxed);
+                            }
+                        }
+                    }
+                    std::thread::yield_now();
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+            })
+        };
+
+        write_file_atomic(&target, &payload).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        monitor.join().unwrap();
+
+        assert!(
+            !exposed.load(Ordering::Relaxed),
+            "temporary file was made group/world-accessible before the write finished"
+        );
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
