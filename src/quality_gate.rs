@@ -648,5 +648,5 @@ impl GateDecision {
 }
 
 #[cfg(test)]
-#[path = "quality_gate_tests.rs"]
+#[path = "quality_gate/tests.rs"]
 mod quality_gate_tests;

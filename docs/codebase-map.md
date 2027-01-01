@@ -92,8 +92,8 @@ flowchart LR
 | `src/canvas.rs` | Camera2D、座標変換、Canvas幾何 | キャンバス・エディタの座標操作を追加するとき |
 | `src/docking.rs`、`src/docking/group.rs`、`src/docking/view.rs` | `docking.rs`は永続レイアウトと単一ワークスペースの移動／分割／閉じる操作、`docking/group.rs`は複数ウィンドウ間転送・空になった窓のライフサイクル、`docking/view.rs`はタブ・再オープン選択・閉じるボタン・分割ペインのViewTree構築 | IDE型ワークスペースの状態／操作や表示を直すとき |
 | `src/command.rs`、`src/navigation.rs` | Command Registry、画面履歴スタック。NavigationStackはRoute値とは独立した履歴エントリIDも提供し、同じRouteの再pushやreplaceでもViewキーを衝突させない | メニュー／ショートカットや画面履歴を扱うとき |
-| `src/notification.rs`、`src/backup.rs`、`src/search.rs` | `notification.rs`は有界Toastキュー（優先度、最低優先度追放、1秒の重複折りたたみ、toneヒストグラム）、`backup.rs`はバックアップ台帳（in-flight非追放、prune-to-budget、完了/失敗マーク）、`search.rs`は保存済み検索レジストリ（最終利用/優先度ランキング）。いずれも`AmeRuntime`経由で配線 | 通知/履歴/検索の基盤を直すとき |
-| `src/form.rs`、`src/clipboard.rs` | `form.rs`はFormState（フィールドバリデータ、item-to-item依存バリデータ、非同期検証トークン、所有辺り前後の再検証）、`clipboard.rs`はシステムクリップボード（テキスト/画像/HTML、macOS・Windows・Linuxの`text/html`経路） | フォーム検証とクリップボードを直すとき |
+| `src/window/notification.rs`、`src/infra/backup.rs`、`src/search.rs` | `notification.rs`は有界Toastキュー（優先度、最低優先度追放、1秒の重複折りたたみ、toneヒストグラム）、`backup.rs`はバックアップ台帳（in-flight非追放、prune-to-budget、完了/失敗マーク）、`search.rs`は保存済み検索レジストリ（最終利用/優先度ランキング）。いずれも`AmeRuntime`経由で配線 | 通知/履歴/検索の基盤を直すとき |
+| `src/form.rs`、`src/window/clipboard.rs` | `form.rs`はFormState（フィールドバリデータ、item-to-item依存バリデータ、非同期検証トークン、所有辺り前後の再検証）、`clipboard.rs`はシステムクリップボード（テキスト/画像/HTML、macOS・Windows・Linuxの`text/html`経路） | フォーム検証とクリップボードを直すとき |
 | `src/selection.rs`、`src/motion.rs` | `selection.rs`は選択モデル（anchor/extent、mode replace/toggle/extend）、`motion.rs`は`motion::spring`による速度保持リターゲットのバネ物理（`AnimationSpec::SpringPhysics`とは別系統、`View`/DSLレベルではなく直接API） | 選択モデルとモーション基盤を直すとき |
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | `task.rs`はTaskの状態・キャンセル・Scopeを管理し、完了済みで外部ハンドルのないキー付きリクエスト登録を次回要求時に整理する。`task/executor.rs`は有界キューとワーカースレッドを担当。Undoは`undo.rs`。`examples/task_search.rs`と`.ame`側に検索・進捗・期限・画面用Scopeの実例 | アプリ共通タスクの状態や実行基盤、編集履歴を直すとき |
 | `src/testing.rs`、`src/testing/snapshot.rs` | `testing.rs`はヘッドレス操作ハーネス（リサイズ時も`view_with_state_and_viewport`で現在の論理サイズを渡す）と公開計測型（表示ラベルとアクセシビリティ名は別々に保持）、`testing/snapshot.rs`はPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
@@ -110,7 +110,7 @@ flowchart LR
 | --- | --- | --- |
 | `src/grid_named.rs` | 563 | 名前付き行/列トラック、複数トラックにまたがる area、名前割り当てと座標解決 |
 | `src/variable_virtual.rs` | 564 | 安定キーの行高キャッシュ、可視範囲計算、アンカー保持 |
-| `src/dirty_region.rs` | 565 | 旧/新 bounds から dirty 矩形を作り union（変更なしフレームは no-op） |
+| `src/render/dirty_region.rs` | 565 | 旧/新 bounds から dirty 矩形を作り union（変更なしフレームは no-op） |
 | `src/layout_direction_bridge.rs` | 557 | RTL の論理→物理 edge、magnetic snap、スクロールバー配置面の決定 |
 | `src/caret_scroll.rs` | 573 | 時刻のみで決まるキャレット点滅と安定キーのスクロールアンカー |
 | `src/design_tokens.rs`（+ `design_tokens_tests.rs`） | 574 | 名前付き Token と親継承、opacity 以外のプロパティ遷移 |
@@ -118,7 +118,7 @@ flowchart LR
 | `src/dsl_runtime_parity.rs` | 560 | `.ame` 宣言（3 修飾子）と ViewTree 上の実行時能力の不一致検査 |
 | `src/frame_animation_bridge.rs` | 561 | 呼び出し元の `FrameClock` で NumberRoll / PressScale / ScrollProgress を標本化 |
 | `src/net_image_view.rs` | 558 | ローダ状態を Placeholder / Loading / Ready / Failed + retry id へ射影 |
-| `src/hdr_integration.rs` | 553 | theme の sRGB 色と HDR の線形色・ToneMapper / composite を純粋に結合 |
+| `src/render/hdr_integration.rs` | 553 | theme の sRGB 色と HDR の線形色・ToneMapper / composite を純粋に結合 |
 | `src/visual_regression.rs` | 575 | 安定した `CaseDigest` と許容差付き RGBA8 比較 |
 | `src/quality_gate.rs`（+ `quality_gate_tests.rs`） | 576 | fuzz / coverage / bench のしきい値判定 |
 
@@ -138,13 +138,13 @@ flowchart LR
 
 | モジュール | REQ | 残件 |
 | --- | --- | --- |
-| `src/multi_window.rs` | 566 | OS ウィンドウを持たないグラフ。実 winit 生成・フォーカス同期はホスト側 |
-| `src/cross_window_dnd.rs` | 569 | ネイティブドラッグ画像／クリップボードなし。ホストが窓イベントを流す |
-| `src/dynamic_tray.rs` | 570 | トレイ spec と差分のみ。実ネイティブトレイへの反映はホスト側 |
-| `src/os_feature_matrix.rs` | 556 | サポート表と fallback 決定のみ。fallback の適用はホスト側 |
+| `src/window/multi_window.rs` | 566 | OS ウィンドウを持たないグラフ。実 winit 生成・フォーカス同期はホスト側 |
+| `src/window/cross_window_dnd.rs` | 569 | ネイティブドラッグ画像／クリップボードなし。ホストが窓イベントを流す |
+| `src/window/dynamic_tray.rs` | 570 | トレイ spec と差分のみ。実ネイティブトレイへの反映はホスト側 |
+| `src/infra/os_feature_matrix.rs` | 556 | サポート表と fallback 決定のみ。fallback の適用はホスト側 |
 | `src/a11y_bridge.rs` | 567 | 告知ポリシのみ。AccessKit / DOM / 実 AT への変換・適用はホスト側 |
 | `src/runtime_input_bridge.rs` | 555 | 純粋モデル→`AmeRuntime` の決定的アダプタ。DSL 側の自動登録は未 |
-| `src/gpu_profile.rs` | 568 | ホストが渡すタイムスタンプ tick を集計。GPU timestamp query の取得・設定は未 |
+| `src/render/gpu_profile.rs` | 568 | ホストが渡すタイムスタンプ tick を集計。GPU timestamp query の取得・設定は未 |
 | `src/lsp_features.rs`（+ `lsp_features_more.rs`, `lsp_features_tests.rs`） | 572 | 補完 / rename / 増分同期の意味論のみ。LSP トランスポート接続は未 |
 
 ## 機能を変更するときの追い方

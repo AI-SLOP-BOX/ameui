@@ -306,7 +306,7 @@ clock-free where timing matters, pinned by unit tests, with no widget, renderer,
 
 - Layout/geometry: `src/grid_named.rs` (REQ-563, named grid areas that survive a resize),
   `src/variable_virtual.rs` (REQ-564, stable-key row virtualization and anchor preservation),
-  `src/dirty_region.rs` (REQ-565, old/new-bounds dirty-rect union),
+  `src/render/dirty_region.rs` (REQ-565, old/new-bounds dirty-rect union),
   `src/layout_direction_bridge.rs` (REQ-557, logical-to-physical RTL edges, magnetic snap, scrollbar side),
   `src/caret_scroll.rs` (REQ-573, stateless caret blink and stable-key scroll anchor).
 - Value/state policy: `src/design_tokens.rs` (+ `design_tokens_tests.rs` pins, REQ-574, named tokens and non-opacity property transitions),
@@ -314,7 +314,7 @@ clock-free where timing matters, pinned by unit tests, with no widget, renderer,
   `src/dsl_runtime_parity.rs` (REQ-560, `.ame` wrapper declarations versus runtime capability over a `ViewTree`),
   `src/frame_animation_bridge.rs` (REQ-561, caller-supplied `FrameClock` sampling of NumberRoll/PressScale/ScrollProgress),
   `src/net_image_view.rs` (REQ-558, loader states projected to Placeholder/Loading/Ready/Failed plus a retry id),
-  `src/hdr_integration.rs` (REQ-553, theme sRGB colors bound to HDR linear-light tone-mapping/composite).
+  `src/render/hdr_integration.rs` (REQ-553, theme sRGB colors bound to HDR linear-light tone-mapping/composite).
 - Diagnostics/CI: `src/visual_regression.rs` (REQ-575, stable `CaseDigest` and deterministic RGBA8 diff),
   `src/quality_gate.rs` (+ `quality_gate_tests.rs` pins, REQ-576, fuzz/coverage/bench regression decision).
 
@@ -337,13 +337,13 @@ These expose decisions a native or web host must apply, feeding its own events
 and timestamps. The modules themselves are pure and pinned; do not read them as
 working OS/GPU/LSP wiring:
 
-- Windows and desktop OS state: `src/multi_window.rs` (REQ-566, create/close/re-parent/focus graph, no OS window),
-  `src/cross_window_dnd.rs` (REQ-569, typed cross-window DnD session, no native drag image or clipboard),
-  `src/dynamic_tray.rs` (REQ-570, tray spec and diff, host applies it to the native tray),
-  `src/os_feature_matrix.rs` (REQ-556, per-OS support table and safe fallbacks, host applies the fallback).
+- Windows and desktop OS state: `src/window/multi_window.rs` (REQ-566, create/close/re-parent/focus graph, no OS window),
+  `src/window/cross_window_dnd.rs` (REQ-569, typed cross-window DnD session, no native drag image or clipboard),
+  `src/window/dynamic_tray.rs` (REQ-570, tray spec and diff, host applies it to the native tray),
+  `src/infra/os_feature_matrix.rs` (REQ-556, per-OS support table and safe fallbacks, host applies the fallback).
 - Accessibility and input: `src/a11y_bridge.rs` (REQ-567, announcement policy, host maps it to AccessKit/DOM/AT),
   `src/runtime_input_bridge.rs` (REQ-555, deterministic adapter from pure input/undo/motion models to `AmeRuntime`).
-- GPU/protocol measurement and language tooling: `src/gpu_profile.rs` (REQ-568, aggregates host-supplied GPU timestamp ticks, no query setup),
+- GPU/protocol measurement and language tooling: `src/render/gpu_profile.rs` (REQ-568, aggregates host-supplied GPU timestamp ticks, no query setup),
   `src/lsp_features.rs` (+ `lsp_features_more.rs`, REQ-572, completion/rename/incremental-sync semantics, no LSP transport).
 
 The existing caveat still holds: even where a module records a Vello scene (b),
@@ -361,3 +361,14 @@ First non-breaking pass classifying the 164 `pub mod` exports in `src/lib.rs`. T
 | Graphics / text / layout primitives | 62 | Public primitives (sub-crate split candidates) | `alpha_mask`, `anim_foundation`, `animated_text`, `atlas_packer`, `bezier_path`, `bidi_selection`, `blue_noise`, `camera_2d`, `canvas`, `canvas_basis`, `caret_scroll`, `chart_scale`, `compute_fx`, `dirty_region`, `drag_release_spring`, `external_texture`, `fill_available`, `fluid_reflow`, `font`, `frame_animation_bridge`, `frosted_panel`, `gesture_scrub`, `grid_named`, `hdr_integration`, `hero_transition`, `icons`, `image`, `ink_canvas`, `input_consistency`, `interaction_feedback`, `layout`, `layout_direction_bridge`, `level_meter`, `liquid_glass`, `lottie`, `metaball`, `micro_interaction`, `numeric_control`, `offscreen_cache`, `page_transition`, `path_morph`, `perspective`, `ping_pong`, `popover_morph`, `render_memory`, `retained_tree`, `rich_text_html`, `rtl_layout`, `scroll_driven`, `sdf`, `shader_effect`, `shaping_cache`, `spatial_grid`, `styled_text`, `svg`, `tabular_align`, `text_engine`, `tile_cache`, `transition`, `variable_virtual`, `vector_pdf`, `virtual_grid` |
 | Tooling / testing / diagnostics | 19 | Public tooling/test surface | `dsl_modules`, `dsl_runtime_parity`, `feature_presets`, `gpu_profile`, `hot_reload`, `inspect_hud`, `layout_quality`, `lsp_features`, `lsp_server`, `quality_gate`, `record_scenario`, `semantic_export`, `snapshot_policy`, `telemetry`, `testing`, `visual_gate`, `visual_regression`, `wgsl_check`, `wgsl_noise` |
 | Internal / utility / domain-specific | 30 | `#[doc(hidden)]` (non-breaking first pass) | `audio_dsp`, `audio_viz`, `backup`, `cap_policy`, `crash_recovery`, `crdt_text`, `delta_patch`, `diff_update`, `expression_eval`, `filer_interactions`, `filer_model`, `filer_thumbnails`, `fuzzy_palette`, `graph_editor`, `graph_layout`, `incremental_lower`, `markdown_lite`, `memory_budget`, `midi_clock`, `net_image`, `net_image_view`, `persist`, `pkg_manager`, `rle_codec`, `router`, `slotted_component`, `state_snapshot`, `syntax_highlight`, `timeline_tracks`, `timer_wheel` |
+
+## Source layout: domain modules (#3110)
+
+The crate root (`src/lib.rs`) keeps every public module path stable. Modules are declared inside domain directories and re-exported from the crate root, so `ame_ui::<module>::…` and `crate::<module>::…` keep resolving:
+
+- `src/render/` — pure render/GPU slices (`alpha_mask`, `atlas_packer`, `bezier_path`, `blue_noise`, `compute_fx`, `sdf`, `shader_effect`, `wgsl_noise`, `wgsl_check`, `offscreen_cache`/`offscreen_render`, `render_memory`, `tile_cache`, `dirty_region`, `hdr_integration`, `liquid_glass`, `metaball`, `path_morph`, `perspective`, `ping_pong`, `shaping_cache`, `vector_pdf`, `parley_raster`, `external_texture`, `gpu_profile`, `camera_2d`).
+- `src/audio/` — `audio_dsp`, `audio_viz`, `level_meter`, `midi_clock`.
+- `src/infra/` — shared infrastructure (`atomic_file`, `backup`, `crash_recovery`, `async_guard`, `cap_policy`, `memory_budget`, `telemetry`, `persist`, `snapshot_policy`, `pkg_manager`, `feature_presets`, `host_contract`, `os_feature_matrix`).
+- `src/window/` — window/desktop state (`csd_window`, `window_lifecycle`, `workspace`, `deep_link`, `multi_window`, `cross_window_dnd`, `dynamic_tray`, `global_hotkey`, `haptics`, `auto_hide`, `clipboard`, `notification`, `outbound_drag`, `overlay_passthrough`, `overlay_transition`, `resident_lifecycle`, `system_appearance`, `tear_off`).
+
+Module-level pins live next to their module as `<module>/tests.rs` (or `<module>_tests.rs` inside the domain directory) instead of loose `*_tests.rs` files at the crate root. The remaining crate-root modules (views, layout, DSL/lang, widgets, theme, canvas, form, etc.) stay where they are in this first pass; moving them follows the same pattern.

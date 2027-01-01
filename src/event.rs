@@ -637,7 +637,7 @@ use winit::event::{Ime, WindowEvent};
 #[cfg(test)]
 use winit_translate::should_emit_text_input;
 #[cfg(test)]
-#[path = "event_tests.rs"]
+#[path = "event/tests.rs"]
 mod tests;
 
 #[cfg(test)]

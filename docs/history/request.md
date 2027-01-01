@@ -457,7 +457,7 @@ grep -n "sync_directory" src/main.rs
 
 ## 2026-10-31 R-011 再確認
 
-`src/state/persistence.rs` の現在の `write_json_atomically` は、ファイルの `sync_all()` と `replace_file()` の後に `crate::atomic_file::sync_directory(parent)` を呼んでいる（220行）。共有実装 `src/atomic_file.rs` はUnixで親ディレクトリを開いて `sync_all()` し、Windowsでは `MOVEFILE_WRITE_THROUGH` を使う。したがってR-011の「未修正」という状態と「親ディレクトリfsyncがない」という根拠は、現在の作業ツリーには当てはまらず、修正済みとして扱う。これは再確認記録であり、永続化コード自体はこのターンでは変更していない。
+`src/state/persistence.rs` の現在の `write_json_atomically` は、ファイルの `sync_all()` と `replace_file()` の後に `crate::atomic_file::sync_directory(parent)` を呼んでいる（220行）。共有実装 `src/infra/atomic_file.rs` はUnixで親ディレクトリを開いて `sync_all()` し、Windowsでは `MOVEFILE_WRITE_THROUGH` を使う。したがってR-011の「未修正」という状態と「親ディレクトリfsyncがない」という根拠は、現在の作業ツリーには当てはまらず、修正済みとして扱う。これは再確認記録であり、永続化コード自体はこのターンでは変更していない。
 
 ## 2026-10-31 再確認: R-001〜R-003 とルート intrinsic sizing
 
@@ -473,7 +473,7 @@ grep -n "sync_directory" src/main.rs
 
 - **R-004 修正:** `ame_runtime_set_binding_json` のポインタ検査、文字列変換、JSON解析、バインディング更新を `catch_ffi_with_error` の内側へ移した。Rust panic は ABI の失敗値 `0` に変換し、可能なら `error_out` に説明を返す。エラー文字列の生成自体も二重目の `catch_unwind` で囲い、`extern "C"` 境界へ unwind しないようにした。補助関数の失敗値テストを `src/lang/ffi.rs` に追加。
 - **R-008 回帰テスト追加:** `src/widgets/tests/assets.rs` の `selectable_text_stays_out_of_retained_scene_cache` が、選択可能テキストは retained scene cache 対象外、通常の静的テキストは対象内であることを検証する。コメントには、ピクセル再利用では選択範囲・フォーカス用メタデータが再構築されない理由を記した。
-- **R-011 は既修正:** 親ディレクトリ同期は `src/state/persistence.rs` と共通の `src/atomic_file.rs` に実装済み。今回変更していない。
+- **R-011 は既修正:** 親ディレクトリ同期は `src/state/persistence.rs` と共通の `src/infra/atomic_file.rs` に実装済み。今回変更していない。
 - **検証:** 上記2テスト、`cargo clippy --lib -- -D warnings`、`cargo check --tests`、`git diff --check` が通過。`cargo fmt --all` を適用。
 
 ## 2026-10-31 再確認: ヘッドレス検証の意味論カバレッジ
@@ -487,7 +487,7 @@ grep -n "sync_directory" src/main.rs
 追跡ログ内の当初の「未修正」表記は過去時点の記録。現行ソースを再確認した結果を追記する。
 
 - **R-009 修正済み:** `schemas/ame-host-protocol-v10.schema.json` の `ready.tree_version` は `1`。`src/view/tests.rs::host_protocol_schema_accepts_the_runtime_ready_record` が現行の `HOST_PROTOCOL_VERSION` / `ViewTree::CURRENT_VERSION` を使ってreadyレコードをスキーマ検証する。
-- **R-010 修正済み:** Win32の置換処理は `src/atomic_file.rs::replace_file` に集約済みで、`src/main.rs` と `src/state/persistence.rs` が共用する。unsafe呼び出しにSAFETY説明があり、`Cargo.toml` で `clippy::undocumented_unsafe_blocks = "deny"` を有効化済み。
+- **R-010 修正済み:** Win32の置換処理は `src/infra/atomic_file.rs::replace_file` に集約済みで、`src/main.rs` と `src/state/persistence.rs` が共用する。unsafe呼び出しにSAFETY説明があり、`Cargo.toml` で `clippy::undocumented_unsafe_blocks = "deny"` を有効化済み。
 - **R-011 修正済み:** `PersistentState` は `replace_file` 後に `sync_directory(parent)` を呼び、TODO保存と共通の原子的ファイル処理を使う。
 
 この追記は状態の訂正のみで、ソースコードの変更やテスト実行を伴わない。

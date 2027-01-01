@@ -561,5 +561,5 @@ mod connect_and_minimap;
 pub use connect_and_minimap::{minimap_map, minimap_scale};
 
 #[cfg(test)]
-#[path = "graph_editor_tests.rs"]
+#[path = "graph_editor/tests.rs"]
 mod graph_editor_tests;

@@ -613,7 +613,7 @@ impl<V: Clone> DragUndoManager<V> {
 }
 
 #[cfg(test)]
-#[path = "input_consistency_tests.rs"]
+#[path = "input_consistency/tests.rs"]
 mod input_consistency_tests;
 
 #[cfg(test)]

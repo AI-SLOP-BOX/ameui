@@ -819,5 +819,5 @@ impl TokenSet {
 }
 
 #[cfg(test)]
-#[path = "design_tokens_tests.rs"]
+#[path = "design_tokens/tests.rs"]
 mod design_tokens_tests;
