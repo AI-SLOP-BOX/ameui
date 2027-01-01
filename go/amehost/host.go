@@ -30,6 +30,9 @@ const (
 	maxJSONDepth    = 128
 	maxJSONKeys     = 65536
 	maxJSONKeyRunes = 1024
+	maxNumberBytes  = 1024
+	maxNumberExp    = 1024
+	maxBindingName  = 128
 	maxSafeInteger  = 9_007_199_254_740_991
 )
 
@@ -314,11 +317,40 @@ func exactInteger(value any) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	rational, ok := new(big.Rat).SetString(string(number))
+	rational, ok := parseBoundedRational(string(number))
 	if !ok || !rational.IsInt() || !rational.Num().IsInt64() {
 		return 0, false
 	}
 	return rational.Num().Int64(), true
+}
+
+// parseBoundedRational parses a JSON number without letting an oversized
+// mantissa or exponent drive big.Rat.SetString into allocating huge big.Ints.
+func parseBoundedRational(raw string) (*big.Rat, bool) {
+	if len(raw) == 0 || len(raw) > maxNumberBytes {
+		return nil, false
+	}
+	if index := strings.IndexAny(raw, "eE"); index >= 0 {
+		exponent := raw[index+1:]
+		if len(exponent) > 0 && (exponent[0] == '+' || exponent[0] == '-') {
+			exponent = exponent[1:]
+		}
+		if len(exponent) == 0 || len(exponent) > 4 {
+			return nil, false
+		}
+		value := 0
+		for i := 0; i < len(exponent); i++ {
+			if exponent[i] < '0' || exponent[i] > '9' {
+				return nil, false
+			}
+			value = value*10 + int(exponent[i]-'0')
+		}
+		if value > maxNumberExp {
+			return nil, false
+		}
+	}
+	rational, ok := new(big.Rat).SetString(raw)
+	return rational, ok
 }
 
 // SendTree sends a complete shared ViewTree replacement.
@@ -522,7 +554,10 @@ func validateTree(raw json.RawMessage) error {
 }
 
 func validBindingName(name string) bool {
-	if name == "" || !((name[0] >= 'a' && name[0] <= 'z') || (name[0] >= 'A' && name[0] <= 'Z') || name[0] == '_') {
+	if name == "" || len(name) > maxBindingName {
+		return false
+	}
+	if !((name[0] >= 'a' && name[0] <= 'z') || (name[0] >= 'A' && name[0] <= 'Z') || name[0] == '_') {
 		return false
 	}
 	for i := 1; i < len(name); i++ {
@@ -574,9 +609,18 @@ func validateValueAt(value any, depth int, keys *int) error {
 
 func validateNumber(value json.Number) error {
 	raw := string(value)
-	rational, ok := new(big.Rat).SetString(raw)
+	if len(raw) > maxNumberBytes {
+		return fmt.Errorf("Ame host binding number exceeds %d bytes", maxNumberBytes)
+	}
+	if strings.ContainsAny(raw, ".eE") {
+		floating, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(floating) || math.IsInf(floating, 0) {
+			return errors.New("Ame host binding floats must be finite")
+		}
+	}
+	rational, ok := parseBoundedRational(raw)
 	if !ok {
-		return fmt.Errorf("invalid Ame host binding number %q", raw)
+		return fmt.Errorf("Ame host binding number %q is out of range", raw)
 	}
 	if rational.IsInt() {
 		if rational.Num().CmpAbs(big.NewInt(maxSafeInteger)) > 0 {
@@ -586,10 +630,6 @@ func validateNumber(value json.Number) error {
 	}
 	if !strings.ContainsAny(raw, ".eE") {
 		return errors.New("Ame host binding integers must be cross-language safe")
-	}
-	floating, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(floating) || math.IsInf(floating, 0) {
-		return errors.New("Ame host binding floats must be finite")
 	}
 	return nil
 }

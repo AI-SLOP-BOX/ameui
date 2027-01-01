@@ -13,6 +13,9 @@ import sys
 from typing import Any, Sequence
 
 
+AME_UI_ABI_VERSION = 2
+MAX_CANVAS_BYTES = 256 * 1024 * 1024
+
 AME_DRAW_RECT = 1
 AME_DRAW_ROUNDED_RECT = 2
 AME_DRAW_LINE = 3
@@ -719,6 +722,11 @@ def load_library(path: str | os.PathLike[str] | None = None) -> ctypes.CDLL:
     target = os.fspath(path) if path is not None else os.environ.get("AME_UI_LIB", _default_lib_name())
     lib = ctypes.CDLL(target)
     _bind_signatures(lib)
+    version = lib.ame_ui_abi_version()
+    if version != AME_UI_ABI_VERSION:
+        raise RuntimeError(
+            f"AmeUI native library ABI version {version} is incompatible with binding version {AME_UI_ABI_VERSION}"
+        )
     return lib
 
 
@@ -836,9 +844,13 @@ class NativeRuntime:
         self._lib = lib if lib is not None else load_library()
         err = ctypes.c_void_p(None)
         handle = self._lib.ame_runtime_new(source.encode("utf-8"), ctypes.byref(err))
-        if not handle:
+        if err.value:
             message = _take_owned_string(self._lib, err.value) or "failed to compile Ame source"
+            if handle:
+                self._lib.ame_runtime_free(handle)
             raise RuntimeError(message)
+        if not handle:
+            raise RuntimeError("failed to compile Ame source")
         self._handle: int | None = handle
 
     def close(self) -> None:
@@ -846,106 +858,111 @@ class NativeRuntime:
             self._lib.ame_runtime_free(self._handle)
             self._handle = None
 
+    def _require_handle(self) -> int:
+        if self._handle is None:
+            raise RuntimeError("runtime is closed")
+        return self._handle
+
     def get_int(self, name: str) -> int | None:
         out = ctypes.c_int64()
-        return int(out.value) if self._lib.ame_runtime_get_int(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+        return int(out.value) if self._lib.ame_runtime_get_int(self._require_handle(), name.encode("utf-8"), ctypes.byref(out)) == 1 else None
 
     def get_float(self, name: str) -> float | None:
         out = ctypes.c_double()
-        return float(out.value) if self._lib.ame_runtime_get_float(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+        return float(out.value) if self._lib.ame_runtime_get_float(self._require_handle(), name.encode("utf-8"), ctypes.byref(out)) == 1 else None
 
     def get_bool(self, name: str) -> bool | None:
         out = ctypes.c_int32()
-        return bool(out.value) if self._lib.ame_runtime_get_bool(self._handle, name.encode("utf-8"), ctypes.byref(out)) == 1 else None
+        return bool(out.value) if self._lib.ame_runtime_get_bool(self._require_handle(), name.encode("utf-8"), ctypes.byref(out)) == 1 else None
 
     def get_string(self, name: str) -> str | None:
-        return _take_owned_string(self._lib, self._lib.ame_runtime_get_string(self._handle, name.encode("utf-8")))
+        return _take_owned_string(self._lib, self._lib.ame_runtime_get_string(self._require_handle(), name.encode("utf-8")))
 
     def theme(self) -> int:
-        return int(self._lib.ame_runtime_theme(self._handle))
+        return int(self._lib.ame_runtime_theme(self._require_handle()))
 
     def set_theme(self, mode: int) -> None:
         err = ctypes.c_void_p(None)
-        if self._lib.ame_runtime_set_theme(self._handle, mode, ctypes.byref(err)) != 1:
+        if self._lib.ame_runtime_set_theme(self._require_handle(), mode, ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or "set_theme failed")
 
     def invoke(self, action: str) -> None:
         err = ctypes.c_void_p(None)
-        if self._lib.ame_runtime_invoke(self._handle, action.encode("utf-8"), ctypes.byref(err)) != 1:
+        if self._lib.ame_runtime_invoke(self._require_handle(), action.encode("utf-8"), ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"invoke({action}) failed")
 
     def emit_text_change(self, action: str, value: str) -> None:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_emit_text_change(
-            self._handle, action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+            self._require_handle(), action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
         ) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_text_change({action}) failed")
 
     def emit_string_action(self, action: str, value: str) -> None:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_emit_string_action(
-            self._handle, action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+            self._require_handle(), action.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
         ) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_string_action({action}) failed")
 
     def emit_checkbox_change(self, action: str, checked: bool) -> None:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_emit_checkbox_change(
-            self._handle, action.encode("utf-8"), 1 if checked else 0, ctypes.byref(err)
+            self._require_handle(), action.encode("utf-8"), 1 if checked else 0, ctypes.byref(err)
         ) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_checkbox_change({action}) failed")
 
     def emit_number_change(self, action: str, value: float) -> None:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_emit_number_change(
-            self._handle, action.encode("utf-8"), value, ctypes.byref(err)
+            self._require_handle(), action.encode("utf-8"), value, ctypes.byref(err)
         ) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"emit_number_change({action}) failed")
 
     def next_action(self) -> str | None:
-        return _take_owned_string(self._lib, self._lib.ame_runtime_next_action(self._handle))
+        return _take_owned_string(self._lib, self._lib.ame_runtime_next_action(self._require_handle()))
 
     def next_event(self) -> dict[str, Any] | None:
-        raw = _take_owned_string(self._lib, self._lib.ame_runtime_next_event_json(self._handle))
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_next_event_json(self._require_handle()))
         return json.loads(raw) if raw is not None else None
 
     def app_name(self) -> str | None:
-        return _take_owned_string(self._lib, self._lib.ame_runtime_app_name(self._handle))
+        return _take_owned_string(self._lib, self._lib.ame_runtime_app_name(self._require_handle()))
 
     def window(self) -> dict[str, Any] | None:
-        raw = _take_owned_string(self._lib, self._lib.ame_runtime_window_json(self._handle))
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_window_json(self._require_handle()))
         return json.loads(raw) if raw is not None else None
 
     def set_int(self, name: str, value: int) -> None:
         err = ctypes.c_void_p(None)
-        if self._lib.ame_runtime_set_int(self._handle, name.encode("utf-8"), value, ctypes.byref(err)) != 1:
+        if self._lib.ame_runtime_set_int(self._require_handle(), name.encode("utf-8"), value, ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_int({name}) failed")
 
     def set_float(self, name: str, value: float) -> None:
         err = ctypes.c_void_p(None)
-        if self._lib.ame_runtime_set_float(self._handle, name.encode("utf-8"), value, ctypes.byref(err)) != 1:
+        if self._lib.ame_runtime_set_float(self._require_handle(), name.encode("utf-8"), value, ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_float({name}) failed")
 
     def set_bool(self, name: str, value: bool) -> None:
         err = ctypes.c_void_p(None)
-        if self._lib.ame_runtime_set_bool(self._handle, name.encode("utf-8"), 1 if value else 0, ctypes.byref(err)) != 1:
+        if self._lib.ame_runtime_set_bool(self._require_handle(), name.encode("utf-8"), 1 if value else 0, ctypes.byref(err)) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_bool({name}) failed")
 
     def set_string(self, name: str, value: str) -> None:
         err = ctypes.c_void_p(None)
         if self._lib.ame_runtime_set_string(
-            self._handle, name.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
+            self._require_handle(), name.encode("utf-8"), value.encode("utf-8"), ctypes.byref(err)
         ) != 1:
             raise RuntimeError(_take_owned_string(self._lib, err.value) or f"set_string({name}) failed")
 
     def view_tree(self) -> dict[str, Any] | None:
-        raw = _take_owned_string(self._lib, self._lib.ame_runtime_view_json(self._handle))
+        raw = _take_owned_string(self._lib, self._lib.ame_runtime_view_json(self._require_handle()))
         return json.loads(raw) if raw is not None else None
 
     def set_binding(self, name: str, value: Any) -> None:
         err = ctypes.c_void_p(None)
         ok = self._lib.ame_runtime_set_binding_json(
-            self._handle, name.encode("utf-8"), json.dumps(value).encode("utf-8"), ctypes.byref(err)
+            self._require_handle(), name.encode("utf-8"), json.dumps(value, allow_nan=False).encode("utf-8"), ctypes.byref(err)
         )
         if ok != 1:
             message = _take_owned_string(self._lib, err.value) or f"set_binding({name}) failed"
@@ -975,32 +992,37 @@ class NativeCanvas:
             self._lib.ame_canvas_free(self._handle)
             self._handle = None
 
+    def _require_handle(self) -> int:
+        if self._handle is None:
+            raise RuntimeError("canvas is closed")
+        return self._handle
+
     def resize(self, width: int, height: int) -> None:
-        if self._lib.ame_canvas_resize(self._handle, width, height) != 1:
+        if self._lib.ame_canvas_resize(self._require_handle(), width, height) != 1:
             raise ValueError(f"canvas resize failed: {width}x{height}")
         self.width = width
         self.height = height
 
     def clear(self, color_rgba: int) -> None:
-        if self._lib.ame_canvas_clear(self._handle, color_rgba) != 1:
+        if self._lib.ame_canvas_clear(self._require_handle(), color_rgba) != 1:
             raise RuntimeError("canvas clear failed")
 
     def submit_commands(self, commands: Sequence[AmeDrawCmd]) -> None:
         count = len(commands)
         if count == 0:
-            ok = self._lib.ame_canvas_submit_commands(self._handle, None, 0)
+            ok = self._lib.ame_canvas_submit_commands(self._require_handle(), None, 0)
         else:
             array = (AmeDrawCmd * count)(*commands)
-            ok = self._lib.ame_canvas_submit_commands(self._handle, array, count)
+            ok = self._lib.ame_canvas_submit_commands(self._require_handle(), array, count)
         if ok != 1:
             raise RuntimeError("canvas submit_commands failed")
 
     def command_count(self) -> int:
-        return int(self._lib.ame_canvas_command_count(self._handle))
+        return int(self._lib.ame_canvas_command_count(self._require_handle()))
 
     def set_rgba(self, width: int, height: int, pixels: bytes | bytearray | memoryview) -> None:
         buf = bytes(pixels)
-        if self._lib.ame_canvas_set_rgba(self._handle, width, height, buf, len(buf)) != 1:
+        if self._lib.ame_canvas_set_rgba(self._require_handle(), width, height, buf, len(buf)) != 1:
             raise ValueError(f"canvas set_rgba failed: {width}x{height} ({len(buf)} bytes)")
         self.width = width
         self.height = height
@@ -1010,7 +1032,7 @@ class NativeCanvas:
     ) -> None:
         buf = bytes(pixels)
         if self._lib.ame_canvas_blit_rgba(
-            self._handle, dst_x, dst_y, src_w, src_h, buf, len(buf)
+            self._require_handle(), dst_x, dst_y, src_w, src_h, buf, len(buf)
         ) != 1:
             raise ValueError(f"canvas blit_rgba failed: {src_w}x{src_h} ({len(buf)} bytes)")
 
@@ -1030,7 +1052,7 @@ class NativeCanvas:
     ) -> None:
         buf = bytes(pixels)
         if self._lib.ame_canvas_blit_rgba_region(
-            self._handle,
+            self._require_handle(),
             src_w,
             src_h,
             buf,
@@ -1050,8 +1072,10 @@ class NativeCanvas:
 
     def copy_rgba(self) -> bytes:
         size = self.width * self.height * 4
+        if size > MAX_CANVAS_BYTES:
+            raise ValueError(f"canvas copy_rgba size exceeds {MAX_CANVAS_BYTES} bytes")
         buf = ctypes.create_string_buffer(size)
-        if self._lib.ame_canvas_copy_rgba(self._handle, buf, size) != 1:
+        if self._lib.ame_canvas_copy_rgba(self._require_handle(), buf, size) != 1:
             raise RuntimeError("canvas copy_rgba failed")
         return buf.raw
 
