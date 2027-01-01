@@ -193,9 +193,17 @@ impl Parser {
         } else {
             crate::theme::Theme::light()
         };
+        // Density scales the default radii and padding. Apply it before any
+        // explicit numeric token so a radius or padding override keeps the
+        // literal value the app declared regardless of declaration order.
+        for override_value in &overrides {
+            if let Override::Density(density) = override_value {
+                theme = theme.with_density(*density);
+            }
+        }
         for override_value in overrides {
             match override_value {
-                Override::Density(density) => theme = theme.with_density(density),
+                Override::Density(_) => {}
                 Override::Number(field, value) => {
                     let (minimum, maximum) = match field.as_str() {
                         "panel_radius" | "control_radius" | "input_radius" => (0.0, 32.0),

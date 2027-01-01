@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// Slider colour tokens are painted by `parse_slider_hex_color`, which accepts
+/// `#RRGGBB` and `#RRGGBBAA` only. Validate the same hex forms here so an
+/// `rgba(...)` token cannot compile and then silently render the theme default.
+fn is_slider_hex_color(value: &str) -> bool {
+    let Some(hex) = value.strip_prefix('#') else {
+        return false;
+    };
+    matches!(hex.len(), 6 | 8) && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 impl Parser {
     pub(super) fn parse_input_widget(
         &mut self,
@@ -401,21 +411,21 @@ impl Parser {
                         }
                         "track_color" if track_color.is_none() => {
                             let color = self.take_string("#RRGGBB slider track color")?;
-                            if parse_theme_color(&color).is_none() {
+                            if !is_slider_hex_color(&color) {
                                 return Err(self.error_here("Slider track_color must be #RRGGBB"));
                             }
                             track_color = Some(color);
                         }
                         "active_color" if active_color.is_none() => {
                             let color = self.take_string("#RRGGBB slider filled track color")?;
-                            if parse_theme_color(&color).is_none() {
+                            if !is_slider_hex_color(&color) {
                                 return Err(self.error_here("Slider active_color must be #RRGGBB"));
                             }
                             active_color = Some(color);
                         }
                         "thumb_color" if thumb_color.is_none() => {
                             let color = self.take_string("#RRGGBB slider thumb color")?;
-                            if parse_theme_color(&color).is_none() {
+                            if !is_slider_hex_color(&color) {
                                 return Err(self.error_here("Slider thumb_color must be #RRGGBB"));
                             }
                             thumb_color = Some(color);

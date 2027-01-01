@@ -113,6 +113,10 @@ fn slider_style_options_are_validated() {
     for (option, message) in [
         (r#"track_color: "blue""#, "track_color must be #RRGGBB"),
         (
+            r#"track_color: "rgba(32, 34, 37, 0.5)""#,
+            "track_color must be #RRGGBB",
+        ),
+        (
             r#"track_thickness: 40"#,
             "track_thickness must be between 2 and 24",
         ),
