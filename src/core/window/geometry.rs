@@ -182,6 +182,18 @@ pub(crate) fn valid_scale_factor(scale_factor: f64) -> f64 {
     }
 }
 
+/// Converts AppKit `NSEvent.locationInWindow` (bottom-left origin, logical
+/// points) into top-left-origin physical pixels for `AmeEvent::StylusPointer`.
+pub(crate) fn native_stylus_window_point_to_physical(
+    x: f64,
+    y: f64,
+    content_height: f64,
+    scale_factor: f64,
+) -> (f64, f64) {
+    let scale = valid_scale_factor(scale_factor);
+    (x * scale, (content_height - y) * scale)
+}
+
 pub(crate) fn logical_size(
     physical_width: u32,
     physical_height: u32,
@@ -202,6 +214,16 @@ pub(crate) fn logical_size(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_stylus_point_flips_y_and_scales_to_backing_pixels() {
+        let (x, y) = native_stylus_window_point_to_physical(10.0, 20.0, 100.0, 2.0);
+        assert_eq!((x, y), (20.0, 160.0));
+        let (x, y) = native_stylus_window_point_to_physical(0.0, 100.0, 100.0, 1.0);
+        assert_eq!((x, y), (0.0, 0.0));
+        let (x, y) = native_stylus_window_point_to_physical(5.0, 10.0, 50.0, f64::NAN);
+        assert_eq!((x, y), (5.0, 40.0));
+    }
 
     #[test]
     fn sanitize_persisted_geometry_rejects_minimized_and_sentinel_positions() {

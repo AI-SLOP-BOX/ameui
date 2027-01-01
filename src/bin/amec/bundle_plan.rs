@@ -59,6 +59,7 @@ pub struct BundleOptions {
     pub version: String,
     pub bundle_id: Option<String>,
     pub sign_identity: Option<String>,
+    pub allow_jit: bool,
 }
 
 impl BundleOptions {
@@ -468,12 +469,41 @@ fn upgrade_code(bundle_id: &str) -> String {
     )
 }
 
+fn normalize_msix_version(version: &str) -> Result<String, String> {
+    let core = version.split(['-', '+']).next().unwrap_or(version).trim();
+    if core.is_empty() {
+        return Err("MSIX version cannot be empty".to_owned());
+    }
+    let mut parts = Vec::new();
+    for part in core.split('.') {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(format!(
+                "invalid MSIX version `{version}`; expected up to four numeric components"
+            ));
+        }
+        let value: u16 = part.parse().map_err(|_| {
+            format!("invalid MSIX version `{version}`; each component must be 0..=65535")
+        })?;
+        parts.push(value.to_string());
+    }
+    if parts.is_empty() || parts.len() > 4 {
+        return Err(format!(
+            "invalid MSIX version `{version}`; expected up to four numeric components"
+        ));
+    }
+    while parts.len() < 4 {
+        parts.push("0".to_owned());
+    }
+    Ok(parts.join("."))
+}
+
 pub(super) fn write_platform_manifests(
     out: &Path,
     platform: BundlePlatform,
     app_name: &str,
     bundle_id: &str,
     version: &str,
+    macos_allow_jit: bool,
 ) -> Result<Vec<String>, String> {
     let app = sanitize_identifier(app_name);
     let app_name_xml = xml_escape(app_name);
@@ -491,7 +521,11 @@ pub(super) fn write_platform_manifests(
                 &format!("{app}.app/Contents/Info.plist"),
                 plist.as_bytes(),
             )?;
-            let entitlements = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.cs.allow-jit</key>\n  <true/>\n</dict>\n</plist>\n";
+            let entitlements = if macos_allow_jit {
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>com.apple.security.cs.allow-jit</key>\n  <true/>\n</dict>\n</plist>\n"
+            } else {
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict/>\n</plist>\n"
+            };
             write_relative(out, &format!("{app}.entitlements"), entitlements.as_bytes())?;
             written.push(format!("{app}.app/Contents/Info.plist"));
             written.push(format!("{app}.entitlements"));
@@ -502,8 +536,9 @@ pub(super) fn write_platform_manifests(
                 upgrade_code(bundle_id)
             );
             write_relative(out, &format!("{app}.wxs"), wxs.as_bytes())?;
+            let msix_version = normalize_msix_version(version)?;
             let manifest = format!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">\n  <Identity Name=\"{bundle_id_xml}\" Publisher=\"CN=AmeUI\" Version=\"{version_xml}.0\" />\n  <Properties><DisplayName>{app_name_xml}</DisplayName><PublisherDisplayName>AmeUI</PublisherDisplayName></Properties>\n</Package>\n"
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">\n  <Identity Name=\"{bundle_id_xml}\" Publisher=\"CN=AmeUI\" Version=\"{msix_version}\" />\n  <Properties><DisplayName>{app_name_xml}</DisplayName><PublisherDisplayName>AmeUI</PublisherDisplayName></Properties>\n</Package>\n"
             );
             write_relative(out, &format!("{app}.appxmanifest"), manifest.as_bytes())?;
             written.push(format!("{app}.wxs"));
@@ -593,7 +628,7 @@ mod tests {
         let mac = std::env::temp_dir().join(format!("amec_bp_mac_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mac);
         std::fs::create_dir_all(&mac).unwrap();
-        write_platform_manifests(&mac, BundlePlatform::Macos, app, id, version).unwrap();
+        write_platform_manifests(&mac, BundlePlatform::Macos, app, id, version, false).unwrap();
         let plist = std::fs::read_to_string(mac.join(format!(
             "{}.app/Contents/Info.plist",
             sanitize_identifier(app)
@@ -603,7 +638,7 @@ mod tests {
         assert!(plist.contains("A&quot;&lt;&amp;&apos;"), "{plist}");
         assert!(plist.contains("x&quot;&lt;&amp;"), "{plist}");
 
-        write_platform_manifests(&dir, BundlePlatform::Linux, app, id, version).unwrap();
+        write_platform_manifests(&dir, BundlePlatform::Linux, app, id, version, false).unwrap();
         let flatpak =
             std::fs::read_to_string(dir.join(format!("{}.flatpak.json", sanitize_identifier(app))))
                 .unwrap();
@@ -614,7 +649,7 @@ mod tests {
                 .unwrap();
         assert!(desktop.contains("Name=A\"<&'"), "{desktop}");
 
-        write_platform_manifests(&dir, BundlePlatform::Android, app, id, version).unwrap();
+        write_platform_manifests(&dir, BundlePlatform::Android, app, id, version, false).unwrap();
         let gradle = std::fs::read_to_string(dir.join("build.gradle.kts")).unwrap();
         assert!(gradle.contains("namespace = \"x\\\"<&\""), "{gradle}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -633,6 +668,7 @@ mod tests {
             "App",
             "com.example.one",
             "1.0",
+            false,
         )
         .unwrap();
         let one = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
@@ -642,6 +678,7 @@ mod tests {
             "App",
             "com.example.two",
             "1.0",
+            false,
         )
         .unwrap();
         let two = std::fs::read_to_string(dir.join("App.wxs")).unwrap();
@@ -663,6 +700,7 @@ mod tests {
             "App",
             "com.example.$id",
             "1.0",
+            false,
         )
         .unwrap();
         let gradle = std::fs::read_to_string(dir.join("build.gradle.kts")).unwrap();
@@ -739,5 +777,53 @@ mod tests {
                 .any(|c| c == "xcodebuild")
         );
         assert!(ios.steps.iter().any(|s| s.name == "codesign-verify"));
+    }
+
+    #[test]
+    fn msix_version_is_normalized_to_four_numeric_parts() {
+        assert_eq!(normalize_msix_version("1.0").unwrap(), "1.0.0.0");
+        assert_eq!(normalize_msix_version("1.2.3").unwrap(), "1.2.3.0");
+        assert_eq!(normalize_msix_version("1.2.3.4").unwrap(), "1.2.3.4");
+        assert_eq!(normalize_msix_version("1.0.0-alpha.1").unwrap(), "1.0.0.0");
+        assert_eq!(normalize_msix_version("2.5.7+build.9").unwrap(), "2.5.7.0");
+        assert!(normalize_msix_version("").is_err());
+        assert!(normalize_msix_version("1.2.3.4.5").is_err());
+        assert!(normalize_msix_version("1.2.70000").is_err());
+        assert!(normalize_msix_version("1.x").is_err());
+    }
+
+    #[test]
+    fn macos_entitlements_only_enable_jit_when_requested() {
+        let dir = std::env::temp_dir().join(format!("amec_bundle_plan_ent_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_platform_manifests(
+            &dir,
+            BundlePlatform::Macos,
+            "App",
+            "com.example.app",
+            "1.0.0",
+            false,
+        )
+        .unwrap();
+        let default = std::fs::read_to_string(dir.join("App.entitlements")).unwrap();
+        assert!(!default.contains("allow-jit"), "{default}");
+        assert!(default.contains("<dict/>"), "{default}");
+
+        write_platform_manifests(
+            &dir,
+            BundlePlatform::Macos,
+            "App",
+            "com.example.app",
+            "1.0.0",
+            true,
+        )
+        .unwrap();
+        let opted_in = std::fs::read_to_string(dir.join("App.entitlements")).unwrap();
+        assert!(
+            opted_in.contains("com.apple.security.cs.allow-jit"),
+            "{opted_in}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

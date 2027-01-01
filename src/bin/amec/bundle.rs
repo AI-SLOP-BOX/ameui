@@ -127,8 +127,14 @@ pub fn run_with_options(
         .map_err(|error| format!("{}: {error}", manifest_dest.display()))?;
 
     // 3. Platform packaging manifests and command plan (#2660).
-    let generated =
-        write_platform_manifests(out, platform, &runtime.app_name, &bundle_id, version)?;
+    let generated = write_platform_manifests(
+        out,
+        platform,
+        &runtime.app_name,
+        &bundle_id,
+        version,
+        options.allow_jit,
+    )?;
     let plan = build_packaging_plan(
         platform,
         &runtime.app_name,

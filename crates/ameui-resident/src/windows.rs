@@ -142,6 +142,7 @@ unsafe extern "system" {
     fn ClientToScreen(hwnd: *mut c_void, lp_point: *mut Point) -> i32;
     fn SendInput(c_inputs: u32, p_inputs: *const Input, cb_size: i32) -> u32;
     fn GetSystemMetrics(n_index: i32) -> i32;
+    fn GetDpiForSystem() -> u32;
     fn GetDC(hwnd: *mut c_void) -> *mut c_void;
     fn ReleaseDC(hwnd: *mut c_void, hdc: *mut c_void) -> i32;
     fn EnumWindows(
@@ -504,9 +505,13 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             DeleteDC(mem_dc);
             ReleaseDC(null_mut(), screen_dc);
 
-            if blt_ok == 0 || lines == 0 {
-                return Err(BridgeError::Failed("BitBlt/GetDIBits failed".to_owned()));
+            if blt_ok == 0 || lines as i32 != height {
+                return Err(BridgeError::Failed(format!(
+                    "BitBlt/GetDIBits failed (copied {lines} of {height} lines)"
+                )));
             }
+            let dpi = GetDpiForSystem();
+            let scale_factor = if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 };
             for px in rgba_bytes.as_chunks_mut::<4>().0 {
                 px.swap(0, 2); // BGRA -> RGBA
                 px[3] = 255;
@@ -514,7 +519,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             Ok(CapturedDisplay {
                 width: width as u32,
                 height: height as u32,
-                scale_factor: 1.0,
+                scale_factor,
                 rgba_bytes,
             })
         }

@@ -81,6 +81,10 @@ impl View {
             animation: Some(AnimationSpec::new(duration_ms, easing)),
             child: Box::new(self),
         }
+        .with_modifiers(ModifierBag {
+            inert: !active,
+            ..Default::default()
+        })
     }
 
     /// Constrains this view to a fixed width and/or height, in logical pixels.

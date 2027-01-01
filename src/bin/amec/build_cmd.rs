@@ -24,6 +24,7 @@ pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), Strin
                 options.platform = bundle::BundlePlatform::parse(&value)?;
             }
             "--dry-run" => options.dry_run = true,
+            "--allow-jit" => options.allow_jit = true,
             "--version" => {
                 options.version =
                     crate::require_option_value(iter.next(), "--version", "a version")?;

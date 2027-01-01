@@ -79,7 +79,7 @@ impl Default for DragOperations {
 /// passed through unchanged.
 fn path_to_file_uri(path: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    if path.starts_with("file:") {
+    if path.starts_with("file://") && !path.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return path.to_owned();
     }
     let bytes = path.as_bytes();
@@ -93,7 +93,9 @@ fn path_to_file_uri(path: &str) -> String {
     } else {
         path.to_owned()
     };
-    let anchored = if slash_path.starts_with('/') {
+    let anchored = if is_unc {
+        slash_path.trim_start_matches('/').to_owned()
+    } else if slash_path.starts_with('/') {
         slash_path
     } else {
         format!("/{slash_path}")
@@ -289,6 +291,25 @@ mod tests {
             path_to_file_uri("file:///already/uri.png"),
             "file:///already/uri.png"
         );
+        assert_eq!(
+            path_to_file_uri(r"\\server\share\file.png"),
+            "file://server/share/file.png"
+        );
+    }
+
+    #[test]
+    fn file_uri_passthrough_rejects_control_and_malformed_file_prefixes() {
+        assert_eq!(
+            path_to_file_uri("file:///ok.png\r\nfile:///evil.png"),
+            "file:///file:///ok.png%0D%0Afile:///evil.png"
+        );
+        let uri = path_to_file_uri("file:///a b.png");
+        assert!(!uri.contains(' '), "{uri}");
+        assert!(!uri.contains("\r") && !uri.contains("\n"), "{uri}");
+        assert_eq!(path_to_file_uri("file:notes.txt"), "file:///file:notes.txt");
+        let plan = FileDragPlan::from_paths(["file:///x.png\r\nfile:///y.png"]);
+        assert_eq!(plan.uri_list.matches("\r\n").count(), 1);
+        assert!(plan.uri_list.ends_with("\r\n"));
     }
 
     #[test]
