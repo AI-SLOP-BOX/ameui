@@ -544,6 +544,51 @@ impl<A: App> AmeApplication<A> {
                     self.notify_slider_release(id, next);
                 }
             }
+            crate::view::ViewKind::Knob {
+                value,
+                step,
+                min,
+                max,
+                disabled,
+                ..
+            } if !disabled => {
+                if value.is_finite() && min.is_finite() && max.is_finite() {
+                    let (lo, hi) = (min.min(max), min.max(max));
+                    let step = if step.is_finite() && step > 0.0 {
+                        step
+                    } else {
+                        ((hi - lo) / 100.0).max(f64::EPSILON)
+                    };
+                    let next = (value + dir as f64 * step).clamp(lo, hi);
+                    if next != value {
+                        self.notify_slider_change(id, next as f32);
+                        self.notify_slider_release(id, next as f32);
+                    }
+                }
+            }
+            crate::view::ViewKind::Timeline {
+                playhead,
+                duration,
+                disabled,
+                ..
+            } if !disabled => {
+                let duration = duration.max(0.0);
+                if playhead.is_finite() && duration.is_finite() && duration > 0.0 {
+                    let step = (duration / 100.0).max(f64::EPSILON);
+                    let next = (playhead + dir as f64 * step).clamp(0.0, duration);
+                    if next != playhead {
+                        self.notify_timeline_scrub(id, next);
+                    }
+                }
+            }
+            crate::view::ViewKind::SplitPane { ratio, .. } => {
+                if ratio.is_finite() {
+                    let next = (ratio + dir * 0.01).clamp(0.05, 0.95);
+                    if next != ratio {
+                        self.notify_split_pane_change(id, next);
+                    }
+                }
+            }
             crate::view::ViewKind::ColorPicker { color, .. } => {
                 if let Some(next) =
                     crate::widgets::WidgetRenderer::step_color_picker_color(&color, increment)
@@ -619,4 +664,84 @@ pub(crate) fn ime_purpose_for_focus(
         crate::platform::InputHint::Normal
     };
     ime_purpose_for_input_hint(text_focused, hint)
+}
+
+#[cfg(test)]
+mod slider_like_accessibility_step_tests {
+    use super::*;
+
+    struct EventLog(Vec<AmeEvent>);
+
+    impl App for EventLog {
+        fn on_event(&mut self, event: &AmeEvent) {
+            self.0.push(event.clone());
+        }
+    }
+
+    fn app() -> AmeApplication<EventLog> {
+        let context = StateContext::default();
+        AmeApplication::new(
+            EventLog(Vec::new()),
+            context.clone(),
+            context.view_state_store(),
+        )
+    }
+
+    #[test]
+    fn accessibility_increment_steps_knob_by_its_declared_step() {
+        let mut app = app();
+        let id = crate::view::ViewId(9);
+        let kind = crate::view::ViewKind::Knob {
+            value: 25.0,
+            min: 0.0,
+            max: 100.0,
+            step: 5.0,
+            default: 25.0,
+            name: "Gain".to_owned(),
+            disabled: false,
+            action_id: Some("changed".to_owned()),
+        };
+        app.handle_accessibility_step(id, kind, true);
+        assert!(app.app.0.iter().any(|event| matches!(
+            event,
+            AmeEvent::SliderChanged { target, value }
+                if *target == id && (*value - 30.0).abs() < 1e-4
+        )));
+    }
+
+    #[test]
+    fn accessibility_increment_on_disabled_knob_is_ignored() {
+        let mut app = app();
+        let id = crate::view::ViewId(10);
+        let kind = crate::view::ViewKind::Knob {
+            value: 25.0,
+            min: 0.0,
+            max: 100.0,
+            step: 5.0,
+            default: 25.0,
+            name: "Gain".to_owned(),
+            disabled: true,
+            action_id: None,
+        };
+        app.handle_accessibility_step(id, kind, true);
+        assert!(app.app.0.is_empty());
+    }
+
+    #[test]
+    fn accessibility_decrement_nudges_split_pane_ratio() {
+        let mut app = app();
+        let id = crate::view::ViewId(11);
+        let kind = crate::view::ViewKind::SplitPane {
+            axis: crate::view::StackAxis::Horizontal,
+            ratio: 0.5,
+            animation: None,
+            action_id: Some("resize".to_owned()),
+        };
+        app.handle_accessibility_step(id, kind, false);
+        assert!(app.app.0.iter().any(|event| matches!(
+            event,
+            AmeEvent::SplitPaneChanged { target, ratio }
+                if *target == id && (*ratio - 0.49).abs() < 1e-4
+        )));
+    }
 }
