@@ -779,3 +779,17 @@ fn super_key_edits_line_start_backspace_and_document_up_down() {
     let (_, appended) = renderer.insert_text("tail").expect("inserts at end");
     assert_eq!(appended, "hello world\ntail");
 }
+
+#[test]
+fn gradient_stops_honor_eight_digit_alpha_colors() {
+    let stops = [
+        crate::view::GradientStop::new(0.0, "#FF000080"),
+        crate::view::GradientStop::new(100.0, "#0000FF40"),
+    ];
+    let mid = crate::widgets::gradient_color_at(&stops, 0.5).to_rgba8();
+    assert_eq!(
+        (mid.r, mid.g, mid.b, mid.a),
+        (128, 0, 128, 96),
+        "interpolated RGBA stop color must not fall back to gray"
+    );
+}

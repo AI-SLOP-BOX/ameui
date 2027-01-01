@@ -259,16 +259,34 @@ impl WidgetRenderer {
         fine: bool,
     ) -> Option<(ViewId, String)> {
         let focused = self.focused_button.clone()?;
+        let id = self
+            .gradient_picker_bounds
+            .iter()
+            .find(|b| b.identity == focused)?
+            .id;
+        self.adjust_gradient_picker_at(id, delta, fine)
+    }
+
+    /// Adjusts one gradient picker selected stop by `delta` steps, found by
+    /// its node id. Shared by keyboard nudges and accessibility increments.
+    pub fn adjust_gradient_picker_at(
+        &mut self,
+        target_id: ViewId,
+        delta: i32,
+        fine: bool,
+    ) -> Option<(ViewId, String)> {
+        let index = self
+            .gradient_picker_bounds
+            .iter()
+            .position(|b| b.id == target_id)?;
+        let identity = self.gradient_picker_bounds[index].identity.clone();
         let idx = self
             .gradient_selected_stop
-            .get(&focused)
+            .get(&identity)
             .copied()
             .unwrap_or(0);
         let (id, css, new_index) = {
-            let bounds = self
-                .gradient_picker_bounds
-                .iter_mut()
-                .find(|b| b.identity == focused)?;
+            let bounds = self.gradient_picker_bounds.get_mut(index)?;
             if bounds.stops.is_empty() {
                 return None;
             }
@@ -293,7 +311,7 @@ impl WidgetRenderer {
                 new_index,
             )
         };
-        self.gradient_selected_stop.insert(focused, new_index);
+        self.gradient_selected_stop.insert(identity, new_index);
         self.invalidate_paint_cache();
         Some((id, css))
     }
@@ -330,15 +348,34 @@ impl WidgetRenderer {
         fine: bool,
     ) -> Option<(ViewId, String)> {
         let focused = self.focused_button.clone()?;
+        let id = self
+            .curve_editor_bounds
+            .iter()
+            .find(|b| b.identity == focused)?
+            .id;
+        self.adjust_curve_editor_at(id, dx, dy, fine)
+    }
+
+    /// Adjusts one curve editor's selected point, found by its node id.
+    /// Shared by keyboard nudges and accessibility increments.
+    pub fn adjust_curve_editor_at(
+        &mut self,
+        target_id: ViewId,
+        dx: i32,
+        dy: i32,
+        fine: bool,
+    ) -> Option<(ViewId, String)> {
+        let index = self
+            .curve_editor_bounds
+            .iter()
+            .position(|b| b.id == target_id)?;
+        let identity = self.curve_editor_bounds[index].identity.clone();
         let idx = self
             .curve_selected_point
-            .get(&focused)
+            .get(&identity)
             .copied()
             .unwrap_or(0);
-        let bounds = self
-            .curve_editor_bounds
-            .iter_mut()
-            .find(|b| b.identity == focused)?;
+        let bounds = self.curve_editor_bounds.get_mut(index)?;
         if bounds.points.is_empty() {
             return None;
         }
