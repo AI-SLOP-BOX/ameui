@@ -72,7 +72,7 @@ impl BackgroundTaskBackend for NativeBackgroundTaskBackend {
 
 /// Maximum time a native background lease may stay active before the OS
 /// reclaims it (matches the ~30s budget iOS grants background assertions).
-pub const MAX_BACKGROUND_TASK_SECONDS: u32 = 30_000;
+pub const MAX_BACKGROUND_TASK_SECONDS: u32 = 30;
 
 fn platform_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
     #[cfg(target_os = "ios")]
@@ -433,7 +433,7 @@ mod native_lease_tests {
 
     #[test]
     fn timeout_cap_is_bounded() {
-        assert!(MAX_BACKGROUND_TASK_SECONDS > 0 && MAX_BACKGROUND_TASK_SECONDS <= 30_000);
+        assert_eq!(MAX_BACKGROUND_TASK_SECONDS, 30);
     }
 
     #[test]

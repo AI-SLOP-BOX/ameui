@@ -85,11 +85,15 @@ static IME_EVENT_LISTENER: RwLock<Option<ImeEventListener>> = RwLock::new(None);
 
 /// Registers the process-wide host overlay bridge. Registering `None` clears it.
 pub fn register_host_android_ime_bridge(bridge: Option<Arc<dyn AndroidImeBridge>>) {
-    if let Ok(mut slot) = HOST_IME_BRIDGE.write() {
-        *slot = bridge;
-        if let Some(bridge) = slot.as_ref() {
-            bridge.on_request_changed(current_request());
+    let notify = match HOST_IME_BRIDGE.write() {
+        Ok(mut slot) => {
+            *slot = bridge;
+            slot.clone()
         }
+        Err(_) => None,
+    };
+    if let Some(bridge) = notify {
+        bridge.on_request_changed(current_request());
     }
 }
 
@@ -217,6 +221,8 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[derive(Default)]
     struct RecordingBridge {
         requests: Mutex<Vec<AndroidImeRequest>>,
@@ -238,6 +244,7 @@ mod tests {
 
     #[test]
     fn bridge_mirrors_allowed_and_cursor_request_and_skips_duplicates() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         let bridge = Arc::new(RecordingBridge::default());
         register_host_android_ime_bridge(Some(bridge.clone()));
@@ -257,6 +264,7 @@ mod tests {
         assert!(requests[1].allowed);
         assert_eq!(requests[2].cursor_area, Some((10.0, 20.0, 2.0, 30.0)));
         assert_eq!(requests[3].cursor_area, None);
+        drop(requests);
 
         // Disabling drops the cursor area and reports once.
         report_platform_ime_allowed(false);
@@ -269,7 +277,34 @@ mod tests {
     }
 
     #[test]
+    fn bridge_can_reenter_during_registration_without_deadlock() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        struct ReentrantBridge {
+            calls: std::sync::atomic::AtomicUsize,
+            requests: Mutex<Vec<AndroidImeRequest>>,
+        }
+        impl AndroidImeBridge for ReentrantBridge {
+            fn on_request_changed(&self, request: AndroidImeRequest) {
+                if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    report_platform_ime_cursor_area(5.0, 6.0, 7.0, 8.0);
+                    let _ = current_request();
+                }
+                self.requests.lock().unwrap().push(request);
+            }
+        }
+        let bridge = Arc::new(ReentrantBridge {
+            calls: std::sync::atomic::AtomicUsize::new(0),
+            requests: Mutex::new(Vec::new()),
+        });
+        register_host_android_ime_bridge(Some(bridge.clone()));
+        assert_eq!(bridge.requests.lock().unwrap().len(), 2);
+        reset();
+    }
+
+    #[test]
     fn overlay_events_convert_to_winit_ime_and_reach_listener() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
@@ -326,6 +361,7 @@ mod tests {
 
     #[test]
     fn utf16_offsets_convert_to_utf8_byte_offsets() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let text = "aにほんb"; // 1 + 3*3 + 1 UTF-8 bytes, 1 + 3 + 1 UTF-16 units
         assert_eq!(ime_utf16_offset_to_utf8(text, 0), 0);
         assert_eq!(ime_utf16_offset_to_utf8(text, 1), 1);
