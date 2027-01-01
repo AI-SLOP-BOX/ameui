@@ -115,6 +115,35 @@ pub fn windows_scheme_registry_key(scheme: &str) -> String {
     format!(r"HKCU\Software\Classes\{scheme}")
 }
 
+/// Extracts the default (`/ve`) `REG_SZ` value data from `reg query` stdout.
+///
+/// `reg query <key> /ve` prints lines of the form `<value name>    REG_SZ    <data>`
+/// after a header line with the key path. The value name for `/ve` is
+/// localized, so only the `REG_SZ` type token is matched. Returns the trimmed
+/// value data, or `None` when no `REG_SZ` value is present.
+#[must_use]
+pub fn windows_parse_reg_sz_default(stdout: &str) -> Option<String> {
+    for line in stdout.lines() {
+        let mut rest = line.trim_start();
+        while !rest.is_empty() {
+            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let (token, tail) = rest.split_at(end);
+            if token.eq_ignore_ascii_case("REG_SZ") {
+                return Some(tail.trim().to_string());
+            }
+            rest = tail.trim_start();
+        }
+    }
+    None
+}
+
+/// Returns whether `reg query <key> /ve` stdout registers `expected` as the
+/// default value, comparing the full value data for exact equality.
+#[must_use]
+pub fn windows_reg_sz_matches(stdout: &str, expected: &str) -> bool {
+    windows_parse_reg_sz_default(stdout).is_some_and(|value| value == expected.trim())
+}
+
 /// Linux desktop entry name for a scheme handler.
 #[must_use]
 pub fn linux_desktop_id(handler_id: &str) -> String {
@@ -305,8 +334,16 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            let key = windows_scheme_registry_key(scheme);
+            let exists = super::cli_runner::CliCommand::new("reg")
+                .args(["query", &key])
+                .run()
+                .map_err(|e| format!("reg query failed: {e}"))?;
+            if !exists.status.success() {
+                return Ok(());
+            }
             let output = super::cli_runner::CliCommand::new("reg")
-                .args(["delete", &windows_scheme_registry_key(scheme), "/f"])
+                .args(["delete", &key, "/f"])
                 .run()
                 .map_err(|e| format!("reg delete failed: {e}"))?;
             if output.status.success() {
@@ -355,7 +392,7 @@ impl FileAssociationBackend for NativeFileAssociationBackend {
                 .into_owned();
             let expected = format!("\"{exe}\" \"%1\"");
             let stdout = String::from_utf8_lossy(&output.stdout);
-            Ok(stdout.contains(&expected))
+            Ok(windows_reg_sz_matches(&stdout, &expected))
         }
         #[cfg(target_os = "macos")]
         {
@@ -542,6 +579,36 @@ mod tests {
                 .register_scheme("ame", "app")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn windows_reg_query_parses_reg_sz_and_matches_exactly() {
+        let expected = r#""C:\Program Files\App\app.exe" "%1""#;
+        let stdout = "\r\nHKEY_CURRENT_USER\\Software\\Classes\\ame\\shell\\open\\command\r\n    (Default)    REG_SZ    \"C:\\Program Files\\App\\app.exe\" \"%1\"\r\n\r\n";
+        assert_eq!(
+            windows_parse_reg_sz_default(stdout).as_deref(),
+            Some(expected)
+        );
+        assert!(windows_reg_sz_matches(stdout, expected));
+        assert!(!windows_reg_sz_matches(
+            stdout,
+            r#""C:\Program Files\App\app.exe""#
+        ));
+        let with_extra_args =
+            "    (Default)    REG_SZ    \"C:\\Program Files\\App\\app.exe\" \"%1\" --flag\r\n";
+        assert!(!windows_reg_sz_matches(with_extra_args, expected));
+        let chained = "    (Default)    REG_SZ    launcher.exe \"C:\\Program Files\\App\\app.exe\" \"%1\"\r\n";
+        assert!(!windows_reg_sz_matches(chained, expected));
+        let localized = "    (Standard)    REG_SZ    \"C:\\App\\a.exe\" \"%1\"\r\n";
+        assert_eq!(
+            windows_parse_reg_sz_default(localized).as_deref(),
+            Some(r#""C:\App\a.exe" "%1""#)
+        );
+        assert_eq!(
+            windows_parse_reg_sz_default("    (Default)    REG_EXPAND_SZ    %1"),
+            None
+        );
+        assert_eq!(windows_parse_reg_sz_default(""), None);
     }
 
     #[test]
