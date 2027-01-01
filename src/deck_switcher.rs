@@ -216,9 +216,16 @@ impl DeckDismissal {
             return self.progress < 1.0;
         }
         let dt = dt_secs.min(0.1);
+        let direction = if self.velocity.abs() > f32::EPSILON {
+            self.velocity.signum()
+        } else if self.y.abs() > f32::EPSILON {
+            self.y.signum()
+        } else {
+            1.0
+        };
         let gravity = config.dismiss_velocity.max(1.0) * 2.2;
-        self.velocity += gravity * dt;
-        self.y -= self.velocity * dt;
+        self.velocity += gravity * direction * dt;
+        self.y += self.velocity * dt;
         let travel = (self.y.abs() / (config.card_height.max(1.0) * 0.75)).clamp(0.0, 1.0);
         self.progress = (self.progress + dt / 0.24).max(travel).clamp(0.0, 1.0);
         self.progress < 1.0
@@ -521,6 +528,33 @@ mod tests {
         assert_eq!(positions, vec![-21.0, -7.0, 7.0, 21.0]);
         assert!(deck_dot_positions(1, 14.0).is_empty());
         assert!(deck_dot_positions(0, 14.0).is_empty());
+    }
+
+    #[test]
+    fn dismissal_flight_moves_away_in_the_gesture_direction() {
+        let config = DeckConfig::default();
+        let mut downward = DeckDismissal::new(0, 120.0, 600.0);
+        downward.advance(0.016, &config);
+        assert!(
+            downward.y > 120.0,
+            "downward dismissal must continue below the release point, got {}",
+            downward.y
+        );
+        let mut upward = DeckDismissal::new(0, -80.0, -800.0);
+        upward.advance(0.016, &config);
+        assert!(
+            upward.y < -80.0,
+            "upward dismissal must continue above the release point, got {}",
+            upward.y
+        );
+        // A slow drag dismissed by distance alone must also fly away rather
+        // than spring back toward the deck center.
+        let mut slow_down = DeckDismissal::new(0, 120.0, 0.0);
+        slow_down.advance(0.016, &config);
+        assert!(slow_down.y > 120.0);
+        let mut slow_up = DeckDismissal::new(0, -120.0, 0.0);
+        slow_up.advance(0.016, &config);
+        assert!(slow_up.y < -120.0);
     }
 
     #[test]

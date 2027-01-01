@@ -688,3 +688,71 @@ fn secondary_text_capture_uses_accepts_text_input_for_palette_focus() {
         "a focused palette must keep receiving text input even with global shortcuts"
     );
 }
+
+#[test]
+fn escape_cancels_color_picker_drag_before_dismissing_its_modal() {
+    let context = StateContext::default();
+    let built = View::overlay_with_dismissal(
+        View::Text("Background".to_owned()),
+        View::ColorPicker(crate::view::ColorPickerView::new("#ff0000")),
+        "close_modal",
+    )
+    .build()
+    .expect("overlay builds");
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(built.tree.clone()));
+    app.actions = built.actions;
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut app.view_state,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("overlay draws");
+    fn find_color_picker(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::ColorPicker { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_color_picker)
+    }
+    let picker_id = find_color_picker(&built.tree.root).expect("color picker node");
+    let rect = app
+        .widgets
+        .color_picker_bounds(picker_id)
+        .expect("color picker bounds recorded");
+    let x = f64::from(rect[0] + rect[2] * 0.5);
+    let y = f64::from(rect[1] + rect[3] * 0.5);
+    assert!(app.widgets.begin_color_picker_drag(x, y).is_some());
+
+    app.dispatch_text_and_overlay_key_event(
+        None,
+        &AmeEvent::Key {
+            key: "Named(Escape)".to_owned(),
+            pressed: true,
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        },
+    );
+
+    assert!(
+        app.widgets.active_color_picker().is_none(),
+        "Escape must cancel the active color-picker drag"
+    );
+    assert!(
+        !app.app.events.iter().any(|event| matches!(
+            event,
+            AmeEvent::ActionInvoked { action_id, .. } if action_id == "close_modal"
+        )),
+        "Escape that only cancels a drag must not dismiss the enclosing modal"
+    );
+}

@@ -142,7 +142,7 @@ impl<A: App> AmeApplication<A> {
                 if let Some((id, color)) = self.widgets.active_color_picker() {
                     self.notify_color_release(id, color);
                 }
-                self.widgets.cancel_color_picker_drag();
+                cancelled |= self.widgets.cancel_color_picker_drag();
                 self.widgets.end_rating_drag();
                 if self.text_selection.text_drag_origin.is_some()
                     || (self.text_selection.selecting_text

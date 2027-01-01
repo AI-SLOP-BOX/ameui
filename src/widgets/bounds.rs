@@ -138,6 +138,7 @@ pub(crate) struct ModalFocusTarget {
     pub(crate) is_timeline: bool,
     pub(crate) is_split_pane: bool,
     pub(crate) is_drag_source: bool,
+    pub(crate) is_pagination: bool,
 }
 
 /// The calendar month a date picker currently displays. Node-scoped state:
