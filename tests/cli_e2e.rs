@@ -442,7 +442,8 @@ fn amec_new_ios_scaffolds_valid_manifest_and_plist() {
         host.contains("register_host_scene_lifecycle_backend"),
         "{host}"
     );
-    assert!(host.contains("program.run()"), "{host}");
+    let host_compact: String = host.split_whitespace().collect();
+    assert!(host_compact.contains("program.run()"), "{host}");
 }
 
 #[test]
@@ -776,4 +777,97 @@ fn amec_verify_dump_checks_rust_host_layout_json() {
     let summary_bad = json_stdout(&out_bad, "verify-dump bad");
     assert_eq!(summary_bad["passed"], false);
     assert_eq!(summary_bad["overflow_count"], 1);
+}
+
+const IMPORTED_THEME_LIB: &str = "const LIB_TITLE: String = \"Imported\";\n";
+const IMPORTED_THEME_APP: &str = "import \"lib.ame\";\n\napp ImportedThemeE2E {\n  window { title: \"Imported\" size: 420, 280 min_size: 240, 160 }\n  theme dark;\n  view { VStack(spacing: 8) { Text(LIB_TITLE) } }\n}\n";
+
+#[test]
+fn measure_theme_both_expands_imports_and_emits_one_json_document() {
+    let dir = TempDir::new("theme_both");
+    std::fs::write(dir.join("lib.ame"), IMPORTED_THEME_LIB).expect("import lib written");
+    let app = dir.join("app.ame");
+    std::fs::write(&app, IMPORTED_THEME_APP).expect("importing app written");
+
+    let output = amec(&[
+        "measure",
+        path_str(&app),
+        "--width",
+        "420",
+        "--height",
+        "280",
+        "--theme",
+        "both",
+    ]);
+    assert_ok(&output, "--theme both on an app with imports");
+    let json = json_stdout(&output, "--theme both combined report");
+    assert!(json["themes"]["light"].is_object(), "{json}");
+    assert!(json["themes"]["dark"].is_object(), "{json}");
+}
+
+const FIXED_WIDTH_APP: &str = "app MinWidthE2E {\n  window { title: \"Min width E2E\" size: 640, 400 min_size: 100, 100 }\n  view {\n    VStack(spacing: 0) {\n      Text(\"fixed\").frame(width: 620, height: 40)\n    }\n  }\n}\n";
+
+#[test]
+fn find_min_width_matches_the_normal_measure_layout() {
+    let dir = TempDir::new("min_width_layout");
+    let app = dir.join("app.ame");
+    std::fs::write(&app, FIXED_WIDTH_APP).expect("fixed-width app written");
+
+    let output = amec(&[
+        "measure",
+        path_str(&app),
+        "--height",
+        "400",
+        "--max-overflows",
+        "0",
+        "--find-min-width",
+        "600:640:10:1",
+        "--output",
+        "json",
+    ]);
+    assert_ok(&output, "--find-min-width without layout overrides");
+    let json = json_stdout(&output, "find-min-width report");
+    assert_eq!(json["min_passing_width"], 619, "{json}");
+    assert_eq!(json["adjacent_failing_width"], 618, "{json}");
+
+    let capped = amec(&[
+        "measure",
+        path_str(&app),
+        "--height",
+        "400",
+        "--max-overflows",
+        "0",
+        "--content-max-width",
+        "400",
+        "--find-min-width",
+        "600:900:100:100",
+        "--output",
+        "json",
+    ]);
+    assert!(
+        !capped.status.success(),
+        "--content-max-width must be honoured by --find-min-width: {}",
+        out_text(&capped)
+    );
+}
+
+#[test]
+fn find_min_width_expands_imports() {
+    let dir = TempDir::new("min_width_import");
+    std::fs::write(dir.join("lib.ame"), IMPORTED_THEME_LIB).expect("import lib written");
+    let app = dir.join("app.ame");
+    std::fs::write(&app, IMPORTED_THEME_APP).expect("importing app written");
+    let output = amec(&[
+        "measure",
+        path_str(&app),
+        "--height",
+        "400",
+        "--find-min-width",
+        "300:700:100:50",
+        "--output",
+        "json",
+    ]);
+    assert_ok(&output, "--find-min-width on an app with imports");
+    let json = json_stdout(&output, "find-min-width import report");
+    assert_eq!(json["found"], true, "{json}");
 }

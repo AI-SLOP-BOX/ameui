@@ -260,18 +260,54 @@ pub fn compile_file_with_translations(
     path: impl AsRef<std::path::Path>,
     sources: &ExternalTranslationSources,
 ) -> Result<AmeRuntime, Diagnostic> {
-    compile_file_inner(path.as_ref(), &CompileOptions::default(), Some(sources))
+    compile_file_inner(
+        path.as_ref(),
+        None,
+        &CompileOptions::default(),
+        Some(sources),
+    )
 }
 
 pub fn compile_file_with_options(
     path: impl AsRef<std::path::Path>,
     options: &CompileOptions,
 ) -> Result<AmeRuntime, Diagnostic> {
-    compile_file_inner(path.as_ref(), options, None)
+    compile_file_inner(path.as_ref(), None, options, None)
+}
+
+/// Compile an `.ame` file using the supplied source text for the root file
+/// while still expanding relative `import` declarations from `path`'s
+/// directory and honouring the nearest `ame.toml` edition. Used by tooling
+/// that already holds the root source in memory (for example live reload).
+pub fn compile_file_with_source(
+    path: impl AsRef<std::path::Path>,
+    source: &str,
+) -> Result<AmeRuntime, Diagnostic> {
+    compile_file_inner(
+        path.as_ref(),
+        Some(source),
+        &CompileOptions::default(),
+        None,
+    )
+}
+
+/// Like [`compile_file_with_source`], with external translation catalogs.
+pub fn compile_file_with_source_and_translations(
+    path: impl AsRef<std::path::Path>,
+    source: &str,
+    sources: &ExternalTranslationSources,
+) -> Result<AmeRuntime, Diagnostic> {
+    compile_file_inner(
+        path.as_ref(),
+        Some(source),
+        &CompileOptions::default(),
+        Some(sources),
+    )
 }
 
 fn compile_file_inner(
     path: &std::path::Path,
+    root_source: Option<&str>,
     options: &CompileOptions,
     external_sources: Option<&ExternalTranslationSources>,
 ) -> Result<AmeRuntime, Diagnostic> {
@@ -302,6 +338,7 @@ fn compile_file_inner(
     let expanded = expand_ame_file(
         path,
         true,
+        root_source,
         &mut visited,
         &mut active,
         &mut total_bytes,
@@ -343,6 +380,7 @@ pub fn compile_library_file(
     let expanded = expand_ame_file(
         path,
         false,
+        None,
         &mut visited,
         &mut active,
         &mut total_bytes,

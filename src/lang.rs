@@ -211,7 +211,6 @@ fn finish_in_memory_compile(
     edition: AmeEdition,
     own_lines: Vec<(String, SourceLocation)>,
 ) -> Result<AmeRuntime, Diagnostic> {
-
     let text = own_lines
         .iter()
         .map(|(line, _)| line.as_str())
@@ -308,6 +307,7 @@ mod tests;
 pub use ame_runtime::{AmeRuntime, SubmitOutcome};
 pub use compile::{
     CompileOptions, ExternalTranslationSources, compile, compile_file, compile_file_with_options,
+    compile_file_with_source, compile_file_with_source_and_translations,
     compile_file_with_translations, compile_library_file, compile_with_edition,
 };
 pub use diagnostic::Diagnostic;

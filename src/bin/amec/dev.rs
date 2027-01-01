@@ -8,7 +8,7 @@
 //! the overlay and resumes the reload on the next poll.
 
 use ame_ui::hot_reload::{SourceDiffSummary, diff_ame_sources, summarize_source_diff};
-use ame_ui::lang::{AmeRuntime, compile, compile_file};
+use ame_ui::lang::{AmeRuntime, compile_file, compile_file_with_source};
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
@@ -111,7 +111,7 @@ impl DevSession {
         if source == self.last_source {
             return DevReloadEvent::Unchanged;
         }
-        match compile(self.path.clone(), source) {
+        match compile_file_with_source(self.path.clone(), source) {
             Ok(new_runtime) => {
                 let diff = summarize_source_diff(&diff_ame_sources(&self.last_source, source));
                 let old = self.runtime.take();
@@ -330,5 +330,24 @@ mod tests {
     #[test]
     fn usage_documents_dev_command() {
         assert!(usage().contains("amec dev FILE.ame"));
+    }
+
+    const IMPORT_OLD: &str = "import \"shared.ame\";\n\napp DevImport {\n  window { title: \"Dev\" size: 640, 480 min_size: 400, 300 }\n  view { Text(LABEL) }\n}\n";
+    const IMPORT_NEW: &str = "import \"shared.ame\";\n\napp DevImport {\n  window { title: \"Dev\" size: 640, 480 min_size: 400, 300 }\n  view { VStack(spacing: 4) { Text(LABEL) } }\n}\n";
+
+    #[test]
+    fn reload_source_resolves_relative_imports() {
+        let path = temp_source("imports", IMPORT_OLD);
+        fs::write(
+            path.parent().unwrap().join("shared.ame"),
+            "const LABEL: String = \"hello\";\n",
+        )
+        .unwrap();
+        let mut session = DevSession::new(path.to_str().unwrap()).unwrap();
+        let event = session.reload_source(IMPORT_NEW);
+        match event {
+            DevReloadEvent::Reloaded { revision, .. } => assert_eq!(revision, 2),
+            other => panic!("expected import reload to succeed, got {other:?}"),
+        }
     }
 }

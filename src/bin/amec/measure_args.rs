@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 #[path = "measure_args_parse.rs"]
 mod measure_args_parse;
-use measure_args_parse::ParsedArgs;
+pub(super) use measure_args_parse::ParsedArgs;
 pub(super) use measure_args_parse::parse_arguments;
 
 pub(super) struct MeasureArgs {
