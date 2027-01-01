@@ -49,11 +49,12 @@ fn renderer_with_rows() -> WidgetRenderer {
 fn row_drag_reports_from_and_to_indices() {
     let mut renderer = renderer_with_rows();
     let first_y = renderer.selection_bounds[0].y + 1.0;
-    assert!(renderer.begin_row_reorder(10.0, first_y));
+    let row_x = renderer.selection_bounds[0].x + 10.0;
+    assert!(renderer.begin_row_reorder(row_x, first_y));
 
     let last = renderer.selection_bounds.last().expect("row exists");
     let drop_y = last.y + last.height - 2.0;
-    assert_eq!(renderer.update_row_reorder(10.0, drop_y), Some(3));
+    assert_eq!(renderer.update_row_reorder(row_x, drop_y), Some(3));
     assert_eq!(renderer.end_row_reorder(), Some((0, 3)));
 
     assert!(renderer.row_reorder_indicator().is_none());
@@ -67,8 +68,9 @@ fn row_drag_reports_from_and_to_indices() {
 fn drop_indicator_follows_the_drag() {
     let mut renderer = renderer_with_rows();
     let first_y = renderer.selection_bounds[0].y + 1.0;
-    renderer.begin_row_reorder(10.0, first_y);
-    renderer.update_row_reorder(10.0, renderer.selection_bounds[1].y + 2.0);
+    let row_x = renderer.selection_bounds[0].x + 10.0;
+    renderer.begin_row_reorder(row_x, first_y);
+    renderer.update_row_reorder(row_x, renderer.selection_bounds[1].y + 2.0);
 
     let indicator = renderer
         .row_reorder_indicator()
