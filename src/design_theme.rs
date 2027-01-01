@@ -423,7 +423,9 @@ impl ResolvedTheme {
             let c = accent.to_rgba8();
             0.2126 * luma(c.r) + 0.7152 * luma(c.g) + 0.0722 * luma(c.b)
         };
-        let dark_ink = 1.05 / (accent_luminance + 0.05) >= (accent_luminance + 0.05) / 0.05;
+        let contrast_with_white = 1.05 / (accent_luminance + 0.05);
+        let contrast_with_black = (accent_luminance + 0.05) / 0.05;
+        let dark_ink = contrast_with_black >= contrast_with_white;
         let shift = |delta: u8, lighten: bool| {
             let c = accent.to_rgba8();
             if lighten {
@@ -602,5 +604,31 @@ impl std::fmt::Display for ThemeDigest {
 impl From<Rgba> for vello::peniko::Color {
     fn from(color: Rgba) -> Self {
         color.to_peniko()
+    }
+}
+
+#[cfg(test)]
+mod accent_derivation_tests {
+    use super::*;
+
+    /// The accent hover/pressed ramp must pick the same branch as
+    /// [`crate::Theme::with_accent`]: bright accents take dark ink and lighten
+    /// on hover, dark accents take white ink and darken on hover.
+    #[test]
+    fn to_ame_theme_derives_the_same_accent_ramp_as_with_accent() {
+        for theme in DesignTheme::all() {
+            let applied = theme.resolve().to_ame_theme();
+            let expected = crate::Theme::dark().with_accent(applied.accent);
+            assert_eq!(
+                applied.accent_hover, expected.accent_hover,
+                "{} accent_hover must match with_accent's branch",
+                theme.name
+            );
+            assert_eq!(
+                applied.accent_pressed, expected.accent_pressed,
+                "{} accent_pressed must match with_accent's branch",
+                theme.name
+            );
+        }
     }
 }

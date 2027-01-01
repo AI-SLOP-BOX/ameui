@@ -114,3 +114,42 @@ app AccentRamp {
         "bright accents need dark label ink"
     );
 }
+
+/// Density scales the default radii/padding, but an explicit numeric token in
+/// the same block must keep its literal value no matter where `density` is
+/// declared relative to it.
+#[test]
+fn theme_block_explicit_radii_are_independent_of_density_declaration_order() {
+    let source = |body: &str| {
+        format!(
+            r##"
+app DensityOrder {{
+  theme {{ {body} }}
+  window {{ title: "Density order" size: 320, 200 min_size: 160, 100 }}
+  view {{ Text("Hello") }}
+}}
+"##
+        )
+    };
+    let radius_first = crate::lang::compile(
+        "density_radius_first.ame",
+        &source("mode: dark; panel_radius: 24; density: compact;"),
+    )
+    .expect("compiles");
+    let density_first = crate::lang::compile(
+        "density_first.ame",
+        &source("mode: dark; density: compact; panel_radius: 24;"),
+    )
+    .expect("compiles");
+    assert_eq!(radius_first.theme.panel_radius, 24.0);
+    assert_eq!(density_first.theme.panel_radius, 24.0);
+    assert_eq!(
+        radius_first.theme.control_radius,
+        density_first.theme.control_radius,
+        "unoverridden radii still follow density identically in both orders"
+    );
+    assert_eq!(
+        radius_first.theme.panel_padding_x,
+        density_first.theme.panel_padding_x
+    );
+}
