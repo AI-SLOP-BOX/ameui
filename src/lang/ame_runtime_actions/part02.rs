@@ -15,6 +15,7 @@ impl AmeRuntime {
         modifiers: crate::event::KeyModifiers,
         updates: &mut HashMap<String, Value>,
         locals: &mut HashMap<String, Value>,
+        local_types: &mut HashMap<String, AmeType>,
     ) -> Result<(), String> {
         for statement in statements {
             match statement {
@@ -27,10 +28,12 @@ impl AmeRuntime {
                         modifiers,
                     };
                     let value = evaluate(&assignment.value, &state)?;
-                    let value = self
-                        .state_types
-                        .get(&assignment.name)
-                        .copied()
+                    let expected_type = if is_local {
+                        local_types.get(&assignment.name).copied()
+                    } else {
+                        self.state_types.get(&assignment.name).copied()
+                    };
+                    let value = expected_type
                         .map(|ty| optionalize(ty, value.clone()))
                         .unwrap_or(value);
                     if is_local {
@@ -59,7 +62,7 @@ impl AmeRuntime {
                         updates.insert(assignment.name.clone(), value);
                     }
                 }
-                ActionStatement::LocalBinding { name, value } => {
+                ActionStatement::LocalBinding { name, value, ty } => {
                     let state = ActionStateOverlay {
                         base: &self.states,
                         updates,
@@ -68,6 +71,9 @@ impl AmeRuntime {
                     };
                     let value = evaluate(value, &state)?;
                     locals.insert(name.clone(), value);
+                    if let Some(ty) = ty {
+                        local_types.insert(name.clone(), *ty);
+                    }
                 }
                 ActionStatement::If {
                     condition,
@@ -90,8 +96,15 @@ impl AmeRuntime {
                     // before the branch keep the outer binding alive.
                     let keys_before: std::collections::HashSet<String> =
                         locals.keys().cloned().collect();
-                    self.execute_action_statements(branch, modifiers, updates, locals)?;
+                    self.execute_action_statements(
+                        branch,
+                        modifiers,
+                        updates,
+                        locals,
+                        local_types,
+                    )?;
                     locals.retain(|key, _| keys_before.contains(key));
+                    local_types.retain(|key, _| keys_before.contains(key));
                 }
             }
         }

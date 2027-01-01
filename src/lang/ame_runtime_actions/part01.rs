@@ -256,8 +256,15 @@ impl AmeRuntime {
             .ok_or_else(|| self.diagnostic(1, 1, format!("unknown action `{name}`")))?;
         let mut updates = HashMap::new();
         let mut locals = HashMap::new();
-        self.execute_action_statements(&statements, modifiers, &mut updates, &mut locals)
-            .map_err(|message| self.diagnostic(1, 1, message))?;
+        let mut local_types = HashMap::new();
+        self.execute_action_statements(
+            &statements,
+            modifiers,
+            &mut updates,
+            &mut locals,
+            &mut local_types,
+        )
+        .map_err(|message| self.diagnostic(1, 1, message))?;
         let changed_bindings: Vec<_> = updates
             .iter()
             .filter(|(binding, value)| self.states.get(*binding) != Some(*value))

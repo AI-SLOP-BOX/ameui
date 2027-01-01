@@ -124,6 +124,7 @@ pub(super) fn validate_containers_effects_tail(
             if label.trim().is_empty() || label.chars().count() > 128 {
                 return Err("AttachedButton label must contain 1–128 characters".to_owned());
             }
+            validate_template(label, ctx.state_types)?;
             if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
                 return Err(format!(
                     "AttachedButton refers to unknown action `{action}`"
@@ -276,6 +277,7 @@ pub(super) fn validate_containers_effects_tail(
                 if name.trim().is_empty() || name.chars().count() > 256 {
                     return Err("a11y_label must contain 1–256 characters".to_owned());
                 }
+                validate_template(name, ctx.state_types)?;
                 validate_widget(child, ctx)?;
             }
             _ => {}

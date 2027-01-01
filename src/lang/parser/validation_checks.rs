@@ -136,7 +136,7 @@ impl Parser {
                         ));
                     }
                 }
-                ActionStatement::LocalBinding { name, value } => {
+                ActionStatement::LocalBinding { name, value, .. } => {
                     if local_names.contains(name) {
                         diagnostics.push(self.error_at(
                             line,

@@ -42,6 +42,7 @@ pub(super) fn validate_timeline(
             if header.trim().is_empty() || header.chars().count() > 256 {
                 return Err("accordion header must contain 1-256 characters".to_owned());
             }
+            validate_template(header, ctx.state_types)?;
             validate_widget(body, ctx)?;
         }
         Widget::Pagination {
