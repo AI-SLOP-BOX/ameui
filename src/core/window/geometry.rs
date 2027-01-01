@@ -136,6 +136,44 @@ pub(crate) fn persist_window_geometry_to_path(window: &Window, path: &std::path:
     }
 }
 
+/// Where a window restored from persisted geometry should be placed on the
+/// monitors that are connected right now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RestoreOrigin {
+    /// The saved outer origin is still on a monitor: apply this clamped
+    /// physical position.
+    Position(i32, i32),
+    /// A saved origin exists but no connected monitor contains it (the display
+    /// it was saved on is gone). The window must fall back to centering
+    /// instead of opening off-screen.
+    Center,
+    /// There is no saved geometry, or it carries no origin.
+    Unspecified,
+}
+
+/// Resolves the origin to apply for persisted `restored` geometry against the
+/// currently connected `monitors` (`(x, y, width, height, scale)`, physical).
+pub(crate) fn restore_origin(
+    restored: Option<&crate::app::WindowGeometry>,
+    monitors: &[(i32, i32, u32, u32, f64)],
+    min_w: f64,
+    min_h: f64,
+) -> RestoreOrigin {
+    let Some(restored) = restored else {
+        return RestoreOrigin::Unspecified;
+    };
+    if restored.x.is_none() || restored.y.is_none() {
+        return RestoreOrigin::Unspecified;
+    }
+    match restored.clamp_to_available_monitors(monitors, min_w, min_h) {
+        Some(clamped) => match (clamped.x, clamped.y) {
+            (Some(x), Some(y)) => RestoreOrigin::Position(x, y),
+            _ => RestoreOrigin::Unspecified,
+        },
+        None => RestoreOrigin::Center,
+    }
+}
+
 pub(crate) fn valid_scale_factor(scale_factor: f64) -> f64 {
     if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
@@ -184,5 +222,46 @@ mod tests {
         assert_eq!(ok.x, Some(50));
         assert_eq!(ok.y, Some(80));
         assert!(ok.maximized);
+    }
+
+    #[test]
+    fn restored_origin_centers_when_the_saved_monitor_is_gone() {
+        let monitors = [(0, 0, 1920, 1080, 2.0)];
+        let on_another_display = crate::app::WindowGeometry {
+            width: 400.0,
+            height: 300.0,
+            x: Some(3600),
+            y: Some(120),
+            maximized: false,
+        };
+        assert_eq!(
+            restore_origin(Some(&on_another_display), &monitors, 100.0, 100.0),
+            RestoreOrigin::Center,
+            "a saved origin on a disconnected monitor must fall back to centering"
+        );
+
+        let on_screen = crate::app::WindowGeometry {
+            x: Some(120),
+            y: Some(120),
+            ..on_another_display
+        };
+        assert_eq!(
+            restore_origin(Some(&on_screen), &monitors, 100.0, 100.0),
+            RestoreOrigin::Position(120, 120)
+        );
+
+        let size_only = crate::app::WindowGeometry {
+            x: None,
+            y: None,
+            ..on_screen
+        };
+        assert_eq!(
+            restore_origin(Some(&size_only), &monitors, 100.0, 100.0),
+            RestoreOrigin::Unspecified
+        );
+        assert_eq!(
+            restore_origin(None, &monitors, 100.0, 100.0),
+            RestoreOrigin::Unspecified
+        );
     }
 }
