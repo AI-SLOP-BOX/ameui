@@ -66,7 +66,7 @@ impl WidgetRenderer {
         Ok(())
     }
 
-    pub(super) fn reconcile_post_paint_focus(&mut self, viewport_changed: bool) {
+    pub(crate) fn reconcile_post_paint_focus(&mut self, viewport_changed: bool) {
         // A modal disappearing removes its interaction tree before focus
         // metadata is validated. Restore the nearest still-mounted checkpoint
         // first, so a nested modal returns to its parent instead of losing the
@@ -99,12 +99,14 @@ impl WidgetRenderer {
                     && !target.is_slider
                     && !target.is_timeline
                     && !target.is_split_pane
-                    && !target.is_drag_source)
+                    && !target.is_drag_source
+                    && !target.is_pagination)
                     .then(|| target.identity.clone());
                 self.focused_slider = target.is_slider.then(|| target.identity.clone());
                 self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
                 self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
                 self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+                self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
                 self.caret_visible = true;
                 self.invalidate_paint_cache();
                 self.followup_redraw_requested = true;

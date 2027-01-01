@@ -344,6 +344,7 @@ impl WidgetRenderer {
                                 is_split_pane: kind == 3,
                                 is_drag_source: kind == 4,
                                 is_timeline: kind == 6,
+                                is_pagination: kind == 5,
                             });
                         self.modal_focus_returns
                             .push((node.identity.clone(), focused_target));

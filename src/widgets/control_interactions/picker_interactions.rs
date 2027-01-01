@@ -170,8 +170,9 @@ impl WidgetRenderer {
     }
 
     /// Cancels any active color-picker drag without committing a final coordinate.
-    pub fn cancel_color_picker_drag(&mut self) {
-        self.active_color_picker = None;
+    /// Returns whether a drag was active.
+    pub fn cancel_color_picker_drag(&mut self) -> bool {
+        self.active_color_picker.take().is_some()
     }
 
     pub(crate) fn color_picker_value_at(

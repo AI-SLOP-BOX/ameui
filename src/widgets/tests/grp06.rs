@@ -444,3 +444,56 @@ fn layout_motion_interpolation_offsets_reordered_foreach_children() {
         "reduced_motion removes tweens"
     );
 }
+
+#[test]
+fn closing_a_modal_restores_pagination_focus() {
+    use crate::view::{NodePath, NodePathSegment, ViewId};
+    let mut renderer = WidgetRenderer::new();
+    let identity = NodePath {
+        segments: vec![NodePathSegment::Slot(7)],
+    };
+    let modal = NodePath {
+        segments: vec![NodePathSegment::Slot(8)],
+    };
+    let id = ViewId(77);
+    renderer.pagination_bounds.push(PaginationBounds {
+        id,
+        identity: identity.clone(),
+        page: 1,
+        total_pages: 3,
+        x: 0.0,
+        y: 0.0,
+        width: 120.0,
+        height: 32.0,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    renderer.focus_order.push(FocusTarget {
+        id,
+        identity: identity.clone(),
+        is_text_field: false,
+        is_slider: false,
+        is_timeline: false,
+        is_split_pane: false,
+        is_drag_source: false,
+        is_pagination: true,
+    });
+    renderer.modal_focus_returns.push((
+        modal,
+        Some(ModalFocusTarget {
+            identity: identity.clone(),
+            is_text_field: false,
+            is_slider: false,
+            is_timeline: false,
+            is_split_pane: false,
+            is_drag_source: false,
+            is_pagination: true,
+        }),
+    ));
+
+    renderer.reconcile_post_paint_focus(false);
+
+    assert_eq!(renderer.focused_pagination.as_ref(), Some(&identity));
+    assert!(renderer.focused_button.is_none());
+    assert_eq!(renderer.adjust_focused_pagination(1), Some((id, 2)));
+}

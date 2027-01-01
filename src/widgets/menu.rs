@@ -341,15 +341,32 @@ impl WidgetRenderer {
         };
         let mut next = current;
         let mut found = false;
-        for _ in 0..count {
-            next = if direction < 0 {
-                next.checked_sub(1).unwrap_or(count - 1)
+        let steps = direction.unsigned_abs() as usize;
+        if steps >= count {
+            let edge = if direction < 0 {
+                (0..count).find(|&row| enabled(row))
             } else {
-                (next + 1) % count
+                (0..count).rev().find(|&row| enabled(row))
             };
-            if enabled(next) {
+            if let Some(row) = edge {
+                next = row;
                 found = true;
-                break;
+            }
+        } else {
+            let mut taken = 0usize;
+            for _ in 0..count {
+                next = if direction < 0 {
+                    next.checked_sub(1).unwrap_or(count - 1)
+                } else {
+                    (next + 1) % count
+                };
+                if enabled(next) {
+                    taken += 1;
+                    if taken == steps {
+                        found = true;
+                        break;
+                    }
+                }
             }
         }
         if !found || next == current {
@@ -550,5 +567,30 @@ mod palette_disabled_navigation_tests {
         // From Gamma, Up skips Beta and returns to Alpha.
         assert!(renderer.palette_move_selection(&mut states, -1));
         assert_eq!(state.get().selected, 0);
+    }
+
+    #[test]
+    fn palette_home_end_and_page_steps_honor_their_direction_magnitude() {
+        let (mut renderer, context, identity) = renderer_with_disabled_palette();
+        renderer.palette_bounds[0]
+            .commands
+            .push(CommandEntry::new("d", "Delta"));
+        let mut states = context.view_state_store();
+        let state = renderer
+            .palette_state(&mut states, &identity)
+            .expect("palette state");
+        let mut value = state.get();
+        value.selected = 0;
+        state.set(value);
+
+        // End jumps to the last enabled row, Home back to the first.
+        assert!(renderer.palette_move_selection(&mut states, 10_000));
+        assert_eq!(state.get().selected, 3);
+        assert!(renderer.palette_move_selection(&mut states, -10_000));
+        assert_eq!(state.get().selected, 0);
+
+        // Multi-row steps move that many enabled rows (skipping Beta).
+        assert!(renderer.palette_move_selection(&mut states, 2));
+        assert_eq!(state.get().selected, 3);
     }
 }
