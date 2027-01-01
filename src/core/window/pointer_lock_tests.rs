@@ -141,3 +141,26 @@ fn named_canvas_cursor_spec_is_offered_by_the_host() {
         Some(crate::app::CanvasCursorSpec::Named("orbit".to_owned()))
     );
 }
+
+#[test]
+fn cancelling_canvas_capture_releases_native_pointer_grab() {
+    let mut app = harness(true);
+    press_canvas(&mut app);
+    app.pointer_gestures.native_pointer_confined = true;
+    app.canvas_pointer_capture = Some(CanvasPointerCapture {
+        canvas_id: "missing".to_owned(),
+        pointer_id: None,
+        kind: crate::app::CanvasPointerKind::Mouse,
+        last_x: 0.0,
+        last_y: 0.0,
+        raw_delta_x: 0.0,
+        raw_delta_y: 0.0,
+    });
+    assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerMoved { x: 4.0, y: 5.0 }));
+    assert!(app.canvas_pointer_capture.is_none());
+    assert!(!app.pointer_gestures.native_pointer_confined);
+    assert!(matches!(
+        app.app.canvas_events.last(),
+        Some(event) if event.phase == crate::app::CanvasPointerPhase::Cancelled
+    ));
+}
