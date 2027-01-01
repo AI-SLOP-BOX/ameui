@@ -4,6 +4,7 @@
 //! `ICustomDestinationList`, macOS `NSDockTile` / `applicationDockMenu`,
 //! and Linux Unity LauncherEntry DBus API.
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 /// Progress indicator state shown on a taskbar button or Dock icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TaskbarProgressState {
@@ -225,6 +226,7 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 };
                 let label = label.map(|text| NSString::from_str(&text));
                 unsafe {
+                    // SAFETY: AppKit UI updates run on the main thread.
                     app.dockTile().setBadgeLabel(label.as_deref());
                 }
             }

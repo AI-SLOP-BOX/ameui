@@ -1,3 +1,5 @@
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 #[cfg(test)]
 use super::*;
 
@@ -251,6 +253,7 @@ pub(crate) mod macos {
         if !screen.respondsToSelector(sel!(safeAreaInsets)) {
             return None;
         }
+        // SAFETY: `safeAreaInsets` is a read-only NSScreen property queried on the main thread.
         let insets = unsafe { screen.safeAreaInsets() };
         Some(super::macos_safe_area_from_points(
             insets.top,

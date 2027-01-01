@@ -3,6 +3,7 @@
 //! Android hosts must declare `android.permission.ACCESS_NETWORK_STATE` in
 //! their manifest; without it the backend reports [`NetworkStatus::Unknown`].
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NetworkStatus {
     #[default]
@@ -129,6 +130,7 @@ fn android_current_state() -> NetworkState {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return NetworkState::default();
     }
+    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
@@ -138,6 +140,7 @@ fn android_current_state() -> NetworkState {
     }
     let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<NetworkState, JniErr> {
         let outcome = (|| -> Result<NetworkState, JniErr> {
+            // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
             let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
             let service_name = env.new_string("connectivity")?;
             let manager = env

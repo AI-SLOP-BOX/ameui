@@ -312,12 +312,3 @@ pub(crate) fn round4(value: f64) -> f64 {
 pub(crate) fn round3(value: f64) -> f64 {
     (value * 1_000.0).round() / 1_000.0
 }
-
-pub(crate) fn diff_json(diff: &DiffMetrics) -> serde_json::Value {
-    serde_json::json!({
-        "mean_abs_diff": round3(diff.mean_abs_diff),
-        "max_channel_diff": diff.max_channel_diff,
-        "changed_pixels": diff.changed_pixels,
-        "changed_ratio": round4(diff.changed_ratio),
-    })
-}

@@ -1,5 +1,6 @@
 //! App icon badge count contract (`setBadgeCount` / `NSDockTile`) (#870).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 /// Host backend contract for updating or clearing the OS app icon badge count.
 pub trait AppBadgeBackend {
     fn set_badge_count(&self, count: Option<u32>) -> Result<(), String>;
@@ -45,6 +46,7 @@ impl AppBadgeBackend for NativeAppBadgeBackend {
                 .filter(|n| *n > 0)
                 .map(|n| NSString::from_str(&n.to_string()));
             unsafe {
+                // SAFETY: AppKit UI updates run on the main thread.
                 app.dockTile().setBadgeLabel(label.as_deref());
             }
             Ok(())
@@ -60,6 +62,7 @@ impl AppBadgeBackend for NativeAppBadgeBackend {
             };
             let badge = count.filter(|n| *n > 0).map_or(0, |n| n as isize);
             unsafe {
+                // SAFETY: badge updates run on the main thread and the selector is checked with respondsToSelector.
                 let center = UNUserNotificationCenter::currentNotificationCenter();
                 let selector = objc2::sel!(setBadgeCount:withCompletionHandler:);
                 let responds: bool = msg_send![&*center, respondsToSelector: selector];

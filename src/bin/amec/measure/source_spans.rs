@@ -5,6 +5,9 @@
 //! agents never jump to fabricated or ambiguous lines.
 
 use std::collections::HashMap;
+use std::path::Path;
+
+const MAX_SOURCE_SPAN_BYTES: usize = 16 * 1024 * 1024;
 
 fn extract_quoted_literals(line: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -157,7 +160,11 @@ pub(crate) fn annotate_reports_with_source(
 }
 
 pub(crate) fn annotate_reports(source_path: &str, reports: &mut [serde_json::Value]) {
-    let Ok(source) = std::fs::read_to_string(source_path) else {
+    let Ok(bytes) = ame_ui::atomic_file::read_file_bounded(Path::new(source_path), MAX_SOURCE_SPAN_BYTES)
+    else {
+        return;
+    };
+    let Ok(source) = String::from_utf8(bytes) else {
         return;
     };
     annotate_reports_with_source(source_path, &source, reports);
@@ -212,4 +219,18 @@ mod tests {
                 .is_none()
         );
     }
+    #[test]
+    fn annotate_reports_skips_oversized_source_file() {
+        let path = std::env::temp_dir().join(format!(
+            "amec-source-spans-oversized-{}.ame",
+            std::process::id()
+        ));
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MAX_SOURCE_SPAN_BYTES as u64 + 1).unwrap();
+        let mut reports = vec![serde_json::json!({ "nodes": [{ "kind": "button", "label": "Save" }] })];
+        annotate_reports(&path.display().to_string(), &mut reports);
+        let _ = std::fs::remove_file(&path);
+        assert!(reports[0]["nodes"][0].get("source_span").is_none());
+    }
+
 }
