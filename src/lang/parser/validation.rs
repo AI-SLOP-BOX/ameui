@@ -291,7 +291,9 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::NotificationToast { child, .. }
         | Widget::CanvasCursor { child, .. }
         | Widget::CanvasPointerLock { child, .. }
+        | Widget::NavigationItem { child, .. }
         | Widget::DockPanel { child, .. } => vec![child.as_ref()],
+        Widget::Accordion { body, .. } => vec![body.as_ref()],
         Widget::Misc(misc) => match misc.as_ref() {
             WidgetMisc::SettingsSection { children, .. }
             | WidgetMisc::SettingsCard { children, .. }

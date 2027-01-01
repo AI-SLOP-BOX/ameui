@@ -250,3 +250,68 @@ fn post_parse_validation_errors_point_at_the_offending_declaration() {
         error.line, error.column
     );
 }
+
+#[test]
+fn translations_inside_accordion_and_navigation_item_bodies_are_validated() {
+    for body in [
+        "Accordion(\"Details\") { Text(\"{t.missing_inside}\") }",
+        "NavigationItem(\"Home\", width: 100, selected: flag, group: \"g\", key: \"k\", action: noop) { Text(\"{t.missing_inside}\") }",
+    ] {
+        let source = format!(
+            "app WrapperTranslation {{\n  translations(locale: \"en\", fallback: \"en\") {{\n    locale \"en\" {{ present: \"Hello\" }}\n  }}\n  window {{ title: \"Wrapped\" size: 320, 240 min_size: 200, 160 }}\n  bind flag: Bool = true;\n  action noop;\n  view {{\n    {body}\n  }}\n}}\n"
+        );
+        let error = compile("wrapper_translation.ame", &source)
+            .expect_err("missing translation key inside the wrapper body must be diagnosed");
+        assert!(
+            error.message.contains("missing_inside"),
+            "unexpected diagnostic for {body}: {}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn accordion_attached_button_and_a11y_label_templates_are_validated() {
+    for snippet in [
+        "Accordion(\"Details {missing}\") { Text(\"body\") }",
+        "AttachedButton(\"Browse {missing}\", action: noop) { TextField(query, \"q\") }",
+        "Text(\"x\").a11y_label(\"Label {missing}\")",
+    ] {
+        let source = format!(
+            "app TemplateValidation {{\n  window {{ title: \"T\" size: 320, 240 min_size: 200, 160 }}\n  bind query: String = \"\";\n  action noop;\n  view {{\n    {snippet}\n  }}\n}}\n"
+        );
+        let error = compile("wrapper_template.ame", &source)
+            .expect_err("invalid template must be diagnosed at compile time");
+        assert!(
+            error
+                .message
+                .contains("unknown state `missing` in template"),
+            "unexpected diagnostic for {snippet}: {}",
+            error.message
+        );
+    }
+}
+
+#[test]
+fn optional_local_assignment_promotes_plain_scalars_at_runtime() {
+    let source = r#"app OptionalLocal {
+  window { title: "Optional local" size: 320, 240 min_size: 200, 160 }
+  bind flag: Bool = true;
+  state result: Int = 0;
+  action go {
+    const value = flag ? null : 5;
+    value = 7;
+    result = value ?? 0;
+  }
+  view {
+    Button("Go", action: go)
+  }
+}
+"#;
+    let mut runtime = compile("optional_local.ame", source).expect("compiles");
+    runtime
+        .invoke_action("go")
+        .expect("assigning a plain scalar to an optional local must wrap it");
+    assert_eq!(runtime.state("result"), Some(&Value::Int(7)));
+}
+
