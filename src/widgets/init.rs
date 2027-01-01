@@ -110,6 +110,7 @@ impl Default for WidgetRenderer {
             deck_pointer_samples: Vec::new(),
             last_timeline_press: None,
             date_picker_bounds: Vec::new(),
+            date_picker_bound_months: HashMap::new(),
             accordion_bounds: Vec::new(),
             pagination_bounds: Vec::new(),
             select_bounds: Vec::new(),
