@@ -354,12 +354,18 @@ impl<T: Clone + PartialEq> UndoHistory<T> {
     }
 }
 
+#[derive(Debug, Clone)]
+enum CrdtUndoAction {
+    Delete(crate::crdt_text::OpId),
+    Undelete(crate::crdt_text::OpId),
+}
+
 /// Collaborative text history wrapper pairing [`UndoHistory`] with [`crate::crdt_text::CrdtText`].
 #[derive(Debug, Clone)]
 pub struct CrdtUndoDocument {
     crdt: crate::crdt_text::CrdtText,
     history: UndoHistory<String>,
-    undo_ops: VecDeque<crate::crdt_text::TextOp>,
+    undo_ops: VecDeque<Vec<CrdtUndoAction>>,
 }
 
 impl CrdtUndoDocument {
@@ -374,20 +380,36 @@ impl CrdtUndoDocument {
     }
 
     pub fn insert_char(&mut self, index: usize, ch: char) -> crate::crdt_text::TextOp {
+        let before = self.crdt.visible_ids();
         let op = self.crdt.insert_at(index, ch);
-        if self.history.record("insert", self.crdt.text()) {
-            self.undo_ops.push_back(op.clone());
-            self.sync_undo_ops_bound();
-        }
+        self.record_visible_change("insert", &before);
         op
     }
 
     pub fn apply_remote(&mut self, op: &crate::crdt_text::TextOp) {
+        let before = self.crdt.visible_ids();
         self.crdt.apply(op);
-        if self.history.record("remote", self.crdt.text()) {
-            self.undo_ops.push_back(op.clone());
-            self.sync_undo_ops_bound();
+        self.record_visible_change("remote", &before);
+    }
+
+    fn record_visible_change(&mut self, label: &str, before: &[crate::crdt_text::OpId]) {
+        if !self.history.record(label, self.crdt.text()) {
+            return;
         }
+        let after = self.crdt.visible_ids();
+        let mut actions = Vec::new();
+        for id in &after {
+            if !before.contains(id) {
+                actions.push(CrdtUndoAction::Delete(*id));
+            }
+        }
+        for id in before {
+            if !after.contains(id) {
+                actions.push(CrdtUndoAction::Undelete(*id));
+            }
+        }
+        self.undo_ops.push_back(actions);
+        self.sync_undo_ops_bound();
     }
 
     pub fn text(&self) -> String {
@@ -396,14 +418,16 @@ impl CrdtUndoDocument {
 
     pub fn undo(&mut self) -> Option<&str> {
         let _ = self.history.undo()?;
-        if let Some(op) = self.undo_ops.pop_back() {
-            match op {
-                crate::crdt_text::TextOp::Insert { id, .. } => {
-                    self.crdt
-                        .apply(&crate::crdt_text::TextOp::Delete { target: id });
-                }
-                crate::crdt_text::TextOp::Delete { target } => {
-                    self.crdt.undelete(target);
+        if let Some(actions) = self.undo_ops.pop_back() {
+            for action in actions.into_iter().rev() {
+                match action {
+                    CrdtUndoAction::Delete(target) => {
+                        self.crdt
+                            .apply(&crate::crdt_text::TextOp::Delete { target });
+                    }
+                    CrdtUndoAction::Undelete(target) => {
+                        self.crdt.undelete(target);
+                    }
                 }
             }
         }
@@ -616,6 +640,21 @@ mod tests {
         doc.insert_char(0, 'B');
         assert_eq!(doc.text(), "B");
         assert_eq!(doc.snapshot_text(), "B");
+    }
+
+    #[test]
+    fn crdt_undo_removes_characters_resolved_from_pending_inserts() {
+        let mut peer = crate::crdt_text::CrdtText::new(1);
+        let mut doc = crate::undo::CrdtUndoDocument::new(2, 16);
+        let parent = peer.insert_at(0, 'A');
+        let child = peer.insert_at(1, 'B');
+        doc.apply_remote(&child);
+        doc.apply_remote(&parent);
+        assert_eq!(doc.text(), "AB");
+        assert_eq!(doc.snapshot_text(), "AB");
+        assert_eq!(doc.undo(), Some("remote"));
+        assert_eq!(doc.text(), "", "undo must also remove resolved pending child");
+        assert_eq!(doc.snapshot_text(), doc.text());
     }
 
     #[test]

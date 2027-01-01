@@ -170,15 +170,22 @@ mod tests {
             for start in 0..=map.len() {
                 for end in start..=map.len() {
                     let bounds = selection_boundaries_in(start, end, &runs, dir);
-                    let carets = (
-                        map.logical_to_visual(start).unwrap(),
-                        map.logical_to_visual(end).unwrap(),
-                    );
-                    assert_eq!(
-                        bounds.visual_carets,
-                        (carets.0.min(carets.1), carets.0.max(carets.1)),
-                        "start {start} end {end} dir {dir:?}"
-                    );
+                    if start == end {
+                        let caret = map.logical_to_visual(start).unwrap();
+                        assert_eq!(bounds.visual_carets, (caret, caret));
+                    } else {
+                        let mapped: Vec<usize> = (start..end)
+                            .filter_map(|cell| map.logical_to_visual(cell))
+                            .collect();
+                        let expected = (
+                            *mapped.iter().min().unwrap(),
+                            *mapped.iter().max().unwrap() + 1,
+                        );
+                        assert_eq!(
+                            bounds.visual_carets, expected,
+                            "start {start} end {end} dir {dir:?}"
+                        );
+                    }
                     // Visual spans are sorted, non-overlapping and in range.
                     let mut previous_end = 0;
                     for &(s, e) in &bounds.visual_spans {
