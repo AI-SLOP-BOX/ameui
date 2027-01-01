@@ -177,7 +177,7 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             ..
         } => {
             if value.is_finite() && min.is_finite() && max.is_finite() {
-                let (lo, hi) = (min.min(max), min.max(max));
+                let (lo, hi) = ((*min).min(*max), (*min).max(*max));
                 node.set_numeric_value(value.clamp(lo, hi));
                 node.set_min_numeric_value(lo);
                 node.set_max_numeric_value(hi);
