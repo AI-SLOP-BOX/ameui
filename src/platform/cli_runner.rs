@@ -252,7 +252,14 @@ impl CliCommand {
                 program: self.program.clone(),
                 timeout: self.timeout.unwrap_or_default(),
             }),
-            Err(error) => Err(self.spawn_error(error)),
+            Err(error) => {
+                terminate_process_tree(&mut child);
+                let _ = child.wait();
+                Err(CliError::Launch {
+                    program: self.program.clone(),
+                    message: error.to_string(),
+                })
+            }
         }
     }
 
