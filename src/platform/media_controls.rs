@@ -644,6 +644,9 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
 }
 
 #[cfg(any(target_os = "android", test))]
+const PLAYBACK_POSITION_UNKNOWN: i64 = -1;
+
+#[cfg(any(target_os = "android", test))]
 fn android_playback_state_args(
     state: MediaPlaybackState,
     position_ms: Option<u64>,
@@ -655,7 +658,9 @@ fn android_playback_state_args(
         MediaPlaybackState::Paused => 2,
         MediaPlaybackState::Stopped => 1,
     };
-    let position = position_ms.map(|v| v as i64).unwrap_or(-1).max(0);
+    let position = position_ms.map_or(PLAYBACK_POSITION_UNKNOWN, |v| {
+        i64::try_from(v).unwrap_or(i64::MAX)
+    });
     let playback_speed = if state.is_playing() { 1.0 } else { 0.0 };
     (jni_state, position, playback_speed)
 }
@@ -688,11 +693,15 @@ mod tests {
         );
         assert_eq!(
             android_playback_state_args(MediaPlaybackState::Paused, None),
-            (2, 0, 0.0)
+            (2, PLAYBACK_POSITION_UNKNOWN, 0.0)
         );
         assert_eq!(
             android_playback_state_args(MediaPlaybackState::Stopped, Some(0)),
             (1, 0, 0.0)
+        );
+        assert_eq!(
+            android_playback_state_args(MediaPlaybackState::Playing, Some(u64::MAX)),
+            (3, i64::MAX, 1.0)
         );
     }
     #[test]
