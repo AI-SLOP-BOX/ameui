@@ -172,7 +172,10 @@ pub fn unmap_value(t: f64, min: f64, max: f64, scale: AxisScale) -> f64 {
 /// Rounds a raw step up to the nearest 1/2/5 x 10^n grid value.
 ///
 /// Returns `0.0` for non-finite / non-positive input so callers can bail out
-/// before generating ticks. Pinned values: `nice_step(1.0) == 1.0`,
+/// before generating ticks. When the snapped grid value is not representable
+/// in `f64` (overflow near `f64::MAX` or underflow near the smallest
+/// subnormal), the raw step is returned unchanged so the result is always
+/// finite and positive. Pinned values: `nice_step(1.0) == 1.0`,
 /// `nice_step(3.0) == 5.0`, `nice_step(25.0) == 50.0`,
 /// `nice_step(0.15) == 0.2`.
 pub fn nice_step(raw: f64) -> f64 {
@@ -180,17 +183,26 @@ pub fn nice_step(raw: f64) -> f64 {
         return 0.0;
     }
     let magnitude = 10.0_f64.powf(raw.log10().floor());
-    let scaled = raw / magnitude;
-    let factor = if scaled <= 1.0 {
+    let factor = if magnitude <= 0.0 {
         1.0
-    } else if scaled <= 2.0 {
-        2.0
-    } else if scaled <= 5.0 {
-        5.0
     } else {
-        10.0
+        let scaled = raw / magnitude;
+        if scaled <= 1.0 {
+            1.0
+        } else if scaled <= 2.0 {
+            2.0
+        } else if scaled <= 5.0 {
+            5.0
+        } else {
+            10.0
+        }
     };
-    magnitude * factor
+    let step = magnitude * factor;
+    if step.is_finite() && step > 0.0 {
+        step
+    } else {
+        raw
+    }
 }
 
 /// Generates "nice" tick values covering `[min, max]` with roughly `count`
@@ -212,12 +224,41 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
         return vec![min];
     }
 
-    let raw_step = (max - min) / (count - 1) as f64;
-    let step = nice_step(raw_step);
+    let divisions = (count - 1) as f64;
+    let mut raw_step = (max - min) / divisions;
+    if !raw_step.is_finite() {
+        // `max - min` overflowed: halve the endpoints before subtracting.
+        let half_span = max * 0.5 - min * 0.5;
+        raw_step = half_span * 2.0 / divisions;
+    }
+    let mut step = if raw_step.is_finite() && raw_step > 0.0 {
+        nice_step(raw_step)
+    } else {
+        f64::MAX
+    };
     if step.is_nan() || step <= 0.0 {
         return Vec::new();
     }
 
+    // A nice step can exceed the range so that no grid multiple lands inside
+    // it (`1.1..1.9` with `count == 2`). Fall back to smaller grid steps until
+    // the range yields ticks.
+    let mut ticks = Vec::new();
+    for _ in 0..64 {
+        ticks = ticks_at_step(min, max, step);
+        if !ticks.is_empty() {
+            break;
+        }
+        let next = previous_nice_step(step);
+        if !next.is_finite() || next <= 0.0 || next >= step {
+            break;
+        }
+        step = next;
+    }
+    ticks
+}
+
+fn ticks_at_step(min: f64, max: f64, step: f64) -> Vec<f64> {
     // Subtract/add a tiny epsilon before ceil/floor so a value that lands
     // exactly on the grid is not dropped by representation error (e.g. 0.8 /
     // 0.2 evaluating to 3.9999999999999996).
@@ -226,7 +267,10 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     let mut ticks = Vec::new();
     while index <= last && ticks.len() < MAX_TICKS {
         let value = index * step;
-        if value.is_finite() {
+        if value.is_finite()
+            && value >= min - 1.0e-12 * value.abs().max(min.abs())
+            && value <= max + 1.0e-12 * value.abs().max(max.abs())
+        {
             // Collapse -0.0 to 0.0 for stable comparisons.
             let norm = if value == 0.0 { 0.0 } else { value };
             if ticks.last().is_none_or(|prev| norm > *prev) {
@@ -242,6 +286,23 @@ pub fn nice_ticks(min: f64, max: f64, count: usize) -> Vec<f64> {
     ticks
 }
 
+/// Next lower 1/2/5 x 10^n grid value below `step`.
+fn previous_nice_step(step: f64) -> f64 {
+    let magnitude = 10.0_f64.powf(step.log10().floor());
+    if !magnitude.is_finite() || magnitude <= 0.0 {
+        return 0.0;
+    }
+    let scaled = step / magnitude;
+    let next = if scaled > 4.5 {
+        2.0 * magnitude
+    } else if scaled > 1.5 {
+        magnitude
+    } else {
+        0.5 * magnitude
+    };
+    if next.is_finite() { next } else { 0.0 }
+}
+
 /// Decade-based ticks for a log axis: for every decade overlapping `[min, max]`
 /// emit the 1/2/5 multiples that fall inside the range. Falls back to linear
 /// nice ticks when the log domain is invalid (`min <= 0` or `max <= min`).
@@ -255,10 +316,9 @@ fn log_ticks(min: f64, max: f64) -> Vec<f64> {
     for decade in first_decade..=last_decade {
         for multiple in [1.0_f64, 2.0, 5.0] {
             let value = multiple * 10.0_f64.powi(decade);
-            if value >= min - TICK_EPS * min
-                && value <= max + TICK_EPS * max
-                && ticks.len() < MAX_TICKS
-            {
+            let above_min = value >= min || min - value <= TICK_EPS * min;
+            let below_max = value <= max || value - max <= TICK_EPS * max;
+            if above_min && below_max && value.is_finite() && ticks.len() < MAX_TICKS {
                 ticks.push(value);
             }
         }
@@ -335,8 +395,16 @@ impl Bounds {
         } else {
             0.0
         };
+        if fraction == 0.0 {
+            return self;
+        }
         let pad = self.span() * fraction;
-        Self::new(self.min - pad, self.max + pad)
+        let min = self.min - pad;
+        let max = self.max + pad;
+        Self::new(
+            if min.is_finite() { min } else { f64::MIN },
+            if max.is_finite() { max } else { f64::MAX },
+        )
     }
 }
 
@@ -596,5 +664,75 @@ mod large_offset_tick_tests {
         let ticks = nice_ticks(1e16, 1e16 + 4.0, 20);
         assert!(!ticks.is_empty());
         assert!(ticks.windows(2).all(|w| w[0] < w[1]));
+    }
+}
+
+#[cfg(test)]
+mod tick_regression_tests {
+    use super::*;
+
+    fn assert_in_range_ascending(ticks: &[f64], min: f64, max: f64) {
+        for pair in ticks.windows(2) {
+            assert!(pair[1] > pair[0], "ticks must ascend: {ticks:?}");
+        }
+        for &tick in ticks {
+            assert!(tick.is_finite(), "tick must be finite: {tick}");
+            assert!(
+                tick >= min && tick <= max,
+                "tick {tick} outside [{min}, {max}] in {ticks:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn valid_small_ranges_still_produce_ticks() {
+        assert_eq!(nice_ticks(1.1, 1.9, 2), vec![1.5]);
+        let ranged = nice_ticks(0.5, 3.0, 2);
+        assert!(!ranged.is_empty());
+        assert_in_range_ascending(&ranged, 0.5, 3.0);
+        let linear = AxisScale::linear().tick_values(1.1, 1.9, 2);
+        assert!(!linear.is_empty());
+        assert_in_range_ascending(&linear, 1.1, 1.9);
+    }
+
+    #[test]
+    fn ticks_never_fall_outside_a_negative_range() {
+        let ticks = nice_ticks(-1e10, -0.1, 5);
+        assert!(!ticks.is_empty());
+        assert!(ticks.iter().all(|tick| *tick < 0.0), "{ticks:?}");
+        assert_in_range_ascending(&ticks, -1e10, -0.1);
+        let linear = AxisScale::linear().tick_values(-1e10, -0.1, 5);
+        assert_in_range_ascending(&linear, -1e10, -0.1);
+    }
+
+    #[test]
+    fn log_ticks_stay_finite_near_f64_max() {
+        let ticks = AxisScale::log().tick_values(1e300, f64::MAX, 5);
+        assert!(!ticks.is_empty());
+        assert_in_range_ascending(&ticks, 1e300, f64::MAX);
+    }
+
+    #[test]
+    fn extreme_finite_steps_are_representable() {
+        assert_eq!(nice_step(f64::MAX), f64::MAX);
+        assert!(nice_step(5e-324) > 0.0);
+        let huge = nice_ticks(0.0, f64::MAX, 2);
+        assert!(!huge.is_empty());
+        assert_in_range_ascending(&huge, 0.0, f64::MAX);
+        let symmetric = nice_ticks(-f64::MAX, f64::MAX, 5);
+        assert!(!symmetric.is_empty());
+        assert_in_range_ascending(&symmetric, -f64::MAX, f64::MAX);
+    }
+
+    #[test]
+    fn padded_bounds_stay_finite() {
+        let wide = Bounds::new(-1e308, 1e308).padded(0.05);
+        assert!(wide.min.is_finite() && wide.max.is_finite());
+        let top = Bounds::new(0.0, f64::MAX).padded(0.05);
+        assert!(top.min.is_finite() && top.max.is_finite());
+        assert_eq!(
+            Bounds::new(-1e308, 1e308).padded(0.0),
+            Bounds::new(-1e308, 1e308)
+        );
     }
 }
