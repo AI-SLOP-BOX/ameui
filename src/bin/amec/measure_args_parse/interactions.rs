@@ -172,6 +172,40 @@ pub(super) fn try_parse_interaction(
                 .interactions
                 .push(MeasureInteraction::PointerMove { x, y });
         }
+        "--drag-modifiers" => {
+            let modifiers = parse_modifier_list(value)?;
+            let Some((base, _)) = last_drag_modifiers(parsed) else {
+                return Err(
+                    "--drag-modifiers must follow --drag, --drag-canvas, or --drag-widget".into(),
+                );
+            };
+            *base = modifiers;
+        }
+        "--drag-modifiers-at" => {
+            let (fraction_raw, mods_raw) = value
+                .split_once('=')
+                .ok_or("--drag-modifiers-at must be FRACTION=MODIFIERS (for example 0.5=shift)")?;
+            let fraction = fraction_raw
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| "drag modifier switch fraction must be a number 0.0..=1.0")?;
+            if !fraction.is_finite() || !(0.0..=1.0).contains(&fraction) {
+                return Err("drag modifier switch fraction must be between 0.0 and 1.0".into());
+            }
+            let modifiers = parse_modifier_list(mods_raw)?;
+            let Some((_, schedule)) = last_drag_modifiers(parsed) else {
+                return Err(
+                    "--drag-modifiers-at must follow --drag, --drag-canvas, or --drag-widget"
+                        .into(),
+                );
+            };
+            if let Some(existing) = schedule.iter_mut().find(|(at, _)| *at == fraction) {
+                existing.1 = modifiers;
+            } else {
+                schedule.push((fraction, modifiers));
+                schedule.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
+        }
         "--drag" => {
             let (coords_raw, steps) = match value.split_once('@') {
                 Some((coords, steps_raw)) => {
@@ -218,6 +252,8 @@ pub(super) fn try_parse_interaction(
                 end_x,
                 end_y,
                 steps,
+                modifiers: ame_ui::event::KeyModifiers::default(),
+                modifiers_at: Vec::new(),
             });
         }
         "--drag-canvas" | "--drag-widget" => {
@@ -265,6 +301,8 @@ pub(super) fn try_parse_interaction(
                     dx,
                     dy,
                     steps,
+                    modifiers: ame_ui::event::KeyModifiers::default(),
+                    modifiers_at: Vec::new(),
                 });
             } else {
                 parsed.interactions.push(MeasureInteraction::DragWidget {
@@ -272,6 +310,8 @@ pub(super) fn try_parse_interaction(
                     dx,
                     dy,
                     steps,
+                    modifiers: ame_ui::event::KeyModifiers::default(),
+                    modifiers_at: Vec::new(),
                 });
             }
         }
@@ -318,20 +358,28 @@ pub(super) fn try_parse_interaction(
                 alt: false,
             });
         }
-        "--shift" => {
-            if let Some(MeasureInteraction::Scrub { shift, .. }) = parsed.interactions.last_mut() {
-                *shift = true;
-            } else {
-                return Err("--shift must follow --scrub ACTION_OR_LABEL=DX".into());
+        "--shift" => match parsed.interactions.last_mut() {
+            Some(MeasureInteraction::Scrub { shift, .. }) => *shift = true,
+            Some(MeasureInteraction::Drag { modifiers, .. })
+            | Some(MeasureInteraction::DragCanvas { modifiers, .. })
+            | Some(MeasureInteraction::DragWidget { modifiers, .. }) => modifiers.shift = true,
+            _ => {
+                return Err(
+                    "--shift must follow --scrub, --drag, --drag-canvas, or --drag-widget".into(),
+                );
             }
-        }
-        "--alt" => {
-            if let Some(MeasureInteraction::Scrub { alt, .. }) = parsed.interactions.last_mut() {
-                *alt = true;
-            } else {
-                return Err("--alt must follow --scrub ACTION_OR_LABEL=DX".into());
+        },
+        "--alt" => match parsed.interactions.last_mut() {
+            Some(MeasureInteraction::Scrub { alt, .. }) => *alt = true,
+            Some(MeasureInteraction::Drag { modifiers, .. })
+            | Some(MeasureInteraction::DragCanvas { modifiers, .. })
+            | Some(MeasureInteraction::DragWidget { modifiers, .. }) => modifiers.alt = true,
+            _ => {
+                return Err(
+                    "--alt must follow --scrub, --drag, --drag-canvas, or --drag-widget".into(),
+                );
             }
-        }
+        },
         "--scroll" => {
             let values = value
                 .split(',')
@@ -349,4 +397,30 @@ pub(super) fn try_parse_interaction(
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+fn last_drag_modifiers(
+    parsed: &mut ParsedArgs,
+) -> Option<(
+    &mut ame_ui::event::KeyModifiers,
+    &mut Vec<(f64, ame_ui::event::KeyModifiers)>,
+)> {
+    match parsed.interactions.last_mut()? {
+        MeasureInteraction::Drag {
+            modifiers,
+            modifiers_at,
+            ..
+        }
+        | MeasureInteraction::DragCanvas {
+            modifiers,
+            modifiers_at,
+            ..
+        }
+        | MeasureInteraction::DragWidget {
+            modifiers,
+            modifiers_at,
+            ..
+        } => Some((modifiers, modifiers_at)),
+        _ => None,
+    }
 }

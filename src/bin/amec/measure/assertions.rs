@@ -452,6 +452,70 @@ pub(crate) fn size_range_assertions(
     (assertions, all_match)
 }
 
+pub(crate) fn region_diff_assertions(
+    before: &image::RgbaImage,
+    after: &image::RgbaImage,
+    scale: f32,
+    requests: &[RegionDiffRequest],
+    pixel_threshold: u8,
+) -> Result<(Vec<serde_json::Value>, bool), String> {
+    if before.dimensions() != after.dimensions() {
+        return Err(format!(
+            "region diff snapshot sizes differ: {:?} vs {:?}",
+            before.dimensions(),
+            after.dimensions()
+        ));
+    }
+    let mut results = Vec::with_capacity(requests.len());
+    let mut all_passed = true;
+    let img_w = after.width();
+    let img_h = after.height();
+    for request in requests {
+        let [lx, ly, lw, lh] = request.rect;
+        let px0 = ((lx * scale).round().max(0.0) as u32).min(img_w);
+        let py0 = ((ly * scale).round().max(0.0) as u32).min(img_h);
+        let px1 = (((lx + lw) * scale).round().max(0.0) as u32)
+            .min(img_w)
+            .max(px0);
+        let py1 = (((ly + lh) * scale).round().max(0.0) as u32)
+            .min(img_h)
+            .max(py0);
+        let pw = px1 - px0;
+        let ph = py1 - py0;
+        let total_pixels = u64::from(pw) * u64::from(ph);
+        let mut changed_pixels = 0u64;
+        for py in py0..py1 {
+            for px in px0..px1 {
+                let a = before.get_pixel(px, py).0;
+                let b = after.get_pixel(px, py).0;
+                let delta = (0..4).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0);
+                if delta > pixel_threshold {
+                    changed_pixels += 1;
+                }
+            }
+        }
+        let changed_ratio = if total_pixels == 0 {
+            0.0
+        } else {
+            changed_pixels as f64 / total_pixels as f64
+        };
+        let passed = total_pixels > 0 && changed_ratio >= request.min_ratio;
+        all_passed &= passed;
+        results.push(serde_json::json!({
+            "rect": request.rect,
+            "physical_rect": [px0, py0, pw, ph],
+            "scale_factor": scale,
+            "pixel_threshold": pixel_threshold,
+            "min_ratio": request.min_ratio,
+            "changed_pixels": changed_pixels,
+            "total_pixels": total_pixels,
+            "changed_ratio": changed_ratio,
+            "passed": passed,
+        }));
+    }
+    Ok((results, all_passed))
+}
+
 pub(crate) fn region_color_assertions(
     image: &image::RgbaImage,
     scale: f32,
@@ -510,8 +574,32 @@ pub(crate) fn region_color_assertions(
 
 #[cfg(test)]
 mod tests {
-    use super::super::RegionColorRequest;
-    use super::region_color_assertions;
+    use super::super::{RegionColorRequest, RegionDiffRequest};
+    use super::{region_color_assertions, region_diff_assertions};
+
+    #[test]
+    fn region_diff_assertions_measure_local_change_only() {
+        let before = image::RgbaImage::from_pixel(100, 100, image::Rgba([0, 0, 0, 255]));
+        let mut after = before.clone();
+        for y in 10..30 {
+            for x in 10..30 {
+                after.put_pixel(x, y, image::Rgba([255, 255, 255, 255]));
+            }
+        }
+        let requests = [RegionDiffRequest {
+            rect: [10.0, 10.0, 20.0, 20.0],
+            min_ratio: 0.9,
+        }];
+        let (results, passed) = region_diff_assertions(&before, &after, 1.0, &requests, 2).unwrap();
+        assert!(passed);
+        assert_eq!(results[0]["changed_ratio"], 1.0);
+        let outside = [RegionDiffRequest {
+            rect: [60.0, 60.0, 10.0, 10.0],
+            min_ratio: 0.01,
+        }];
+        let (_, passed) = region_diff_assertions(&before, &after, 1.0, &outside, 2).unwrap();
+        assert!(!passed);
+    }
 
     #[test]
     fn region_color_assertions_respect_dpi_and_isolation() {

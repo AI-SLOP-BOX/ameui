@@ -50,18 +50,35 @@ enum ProbeRequest {
         x2: f64,
         y2: f64,
         steps: Option<usize>,
+        modifiers: Option<Vec<String>>,
+        modifiers_at: Option<serde_json::Value>,
     },
     DragCanvas {
         canvas_id: String,
         dx: f64,
         dy: f64,
         steps: Option<usize>,
+        modifiers: Option<Vec<String>>,
+        modifiers_at: Option<serde_json::Value>,
     },
     DragWidget {
         label: String,
         dx: f64,
         dy: f64,
         steps: Option<usize>,
+        modifiers: Option<Vec<String>>,
+        modifiers_at: Option<serde_json::Value>,
+    },
+    CanvasPointer {
+        canvas_id: String,
+        phase: String,
+        x: f64,
+        y: f64,
+        button: Option<String>,
+        click_count: Option<u32>,
+        modifiers: Option<Vec<String>>,
+        pressure: Option<f32>,
+        coalesced_samples: Option<Vec<Vec<f64>>>,
     },
     Scroll {
         x: f64,
@@ -108,6 +125,126 @@ impl ProbeResponse {
             data: None,
         }
     }
+}
+
+pub fn parse_modifiers_json(
+    names: Option<&Vec<String>>,
+) -> Result<crate::event::KeyModifiers, String> {
+    let mut modifiers = crate::event::KeyModifiers::default();
+    for raw in names.into_iter().flatten() {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" => {}
+            "shift" => modifiers.shift = true,
+            "alt" | "option" => modifiers.alt = true,
+            "ctrl" | "control" => modifiers.control = true,
+            "meta" | "super" | "cmd" | "command" => modifiers.super_key = true,
+            other => return Err(format!("unknown modifier `{other}`")),
+        }
+    }
+    Ok(modifiers)
+}
+
+/// Accepts either `{ "0.5": ["shift"] }` or
+/// `[{"at": 0.5, "modifiers": ["shift"]}]` and returns a sorted schedule.
+pub fn parse_modifier_schedule_json(
+    value: Option<&serde_json::Value>,
+) -> Result<Vec<(f64, crate::event::KeyModifiers)>, String> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let mut schedule = Vec::new();
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, raw) in map {
+                let at = key
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|_| format!("invalid modifiers_at fraction `{key}`"))?;
+                let names: Vec<String> = serde_json::from_value(raw.clone()).map_err(|_| {
+                    "modifiers_at values must be arrays of modifier names".to_owned()
+                })?;
+                schedule.push((at, parse_modifiers_json(Some(&names))?));
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                let at = item
+                    .get("at")
+                    .and_then(serde_json::Value::as_f64)
+                    .ok_or("modifiers_at entries require a numeric `at`")?;
+                let names: Vec<String> = serde_json::from_value(
+                    item.get("modifiers")
+                        .cloned()
+                        .unwrap_or_else(|| serde_json::json!([])),
+                )
+                .map_err(|_| "modifiers_at `modifiers` must be an array of names".to_owned())?;
+                schedule.push((at, parse_modifiers_json(Some(&names))?));
+            }
+        }
+        _ => return Err("modifiers_at must be an object or array".into()),
+    }
+    for (at, _) in &schedule {
+        if !at.is_finite() || !(0.0..=1.0).contains(at) {
+            return Err("modifiers_at fraction must be between 0.0 and 1.0".into());
+        }
+    }
+    schedule.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(schedule)
+}
+
+pub fn parse_pointer_phase_name(phase: &str) -> Result<crate::app::CanvasPointerPhase, String> {
+    use crate::app::CanvasPointerPhase as Phase;
+    match phase.trim().to_ascii_lowercase().as_str() {
+        "down" | "press" => Ok(Phase::Down),
+        "move" | "moved" => Ok(Phase::Moved),
+        "up" | "release" => Ok(Phase::Up),
+        "enter" => Ok(Phase::Enter),
+        "leave" | "left" => Ok(Phase::Leave),
+        "cancel" | "cancelled" | "canceled" => Ok(Phase::Cancelled),
+        other => Err(format!(
+            "unknown canvas_pointer phase `{other}` (expected down, move, up, enter, leave, or cancel)"
+        )),
+    }
+}
+
+pub fn parse_pointer_button_name(
+    button: Option<&str>,
+) -> Result<Option<crate::event::PointerButton>, String> {
+    use crate::event::PointerButton;
+    match button.map(str::trim) {
+        None | Some("") | Some("none") => Ok(None),
+        Some(raw) => match raw.to_ascii_lowercase().as_str() {
+            "primary" | "left" => Ok(Some(PointerButton::Primary)),
+            "secondary" | "right" => Ok(Some(PointerButton::Secondary)),
+            "middle" => Ok(Some(PointerButton::Middle)),
+            other => Err(format!("unknown pointer button `{other}`")),
+        },
+    }
+}
+
+pub fn parse_coalesced_samples(
+    samples: Option<&Vec<Vec<f64>>>,
+) -> Result<Vec<crate::app::CanvasPointerSample>, String> {
+    let mut parsed = Vec::new();
+    for sample in samples.into_iter().flatten() {
+        let (x, y, pressure) = match sample.as_slice() {
+            [x, y] => (*x, *y, None),
+            [x, y, pressure] => (*x, *y, Some(*pressure as f32)),
+            _ => {
+                return Err("coalesced_samples entries must be [x, y] or [x, y, pressure]".into());
+            }
+        };
+        if !x.is_finite() || !y.is_finite() || pressure.is_some_and(|p| !p.is_finite()) {
+            return Err("coalesced_samples values must be finite".into());
+        }
+        parsed.push(crate::app::CanvasPointerSample {
+            x,
+            y,
+            pressure,
+            tilt: None,
+        });
+    }
+    Ok(parsed)
 }
 
 fn find_canvas_at<A: App>(
@@ -321,9 +458,21 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             x2,
             y2,
             steps,
+            modifiers,
+            modifiers_at,
         } => {
             let steps = steps.unwrap_or(16).clamp(1, 500);
-            match harness.drag_pointer_timed(x1, y1, x2, y2, steps, false) {
+            let modifiers = match parse_modifiers_json(modifiers.as_ref()) {
+                Ok(m) => m,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let schedule = match parse_modifier_schedule_json(modifiers_at.as_ref()) {
+                Ok(s) => s,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            match harness.drag_pointer_timed_with_modifier_schedule(
+                x1, y1, x2, y2, steps, false, modifiers, &schedule,
+            ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([x1, y1], [x2, y2], &trace)),
                 Err(err) => ProbeResponse::err(err.to_string()),
             }
@@ -333,9 +482,19 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             dx,
             dy,
             steps,
+            modifiers,
+            modifiers_at,
         } => {
             let bounds = match resolve_canvas_bounds_any(harness, &canvas_id) {
                 Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let modifiers = match parse_modifiers_json(modifiers.as_ref()) {
+                Ok(m) => m,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let schedule = match parse_modifier_schedule_json(modifiers_at.as_ref()) {
+                Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
             let cx = f64::from(bounds[0] + bounds[2] * 0.5);
@@ -343,7 +502,9 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             let ex = cx + dx;
             let ey = cy + dy;
             let steps = steps.unwrap_or(16).clamp(1, 500);
-            match harness.drag_pointer_timed(cx, cy, ex, ey, steps, false) {
+            match harness.drag_pointer_timed_with_modifier_schedule(
+                cx, cy, ex, ey, steps, false, modifiers, &schedule,
+            ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
                 Err(err) => ProbeResponse::err(err.to_string()),
             }
@@ -353,9 +514,19 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             dx,
             dy,
             steps,
+            modifiers,
+            modifiers_at,
         } => {
             let bounds = match resolve_widget_bounds_any(harness, &label) {
                 Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let modifiers = match parse_modifiers_json(modifiers.as_ref()) {
+                Ok(m) => m,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let schedule = match parse_modifier_schedule_json(modifiers_at.as_ref()) {
+                Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
             let cx = f64::from(bounds[0] + bounds[2] * 0.5);
@@ -363,8 +534,63 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             let ex = cx + dx;
             let ey = cy + dy;
             let steps = steps.unwrap_or(16).clamp(1, 500);
-            match harness.drag_pointer_timed(cx, cy, ex, ey, steps, false) {
+            match harness.drag_pointer_timed_with_modifier_schedule(
+                cx, cy, ex, ey, steps, false, modifiers, &schedule,
+            ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
+                Err(err) => ProbeResponse::err(err.to_string()),
+            }
+        }
+        ProbeRequest::CanvasPointer {
+            canvas_id,
+            phase,
+            x,
+            y,
+            button,
+            click_count,
+            modifiers,
+            pressure,
+            coalesced_samples,
+        } => {
+            let phase = match parse_pointer_phase_name(&phase) {
+                Ok(p) => p,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let modifiers = match parse_modifiers_json(modifiers.as_ref()) {
+                Ok(m) => m,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let button = match parse_pointer_button_name(button.as_deref()) {
+                Ok(b) => b,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let coalesced_samples = match parse_coalesced_samples(coalesced_samples.as_ref()) {
+                Ok(s) => s,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            if let Some(pressure) = pressure
+                && (!pressure.is_finite() || !(0.0..=1.0).contains(&pressure))
+            {
+                return ProbeResponse::err("pressure must be between 0.0 and 1.0");
+            }
+            if !x.is_finite() || !y.is_finite() {
+                return ProbeResponse::err("canvas_pointer coordinates must be finite");
+            }
+            let input = CanvasPointerInput {
+                phase,
+                x,
+                y,
+                button,
+                click_count: click_count.unwrap_or(1),
+                modifiers,
+                pressure,
+                coalesced_samples,
+            };
+            match harness.canvas_pointer_full(&canvas_id, input) {
+                Ok(consumed) => ProbeResponse::ok(serde_json::json!({
+                    "canvas_id": canvas_id,
+                    "consumed": consumed,
+                })),
                 Err(err) => ProbeResponse::err(err.to_string()),
             }
         }
@@ -496,10 +722,13 @@ fn drag_trace_json(from: [f64; 2], to: [f64; 2], trace: &DragStepTrace) -> serde
         "steps": trace.steps,
         "p50_ms": trace.p50_ms,
         "p95_ms": trace.p95_ms,
+        "pointer_to_paint_p95_ms": trace.p95_ms,
         "max_ms": trace.max_ms,
         "mean_ms": trace.mean_ms,
         "layout_jitter_count": trace.layout_jitter_count,
         "layout_overflow_steps": trace.layout_overflow_steps,
+        "per_step_delta_px": trace.per_step_delta_px,
+        "max_step_delta_px": trace.max_step_delta_px,
     })
 }
 
@@ -645,5 +874,144 @@ mod tests {
             "expected scroll state in texts: {state_texts:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn headless_probe_drives_canvas_pointer_phases_and_modifier_drag() {
+        struct PhaseProbeApp {
+            summary: String,
+        }
+        impl App for PhaseProbeApp {
+            fn view(&mut self) -> View {
+                View::VStack(vec![
+                    View::Text(self.summary.clone()),
+                    View::canvas("probe.canvas").frame(None, Some(120)),
+                ])
+                .padding(12)
+            }
+            fn on_canvas_pointer_event(
+                &mut self,
+                canvas_id: &str,
+                event: crate::app::CanvasPointerEvent,
+            ) -> bool {
+                if canvas_id != "probe.canvas" {
+                    return false;
+                }
+                let phase = match event.phase {
+                    crate::app::CanvasPointerPhase::Down => "Down",
+                    crate::app::CanvasPointerPhase::Moved => "Moved",
+                    crate::app::CanvasPointerPhase::Up => "Up",
+                    crate::app::CanvasPointerPhase::Enter => "Enter",
+                    crate::app::CanvasPointerPhase::Leave => "Leave",
+                    crate::app::CanvasPointerPhase::Cancelled => "Cancelled",
+                };
+                let mut names = Vec::new();
+                if event.modifiers.shift {
+                    names.push("shift");
+                }
+                if event.modifiers.alt {
+                    names.push("alt");
+                }
+                if event.modifiers.control {
+                    names.push("ctrl");
+                }
+                if event.modifiers.super_key {
+                    names.push("meta");
+                }
+                let mods = if names.is_empty() {
+                    "-".to_owned()
+                } else {
+                    names.join("+")
+                };
+                self.summary = format!(
+                    "phase={} mods={} pressure={:.2} clicks={} coalesced={}",
+                    phase,
+                    mods,
+                    event.pressure.unwrap_or(-1.0),
+                    event.click_count,
+                    event.coalesced_samples.len()
+                );
+                true
+            }
+        }
+
+        let commands = [
+            serde_json::json!({"op": "init", "width": 640, "height": 360}),
+            serde_json::json!({
+                "op": "canvas_pointer",
+                "canvas_id": "probe.canvas",
+                "phase": "down",
+                "x": 20.0,
+                "y": 30.0,
+                "button": "primary",
+                "click_count": 2,
+                "modifiers": ["shift"],
+                "pressure": 0.5,
+                "coalesced_samples": [[18.0, 28.0, 0.4], [19.0, 29.0, 0.5]],
+            }),
+            serde_json::json!({"op": "state"}),
+            serde_json::json!({
+                "op": "canvas_pointer",
+                "canvas_id": "probe.canvas",
+                "phase": "move",
+                "x": 40.0,
+                "y": 30.0,
+                "modifiers": [],
+                "pressure": 0.75,
+            }),
+            serde_json::json!({"op": "state"}),
+            serde_json::json!({
+                "op": "drag_canvas",
+                "canvas_id": "probe.canvas",
+                "dx": 10.0,
+                "dy": 0.0,
+                "steps": 2,
+                "modifiers": ["alt"],
+                "modifiers_at": {"0.5": ["shift"]},
+            }),
+            serde_json::json!({"op": "quit"}),
+        ]
+        .iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+
+        let mut output = Vec::new();
+        serve_headless_probe_io(
+            PhaseProbeApp {
+                summary: String::new(),
+            },
+            std::io::Cursor::new(commands.into_bytes()),
+            &mut output,
+        )
+        .expect("probe io must succeed");
+        let lines: Vec<serde_json::Value> = String::from_utf8(output)
+            .expect("utf8")
+            .lines()
+            .map(|l| serde_json::from_str(l).expect("json"))
+            .collect();
+        assert_eq!(lines.len(), 7);
+        assert!(
+            lines.iter().all(|l| l["ok"] == true),
+            "responses: {lines:?}"
+        );
+        let down_texts = lines[2]["data"]["texts"].as_array().expect("texts");
+        assert!(
+            down_texts.iter().any(|t| t.as_str().is_some_and(
+                |s| s.contains("phase=Down mods=shift pressure=0.50 clicks=2 coalesced=2")
+            )),
+            "unexpected down state: {down_texts:?}"
+        );
+        let move_texts = lines[4]["data"]["texts"].as_array().expect("texts");
+        assert!(
+            move_texts.iter().any(|t| t.as_str().is_some_and(
+                |s| s.contains("phase=Moved mods=- pressure=0.75 clicks=1 coalesced=0")
+            )),
+            "unexpected move state: {move_texts:?}"
+        );
+        let drag = &lines[5]["data"];
+        assert_eq!(drag["per_step_delta_px"], serde_json::json!([5.0, 5.0]));
+        assert_eq!(drag["max_step_delta_px"], 5.0);
+        assert!(drag["pointer_to_paint_p95_ms"].is_number());
     }
 }

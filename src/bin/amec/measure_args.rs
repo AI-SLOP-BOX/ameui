@@ -173,6 +173,23 @@ fn validate_ranges(parsed: &ParsedArgs) -> Result<(), String> {
 }
 
 fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
+    if !parsed.region_diff_requests.is_empty() {
+        return Err(
+            "--assert-region-diff is only supported by the host app probe (`measure --app-bin`)"
+                .into(),
+        );
+    }
+    if parsed.no_jump_max_px.is_some() {
+        return Err(
+            "--assert-no-jump is only supported by the host app probe (`measure --app-bin`)".into(),
+        );
+    }
+    if parsed.snap_stable_frames.is_some() {
+        return Err(
+            "--assert-snap-stable is only supported by the host app probe (`measure --app-bin`)"
+                .into(),
+        );
+    }
     if parsed.diff_path.is_some() && parsed.baseline_path.is_none() {
         return Err("--diff requires --baseline".into());
     }
