@@ -133,7 +133,10 @@ pub(crate) fn dry_run_command(
     let Some(scenario) = scenario else {
         return Err("--dry-run requires --scenario SCENARIO.json".to_owned());
     };
-    let text = std::fs::read_to_string(scenario).map_err(|error| format!("{scenario}: {error}"))?;
+    let text = crate::io_guard::read_text_bounded(
+        std::path::Path::new(scenario),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )?;
     let parsed: Value = serde_json::from_str(&text)
         .map_err(|error| format!("{scenario}: invalid scenario JSON: {error}"))?;
     let steps: Vec<Value> = match &parsed {

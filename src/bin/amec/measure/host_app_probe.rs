@@ -16,16 +16,6 @@ fn kill_and_reap(child: &mut Child) {
     let _ = child.wait();
 }
 
-struct TempDirGuard(Option<PathBuf>);
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        if let Some(dir) = self.0.take() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
-
 fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
     let default_quality = super::QualityAuditOptions::default();
     let checks: [(&'static str, bool); 45] = [
@@ -302,20 +292,16 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     }))?;
 
     let needs_visual_diff = parsed.assert_visual_changed || parsed.min_changed_ratio.is_some();
-    let temp_dir = if needs_visual_diff {
-        let dir = std::env::temp_dir().join(format!(
-            "amec-host-probe-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).map_err(|err| format!("failed to create temp dir: {err}"))?;
-        Some(dir)
+    let temp_dir_guard = if needs_visual_diff {
+        Some(crate::io_guard::create_private_temp_dir(
+            "amec-host-probe-",
+        )?)
     } else {
         None
     };
-    let _temp_dir_guard = TempDirGuard(temp_dir.clone());
+    let temp_dir: Option<PathBuf> = temp_dir_guard
+        .as_ref()
+        .and_then(|guard| guard.path().map(Path::to_path_buf));
 
     let before_png_path = temp_dir.as_ref().map(|d| d.join("before.png"));
     if let Some(before_path) = &before_png_path {
@@ -445,12 +431,10 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     let mut visual_changed_ratio = None;
     let mut visual_changed_failed = false;
     if let (Some(before_path), Some(after_path)) = (&before_png_path, &final_snapshot_path) {
-        let before = image::open(before_path)
-            .map_err(|e| format!("failed to open initial snapshot: {e}"))?
-            .to_rgba8();
-        let after = image::open(after_path)
-            .map_err(|e| format!("failed to open final snapshot: {e}"))?
-            .to_rgba8();
+        let before = crate::io_guard::decode_rgba_bounded(before_path)
+            .map_err(|e| format!("failed to open initial snapshot: {e}"))?;
+        let after = crate::io_guard::decode_rgba_bounded(after_path)
+            .map_err(|e| format!("failed to open final snapshot: {e}"))?;
         let diff = ame_ui::testing::compare_snapshots(&before, &after, parsed.pixel_threshold)?;
         visual_changed_ratio = Some(diff.changed_ratio);
         if parsed.assert_visual_changed && diff.changed_ratio <= 0.0 {

@@ -170,7 +170,8 @@ fn create_private_dir(path: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new().create(path)
 }
 
-pub(crate) fn create_private_temp_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+/// Creates a private (0600/0700) uniquely-named temporary directory.
+pub fn create_private_temp_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
     let mut collision = None;
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let candidate = parent.join(format!("{prefix}{}", random_temp_token()?));
@@ -452,8 +453,8 @@ mod tests {
     #[test]
     fn write_file_atomic_does_not_expose_temp_with_destination_permissions() {
         use std::os::unix::fs::PermissionsExt;
-        use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
         use std::time::Duration;
 
         let dir = std::env::temp_dir().join(format!(
@@ -478,11 +479,7 @@ mod tests {
                 while !stop.load(Ordering::Relaxed) {
                     if let Ok(entries) = std::fs::read_dir(&dir) {
                         for entry in entries.flatten() {
-                            if !entry
-                                .file_name()
-                                .to_string_lossy()
-                                .starts_with(".ameui-")
-                            {
+                            if !entry.file_name().to_string_lossy().starts_with(".ameui-") {
                                 continue;
                             }
                             if let Ok(metadata) = entry.metadata()

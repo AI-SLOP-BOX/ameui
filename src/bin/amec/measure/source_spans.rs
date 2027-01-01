@@ -157,7 +157,10 @@ pub(crate) fn annotate_reports_with_source(
 }
 
 pub(crate) fn annotate_reports(source_path: &str, reports: &mut [serde_json::Value]) {
-    let Ok(source) = std::fs::read_to_string(source_path) else {
+    let Ok(source) = crate::io_guard::read_text_bounded(
+        std::path::Path::new(source_path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    ) else {
         return;
     };
     annotate_reports_with_source(source_path, &source, reports);

@@ -4,6 +4,7 @@
 //! iOS `UIDevice.batteryLevel`, Android `BatteryManager`, and Linux UPower /
 //! `/sys/class/power_supply`.
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 /// Snapshot of the host device's battery status.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BatteryStatus {
@@ -158,6 +159,7 @@ fn android_battery_status() -> Option<BatteryStatus> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return None;
     }
+    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
@@ -168,6 +170,7 @@ fn android_battery_status() -> Option<BatteryStatus> {
     vm.attach_current_thread(
         |env: &mut Env<'_>| -> Result<Option<BatteryStatus>, JniErr> {
             let result = (|| -> Result<Option<BatteryStatus>, JniErr> {
+                // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                 let service = env.new_string("batterymanager")?;
                 let manager = env

@@ -45,7 +45,7 @@ fn image_data_uri(path: &Path) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > MAX_REPORT_IMAGE_BYTES {
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = crate::io_guard::read_bytes_bounded(path, MAX_REPORT_IMAGE_BYTES as usize).ok()?;
     let mime = match path
         .extension()
         .and_then(|e| e.to_str())
