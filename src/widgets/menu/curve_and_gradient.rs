@@ -237,11 +237,11 @@ impl WidgetRenderer {
         if !x.is_finite() {
             return None;
         }
-        let (identity, stop_index) = self.active_gradient_drag.as_ref()?;
+        let (identity, stop_index) = self.active_gradient_drag.clone()?;
         let bounds = self
             .gradient_picker_bounds
             .iter()
-            .find(|bounds| &bounds.identity == identity)
+            .find(|bounds| bounds.identity == identity)
             .cloned()?;
         let track_center_world = bounds.paint_transform
             * vello::kurbo::Point::new(
@@ -256,7 +256,8 @@ impl WidgetRenderer {
         let track_x = f64::from(bounds.x + 12.0);
         let track_w = f64::from((bounds.width - 24.0).max(1.0));
         let position = (((lx - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
-        let dragged = *stop_index;
+        let dragged = stop_index;
+        let selected_before = self.gradient_selected_stop.get(&identity).copied();
         let mut indexed: Vec<(usize, crate::view::GradientStop)> =
             bounds.stops.iter().cloned().enumerate().collect();
         let (_, stop) = indexed.get_mut(dragged)?;
@@ -268,15 +269,25 @@ impl WidgetRenderer {
             .iter()
             .position(|(orig, _)| *orig == dragged)
             .unwrap_or(dragged);
+        let selected_after = selected_before.map(|selected| {
+            indexed
+                .iter()
+                .position(|(orig, _)| *orig == selected)
+                .unwrap_or(selected)
+        });
         let stops: Vec<crate::view::GradientStop> =
             indexed.into_iter().map(|(_, stop)| stop).collect();
         if let Some(target) = self
             .gradient_picker_bounds
             .iter_mut()
-            .find(|bounds| &bounds.identity == identity)
+            .find(|bounds| bounds.identity == identity)
         {
             target.stops = stops.clone();
             self.active_gradient_drag = Some((identity.clone(), new_index));
+        }
+        if let Some(selected) = selected_after {
+            self.gradient_selected_stop
+                .insert(identity.clone(), selected);
         }
         self.invalidate_paint_cache();
         let css = crate::view::format_gradient_css(bounds.angle, &stops);
@@ -315,8 +326,25 @@ impl WidgetRenderer {
             let rgba = color.to_rgba8();
             crate::view::rgb_to_hex([rgba.r, rgba.g, rgba.b])
         };
-        stops.push(crate::view::GradientStop::new(position, color));
-        stops.sort_by(|a, b| a.position.total_cmp(&b.position));
+        let selected_before = self
+            .gradient_selected_stop
+            .get(&target.identity)
+            .copied()
+            .filter(|selected| *selected < stops.len());
+        let mut indexed: Vec<(usize, crate::view::GradientStop)> =
+            stops.iter().cloned().enumerate().collect();
+        indexed.push((stops.len(), crate::view::GradientStop::new(position, color)));
+        indexed.sort_by(|(_, a), (_, b)| a.position.total_cmp(&b.position));
+        if let Some(selected) = selected_before {
+            let moved = indexed
+                .iter()
+                .position(|(original, _)| *original == selected)
+                .unwrap_or(selected);
+            self.gradient_selected_stop
+                .insert(target.identity.clone(), moved);
+        }
+        let stops: Vec<crate::view::GradientStop> =
+            indexed.into_iter().map(|(_, stop)| stop).collect();
         if let Some(bounds) = self
             .gradient_picker_bounds
             .iter_mut()
