@@ -12,6 +12,7 @@ use crate::platform::{
     PreferencesBackend, PreferencesError, PreferencesValue, validate_preferences_key,
     validate_preferences_value,
 };
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Presence flags for browser APIs probed at host startup.
@@ -332,8 +333,9 @@ impl WebHistoryState {
 
     /// Pushes a new route, returning false when it is already current.
     pub fn push(&mut self, path: &str) -> bool {
-        let path = if path.is_empty() { "/" } else { path };
+        let path = path.split_once('#').map_or(path, |(p, _)| p);
         let path = path.split_once('?').map_or(path, |(p, _)| p);
+        let path = if path.is_empty() { "/" } else { path };
         if self.path == path && self.hash.is_empty() {
             return false;
         }
@@ -379,7 +381,7 @@ impl WebNotificationPermission {
 }
 
 /// An ARIA node mirrored from the canvas accessibility tree.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AriaNode {
     pub id: String,
     pub role: String,
@@ -478,6 +480,13 @@ impl AriaMirror {
         }
         out.push_str("</div>");
         out
+    }
+
+    /// Serializes the mirrored nodes for the wasm host, which builds DOM
+    /// nodes with `createElement`/`setAttribute` rather than parsing HTML.
+    #[must_use]
+    pub fn to_hidden_dom_json(&self) -> String {
+        serde_json::to_string(&self.nodes).unwrap_or_else(|_| "[]".into())
     }
 }
 
@@ -614,6 +623,24 @@ mod tests {
     }
 
     #[test]
+    fn history_state_push_normalizes_query_only_and_hash_routes() {
+        let mut state = WebHistoryState::default();
+        assert!(state.push("?q=1"));
+        assert_eq!(state.path, "/");
+        assert!(state.hash.is_empty());
+        assert_eq!(state.depth, 1);
+
+        let mut state = WebHistoryState::from_url("https://app.example.com/window");
+        assert!(!state.push("/window?q=1"));
+        assert!(!state.push("/window#frag"));
+        assert_eq!(state.path, "/window");
+
+        let mut state = WebHistoryState::default();
+        assert!(state.push("#tab=2"));
+        assert_eq!(state.path, "/");
+    }
+
+    #[test]
     fn notification_permission_chooses_fallback_channel() {
         assert_eq!(
             WebNotificationPermission::Unsupported.fallback_channel(),
@@ -678,5 +705,22 @@ mod tests {
         assert!(html.contains("aria-disabled=\"true\""));
         assert!(html.contains("left:10px;top:20px;width:80px;height:30px"));
         assert!(html.contains("aria-current=\"true\""));
+    }
+
+    #[test]
+    fn aria_mirror_json_roundtrips_nodes_for_safe_dom_building() {
+        let mut mirror = AriaMirror::new();
+        mirror.sync(vec![AriaNode {
+            id: "n1".into(),
+            role: "button".into(),
+            label: "<img src=x onerror=alert(1)>".into(),
+            value: Some("\"quoted\"".into()),
+            disabled: true,
+            focused: true,
+            bounds: (1, 2, 3, 4),
+        }]);
+        let json = mirror.to_hidden_dom_json();
+        let nodes: Vec<AriaNode> = serde_json::from_str(&json).expect("json parses");
+        assert_eq!(nodes, mirror.nodes());
     }
 }

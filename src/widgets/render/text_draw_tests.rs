@@ -15,7 +15,7 @@ fn headline_ink_width(text: &str, width: f32, font_size: f32, height: f32) -> (u
         target: None,
         letter_spacing: None,
         // This is the exact value text_leaf.rs supplies for 13px labels.
-        letter_spacing_milli: Some(crate::view::tracking_for_font_size(font_size)),
+        letter_spacing_milli: Some(i32::from(crate::view::tracking_for_font_size(font_size))),
         font_family: None,
         font_scale_per_mille: None,
         font_feature: None,

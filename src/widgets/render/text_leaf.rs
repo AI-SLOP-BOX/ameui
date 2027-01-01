@@ -372,8 +372,8 @@ impl WidgetRenderer {
                             // (~-0.05px), captions/eyebrows open slightly.
                             // This is the difference between "just recoloured"
                             // and a display face that reads as crafted.
-                            letter_spacing_milli: Some(crate::view::tracking_for_font_size(
-                                font_size,
+                            letter_spacing_milli: Some(i32::from(
+                                crate::view::tracking_for_font_size(font_size),
                             )),
                             font_family: None,
                             font_scale_per_mille: None,

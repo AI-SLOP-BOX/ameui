@@ -18,6 +18,11 @@ fn measurement_config_key(
     key
 }
 
+fn letter_spacing_milli_from_f32(letter_spacing: f32) -> Option<i32> {
+    (letter_spacing.is_finite() && letter_spacing != 0.0)
+        .then_some((letter_spacing * 1000.0).round() as i32)
+}
+
 impl WidgetRenderer {
     /// Measures the actual single-line painted width produced by `cosmic_text`
     /// with the same metrics and tracking as `draw_text`.
@@ -262,8 +267,7 @@ impl WidgetRenderer {
                 role: None,
                 target: None,
                 letter_spacing: None,
-                letter_spacing_milli: (letter_spacing != 0.0)
-                    .then_some((letter_spacing * 1000.0).round() as i16),
+                letter_spacing_milli: letter_spacing_milli_from_f32(letter_spacing),
                 font_family: None,
                 font_scale_per_mille: None,
                 font_feature: None,
@@ -314,7 +318,7 @@ impl WidgetRenderer {
                     }
                     if let Some(milli) = span.letter_spacing_milli {
                         builder.push(
-                            parley::style::StyleProperty::LetterSpacing(f32::from(milli) / 1000.0),
+                            parley::style::StyleProperty::LetterSpacing(milli as f32 / 1000.0),
                             range,
                         );
                     }
@@ -601,6 +605,17 @@ mod measurement_cache_regression_tests {
 #[cfg(test)]
 mod font_profile_tracking_tests {
     use super::*;
+
+    #[test]
+    fn letter_spacing_milli_widens_past_i16_and_drops_non_finite_values() {
+        assert_eq!(letter_spacing_milli_from_f32(0.0), None);
+        assert_eq!(letter_spacing_milli_from_f32(-0.05), Some(-50));
+        assert_eq!(letter_spacing_milli_from_f32(40.0), Some(40_000));
+        assert_eq!(letter_spacing_milli_from_f32(-40.0), Some(-40_000));
+        assert_eq!(letter_spacing_milli_from_f32(f32::NAN), None);
+        assert_eq!(letter_spacing_milli_from_f32(f32::INFINITY), None);
+        assert_eq!(letter_spacing_milli_from_f32(f32::NEG_INFINITY), None);
+    }
 
     #[test]
     fn font_profile_measurement_applies_subpixel_tracking() {

@@ -158,7 +158,7 @@ impl WidgetRenderer {
             };
             let signature = text_spans::build_plain_text_cache_signature(
                 text,
-                Some(tracking_milli),
+                Some(i32::from(tracking_milli)),
                 self.font_family.as_deref(),
                 ellipsize,
             );
@@ -215,7 +215,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
-            letter_spacing_milli: Some(tracking_milli),
+            letter_spacing_milli: Some(i32::from(tracking_milli)),
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
