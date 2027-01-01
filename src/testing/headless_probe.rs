@@ -52,6 +52,8 @@ enum ProbeRequest {
         steps: Option<usize>,
         modifiers: Option<Vec<String>>,
         modifiers_at: Option<serde_json::Value>,
+        snapshot_at: Option<serde_json::Value>,
+        full_page: Option<bool>,
     },
     DragCanvas {
         canvas_id: String,
@@ -60,6 +62,8 @@ enum ProbeRequest {
         steps: Option<usize>,
         modifiers: Option<Vec<String>>,
         modifiers_at: Option<serde_json::Value>,
+        snapshot_at: Option<serde_json::Value>,
+        full_page: Option<bool>,
     },
     DragWidget {
         label: String,
@@ -68,6 +72,8 @@ enum ProbeRequest {
         steps: Option<usize>,
         modifiers: Option<Vec<String>>,
         modifiers_at: Option<serde_json::Value>,
+        snapshot_at: Option<serde_json::Value>,
+        full_page: Option<bool>,
     },
     CanvasPointer {
         canvas_id: String,
@@ -79,6 +85,13 @@ enum ProbeRequest {
         modifiers: Option<Vec<String>>,
         pressure: Option<f32>,
         coalesced_samples: Option<Vec<Vec<f64>>>,
+        pointer_id: Option<u64>,
+        tilt: Option<Vec<f64>>,
+        kind: Option<String>,
+        delta_x: Option<f64>,
+        delta_y: Option<f64>,
+        space_pressed: Option<bool>,
+        locked: Option<bool>,
     },
     Scroll {
         x: f64,
@@ -205,6 +218,87 @@ pub fn parse_pointer_phase_name(phase: &str) -> Result<crate::app::CanvasPointer
             "unknown canvas_pointer phase `{other}` (expected down, move, up, enter, leave, or cancel)"
         )),
     }
+}
+
+pub fn parse_pointer_kind_name(
+    kind: Option<&str>,
+) -> Result<Option<crate::app::CanvasPointerKind>, String> {
+    use crate::app::CanvasPointerKind as Kind;
+    match kind.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(raw) => match raw.to_ascii_lowercase().as_str() {
+            "mouse" => Ok(Some(Kind::Mouse)),
+            "touch" => Ok(Some(Kind::Touch)),
+            "stylus" | "pen" => Ok(Some(Kind::Stylus)),
+            other => Err(format!("unknown canvas pointer kind `{other}`")),
+        },
+    }
+}
+
+pub fn parse_pointer_tilt(raw: Option<&Vec<f64>>) -> Result<Option<[f32; 2]>, String> {
+    let Some(values) = raw else {
+        return Ok(None);
+    };
+    let [x, y] = values.as_slice() else {
+        return Err("canvas pointer tilt must be [x, y]".into());
+    };
+    if !x.is_finite() || !y.is_finite() || !(-1.0..=1.0).contains(x) || !(-1.0..=1.0).contains(y) {
+        return Err("canvas pointer tilt must be finite and between -1.0 and 1.0".into());
+    }
+    Ok(Some([*x as f32, *y as f32]))
+}
+
+/// Accepts `{ "0.5": "mid.png" }` or `[{ "at": 0.5, "path": "mid.png" }]`
+/// and returns a sorted snapshot schedule.
+pub fn parse_snapshot_schedule_json(
+    value: Option<&serde_json::Value>,
+) -> Result<Vec<(f64, std::path::PathBuf)>, String> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    if value.is_null() {
+        return Ok(Vec::new());
+    }
+    let mut schedule = Vec::new();
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, raw) in map {
+                let at = key
+                    .trim()
+                    .parse::<f64>()
+                    .map_err(|_| format!("invalid snapshot_at fraction `{key}`"))?;
+                let path = raw.as_str().ok_or("snapshot_at paths must be strings")?;
+                if path.is_empty() {
+                    return Err("snapshot_at path cannot be empty".into());
+                }
+                schedule.push((at, std::path::PathBuf::from(path)));
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                let at = item
+                    .get("at")
+                    .and_then(serde_json::Value::as_f64)
+                    .ok_or("snapshot_at entries require a numeric `at`")?;
+                let path = item
+                    .get("path")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("snapshot_at entries require a string `path`")?;
+                if path.is_empty() {
+                    return Err("snapshot_at path cannot be empty".into());
+                }
+                schedule.push((at, std::path::PathBuf::from(path)));
+            }
+        }
+        _ => return Err("snapshot_at must be an object or array".into()),
+    }
+    for (at, _) in &schedule {
+        if !at.is_finite() || !(0.0..=1.0).contains(at) {
+            return Err("snapshot_at fraction must be between 0.0 and 1.0".into());
+        }
+    }
+    schedule.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(schedule)
 }
 
 pub fn parse_pointer_button_name(
@@ -460,6 +554,8 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             steps,
             modifiers,
             modifiers_at,
+            snapshot_at,
+            full_page,
         } => {
             let steps = steps.unwrap_or(16).clamp(1, 500);
             let modifiers = match parse_modifiers_json(modifiers.as_ref()) {
@@ -470,8 +566,21 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
                 Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
-            match harness.drag_pointer_timed_with_modifier_schedule(
-                x1, y1, x2, y2, steps, false, modifiers, &schedule,
+            let snapshots = match parse_snapshot_schedule_json(snapshot_at.as_ref()) {
+                Ok(s) => s,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            match harness.drag_pointer_timed_with_modifier_schedule_snapshots(
+                x1,
+                y1,
+                x2,
+                y2,
+                steps,
+                false,
+                modifiers,
+                &schedule,
+                &snapshots,
+                full_page.unwrap_or(false),
             ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([x1, y1], [x2, y2], &trace)),
                 Err(err) => ProbeResponse::err(err.to_string()),
@@ -484,6 +593,8 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             steps,
             modifiers,
             modifiers_at,
+            snapshot_at,
+            full_page,
         } => {
             let bounds = match resolve_canvas_bounds_any(harness, &canvas_id) {
                 Ok(b) => b,
@@ -497,13 +608,26 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
                 Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
+            let snapshots = match parse_snapshot_schedule_json(snapshot_at.as_ref()) {
+                Ok(s) => s,
+                Err(err) => return ProbeResponse::err(err),
+            };
             let cx = f64::from(bounds[0] + bounds[2] * 0.5);
             let cy = f64::from(bounds[1] + bounds[3] * 0.5);
             let ex = cx + dx;
             let ey = cy + dy;
             let steps = steps.unwrap_or(16).clamp(1, 500);
-            match harness.drag_pointer_timed_with_modifier_schedule(
-                cx, cy, ex, ey, steps, false, modifiers, &schedule,
+            match harness.drag_pointer_timed_with_modifier_schedule_snapshots(
+                cx,
+                cy,
+                ex,
+                ey,
+                steps,
+                false,
+                modifiers,
+                &schedule,
+                &snapshots,
+                full_page.unwrap_or(false),
             ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
                 Err(err) => ProbeResponse::err(err.to_string()),
@@ -516,6 +640,8 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             steps,
             modifiers,
             modifiers_at,
+            snapshot_at,
+            full_page,
         } => {
             let bounds = match resolve_widget_bounds_any(harness, &label) {
                 Ok(b) => b,
@@ -529,13 +655,26 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
                 Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
+            let snapshots = match parse_snapshot_schedule_json(snapshot_at.as_ref()) {
+                Ok(s) => s,
+                Err(err) => return ProbeResponse::err(err),
+            };
             let cx = f64::from(bounds[0] + bounds[2] * 0.5);
             let cy = f64::from(bounds[1] + bounds[3] * 0.5);
             let ex = cx + dx;
             let ey = cy + dy;
             let steps = steps.unwrap_or(16).clamp(1, 500);
-            match harness.drag_pointer_timed_with_modifier_schedule(
-                cx, cy, ex, ey, steps, false, modifiers, &schedule,
+            match harness.drag_pointer_timed_with_modifier_schedule_snapshots(
+                cx,
+                cy,
+                ex,
+                ey,
+                steps,
+                false,
+                modifiers,
+                &schedule,
+                &snapshots,
+                full_page.unwrap_or(false),
             ) {
                 Ok(trace) => ProbeResponse::ok(drag_trace_json([cx, cy], [ex, ey], &trace)),
                 Err(err) => ProbeResponse::err(err.to_string()),
@@ -551,6 +690,13 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             modifiers,
             pressure,
             coalesced_samples,
+            pointer_id,
+            tilt,
+            kind,
+            delta_x,
+            delta_y,
+            space_pressed,
+            locked,
         } => {
             let phase = match parse_pointer_phase_name(&phase) {
                 Ok(p) => p,
@@ -568,6 +714,14 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
                 Ok(s) => s,
                 Err(err) => return ProbeResponse::err(err),
             };
+            let kind = match parse_pointer_kind_name(kind.as_deref()) {
+                Ok(k) => k,
+                Err(err) => return ProbeResponse::err(err),
+            };
+            let tilt = match parse_pointer_tilt(tilt.as_ref()) {
+                Ok(t) => t,
+                Err(err) => return ProbeResponse::err(err),
+            };
             if let Some(pressure) = pressure
                 && (!pressure.is_finite() || !(0.0..=1.0).contains(&pressure))
             {
@@ -576,17 +730,24 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
             if !x.is_finite() || !y.is_finite() {
                 return ProbeResponse::err("canvas_pointer coordinates must be finite");
             }
-            let input = CanvasPointerInput {
-                phase,
-                x,
-                y,
-                button,
-                click_count: click_count.unwrap_or(1),
-                modifiers,
-                pressure,
-                coalesced_samples,
-            };
-            match harness.canvas_pointer_full(&canvas_id, input) {
+            let delta_x = delta_x.unwrap_or(0.0);
+            let delta_y = delta_y.unwrap_or(0.0);
+            if !delta_x.is_finite() || !delta_y.is_finite() {
+                return ProbeResponse::err("canvas_pointer delta must be finite");
+            }
+            let mut input = CanvasPointerInput::mouse(phase, x, y, modifiers);
+            input.button = button;
+            input.click_count = click_count.unwrap_or(1);
+            input.pressure = pressure;
+            input.coalesced_samples = coalesced_samples;
+            input.pointer_id = pointer_id;
+            input.tilt = tilt;
+            input.kind = kind;
+            input.delta_x = delta_x;
+            input.delta_y = delta_y;
+            input.space_pressed = space_pressed.unwrap_or(false);
+            input.locked = locked.unwrap_or(false);
+            match harness.canvas_pointer_with(&canvas_id, input) {
                 Ok(consumed) => ProbeResponse::ok(serde_json::json!({
                     "canvas_id": canvas_id,
                     "consumed": consumed,
@@ -706,12 +867,22 @@ fn handle_request<A: App>(harness: &mut UiTestHarness<A>, req: ProbeRequest) -> 
 
 fn state_json<A: App>(harness: &UiTestHarness<A>) -> serde_json::Value {
     let vp = harness.viewport;
+    let history = harness.app().undo_history_state().map(|history| {
+        serde_json::json!({
+            "undo_len": history.undo_len,
+            "redo_len": history.redo_len,
+            "last_undo_label": history.last_undo_label,
+            "last_redo_label": history.last_redo_label,
+        })
+    });
     serde_json::json!({
         "viewport": [vp.width, vp.height],
         "scale_factor": harness.scale_factor(),
         "content_max_width": harness.content_max_width(),
         "texts": harness.texts(),
         "overflow_count": harness.layout_overflows().len(),
+        "target_position": harness.app().gesture_target_position(),
+        "history": history,
     })
 }
 
@@ -729,6 +900,8 @@ fn drag_trace_json(from: [f64; 2], to: [f64; 2], trace: &DragStepTrace) -> serde
         "layout_overflow_steps": trace.layout_overflow_steps,
         "per_step_delta_px": trace.per_step_delta_px,
         "max_step_delta_px": trace.max_step_delta_px,
+        "target_positions": trace.target_positions,
+        "max_target_step_delta_px": trace.max_target_step_delta_px,
     })
 }
 
@@ -1013,5 +1186,87 @@ mod tests {
         assert_eq!(drag["per_step_delta_px"], serde_json::json!([5.0, 5.0]));
         assert_eq!(drag["max_step_delta_px"], 5.0);
         assert!(drag["pointer_to_paint_p95_ms"].is_number());
+    }
+}
+
+#[cfg(test)]
+mod pointer_input_tests {
+    use super::*;
+    use crate::view::View;
+
+    struct PointerCaptureApp {
+        events: Vec<crate::app::CanvasPointerEvent>,
+    }
+
+    impl App for PointerCaptureApp {
+        fn view(&mut self) -> View {
+            View::canvas("probe.input").frame(None, Some(120))
+        }
+
+        fn on_canvas_pointer_event(
+            &mut self,
+            canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            if canvas_id == "probe.input" {
+                self.events.push(event);
+                return true;
+            }
+            false
+        }
+    }
+
+    #[test]
+    fn harness_can_send_pressure_tilt_and_pointer_id() {
+        let mut harness = UiTestHarness::new(
+            PointerCaptureApp { events: Vec::new() },
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .unwrap();
+        let mut input = CanvasPointerInput::mouse(
+            crate::app::CanvasPointerPhase::Down,
+            12.0,
+            34.0,
+            crate::event::KeyModifiers::default(),
+        );
+        input.pressure = Some(0.5);
+        input.tilt = Some([0.3, -0.2]);
+        input.pointer_id = Some(7);
+        input.kind = Some(crate::app::CanvasPointerKind::Stylus);
+        harness.canvas_pointer_with("probe.input", input).unwrap();
+        let event = harness.app().events.last().expect("pointer event recorded");
+        assert_eq!(event.pressure, Some(0.5));
+        assert_eq!(event.tilt, Some([0.3, -0.2]));
+        assert_eq!(event.pointer_id, Some(7));
+        assert_eq!(event.kind, crate::app::CanvasPointerKind::Stylus);
+        assert_eq!((event.x, event.y), (12.0, 34.0));
+    }
+
+    #[test]
+    fn existing_canvas_pointer_api_stays_source_compatible() {
+        let mut harness = UiTestHarness::new(
+            PointerCaptureApp { events: Vec::new() },
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .unwrap();
+        harness
+            .canvas_pointer(
+                "probe.input",
+                crate::app::CanvasPointerPhase::Moved,
+                5.0,
+                6.0,
+                crate::event::KeyModifiers::default(),
+            )
+            .unwrap();
+        let event = harness.app().events.last().expect("pointer event recorded");
+        assert_eq!(event.kind, crate::app::CanvasPointerKind::Mouse);
+        assert_eq!(event.pointer_id, None);
+        assert_eq!(event.tilt, None);
     }
 }

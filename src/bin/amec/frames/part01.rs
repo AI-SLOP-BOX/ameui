@@ -11,6 +11,7 @@ when any threshold gate FAILS.
   --format json|text         stdout format (default json)
   --output PATH              also write the JSON report to PATH
   --raw WxH                  treat the input files as raw RGBA8 buffers of size WxH
+                             (use `-` as DIR to stream RGBA8 frames from stdin)
   --clip-white N             luma >= N counts as clipped white (default 250)
   --clip-black N             luma <= N counts as clipped black (default 5)
   --black-frame-luma F       frame mean luma below F is a black frame (default 2.0)
@@ -32,6 +33,10 @@ Threshold gates:
   --min-region-luma F        every frame region mean luma >= F
   --max-region-luma F        every frame region mean luma <= F
   --max-region-single-color-ratio F  dominant colour ratio per region <= F (0..1)
+  --assert-pixel X,Y=R,G,B[±TOL]  pixel at X,Y must match RGB within TOL (default 0)
+  --assert-region-centroid NAME=X,Y[±R]  bright-pixel centroid of region NAME must lie within R of X,Y
+  --min-region-contrast NAME=VALUE       region luma p95-p5 contrast >= VALUE
+  --max-region-color-distance NAME=R,G,B=VALUE  region mean colour within VALUE of R,G,B
   --help, -h                 show this help"
         .to_owned()
 }
@@ -61,6 +66,157 @@ pub(crate) struct FramesArgs {
     pub(crate) min_region_luma: Option<f64>,
     pub(crate) max_region_luma: Option<f64>,
     pub(crate) max_region_single_color_ratio: Option<f64>,
+    pub(crate) assert_pixels: Vec<PixelAssertion>,
+    pub(crate) region_centroids: Vec<RegionCentroidAssertion>,
+    pub(crate) min_region_contrasts: Vec<RegionContrastGate>,
+    pub(crate) max_region_color_distances: Vec<RegionColorDistanceGate>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PixelAssertion {
+    pub x: u32,
+    pub y: u32,
+    pub rgb: [u8; 3],
+    pub tolerance: u8,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RegionCentroidAssertion {
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RegionContrastGate {
+    pub name: String,
+    pub min_contrast: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RegionColorDistanceGate {
+    pub name: String,
+    pub rgb: [u8; 3],
+    pub max_distance: f64,
+}
+
+fn parse_rgb_triplet(flag: &str, raw: &str) -> Result<[u8; 3], String> {
+    let parts: Vec<&str> = raw.split(',').map(str::trim).collect();
+    let [r, g, b] = parts.as_slice() else {
+        return Err(format!("{flag}: expected R,G,B"));
+    };
+    let parse_channel = |value: &str| {
+        value
+            .parse::<u8>()
+            .map_err(|error| format!("{flag}: invalid channel `{value}`: {error}"))
+    };
+    Ok([parse_channel(r)?, parse_channel(g)?, parse_channel(b)?])
+}
+
+fn parse_pixel_assertion(value: &str) -> Result<PixelAssertion, String> {
+    let (coord_raw, spec_raw) = value
+        .split_once('=')
+        .ok_or("--assert-pixel must be written `X,Y=R,G,B[±TOL]`")?;
+    let coord_parts: Vec<&str> = coord_raw.split(',').map(str::trim).collect();
+    let [x_raw, y_raw] = coord_parts.as_slice() else {
+        return Err("--assert-pixel must be written `X,Y=R,G,B[±TOL]`".into());
+    };
+    let x = x_raw
+        .parse::<u32>()
+        .map_err(|error| format!("--assert-pixel invalid X `{x_raw}`: {error}"))?;
+    let y = y_raw
+        .parse::<u32>()
+        .map_err(|error| format!("--assert-pixel invalid Y `{y_raw}`: {error}"))?;
+    let (rgb_raw, tolerance_raw) = match spec_raw.split_once('±') {
+        Some((rgb, tol)) => (rgb, Some(tol)),
+        None => (spec_raw, None),
+    };
+    let rgb = parse_rgb_triplet("--assert-pixel", rgb_raw)?;
+    let tolerance = match tolerance_raw {
+        Some(tol) => tol
+            .trim()
+            .parse::<u8>()
+            .map_err(|error| format!("--assert-pixel invalid tolerance `{tol}`: {error}"))?,
+        None => 0,
+    };
+    Ok(PixelAssertion {
+        x,
+        y,
+        rgb,
+        tolerance,
+    })
+}
+
+fn parse_region_centroid(value: &str) -> Result<RegionCentroidAssertion, String> {
+    let (name, spec_raw) = value
+        .split_once('=')
+        .ok_or("--assert-region-centroid must be written `NAME=X,Y[±R]`")?;
+    if name.is_empty() {
+        return Err("--assert-region-centroid requires a region NAME".into());
+    }
+    let (coord_raw, radius_raw) = match spec_raw.split_once('±') {
+        Some((coords, radius)) => (coords, Some(radius)),
+        None => (spec_raw, None),
+    };
+    let coord_parts: Vec<&str> = coord_raw.split(',').map(str::trim).collect();
+    let [x_raw, y_raw] = coord_parts.as_slice() else {
+        return Err("--assert-region-centroid must be written `NAME=X,Y[±R]`".into());
+    };
+    let x = parse_f64("--assert-region-centroid X", x_raw)?;
+    let y = parse_f64("--assert-region-centroid Y", y_raw)?;
+    let radius = match radius_raw {
+        Some(raw) => parse_f64("--assert-region-centroid radius", raw.trim())?,
+        None => 0.0,
+    };
+    if radius < 0.0 {
+        return Err("--assert-region-centroid radius must be non-negative".into());
+    }
+    Ok(RegionCentroidAssertion {
+        name: name.to_owned(),
+        x,
+        y,
+        radius,
+    })
+}
+
+fn parse_region_contrast(value: &str) -> Result<RegionContrastGate, String> {
+    let (name, threshold_raw) = value
+        .split_once('=')
+        .ok_or("--min-region-contrast must be written `NAME=VALUE`")?;
+    if name.is_empty() {
+        return Err("--min-region-contrast requires a region NAME".into());
+    }
+    let min_contrast = parse_f64("--min-region-contrast", threshold_raw.trim())?;
+    if min_contrast < 0.0 {
+        return Err("--min-region-contrast must be non-negative".into());
+    }
+    Ok(RegionContrastGate {
+        name: name.to_owned(),
+        min_contrast,
+    })
+}
+
+fn parse_region_color_distance(value: &str) -> Result<RegionColorDistanceGate, String> {
+    let (name, spec_raw) = value
+        .split_once('=')
+        .ok_or("--max-region-color-distance must be written `NAME=R,G,B=VALUE`")?;
+    if name.is_empty() {
+        return Err("--max-region-color-distance requires a region NAME".into());
+    }
+    let (rgb_raw, max_raw) = spec_raw
+        .split_once('=')
+        .ok_or("--max-region-color-distance must be written `NAME=R,G,B=VALUE`")?;
+    let rgb = parse_rgb_triplet("--max-region-color-distance", rgb_raw)?;
+    let max_distance = parse_f64("--max-region-color-distance", max_raw.trim())?;
+    if max_distance < 0.0 {
+        return Err("--max-region-color-distance must be non-negative".into());
+    }
+    Ok(RegionColorDistanceGate {
+        name: name.to_owned(),
+        rgb,
+        max_distance,
+    })
 }
 
 /// Pixel region within a frame.
@@ -175,6 +331,10 @@ pub(crate) fn parse_frames_args(arguments: Vec<String>) -> Result<FramesArgs, St
     let mut min_region_luma = None;
     let mut max_region_luma = None;
     let mut max_region_single_color_ratio = None;
+    let mut assert_pixels = Vec::new();
+    let mut region_centroids = Vec::new();
+    let mut min_region_contrasts = Vec::new();
+    let mut max_region_color_distances = Vec::new();
 
     let mut iter = arguments.into_iter();
     while let Some(item) = iter.next() {
@@ -336,7 +496,36 @@ pub(crate) fn parse_frames_args(arguments: Vec<String>) -> Result<FramesArgs, St
                 max_region_single_color_ratio =
                     Some(parse_ratio("--max-region-single-color-ratio", &value)?);
             }
-            other if other.starts_with('-') => {
+            "--assert-pixel" => {
+                let value =
+                    crate::require_option_value(iter.next(), "--assert-pixel", "X,Y=R,G,B[±TOL]")?;
+                assert_pixels.push(parse_pixel_assertion(&value)?);
+            }
+            "--assert-region-centroid" => {
+                let value = crate::require_option_value(
+                    iter.next(),
+                    "--assert-region-centroid",
+                    "NAME=X,Y[±R]",
+                )?;
+                region_centroids.push(parse_region_centroid(&value)?);
+            }
+            "--min-region-contrast" => {
+                let value = crate::require_option_value(
+                    iter.next(),
+                    "--min-region-contrast",
+                    "NAME=VALUE",
+                )?;
+                min_region_contrasts.push(parse_region_contrast(&value)?);
+            }
+            "--max-region-color-distance" => {
+                let value = crate::require_option_value(
+                    iter.next(),
+                    "--max-region-color-distance",
+                    "NAME=R,G,B=VALUE",
+                )?;
+                max_region_color_distances.push(parse_region_color_distance(&value)?);
+            }
+            other if other.starts_with('-') && other != "-" => {
                 return Err(format!("unexpected frames option `{other}`"));
             }
             other => {
@@ -380,5 +569,9 @@ pub(crate) fn parse_frames_args(arguments: Vec<String>) -> Result<FramesArgs, St
         min_region_luma,
         max_region_luma,
         max_region_single_color_ratio,
+        assert_pixels,
+        region_centroids,
+        min_region_contrasts,
+        max_region_color_distances,
     })
 }
