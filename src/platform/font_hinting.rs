@@ -4,8 +4,6 @@
 //! `Slight`, `Full`, or `SystemDefault`) and resolve `SystemDefault` cleanly
 //! for the active OS convention (`None` on macOS/iOS, `Slight` elsewhere).
 
-use std::sync::RwLock;
-
 /// Configurable font rasterizer hinting strength.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum FontHintingMode {
@@ -107,14 +105,27 @@ const fn matches_str(a: &str, b: &str) -> bool {
     true
 }
 
-static FONT_HINTING_MODE: RwLock<FontHintingMode> = RwLock::new(FontHintingMode::SystemDefault);
+fn to_core(mode: FontHintingMode) -> crate::font::FontHintingMode {
+    match mode {
+        FontHintingMode::None => crate::font::FontHintingMode::None,
+        FontHintingMode::Slight => crate::font::FontHintingMode::Slight,
+        FontHintingMode::Full => crate::font::FontHintingMode::Full,
+        FontHintingMode::SystemDefault => crate::font::FontHintingMode::SystemDefault,
+    }
+}
+
+fn from_core(mode: crate::font::FontHintingMode) -> FontHintingMode {
+    match mode {
+        crate::font::FontHintingMode::None => FontHintingMode::None,
+        crate::font::FontHintingMode::Slight => FontHintingMode::Slight,
+        crate::font::FontHintingMode::Full => FontHintingMode::Full,
+        crate::font::FontHintingMode::SystemDefault => FontHintingMode::SystemDefault,
+    }
+}
 
 /// Returns the currently configured font hinting mode.
 pub fn font_hinting_mode() -> FontHintingMode {
-    FONT_HINTING_MODE
-        .read()
-        .map(|guard| *guard)
-        .unwrap_or_default()
+    from_core(crate::font::font_hinting_mode())
 }
 
 /// Returns the concrete font hinting mode after resolving `SystemDefault`.
@@ -124,9 +135,7 @@ pub fn effective_font_hinting_mode() -> FontHintingMode {
 
 /// Updates the global font hinting mode preference.
 pub fn set_font_hinting_mode(mode: FontHintingMode) {
-    if let Ok(mut guard) = FONT_HINTING_MODE.write() {
-        *guard = mode;
-    }
+    crate::font::set_font_hinting_mode(to_core(mode));
 }
 
 /// Resets the font hinting mode back to `FontHintingMode::SystemDefault`.
@@ -204,6 +213,25 @@ mod tests {
         assert_eq!(effective_font_hinting_mode(), FontHintingMode::Full);
         assert_eq!(font_hinting_mode().as_str(), "full");
 
+        reset_font_hinting_mode();
+    }
+
+    #[test]
+    fn platform_and_root_hinting_setters_share_one_setting() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_font_hinting_mode();
+        set_font_hinting_mode(FontHintingMode::Full);
+        assert_eq!(
+            crate::font::font_hinting_mode(),
+            crate::font::FontHintingMode::Full,
+            "the rasterizer must observe a mode set through the platform API"
+        );
+        crate::font::set_font_hinting_mode(crate::font::FontHintingMode::None);
+        assert_eq!(
+            font_hinting_mode(),
+            FontHintingMode::None,
+            "the platform API must observe a mode set through the root API"
+        );
         reset_font_hinting_mode();
     }
 }

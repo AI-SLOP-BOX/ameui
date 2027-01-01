@@ -184,10 +184,13 @@ pub(crate) fn paint(args: GpuGlyphPaintArgs<'_>) -> bool {
                 else {
                     return false;
                 };
+                let hint = crate::font::font_hinting_mode()
+                    .resolve_for_platform(crate::platform::DesktopPlatform::current())
+                    .is_hinted();
                 let mut scaler = scale_cx
                     .builder(font_ref)
                     .size(font_size)
-                    .hint(true)
+                    .hint(hint)
                     .normalized_coords(run.normalized_coords().iter().map(|c| c.to_bits()))
                     .build();
                 for glyph in glyph_run.positioned_glyphs() {
