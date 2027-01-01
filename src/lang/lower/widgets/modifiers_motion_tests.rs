@@ -269,3 +269,87 @@ fn press_scale_default_argument_consumes_closing_parenthesis() {
         ViewKind::PressScale { min_scale } if (*min_scale - expected).abs() < 1e-6
     )));
 }
+
+#[test]
+fn feel_modifiers_lower_with_their_parameters() {
+    let snap = lower_probe(".snap_to_children(threshold: 24, alignment: \"center\")");
+    assert!(contains(&snap.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::SnapToChildren {
+                threshold,
+                alignment: crate::feel_modifiers::SnapAlignment::Center,
+            }
+        } if (*threshold - 24.0).abs() < 1e-6
+    )));
+
+    let magnetic = lower_probe(".snap_to_others(threshold: 6)");
+    assert!(contains(&magnetic.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::SnapToOthers { threshold }
+        } if (*threshold - 6.0).abs() < 1e-6
+    )));
+
+    let marquee = lower_probe(".marquee()");
+    assert!(contains(&marquee.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::Marquee { enabled: true }
+        }
+    )));
+
+    let nudge = lower_probe(".nudge(step: 2, fine_step: 0.25, shift_multiplier: 5)");
+    assert!(contains(&nudge.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::Nudge {
+                step,
+                fine_step,
+                shift_multiplier,
+            }
+        } if (*step - 2.0).abs() < 1e-9
+            && (*fine_step - 0.25).abs() < 1e-9
+            && (*shift_multiplier - 5.0).abs() < 1e-9
+    )));
+
+    let driven =
+        lower_probe(".scroll_driven(start: 0, end: 120, property: translate_y, from: 0, to: -24)");
+    assert!(contains(&driven.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::ScrollDriven {
+                start,
+                end,
+                property: crate::feel_modifiers::DrivenProperty::TranslateY,
+                from,
+                to,
+            }
+        } if (*start - 0.0).abs() < 1e-6
+            && (*end - 120.0).abs() < 1e-6
+            && (*from - 0.0).abs() < 1e-6
+            && (*to + 24.0).abs() < 1e-6
+    )));
+
+    let caret = lower_probe(".caret_motion_duration(0)");
+    assert!(contains(&caret.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::CaretMotionDuration { duration_ms: 0 }
+        }
+    )));
+}
+
+#[test]
+fn disabled_snap_and_marquee_are_transparent() {
+    let snap = lower_probe(".snap_to_children(false)");
+    assert!(!contains(&snap.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel { .. }
+    )));
+    let marquee = lower_probe(".marquee(false)");
+    assert!(!contains(&marquee.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel { .. }
+    )));
+}

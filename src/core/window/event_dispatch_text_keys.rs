@@ -135,6 +135,7 @@ impl<A: App> AmeApplication<A> {
                     cancelled = true;
                 }
                 cancelled |= self.widgets.end_scrollbar_drag();
+                cancelled |= self.widgets.cancel_marquee_drag();
                 cancelled |= self.widgets.end_table_column_drag();
                 cancelled |= self.widgets.end_curve_drag();
                 cancelled |= self.widgets.end_gradient_drag();

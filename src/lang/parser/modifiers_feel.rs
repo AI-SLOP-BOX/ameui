@@ -1,0 +1,253 @@
+//! Parser for declarative feel modifiers (#3172, #3179, #3180, #3177, #3184,
+//! #3182). Each modifier lowers to one transparent `Widget::Feel` wrapper.
+
+use super::*;
+use crate::feel_modifiers::{DrivenProperty, FeelModifier, SnapAlignment};
+
+impl Parser {
+    pub(super) fn parse_feel_modifier(
+        &mut self,
+        widget: Widget,
+        modifier: &str,
+    ) -> Result<std::ops::ControlFlow<Widget, Widget>, Diagnostic> {
+        let spec = match modifier {
+            "snap_to_children" => {
+                self.expect_symbol('(')?;
+                let mut threshold = FeelModifier::DEFAULT_SNAP_THRESHOLD;
+                let mut alignment = SnapAlignment::Start;
+                let mut enabled = true;
+                while !self.at_symbol(')') {
+                    match &self.current().kind {
+                        TokenKind::Ident(name) if name == "true" || name == "false" => {
+                            enabled = self.take_bool("snap_to_children enabled")?;
+                        }
+                        TokenKind::Ident(name)
+                            if matches!(name.as_str(), "threshold" | "alignment") =>
+                        {
+                            let key = self.take_ident("snap_to_children option")?;
+                            self.expect_symbol(':')?;
+                            match key.as_str() {
+                                "threshold" => {
+                                    threshold = self.take_f64("snap threshold")? as f32;
+                                    if !threshold.is_finite() || threshold < 0.0 {
+                                        return Err(self.error_here(
+                                            "snap_to_children threshold must be finite and >= 0",
+                                        ));
+                                    }
+                                }
+                                "alignment" => {
+                                    let value = self.take_alignment_ident_or_string()?;
+                                    alignment = match value.as_str() {
+                                        "start" => SnapAlignment::Start,
+                                        "center" => SnapAlignment::Center,
+                                        "end" => SnapAlignment::End,
+                                        other => {
+                                            return Err(self.error_here(format!(
+                                                "unknown snap alignment `{other}` (expected start, center, end)"
+                                            )));
+                                        }
+                                    };
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        _ => {
+                            threshold = self.take_f64("snap threshold")? as f32;
+                            if !threshold.is_finite() || threshold < 0.0 {
+                                return Err(self.error_here(
+                                    "snap_to_children threshold must be finite and >= 0",
+                                ));
+                            }
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                if !enabled {
+                    return Ok(std::ops::ControlFlow::Continue(widget));
+                }
+                FeelModifier::snap_to_children(threshold, alignment)
+            }
+            "snap_to_others" => {
+                self.expect_symbol('(')?;
+                let mut threshold = FeelModifier::DEFAULT_MAGNETIC_THRESHOLD;
+                let mut enabled = true;
+                while !self.at_symbol(')') {
+                    match &self.current().kind {
+                        TokenKind::Ident(name) if name == "true" || name == "false" => {
+                            enabled = self.take_bool("snap_to_others enabled")?;
+                        }
+                        TokenKind::Ident(name) if name == "threshold" => {
+                            let _ = self.take_ident("snap_to_others option")?;
+                            self.expect_symbol(':')?;
+                            threshold = self.take_f64("snap threshold")? as f32;
+                            if !threshold.is_finite() || threshold < 0.0 {
+                                return Err(self.error_here(
+                                    "snap_to_others threshold must be finite and >= 0",
+                                ));
+                            }
+                        }
+                        _ => {
+                            threshold = self.take_f64("snap threshold")? as f32;
+                            if !threshold.is_finite() || threshold < 0.0 {
+                                return Err(self.error_here(
+                                    "snap_to_others threshold must be finite and >= 0",
+                                ));
+                            }
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                if !enabled {
+                    return Ok(std::ops::ControlFlow::Continue(widget));
+                }
+                FeelModifier::snap_to_others(threshold)
+            }
+            "marquee" => {
+                self.expect_symbol('(')?;
+                let enabled = if self.at_symbol(')') {
+                    true
+                } else {
+                    self.take_bool("marquee enabled")?
+                };
+                self.expect_symbol(')')?;
+                if !enabled {
+                    return Ok(std::ops::ControlFlow::Continue(widget));
+                }
+                FeelModifier::Marquee { enabled: true }
+            }
+            "nudge" => {
+                self.expect_symbol('(')?;
+                let defaults = crate::nudge::NudgeSpec::default();
+                let mut step = defaults.step;
+                let mut fine_step = defaults.fine_step;
+                let mut shift_multiplier = defaults.shift_multiplier;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("nudge option")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_f64("nudge value")?;
+                    match key.as_str() {
+                        "step" => step = value,
+                        "fine_step" => fine_step = value,
+                        "shift_multiplier" => shift_multiplier = value,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown nudge option `{other}` (expected step, fine_step, shift_multiplier)"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                let spec = crate::nudge::NudgeSpec::new(step, fine_step, shift_multiplier);
+                FeelModifier::Nudge {
+                    step: spec.step,
+                    fine_step: spec.fine_step,
+                    shift_multiplier: spec.shift_multiplier,
+                }
+            }
+            "scroll_driven" => {
+                self.expect_symbol('(')?;
+                let mut start = 0.0_f32;
+                let mut end = 0.0_f32;
+                let mut property = DrivenProperty::Opacity;
+                let mut from = 0.0_f32;
+                let mut to = 1.0_f32;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("scroll_driven option")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "start" => start = self.take_f64("scroll start")? as f32,
+                        "end" => end = self.take_f64("scroll end")? as f32,
+                        "from" => from = self.take_f64("driven from")? as f32,
+                        "to" => to = self.take_f64("driven to")? as f32,
+                        "property" => {
+                            let value = self.take_property_ident_or_string()?;
+                            property = match value.as_str() {
+                                "opacity" => DrivenProperty::Opacity,
+                                "translate_x" | "x" => DrivenProperty::TranslateX,
+                                "translate_y" | "y" => DrivenProperty::TranslateY,
+                                "scale" => DrivenProperty::Scale,
+                                other => {
+                                    return Err(self.error_here(format!(
+                                        "unknown scroll_driven property `{other}` (expected opacity, translate_x, translate_y, scale)"
+                                    )));
+                                }
+                            };
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown scroll_driven option `{other}` (expected start, end, property, from, to)"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                FeelModifier::scroll_driven(start, end, property, from, to)
+            }
+            "caret_motion_duration" => {
+                self.expect_symbol('(')?;
+                let duration_ms = if matches!(&self.current().kind, TokenKind::Ident(name) if name == "duration")
+                {
+                    let _ = self.take_ident("caret_motion_duration option")?;
+                    self.expect_symbol(':')?;
+                    self.take_u64("caret motion duration")?
+                } else {
+                    self.take_u64("caret motion duration")?
+                };
+                self.expect_symbol(')')?;
+                if duration_ms > 10_000 {
+                    return Err(self.error_here("caret_motion_duration must be <= 10000 ms"));
+                }
+                FeelModifier::CaretMotionDuration { duration_ms }
+            }
+            _ => return Ok(std::ops::ControlFlow::Continue(widget)),
+        };
+        Ok(std::ops::ControlFlow::Break(Widget::Feel {
+            spec,
+            child: Box::new(widget),
+        }))
+    }
+
+    fn take_alignment_ident_or_string(&mut self) -> Result<String, Diagnostic> {
+        match &self.current().kind {
+            TokenKind::String(value) => {
+                let value = value.clone();
+                self.advance();
+                Ok(value)
+            }
+            TokenKind::Ident(_) => self.take_ident("snap alignment"),
+            _ => Err(self.error_here("expected snap alignment")),
+        }
+    }
+
+    fn take_property_ident_or_string(&mut self) -> Result<String, Diagnostic> {
+        match &self.current().kind {
+            TokenKind::String(value) => {
+                let value = value.clone();
+                self.advance();
+                Ok(value)
+            }
+            TokenKind::Ident(_) => self.take_ident("driven property"),
+            _ => Err(self.error_here("expected driven property")),
+        }
+    }
+}

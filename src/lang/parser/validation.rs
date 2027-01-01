@@ -216,6 +216,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::AnimatedVisibility { child, .. }
         | Widget::Pendulum { child, .. }
         | Widget::PressScale { child, .. }
+        | Widget::Feel { child, .. }
         | Widget::Ripple { child, .. }
         | Widget::DragInertia { child, .. }
         | Widget::BorderTracer { child, .. }

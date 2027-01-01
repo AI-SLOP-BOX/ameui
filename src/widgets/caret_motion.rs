@@ -6,12 +6,10 @@
 //! into a deterministic, eased x for any frame timestamp. It is deliberately
 //! renderer-agnostic: no view tree, no paints, no wall clock.
 //!
-//! This is the pure interpolation slice only. The `TextField` / `TextArea`
-//! paint binding in `input_controls`, the live selection-highlight
-//! interpolation, and any `.ame` modifier exposing the duration are all
-//! pending, so nothing in the renderer consults this type yet; only the unit
-//! tests below do.
-#![allow(dead_code)] // renderer / input_controls paint wiring pending; tests consume this today
+//! The `TextField` / `TextArea` paint path in `input_controls` samples this
+//! type for the painted caret bar; `.caret_motion_duration(ms)` overrides the
+//! glide duration and `reduced_motion` disables it.
+#![allow(dead_code)] // helpers shared with tab indicator; tests consume this today
 
 /// Time-parameterized easing of a single caret x coordinate.
 ///

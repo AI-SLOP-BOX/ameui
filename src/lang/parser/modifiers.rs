@@ -1,3 +1,6 @@
+#[path = "modifiers_feel.rs"]
+mod modifiers_feel;
+
 #[path = "modifiers_effects.rs"]
 mod modifiers_effects;
 
@@ -413,6 +416,15 @@ impl Parser {
                     child: Box::new(widget),
                 };
                 continue;
+            }
+            match self.parse_feel_modifier(widget, &modifier)? {
+                std::ops::ControlFlow::Break(updated) => {
+                    widget = updated;
+                    continue;
+                }
+                std::ops::ControlFlow::Continue(unchanged) => {
+                    widget = unchanged;
+                }
             }
             match self.parse_effect_modifier(widget, &modifier)? {
                 std::ops::ControlFlow::Break(updated) => {

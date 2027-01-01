@@ -144,6 +144,11 @@ pub enum ViewKind {
         /// Scale at full press (usually below 1.0, e.g. `0.94`).
         min_scale: f32,
     },
+    /// Transparent declarative feel modifier wrapper (#3172, #3179, #3180,
+    /// #3177, #3184, #3182).
+    Feel {
+        spec: crate::feel_modifiers::FeelModifier,
+    },
     /// Expanding ripple ring painted from the tap point.
     Ripple {
         /// Ring lifetime in milliseconds.

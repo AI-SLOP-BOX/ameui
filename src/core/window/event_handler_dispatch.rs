@@ -14,6 +14,11 @@ impl<A: App> AmeApplication<A> {
                         .on_pointer_activity();
                 }
                 self.maybe_confine_text_selection(*x, *y);
+                if self.widgets.update_marquee_drag(*x, *y)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
                 let _ = self.dispatch_canvas_pointer(ame_event);
                 self.widgets
                     .sync_canvas_tooltip_for_point(*x, *y, |canvas_id, lx, ly| {

@@ -273,7 +273,10 @@ impl WidgetRenderer {
             let duration_ms = if self.reduced_motion || !editor_value.preedit.is_empty() {
                 0
             } else {
-                CARET_MOTION_DURATION_MS
+                self.caret_motion_duration_stack
+                    .last()
+                    .copied()
+                    .unwrap_or(CARET_MOTION_DURATION_MS)
             };
             let origin_x = text_x - horizontal_scroll;
             let mut sampled = caret_x;

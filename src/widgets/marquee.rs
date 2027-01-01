@@ -14,11 +14,11 @@
 //! arguments to [`normalize_rect`] are corner *points* `(x, y)`; its result is
 //! a `[x, y, width, height]` rectangle with non-negative extents.
 //!
-//! This is the geometry-only slice: the pointer-drag FSM, the selection-set
-//! update, and the paint path that draws the rubber band are all pending.
-//! Nothing in the renderer consults these helpers yet — only the unit tests
-//! below do.
-#![allow(dead_code)] // pointer/selection/paint wiring pending; tests consume this today
+//! The renderer consumes these helpers through `marquee_selection_actions`
+//! and the `.marquee` modifier's live drag path (`begin_marquee_drag` /
+//! `update_marquee_drag` / `finish_marquee_drag`), painting the rubber band as
+//! a translucent accent rectangle.
+#![allow(dead_code)] // pure helpers consumed by renderer/tests
 
 /// Canonicalize the two corners of a drag into `[x, y, width, height]`.
 ///

@@ -137,6 +137,12 @@ impl WidgetRenderer {
         self.hover_action_bounds.clear();
         self.cursor_bounds.clear();
         self.card_bounds.clear();
+        self.pending_scroll_snap.clear();
+        self.scroll_snap_specs.clear();
+        self.magnetic_snap_threshold = None;
+        self.marquee_enabled = false;
+        self.nudge_specs.clear();
+        self.driven_scroll_values.clear();
         self.concentric_parents.clear();
         self.button_hit_index.invalidate();
         self.text_field_hit_index.invalidate();

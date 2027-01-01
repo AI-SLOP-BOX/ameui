@@ -14,13 +14,12 @@
 //! deterministic, finite-safe `f64` math surfaced as `f32`; there is no view
 //! tree, no event plumbing and no paint state.
 //!
-//! Residual (intentional): this is the pure algorithm slice only. The
-//! `.scroll_driven(...)` modifier in `.ame`/`View`, the `ScrollView` offset
-//! plumbing and the paint binding for transform / opacity / blur are all still
-//! pending — no renderer call site consults this module yet, only the pins
-//! below do. (An older free-function slice lives in
-//! `widgets::scroll_progress`; this module is the reusable, struct-based
-//! top-level slice with easing and a combined drive API.)
+//! The `.scroll_driven(start, end, property, from, to)` modifier in
+//! `.ame`/`View` consults this module during paint (`widgets::render::feel_paint`):
+//! the enclosing `ScrollView` offset drives opacity, translation, or scale.
+//! (An older free-function slice lives in `widgets::scroll_progress`; this
+//! module is the reusable, struct-based top-level slice with easing and a
+//! combined drive API.)
 
 /// Easing curve applied to normalized progress before a value is driven.
 ///

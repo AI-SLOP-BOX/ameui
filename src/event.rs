@@ -304,6 +304,12 @@ pub enum ActionValue {
         #[serde(skip_serializing_if = "Option::is_none")]
         anchor_key: Option<String>,
     },
+    /// Host-applied arrow-key nudge (#3177). `dx`/`dy` already include the
+    /// shift multiplier and fine step from the `.nudge(...)` declaration.
+    Nudge {
+        dx: f64,
+        dy: f64,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

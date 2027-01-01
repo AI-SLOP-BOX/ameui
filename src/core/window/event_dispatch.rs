@@ -352,6 +352,9 @@ impl<A: App> AmeApplication<A> {
                             || date_picker_handled
                             || pagination_clicked.is_some()
                             || self.widgets.select_menu_contains(*x, *y);
+                        if !widget_hit {
+                            let _ = self.widgets.begin_marquee_drag(*x, *y);
+                        }
                         let (win_w, win_h) = self.current_logical_window_size();
                         let csd_active = self
                             .window_config
@@ -400,6 +403,40 @@ impl<A: App> AmeApplication<A> {
                 x,
                 y,
             } => {
+                let marquee_active = self.widgets.marquee_drag_rect().is_some();
+                let marquee_actions = if marquee_active {
+                    self.widgets.finish_marquee_drag(*x, *y)
+                } else {
+                    Vec::new()
+                };
+                if marquee_active {
+                    for (target, value) in &marquee_actions {
+                        if let Some(action_id) = self
+                            .last_view_tree
+                            .as_ref()
+                            .and_then(|tree| tree.node(*target))
+                            .and_then(|node| match &node.kind {
+                                crate::view::ViewKind::Button {
+                                    action_id: Some(action_id),
+                                    ..
+                                } => Some(action_id.clone()),
+                                crate::view::ViewKind::SelectionItem { action_id, .. } => {
+                                    Some(action_id.clone())
+                                }
+                                _ => None,
+                            })
+                        {
+                            self.app.on_event(&AmeEvent::ActionInvoked {
+                                target: *target,
+                                action_id,
+                                value: Some(value.clone()),
+                            });
+                        }
+                    }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
                 let release_started = Instant::now();
                 let pre_dispatch_ms = release_started
                     .saturating_duration_since(self.event_entry_instant)
@@ -500,8 +537,11 @@ impl<A: App> AmeApplication<A> {
                             window.request_redraw();
                         }
                         let menu_hit = self.widgets.select_menu_contains(*x, *y);
-                        let (select_changed, select_value) =
-                            self.widgets.activate_select_at(*x, *y);
+                        let (select_changed, select_value) = if marquee_active {
+                            (false, None)
+                        } else {
+                            self.widgets.activate_select_at(*x, *y)
+                        };
                         if let Some(window) = &self.window
                             && select_changed
                         {
@@ -512,25 +552,27 @@ impl<A: App> AmeApplication<A> {
                             self.notify_select_change(id, value);
                         } else if menu_hit {
                             self.widgets.cancel_button_press();
-                        } else if let Some((target, value)) = self.widgets.selection_action_at(
-                            *x,
-                            *y,
-                            self.modifiers,
-                            crate::platform::DesktopPlatform::current(),
-                        ) && let Some(action_id) = self
-                            .last_view_tree
-                            .as_ref()
-                            .and_then(|tree| tree.node(target))
-                            .and_then(|node| match &node.kind {
-                                crate::view::ViewKind::Button {
-                                    action_id: Some(action_id),
-                                    ..
-                                } => Some(action_id.clone()),
-                                crate::view::ViewKind::SelectionItem { action_id, .. } => {
-                                    Some(action_id.clone())
-                                }
-                                _ => None,
-                            })
+                        } else if !marquee_active
+                            && let Some((target, value)) = self.widgets.selection_action_at(
+                                *x,
+                                *y,
+                                self.modifiers,
+                                crate::platform::DesktopPlatform::current(),
+                            )
+                            && let Some(action_id) = self
+                                .last_view_tree
+                                .as_ref()
+                                .and_then(|tree| tree.node(target))
+                                .and_then(|node| match &node.kind {
+                                    crate::view::ViewKind::Button {
+                                        action_id: Some(action_id),
+                                        ..
+                                    } => Some(action_id.clone()),
+                                    crate::view::ViewKind::SelectionItem { action_id, .. } => {
+                                        Some(action_id.clone())
+                                    }
+                                    _ => None,
+                                })
                         {
                             self.app.on_event(&AmeEvent::ActionInvoked {
                                 target,

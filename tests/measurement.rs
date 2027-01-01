@@ -250,6 +250,8 @@ mod baseline_tnum;
 mod control_center_mac;
 #[path = "measurement/default_squircle.rs"]
 mod default_squircle;
+#[path = "measurement/feel_modifiers.rs"]
+mod feel_modifiers;
 #[path = "measurement/filer_actions.rs"]
 mod filer_actions;
 #[path = "measurement/filer_model.rs"]

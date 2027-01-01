@@ -264,6 +264,12 @@ pub enum View {
         min_scale: f32,
         child: Box<View>,
     },
+    /// Transparent declarative feel modifier wrapper (#3172, #3179, #3180,
+    /// #3177, #3184, #3182).
+    Feel {
+        spec: crate::feel_modifiers::FeelModifier,
+        child: Box<View>,
+    },
     /// Expanding ripple ring from the tap point, fading over `duration_ms`.
     Ripple {
         duration_ms: u32,

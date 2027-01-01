@@ -7,11 +7,10 @@
 //! per-frame math stays on the host side without any view-tree or renderer
 //! state.
 //!
-//! This is the pure progress-computation slice only. The `.scroll_driven(...)`
-//! modifier in `.ame`/`View`, the `ScrollView` offset plumbing, and the paint
-//! binding for transform / opacity / bounds are all pending, so nothing in
-//! the renderer consults these functions yet; only the unit tests below do.
-#![allow(dead_code)] // renderer / ScrollView binding pending; tests consume this today
+//! The `.scroll_driven(...)` modifier in `.ame`/`View` reads the enclosing
+//! `ScrollView` offset every frame and applies the driven opacity / transform
+//! / scale property during paint (see `widgets::render::feel_paint`).
+#![allow(dead_code)] // pure helpers consumed by renderer/tests
 
 /// Normalized scroll progress of `offset` within `[start, end]`.
 ///

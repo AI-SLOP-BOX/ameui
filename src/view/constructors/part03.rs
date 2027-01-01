@@ -12,6 +12,64 @@ impl View {
         }
     }
 
+    /// Declarative feel modifier wrapper (#3172, #3179, #3180, #3177,
+    /// #3184, #3182).
+    pub fn feel(self, spec: crate::feel_modifiers::FeelModifier) -> Self {
+        Self::Feel {
+            spec,
+            child: Box::new(self),
+        }
+    }
+
+    /// Snap the wrapped scroll view to child boundaries on release honestly
+    /// enough to be read by hosts (`threshold` in logical pixels).
+    pub fn snap_to_children(self, threshold: f32) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::snap_to_children(
+            threshold,
+            crate::feel_modifiers::SnapAlignment::Start,
+        ))
+    }
+
+    /// Magnetic snapping against other painted element bounds.
+    pub fn snap_to_others(self, threshold: f32) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::snap_to_others(
+            threshold,
+        ))
+    }
+
+    /// Enable rubber-band multi-selection on this surface.
+    pub fn marquee(self) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::Marquee { enabled: true })
+    }
+
+    /// Declare arrow-key nudge for a focused item.
+    pub fn nudge(self, spec: crate::nudge::NudgeSpec) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::Nudge {
+            step: spec.step,
+            fine_step: spec.fine_step,
+            shift_multiplier: spec.shift_multiplier,
+        })
+    }
+
+    /// Drive a property from the enclosing scroll view's offset.
+    pub fn scroll_driven(
+        self,
+        start: f32,
+        end: f32,
+        property: crate::feel_modifiers::DrivenProperty,
+        from: f32,
+        to: f32,
+    ) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::scroll_driven(
+            start, end, property, from, to,
+        ))
+    }
+
+    /// Caret glide duration for text fields inside the subtree.
+    pub fn caret_motion_duration(self, duration_ms: u64) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::CaretMotionDuration { duration_ms })
+    }
+
     /// Tactile tap spring-scale: the subtree sinks to `min_scale` while pressed
     /// and springs back on release.
     pub fn tactile_press_scale(self, min_scale: f32) -> Self {

@@ -22,14 +22,8 @@ pub(crate) fn active_clip_rect_in_node_space(
 ) -> Option<vello::kurbo::Rect> {
     let corners = [
         (f64::from(clip.x), f64::from(clip.y)),
-        (
-            f64::from(clip.x + clip.width),
-            f64::from(clip.y),
-        ),
-        (
-            f64::from(clip.x),
-            f64::from(clip.y + clip.height),
-        ),
+        (f64::from(clip.x + clip.width), f64::from(clip.y)),
+        (f64::from(clip.x), f64::from(clip.y + clip.height)),
         (
             f64::from(clip.x + clip.width),
             f64::from(clip.y + clip.height),
@@ -39,7 +33,10 @@ pub(crate) fn active_clip_rect_in_node_space(
         let world = clip.paint_transform * vello::kurbo::Point::new(x, y);
         crate::widgets::hit_test::paint_local_point(node_transform, world.x, world.y)
     });
-    if corners.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) {
+    if corners
+        .iter()
+        .any(|(x, y)| !x.is_finite() || !y.is_finite())
+    {
         return None;
     }
     let xs = corners.iter().map(|(x, _)| *x);
@@ -58,8 +55,7 @@ impl WidgetRenderer {
         rect: vello::kurbo::Rect,
     ) -> vello::kurbo::Rect {
         self.active_clips.iter().fold(rect, |acc, clip| {
-            let Some(clip_rect) = active_clip_rect_in_node_space(clip, self.paint_transform)
-            else {
+            let Some(clip_rect) = active_clip_rect_in_node_space(clip, self.paint_transform) else {
                 return vello::kurbo::Rect::new(acc.x0, acc.y0, acc.x0, acc.y0);
             };
             let x0 = acc.x0.max(clip_rect.x0);
@@ -644,8 +640,7 @@ impl WidgetRenderer {
                 self.layout_walk_generation += 1;
                 self.baseline_offsets.clear();
                 let content = self.create_layout_node(&mut layout, &tree.root)?;
-                let shell =
-                    layout.upsert(Some(shell), shell_style.clone(), &[content])?;
+                let shell = layout.upsert(Some(shell), shell_style.clone(), &[content])?;
                 self.layout_shell = Some(shell);
                 let root = layout.upsert(Some(root), root_style.clone(), &[shell])?;
                 self.layout_root = Some(root);
@@ -706,6 +701,7 @@ impl WidgetRenderer {
         // draw its eased indicator pill into this frame's widget scene. Must
         // happen before the scene is cached so the cached frame carries the
         // settled pill too.
+        self.paint_feel_overlays(&mut widget_scene, theme);
         self.paint_tab_indicators(&mut widget_scene, theme);
         self.draw_open_select_menu(
             &mut widget_scene,

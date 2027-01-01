@@ -534,3 +534,6 @@ impl WidgetRenderer {
         });
     }
 }
+
+#[path = "render/feel_paint.rs"]
+mod feel_paint;

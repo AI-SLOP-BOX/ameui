@@ -8,14 +8,14 @@ use crate::{
 mod interactions;
 #[path = "tests/layout.rs"]
 mod layout;
-#[path = "tests/rendering_controls.rs"]
-mod rendering_controls;
-#[path = "tests/token_and_property_transitions.rs"]
-mod token_and_property_transitions;
 #[path = "tests/motion_audit.rs"]
 mod motion_audit;
 #[path = "tests/navigation_transitions.rs"]
 mod navigation_transitions;
+#[path = "tests/rendering_controls.rs"]
+mod rendering_controls;
+#[path = "tests/token_and_property_transitions.rs"]
+mod token_and_property_transitions;
 
 fn primary_modifiers() -> KeyModifiers {
     // Matches the `DesktopPlatform::MacOs` used in the selection tests
@@ -357,6 +357,8 @@ mod select_stem;
 #[path = "tests/zoom_lod.rs"]
 mod zoom_lod;
 
+#[path = "tests/feel_modifiers.rs"]
+mod feel_modifiers;
 #[path = "tests/magnetic_drag.rs"]
 mod magnetic_drag;
 #[path = "tests/row_reorder.rs"]
