@@ -503,13 +503,25 @@ when the pointer is released inside the original control.
 
 ## Source layout
 
-- `src/core/window.rs` owns the winit event loop, window, and render surface.
-- `src/core/engine.rs` owns the Vello scene and renders it into the surface.
-- `src/event.rs` translates supported winit window and input events into `AmeEvent`.
-- `src/app.rs` defines the public `App` trait and `run` entry point.
+- `src/lib.rs` exposes the core modules; the domain directories (`src/render/`,
+  `src/window/`, `src/infra/`, `src/audio/`) are re-exported from the crate root,
+  so `ame_ui::<module>::…` paths stay stable. `src/main.rs` starts the sample
+  application.
+- `src/app.rs` and `src/app/` define the public `App` trait, `run` entry points,
+  Canvas integration, and the multi-window manager.
+- `src/core/window.rs` and `src/core/window/` own the winit event loop, window,
+  input dispatch, and render surface; `src/core/engine.rs` owns the Vello scene
+  and renders it into the surface.
+- `src/event.rs` defines the typed `AmeEvent` values; winit window and input
+  events are translated into them in `src/core/window/`.
 - `src/layout.rs` wraps Taffy's Flexbox/Grid tree and computed node geometry.
-- `src/view.rs` defines the initial declarative view nodes and `view!` macro.
-- `src/lib.rs` exposes the core modules; `src/main.rs` starts the application.
+- `src/view.rs` and `src/view/` define the declarative view nodes, `view!` macro,
+  and `ViewTree` validation.
+- `src/widgets.rs` and `src/widgets/` hold the retained renderer and built-in
+  widget layout and painting (node paint lives under `src/widgets/render/`).
+- `src/lang.rs` and `src/lang/` hold the `.ame` parser, lowering, runtime, AOT,
+  and C ABI.
+- [docs/codebase-map.md](docs/codebase-map.md) is the full module map.
 
 This is an early cross-platform framework. Its desktop window, layout,
 scrolling, resizing, text editing, selection, and named-action paths are

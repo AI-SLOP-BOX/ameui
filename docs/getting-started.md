@@ -82,12 +82,14 @@ Neovim (`nvim-lspconfig`), Helix, and Emacs (`eglot`) live in
 | `desktop` | `aot-runtime`, `compiler`, `svg`, `clipboard`, `tray`, `ffi` |
 | `studio` (default) | `aot-runtime`, `compiler`, `watch`, `svg`, `clipboard`, `tray`, `ffi`, `motion-fx` |
 
-See `src/infra/feature_presets.rs` for the preset-to-dependency model. `aot-runtime`
-and `ffi` are marker flags: they currently activate no dependency and gate no
-module, while `ffi` keeps the always-compiled C ABI represented in presets.
-`muda` is an optional macOS/Windows dependency; on Linux `tray` resolves to
-`tray-icon`'s ksni backend. Module-level `#[cfg(feature = ...)]` gating and
-binary/wasm size measurement are still in progress.
+See `src/infra/feature_presets.rs` for the preset-to-dependency model. `compiler`,
+`watch`, `svg`, `clipboard`, `tray`, and `motion-fx` wire optional dependencies or
+crate features (`tray` also gates the tray/menu module paths, and `watch` gates the
+file-watcher path in `src/lang.rs`). `aot-runtime` gates the AOT module
+(`src/lang/aot`) and its re-exports, and `ffi` gates the C ABI module
+(`src/lang/ffi`). `muda` is an optional macOS/Windows dependency; on Linux `tray`
+resolves to `tray-icon`'s ksni backend. Binary/wasm size measurement is still in
+progress.
 
 ## 6. Verification & gates
 

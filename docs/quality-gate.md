@@ -8,7 +8,7 @@ rules. This document describes the wiring now present in
 
 **Policy and CI wiring.** `src/quality_gate.rs` and the visual-regression
 foundation are pure, `std`-only **decision models pinned by deterministic unit
-tests** (7 pins each, in `src/quality_gate_tests.rs` and
+tests** (7 pins each, in `src/quality_gate/tests.rs` and
 `src/visual_regression.rs`). CI now feeds these models real measurements:
 `.github/workflows/fuzz.yml` runs the registered fuzz targets continuously,
 the `coverage` job in `.github/workflows/ci.yml` enforces the floors from

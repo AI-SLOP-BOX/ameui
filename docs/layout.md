@@ -78,7 +78,7 @@ HStack(spacing: 0) {
 ```
 
 ### Unboxed Navigation Rows
-Use `View::navigation_item` or `View::navigation_item_compact`:
+Use `View::navigation_item`:
 - Full-width clickable hit area without unwanted button fills or outlines.
 - Selected state paints a subtle surface hover fill and a 3px accent rail at the leading edge.
 
