@@ -74,6 +74,33 @@ fn step_coalesced_samples(step: &Value) -> Result<Vec<ame_ui::app::CanvasPointer
     ame_ui::testing::parse_coalesced_samples(Some(&samples))
 }
 
+fn step_pointer_pressure(step: &Value) -> Result<Option<f32>, String> {
+    match step.get("pressure") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let pressure = value
+                .as_f64()
+                .ok_or("canvas_pointer `pressure` must be a number")?
+                as f32;
+            if !pressure.is_finite() || !(0.0..=1.0).contains(&pressure) {
+                return Err("canvas_pointer `pressure` must be between 0.0 and 1.0".into());
+            }
+            Ok(Some(pressure))
+        }
+    }
+}
+
+fn step_click_count(step: &Value) -> Result<u32, String> {
+    let raw = match step.get("click_count") {
+        None | Some(Value::Null) => return Ok(1),
+        Some(value) => value
+            .as_u64()
+            .ok_or("canvas_pointer `click_count` must be a non-negative integer")?,
+    };
+    let count = u32::try_from(raw).map_err(|_| "canvas_pointer `click_count` is out of range")?;
+    Ok(count.max(1))
+}
+
 fn step_target_str(step: &Value) -> Option<&str> {
     step.get("target")
         .or_else(|| step.get("selector"))
@@ -333,26 +360,17 @@ fn execute_step(
                 .get("y")
                 .and_then(Value::as_f64)
                 .ok_or("canvas_pointer requires `y`")?;
+            if !x.is_finite() || !y.is_finite() {
+                return Err("canvas_pointer coordinates must be finite".into());
+            }
             let button = ame_ui::testing::parse_pointer_button_name(
                 step.get("button").and_then(Value::as_str),
             )?;
-            let click_count = step
-                .get("click_count")
-                .and_then(Value::as_u64)
-                .unwrap_or(1)
-                .max(1) as u32;
+            let click_count = step_click_count(step)?;
             let modifiers = ame_ui::testing::parse_modifiers_json(
                 step_string_list(step, "modifiers")?.as_ref(),
             )?;
-            let pressure = match step.get("pressure") {
-                None | Some(Value::Null) => None,
-                Some(value) => Some(
-                    value
-                        .as_f64()
-                        .ok_or("canvas_pointer `pressure` must be a number")?
-                        as f32,
-                ),
-            };
+            let pressure = step_pointer_pressure(step)?;
             let coalesced_samples = step_coalesced_samples(step)?;
             let input = ame_ui::testing::CanvasPointerInput {
                 phase,
@@ -645,4 +663,68 @@ pub(super) fn run_scenario(
     }
 
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canvas_pointer_pressure_rejects_out_of_range_and_overflow() {
+        for bad in [json!(-5.0), json!(5.0), json!(1e40), json!(-1e40)] {
+            let err = step_pointer_pressure(&json!({ "pressure": bad })).unwrap_err();
+            assert_eq!(
+                err, "canvas_pointer `pressure` must be between 0.0 and 1.0",
+                "pressure {bad}"
+            );
+        }
+        assert_eq!(step_pointer_pressure(&json!({})).unwrap(), None);
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 0.0 })).unwrap(),
+            Some(0.0)
+        );
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 0.5 })).unwrap(),
+            Some(0.5)
+        );
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 1.0 })).unwrap(),
+            Some(1.0)
+        );
+        assert!(step_pointer_pressure(&json!({ "pressure": "0.5" })).is_err());
+    }
+
+    #[test]
+    fn coalesced_samples_pressure_rejects_out_of_range_and_overflow() {
+        let step = json!({ "coalesced_samples": [[90, 100, 5.0], [95, 100, -2.0]] });
+        let err = step_coalesced_samples(&step).unwrap_err();
+        assert_eq!(
+            err,
+            "coalesced_samples pressure must be between 0.0 and 1.0"
+        );
+        let overflow = json!({ "coalesced_samples": [[90, 100, 1e40]] });
+        assert_eq!(
+            step_coalesced_samples(&overflow).unwrap_err(),
+            "coalesced_samples pressure must be between 0.0 and 1.0"
+        );
+        for ok in [0.0, 0.5, 1.0] {
+            let step = json!({ "coalesced_samples": [[90, 100, ok]] });
+            assert_eq!(step_coalesced_samples(&step).unwrap().len(), 1);
+        }
+        let no_pressure = json!({ "coalesced_samples": [[90, 100]] });
+        assert_eq!(step_coalesced_samples(&no_pressure).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn click_count_rejects_u32_overflow() {
+        assert_eq!(step_click_count(&json!({})).unwrap(), 1);
+        assert_eq!(step_click_count(&json!({ "click_count": 0 })).unwrap(), 1);
+        assert_eq!(step_click_count(&json!({ "click_count": 2 })).unwrap(), 2);
+        assert_eq!(
+            step_click_count(&json!({ "click_count": u64::from(u32::MAX) })).unwrap(),
+            u32::MAX
+        );
+        assert!(step_click_count(&json!({ "click_count": 4_294_967_297u64 })).is_err());
+        assert!(step_click_count(&json!({ "click_count": -1 })).is_err());
+    }
 }

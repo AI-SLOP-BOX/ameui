@@ -234,8 +234,11 @@ pub fn parse_coalesced_samples(
                 return Err("coalesced_samples entries must be [x, y] or [x, y, pressure]".into());
             }
         };
-        if !x.is_finite() || !y.is_finite() || pressure.is_some_and(|p| !p.is_finite()) {
+        if !x.is_finite() || !y.is_finite() {
             return Err("coalesced_samples values must be finite".into());
+        }
+        if pressure.is_some_and(|p| !p.is_finite() || !(0.0..=1.0).contains(&p)) {
+            return Err("coalesced_samples pressure must be between 0.0 and 1.0".into());
         }
         parsed.push(crate::app::CanvasPointerSample {
             x,
@@ -1013,5 +1016,28 @@ mod tests {
         assert_eq!(drag["per_step_delta_px"], serde_json::json!([5.0, 5.0]));
         assert_eq!(drag["max_step_delta_px"], 5.0);
         assert!(drag["pointer_to_paint_p95_ms"].is_number());
+    }
+
+    #[test]
+    fn coalesced_samples_pressure_must_be_within_unit_range() {
+        for bad in [
+            vec![90.0, 100.0, 5.0],
+            vec![95.0, 100.0, -2.0],
+            vec![90.0, 100.0, 1e40],
+        ] {
+            let err = parse_coalesced_samples(Some(&vec![bad.clone()])).unwrap_err();
+            assert_eq!(
+                err,
+                "coalesced_samples pressure must be between 0.0 and 1.0"
+            );
+        }
+        let err = parse_coalesced_samples(Some(&vec![vec![f64::NAN, 0.0]])).unwrap_err();
+        assert_eq!(err, "coalesced_samples values must be finite");
+        for ok in [0.0, 0.5, 1.0] {
+            let parsed = parse_coalesced_samples(Some(&vec![vec![10.0, 20.0, ok]])).unwrap();
+            assert_eq!(parsed[0].pressure, Some(ok as f32));
+        }
+        let parsed = parse_coalesced_samples(Some(&vec![vec![10.0, 20.0]])).unwrap();
+        assert_eq!(parsed[0].pressure, None);
     }
 }
