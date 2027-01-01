@@ -66,6 +66,43 @@ target/debug/amec record examples/ameui_showcase.ame \
   --out-dir "$out_dir" --fps 30 --frames 2 --width 320 --height 200
 ```
 
+### `amec frames <dir-or-frame> [options]`
+Temporal and histogram QC for a rendered frame sequence (PNG directory, single
+PNG, or raw RGBA8 buffers with `--raw WxH`). Prints per-frame and aggregate
+metrics — mean/max luma, clipped white/black ratios, 16-bin luma histogram,
+dominant-colour ratio, region statistics, mean absolute luma diff to the
+previous frame (flicker), static-pair and black-frame detection — and exits
+nonzero when any threshold gate fails:
+
+```sh
+target/debug/amec frames /tmp/frames \
+  --min-mean-luma 8 --max-clipped-white-ratio 0.05 \
+  --max-flicker 12 --min-motion 0.1 --max-black-frames 0 \
+  --max-single-color-ratio 0.9 --format json
+```
+
+| Flag | Purpose |
+|---|---|
+| `--format json\|text` | Report format (default `json`) |
+| `--output <path>` | Also write the JSON report |
+| `--raw <WxH>` | Treat input files as raw RGBA8 buffers |
+| `--region [<name>=]<x>,<y>,<w>,<h>` | Measure a named region (repeatable) |
+| `--clip-white <n>` / `--clip-black <n>` | Luma thresholds for clipping (default 250 / 5) |
+| `--black-frame-luma <f>` | Mean-luma threshold for black frames (default 2.0) |
+| `--color-tolerance <n>` | Per-channel tolerance for single-colour buckets |
+| `--min-mean-luma <f>` / `--max-mean-luma <f>` | Per-frame mean-luma bounds |
+| `--min-max-luma <f>` | Per-frame peak-luma floor |
+| `--max-clipped-white-ratio <r>` / `--max-clipped-black-ratio <r>` | Clipped-pixel ratio budgets |
+| `--max-flicker <f>` | Consecutive-frame mean absolute luma diff budget |
+| `--min-motion <f>` | Require at least one consecutive diff ≥ f (fails static sequences) |
+| `--max-static-frames <n>` | Allowed count of identical consecutive frame pairs |
+| `--max-black-frames <n>` | Allowed count of black frames |
+| `--max-single-color-ratio <r>` | Dominant-colour coverage budget per frame |
+| `--min-region-luma <f>` / `--max-region-luma <f>` | Region mean-luma bounds |
+| `--max-region-single-color-ratio <r>` | Dominant-colour coverage budget per region |
+
+Run `target/debug/amec frames --help` for the full option list and thresholds.
+
 ### `amec lsp [--stdio]`
 Run the built-in Language Server Protocol server over stdio
 (`src/bin/amec/lsp.rs` → `ame_ui::lsp_server::run_stdio()`). Editor configs

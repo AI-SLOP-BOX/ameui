@@ -871,3 +871,151 @@ fn find_min_width_expands_imports() {
     let json = json_stdout(&output, "find-min-width import report");
     assert_eq!(json["found"], true, "{json}");
 }
+
+fn write_solid_frame(path: &Path, width: u32, height: u32, rgb: [u8; 3]) {
+    image::RgbaImage::from_pixel(width, height, image::Rgba([rgb[0], rgb[1], rgb[2], 255]))
+        .save(path)
+        .expect("tiny frame PNG written");
+}
+
+#[test]
+fn amec_frames_reports_sequence_metrics_json_and_text() {
+    let dir = TempDir::new("frames_seq");
+    write_solid_frame(&dir.join("f000.png"), 8, 8, [40, 40, 40]);
+    write_solid_frame(&dir.join("f001.png"), 8, 8, [80, 80, 80]);
+    write_solid_frame(&dir.join("f002.png"), 8, 8, [120, 120, 120]);
+
+    let output = amec(&["frames", path_str(&dir.path)]);
+    assert_ok(&output, "amec frames on a moving sequence");
+    let report = json_stdout(&output, "frames report");
+    assert_eq!(report["command"], "frames");
+    assert_eq!(report["status"], "PASS");
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["frame_count"], 3);
+    assert_eq!(report["source"], "png");
+    assert_eq!(report["size"], serde_json::json!([8, 8]));
+    assert_eq!(report["frames"][0]["file"], "f000.png");
+    assert!((report["frames"][0]["mean_luma"].as_f64().unwrap() - 40.0).abs() < 0.01);
+    assert_eq!(report["frames"][0]["diff_prev"], Value::Null);
+    assert!(
+        (report["frames"][1]["diff_prev"]["mean_abs_diff"]
+            .as_f64()
+            .unwrap()
+            - 40.0)
+            .abs()
+            < 0.01
+    );
+    assert_eq!(report["aggregate"]["motion_still"], false);
+    assert_eq!(report["aggregate"]["static_pairs"], 0);
+    assert_eq!(report["aggregate"]["black_frames"]["count"], 0);
+
+    let text = amec(&["frames", path_str(&dir.path), "--format", "text"]);
+    assert_ok(&text, "amec frames text output");
+    let stdout = out_text(&text);
+    assert!(stdout.contains("PASS:"), "{stdout}");
+    assert!(stdout.contains("f001.png"), "{stdout}");
+    assert!(stdout.contains("aggregate:"), "{stdout}");
+
+    let help = amec(&["frames", "--help"]);
+    assert_ok(&help, "amec frames --help");
+    assert!(out_text(&help).contains("--min-motion F"));
+}
+
+#[test]
+fn amec_frames_gates_static_and_black_sequences() {
+    let dir = TempDir::new("frames_static");
+    write_solid_frame(&dir.join("f000.png"), 4, 4, [0, 0, 0]);
+    write_solid_frame(&dir.join("f001.png"), 4, 4, [0, 0, 0]);
+
+    let output = amec(&["frames", path_str(&dir.path), "--min-motion", "0.5"]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "static sequence must fail --min-motion:\n{}",
+        err_text(&output)
+    );
+    let report = json_stdout(&output, "static frames report");
+    assert_eq!(report["status"], "FAIL");
+    assert_eq!(report["aggregate"]["motion_still"], true);
+    assert!(
+        err_text(&output).contains("frames QC failed"),
+        "{}",
+        err_text(&output)
+    );
+
+    let black = amec(&["frames", path_str(&dir.path), "--max-black-frames", "1"]);
+    assert_eq!(
+        black.status.code(),
+        Some(1),
+        "two black frames exceed --max-black-frames 1:\n{}",
+        err_text(&black)
+    );
+    let report = json_stdout(&black, "black frames report");
+    assert_eq!(report["aggregate"]["black_frames"]["count"], 2);
+
+    let text = amec(&[
+        "frames",
+        path_str(&dir.path),
+        "--min-motion",
+        "0.5",
+        "--format",
+        "text",
+    ]);
+    assert_eq!(text.status.code(), Some(1));
+    assert!(out_text(&text).contains("FAIL:"), "{}", out_text(&text));
+}
+
+#[test]
+fn amec_frames_reads_raw_rgba_buffers_and_regions() {
+    let dir = TempDir::new("frames_raw");
+    let mut bytes = Vec::new();
+    for _y in 0..4 {
+        for x in 0..4 {
+            let value = if x < 2 { 255u8 } else { 0u8 };
+            bytes.extend_from_slice(&[value, value, value, 255]);
+        }
+    }
+    std::fs::write(dir.join("f000.rgba"), &bytes).expect("raw frame written");
+    std::fs::write(dir.join("f001.rgba"), &bytes).expect("raw frame written");
+
+    let output = amec(&[
+        "frames",
+        path_str(&dir.path),
+        "--raw",
+        "4x4",
+        "--region",
+        "left=0,0,2,4",
+        "--region",
+        "right=2,0,2,4",
+        "--max-region-single-color-ratio",
+        "0.9",
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "flat region must fail --max-region-single-color-ratio:\n{}",
+        err_text(&output)
+    );
+    let report = json_stdout(&output, "raw frames report");
+    assert_eq!(report["source"], "raw_rgba8");
+    assert_eq!(report["frames"][0]["regions"][0]["name"], "left");
+    assert_eq!(report["frames"][0]["regions"][0]["mean_luma"], 255.0);
+    assert_eq!(report["frames"][0]["regions"][1]["mean_luma"], 0.0);
+    assert_eq!(report["frames"][0]["dominant_ratio"], 0.5);
+
+    let region_ok = amec(&[
+        "frames",
+        path_str(&dir.path),
+        "--raw",
+        "4x4",
+        "--region",
+        "left=0,0,2,4",
+        "--min-region-luma",
+        "200",
+        "--max-region-luma",
+        "255",
+        "--min-motion",
+        "0",
+    ]);
+    assert_ok(&region_ok, "region luma bounds pass on raw frames");
+}

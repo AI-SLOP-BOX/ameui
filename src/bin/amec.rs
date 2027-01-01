@@ -23,6 +23,11 @@ mod dev;
 mod doctor;
 #[path = "amec/doctor_env.rs"]
 mod doctor_env;
+#[path = "amec/frames.rs"]
+mod frames;
+#[cfg(test)]
+#[path = "amec/frames_tests.rs"]
+mod frames_tests;
 #[path = "amec/html_report.rs"]
 mod html_report;
 #[path = "amec/lsp.rs"]
@@ -248,6 +253,7 @@ fn run() -> Result<(), String> {
                 | "doctor"
                 | "suite"
                 | "visual"
+                | "frames"
                 | "snapshot"
                 | "trace"
                 | "svg"
@@ -281,6 +287,7 @@ fn run() -> Result<(), String> {
             return agent_cli::check_command(&rest);
         }
         "visual" => return visual::run(args.collect()),
+        "frames" => return frames::run(args.collect()),
         "snapshot" => return snapshot::run(args.collect()),
         "suite" => return suite::run(args.collect()),
         _ => {}
