@@ -144,6 +144,44 @@ mod host_page_tests {
         );
     }
 
+    /// Logical viewport extents must stay inside the same supported range as
+    /// the clamped physical framebuffer size (#2931 leftovers).
+    #[test]
+    fn web_host_clamps_logical_viewport_extents() {
+        let runner = include_str!("wasm_runner.rs");
+        let resize_start = runner.find("pub fn resize(").expect("resize must exist");
+        let resize_body = &runner[resize_start..];
+        assert!(
+            resize_body.contains("clamp_viewport_dimension(logical_width)")
+                && resize_body.contains("clamp_viewport_dimension(logical_height)"),
+            "WebHost::resize must clamp the stored logical viewport"
+        );
+
+        let size_start = runner
+            .find("pub fn logical_canvas_size(")
+            .expect("logical_canvas_size must exist");
+        let size_end = size_start
+            + runner[size_start..]
+                .find("\n}")
+                .expect("logical_canvas_size body must end");
+        let size_body = &runner[size_start..size_end];
+        assert!(
+            size_body.contains("clamp_web_dimension(w.round().max(1.0))")
+                && size_body.contains("clamp_web_dimension(h.round().max(1.0))"),
+            "logical_canvas_size must clamp bounding-rect dimensions"
+        );
+
+        let canvas_start = runner
+            .find("pub fn resize_canvas(")
+            .expect("resize_canvas must exist");
+        let canvas_body = &runner[canvas_start..];
+        assert!(
+            canvas_body.contains("clamp_viewport_dimension(logical_width)")
+                && canvas_body.contains("clamp_viewport_dimension(logical_height)"),
+            "resize_canvas must clamp logical extents before CSS and physical sizing"
+        );
+    }
+
     /// The host page and starter must keep the full browser input surface
     /// wired (text insertion, clipboard, pointer capture, focus, teardown), and
     /// `resize` / teardown must not regress to the CSS-pinning or leaked-GPU
