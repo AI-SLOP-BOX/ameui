@@ -144,11 +144,11 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
                 node.add_action(Action::SetValue);
             }
         }
-        ViewKind::ColorPicker { color, action_id } => {
+        ViewKind::ColorPicker { color, .. } => {
             node.set_value(color.as_str());
-            if action_id.is_some() {
-                node.add_action(Action::Focus);
-            }
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
         }
         ViewKind::Stepper {
             value,
@@ -293,5 +293,40 @@ mod text_editor_policy_tests {
         assert!(!text_editor_allows_set_value(true, false));
         assert!(!text_editor_allows_set_value(false, true));
         assert!(!text_editor_allows_set_value(true, true));
+    }
+}
+
+#[cfg(test)]
+mod color_picker_a11y_tests {
+    use super::*;
+
+    #[test]
+    fn color_picker_a11y_node_offers_focus_and_step_actions_without_action_id() {
+        // A Rust-API ColorPicker with only `on_change` still joins the Tab
+        // order and arrow-key handler, so its a11y node must be focusable and
+        // adjustable even without an `action_id`.
+        let kind = crate::view::ViewKind::ColorPicker {
+            color: "#336699".to_owned(),
+            action_id: None,
+        };
+        let mut node = accesskit::Node::new(accesskit::Role::Slider);
+        apply_kind_accessibility_state(&kind, &mut node);
+        assert!(node.supports_action(accesskit::Action::Focus));
+        assert!(node.supports_action(accesskit::Action::Increment));
+        assert!(node.supports_action(accesskit::Action::Decrement));
+        assert_eq!(node.value(), Some("#336699"));
+    }
+
+    #[test]
+    fn color_picker_step_changes_value_channel_and_clamps() {
+        let brighter = crate::widgets::WidgetRenderer::step_color_picker_color("#336699", true)
+            .expect("increment changes brightness");
+        assert_ne!(brighter, "#336699");
+        let darker = crate::widgets::WidgetRenderer::step_color_picker_color("#336699", false)
+            .expect("decrement changes brightness");
+        assert_ne!(darker, "#336699");
+        assert!(
+            crate::widgets::WidgetRenderer::step_color_picker_color("#000000", false).is_none()
+        );
     }
 }

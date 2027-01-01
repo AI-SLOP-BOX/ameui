@@ -3,11 +3,15 @@
 use super::*;
 
 /// Live state of a row-reorder drag gesture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RowReorderDrag {
     pub from: usize,
     pub to: usize,
     group: Option<u64>,
+    /// Paint transform of the row that started the drag. Pointer coordinates
+    /// are window-space, while row bounds are recorded in local layout space;
+    /// hit-testing and the painted indicator must map between them.
+    transform: vello::kurbo::Affine,
 }
 
 fn group_hash(group: &str) -> u64 {
@@ -34,40 +38,50 @@ impl WidgetRenderer {
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
-        let Some(group) = self
+        let Some((group, transform)) = self
             .selection_bounds
             .iter()
             .rev()
-            .find(|bounds| {
-                x >= bounds.x
-                    && x <= bounds.x + bounds.width
-                    && crate::table_reorder::row_at(y, &[(bounds.y, bounds.height)]).is_some()
+            .find_map(|bounds| {
+                let (local_x, local_y) =
+                    super::hit_test::paint_local_point(bounds.paint_transform, f64::from(x), f64::from(y));
+                (local_x >= f64::from(bounds.x)
+                    && local_x <= f64::from(bounds.x + bounds.width)
+                    && crate::table_reorder::row_at(local_y as f32, &[(bounds.y, bounds.height)])
+                        .is_some())
+                    .then(|| (group_hash(&bounds.group), bounds.paint_transform))
             })
-            .map(|bounds| group_hash(&bounds.group))
         else {
             return false;
         };
+        let (_, local_y) = super::hit_test::paint_local_point(transform, f64::from(x), f64::from(y));
         let rows = self.painted_rows(Some(group));
-        let Some(from) = crate::table_reorder::row_at(y, &rows) else {
+        let Some(from) = crate::table_reorder::row_at(local_y as f32, &rows) else {
             return false;
         };
         self.row_reorder = Some(RowReorderDrag {
             from,
             to: from,
             group: Some(group),
+            transform,
         });
         self.invalidate_paint_cache();
         true
     }
 
     /// Update the drop index while dragging; returns the current drop index.
-    pub fn update_row_reorder(&mut self, _x: f32, y: f32) -> Option<usize> {
+    pub fn update_row_reorder(&mut self, x: f32, y: f32) -> Option<usize> {
+        let drag = self.row_reorder?;
         if !y.is_finite() {
-            return self.row_reorder.map(|drag| drag.to);
+            return Some(drag.to);
         }
-        let group = self.row_reorder.and_then(|drag| drag.group);
-        let rows = self.painted_rows(group);
-        let to = crate::table_reorder::drop_index(y, &rows);
+        let (_, local_y) =
+            super::hit_test::paint_local_point(drag.transform, f64::from(x), f64::from(y));
+        if !local_y.is_finite() {
+            return Some(drag.to);
+        }
+        let rows = self.painted_rows(drag.group);
+        let to = crate::table_reorder::drop_index(local_y as f32, &rows);
         let mut changed = false;
         if let Some(drag) = self.row_reorder.as_mut() {
             changed = drag.to != to;
@@ -116,7 +130,19 @@ impl WidgetRenderer {
         if left > right {
             return None;
         }
-        Some((left, y, right))
+        // The line is painted in window space at the identity transform, so
+        // map the local span through the drag's paint transform.
+        let left_point = drag
+            .transform
+            * vello::kurbo::Point::new(f64::from(left), f64::from(y));
+        let right_point = drag
+            .transform
+            * vello::kurbo::Point::new(f64::from(right), f64::from(y));
+        Some((
+            left_point.x as f32,
+            left_point.y as f32,
+            right_point.x as f32,
+        ))
     }
 }
 
