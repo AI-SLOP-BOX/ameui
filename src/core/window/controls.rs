@@ -557,12 +557,18 @@ impl<A: App> AmeApplication<A> {
                     let step = if step.is_finite() && step > 0.0 {
                         step
                     } else {
-                        ((hi - lo) / 100.0).max(f64::EPSILON)
+                        let tenth = (hi / 100.0 - lo / 100.0).abs();
+                        if tenth.is_finite() && tenth > 0.0 {
+                            tenth
+                        } else {
+                            f64::EPSILON
+                        }
                     };
                     let next = (value + dir as f64 * step).clamp(lo, hi);
-                    if next != value {
-                        self.notify_slider_change(id, next as f32);
-                        self.notify_slider_release(id, next as f32);
+                    let next_f32 = next.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32;
+                    if next != value && next_f32.is_finite() {
+                        self.notify_slider_change(id, next_f32);
+                        self.notify_slider_release(id, next_f32);
                     }
                 }
             }

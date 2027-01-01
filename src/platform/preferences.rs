@@ -194,6 +194,7 @@ impl PreferencesBackend for MemoryPreferencesBackend {
 
     fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
         validate_preferences_key(key)?;
+        validate_preferences_value(&value)?;
         self.values
             .lock()
             .map_err(|_| PreferencesError::Io("preferences lock poisoned".to_string()))?
@@ -250,13 +251,12 @@ fn value_from_json(value: &serde_json::Value) -> Option<PreferencesValue> {
         "s" => payload
             .as_str()
             .map(|s| PreferencesValue::String(s.to_string())),
-        "l" => payload.as_array().map(|items| {
-            PreferencesValue::StringList(
-                items
-                    .iter()
-                    .filter_map(|item| item.as_str().map(str::to_string))
-                    .collect(),
-            )
+        "l" => payload.as_array().and_then(|items| {
+            items
+                .iter()
+                .map(|item| item.as_str().map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+                .map(PreferencesValue::StringList)
         }),
         _ => None,
     }
