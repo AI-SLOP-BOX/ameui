@@ -8,6 +8,7 @@ pub(super) fn usage() -> String {
   amec suite CASES.json [--jobs N] [--format json|junit] [--artifacts DIR]  (matrix runner)
   amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)
   amec visual BASELINE.png ACTUAL.png [--width PX] [--per-channel N] [--max-changed-pixels N] [--ignore-alpha] [--case NAME] [--theme THEME] [--format json|text] [--output PATH]  (pixel diff; nonzero exit on regression)
+  amec frames DIR [--format json|text] [--output PATH] [--raw WxH] [--region [NAME=]X,Y,W,H] [--min-mean-luma F] [--max-clipped-white-ratio R] [--max-flicker F] [--min-motion F] [--max-black-frames N] [--max-single-color-ratio R]  (frame-sequence QC; see `amec frames --help`)
   amec snapshot --scene SCENE.json [--baseline SCENE.json] [--format json|text] [--output PATH]  (digest + caller-supplied perf report; see `amec snapshot --help`)
   amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)
   amec codegen FILE.ame --target typescript|python
@@ -273,6 +274,8 @@ mod drag_cli_tests {
         assert!(global.contains("amec verify-dump DUMP.json"));
         assert!(global.contains("amec pack FILE.ame"));
         assert!(global.contains("amec record FILE.ame"));
+        assert!(global.contains("amec frames DIR"));
+        assert!(crate::frames::usage().contains("--min-motion F"));
         assert!(global.contains("--capability NAME"));
         assert!(global.contains("--translations FILE.ame"));
         assert!(crate::agent_cli::check_usage().contains("--lib"));
