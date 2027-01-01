@@ -5,6 +5,8 @@
 //! registered wide-range textures straight into the frame's wgpu target with
 //! a GPU tone map and alpha blend — no atlas copy and no CPU readback.
 
+use std::collections::HashMap;
+
 use vello::wgpu::*;
 
 /// The WGSL is pinned with `naga` in this module so a typo fails tests even on
@@ -80,12 +82,20 @@ pub fn layer_rect_is_valid(rect: [f32; 4]) -> bool {
     rect.iter().all(|value| value.is_finite()) && rect[2] > 0.0 && rect[3] > 0.0
 }
 
+struct CachedLayer {
+    bind: BindGroup,
+}
+
 /// Lazily created pipeline for direct HDR-to-target compositing.
 pub struct HdrOverlay {
     pipeline: RenderPipeline,
     direct_pipeline: RenderPipeline,
     sampler: Sampler,
     bind_layout: BindGroupLayout,
+    uv_buffer: Buffer,
+    uv_alignment: u32,
+    uv_capacity: usize,
+    layer_cache: HashMap<Texture, CachedLayer>,
 }
 
 impl HdrOverlay {
@@ -118,8 +128,8 @@ impl HdrOverlay {
                     visibility: ShaderStages::FRAGMENT,
                     ty: BindingType::Buffer {
                         ty: BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
+                        has_dynamic_offset: true,
+                        min_binding_size: std::num::NonZeroU64::new(16),
                     },
                     count: None,
                 },
@@ -190,17 +200,29 @@ impl HdrOverlay {
             mipmap_filter: MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let uv_alignment = device.limits().min_uniform_buffer_offset_alignment.max(16);
+        let uv_capacity = 1usize;
+        let uv_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("ame hdr overlay uv rects"),
+            size: u64::from(uv_alignment) * uv_capacity as u64,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         Self {
             pipeline,
             direct_pipeline,
             sampler,
             bind_layout,
+            uv_buffer,
+            uv_alignment,
+            uv_capacity,
+            layer_cache: HashMap::new(),
         }
     }
 
     /// Composite all queued layers onto `target` in submission order.
     pub fn composite(
-        &self,
+        &mut self,
         device: &Device,
         queue: &Queue,
         target: &TextureView,
@@ -210,6 +232,26 @@ impl HdrOverlay {
         if layers.is_empty() {
             return;
         }
+        if self.uv_capacity < layers.len() {
+            let capacity = layers.len().next_power_of_two();
+            self.uv_buffer = device.create_buffer(&BufferDescriptor {
+                label: Some("ame hdr overlay uv rects"),
+                size: u64::from(self.uv_alignment) * capacity as u64,
+                usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.uv_capacity = capacity;
+            self.layer_cache.clear();
+        }
+        self.layer_cache
+            .retain(|texture, _| layers.iter().any(|layer| layer.texture == *texture));
+        let uv_alignment = self.uv_alignment;
+        let uv_buffer = &self.uv_buffer;
+        let bind_layout = &self.bind_layout;
+        let sampler = &self.sampler;
+        let pipeline = &self.pipeline;
+        let direct_pipeline = &self.direct_pipeline;
+        let layer_cache = &mut self.layer_cache;
         let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
             label: Some("ame hdr overlay composite"),
         });
@@ -231,6 +273,7 @@ impl HdrOverlay {
                 multiview_mask: None,
             });
             let (target_w, target_h) = (target_size.0.max(1), target_size.1.max(1));
+            let mut slot = 0usize;
             for layer in layers {
                 if !layer_rect_is_valid(layer.rect) {
                     continue;
@@ -261,42 +304,45 @@ impl HdrOverlay {
                 let v0 = (vy - layer.rect[1]) / layer.rect[3];
                 let du = (vright - vx) / layer.rect[2];
                 let dv = (vbottom - vy) / layer.rect[3];
-                let uv_bytes: Vec<u8> = [u0, v0, du, dv]
-                    .iter()
-                    .flat_map(|value| value.to_ne_bytes())
-                    .collect();
-                let uv_buffer = device.create_buffer(&BufferDescriptor {
-                    label: Some("ame hdr overlay uv rect"),
-                    size: 16,
-                    usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                });
-                queue.write_buffer(&uv_buffer, 0, &uv_bytes);
+                let mut uv_bytes = [0u8; 16];
+                for (index, value) in [u0, v0, du, dv].iter().enumerate() {
+                    uv_bytes[index * 4..index * 4 + 4].copy_from_slice(&value.to_ne_bytes());
+                }
+                let offset = slot as u64 * u64::from(uv_alignment);
+                queue.write_buffer(uv_buffer, offset, &uv_bytes);
+                slot += 1;
                 pass.set_pipeline(if layer.direct_sdr {
-                    &self.direct_pipeline
+                    direct_pipeline
                 } else {
-                    &self.pipeline
+                    pipeline
                 });
-                let view = layer.texture.create_view(&TextureViewDescriptor::default());
-                let bind = device.create_bind_group(&BindGroupDescriptor {
-                    label: Some("ame hdr overlay layer"),
-                    layout: &self.bind_layout,
-                    entries: &[
-                        BindGroupEntry {
-                            binding: 0,
-                            resource: BindingResource::Sampler(&self.sampler),
-                        },
-                        BindGroupEntry {
-                            binding: 1,
-                            resource: BindingResource::TextureView(&view),
-                        },
-                        BindGroupEntry {
-                            binding: 2,
-                            resource: uv_buffer.as_entire_binding(),
-                        },
-                    ],
+                let cached = layer_cache.entry(layer.texture.clone()).or_insert_with(|| {
+                    let view = layer.texture.create_view(&TextureViewDescriptor::default());
+                    let bind = device.create_bind_group(&BindGroupDescriptor {
+                        label: Some("ame hdr overlay layer"),
+                        layout: bind_layout,
+                        entries: &[
+                            BindGroupEntry {
+                                binding: 0,
+                                resource: BindingResource::Sampler(sampler),
+                            },
+                            BindGroupEntry {
+                                binding: 1,
+                                resource: BindingResource::TextureView(&view),
+                            },
+                            BindGroupEntry {
+                                binding: 2,
+                                resource: BindingResource::Buffer(BufferBinding {
+                                    buffer: uv_buffer,
+                                    offset: 0,
+                                    size: std::num::NonZeroU64::new(16),
+                                }),
+                            },
+                        ],
+                    });
+                    CachedLayer { bind }
                 });
-                pass.set_bind_group(0, &bind, &[]);
+                pass.set_bind_group(0, &cached.bind, &[offset as u32]);
                 pass.set_scissor_rect(sx, sy, sw, sh);
                 pass.set_viewport(vx, vy, vright - vx, vbottom - vy, 0.0, 1.0);
                 pass.draw(0..3, 0..1);
@@ -420,7 +466,7 @@ mod tests {
         );
 
         let dst_view = dst_tex.create_view(&TextureViewDescriptor::default());
-        let overlay = HdrOverlay::new(device);
+        let mut overlay = HdrOverlay::new(device);
         overlay.composite(
             device,
             queue,
