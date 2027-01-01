@@ -32,8 +32,11 @@ pub enum Mpris2Command {
 
 impl Mpris2Command {
     /// Maps to the platform-agnostic media command, if representable.
+    ///
+    /// MPRIS2 `Seek` offsets are relative to `position_ms` (the current
+    /// playback position), unlike `SetPosition` which is absolute.
     #[must_use]
-    pub fn to_media_command(self) -> Option<MediaCommand> {
+    pub fn to_media_command(self, position_ms: Option<u64>) -> Option<MediaCommand> {
         match self {
             Self::Play => Some(MediaCommand::Play),
             Self::Pause => Some(MediaCommand::Pause),
@@ -41,12 +44,14 @@ impl Mpris2Command {
             Self::Next => Some(MediaCommand::Next),
             Self::Previous => Some(MediaCommand::Previous),
             Self::Seek(offset) => {
-                let position = if offset < 0 {
-                    0
+                let current = position_ms.unwrap_or(0);
+                let delta_ms = offset / 1000;
+                let target = if delta_ms < 0 {
+                    current.saturating_sub(delta_ms.unsigned_abs())
                 } else {
-                    (offset / 1000) as u64
+                    current.saturating_add(delta_ms as u64)
                 };
-                Some(MediaCommand::SeekToMs(position))
+                Some(MediaCommand::SeekToMs(target))
             }
             Self::Stop => None,
         }
@@ -111,6 +116,10 @@ fn gvariant_string(value: &str) -> String {
     out
 }
 
+fn mpris_microseconds(value_ms: u64) -> i64 {
+    i64::try_from(value_ms.saturating_mul(1000)).unwrap_or(i64::MAX)
+}
+
 /// Returns `(property, GVariant value)` pairs for the MPRIS2 metadata dict.
 pub fn mpris_metadata_entries(metadata: &MediaMetadata) -> Vec<(&'static str, String)> {
     let mut entries = vec![
@@ -126,7 +135,7 @@ pub fn mpris_metadata_entries(metadata: &MediaMetadata) -> Vec<(&'static str, St
     if let Some(duration) = metadata.duration_ms {
         entries.push((
             "mpris:length",
-            format!("int64 {}", duration.saturating_mul(1000)),
+            format!("int64 {}", mpris_microseconds(duration)),
         ));
     }
     if let Some(artwork) = &metadata.artwork_url {
@@ -148,7 +157,7 @@ pub fn mpris_properties_changed_args(
     if let Some(position) = position_ms {
         entries.push((
             "Position".to_string(),
-            format!("int64 {}", position.saturating_mul(1000)),
+            format!("int64 {}", mpris_microseconds(position)),
         ));
     }
     let metadata_entries = mpris_metadata_entries(metadata);
@@ -275,8 +284,9 @@ impl MediaControlsBackend for Mpris2Adapter {
     }
 
     fn poll_command(&self) -> Option<MediaCommand> {
+        let (_, position) = self.current_playback();
         while let Some(command) = self.poll_mpris_command() {
-            if let Some(mapped) = command.to_media_command() {
+            if let Some(mapped) = command.to_media_command(position) {
                 return Some(mapped);
             }
         }
@@ -307,10 +317,26 @@ mod tests {
         assert!(Mpris2Command::from_member("Seek", None).is_err());
         assert!(Mpris2Command::from_member("Bogus", None).is_err());
         assert_eq!(
-            Mpris2Command::Seek(2_000_000).to_media_command(),
+            Mpris2Command::Seek(2_000_000).to_media_command(None),
             Some(MediaCommand::SeekToMs(2000))
         );
-        assert_eq!(Mpris2Command::Stop.to_media_command(), None);
+        assert_eq!(
+            Mpris2Command::Seek(2_000_000).to_media_command(Some(5_000)),
+            Some(MediaCommand::SeekToMs(7_000))
+        );
+        assert_eq!(
+            Mpris2Command::Seek(-5_000_000).to_media_command(Some(10_000)),
+            Some(MediaCommand::SeekToMs(5_000))
+        );
+        assert_eq!(
+            Mpris2Command::Seek(-5_000_000).to_media_command(Some(1_000)),
+            Some(MediaCommand::SeekToMs(0))
+        );
+        assert_eq!(
+            Mpris2Command::Seek(i64::MIN).to_media_command(Some(1_000)),
+            Some(MediaCommand::SeekToMs(0))
+        );
+        assert_eq!(Mpris2Command::Stop.to_media_command(None), None);
         assert_eq!(
             mpris_playback_status(MediaPlaybackState::Playing),
             "Playing"
@@ -353,7 +379,7 @@ mod tests {
         adapter.handle_method_call("Pause", None).unwrap();
         adapter.handle_method_call("Seek", Some(3_000_000)).unwrap();
         assert_eq!(adapter.poll_command(), Some(MediaCommand::Pause));
-        assert_eq!(adapter.poll_command(), Some(MediaCommand::SeekToMs(3000)));
+        assert_eq!(adapter.poll_command(), Some(MediaCommand::SeekToMs(3500)));
         assert_eq!(adapter.poll_command(), None);
         assert!(adapter.handle_method_call("Nope", None).is_err());
     }
@@ -369,5 +395,24 @@ mod tests {
                 .any(|a| a == "org.freedesktop.DBus.Properties.PropertiesChanged")
         );
         assert!(args.iter().any(|a| a.contains("'Metadata': <{")));
+    }
+
+    #[test]
+    fn clamps_int64_microsecond_gvariant_literals() {
+        let metadata = MediaMetadata {
+            title: "Long".into(),
+            duration_ms: Some(u64::MAX),
+            ..MediaMetadata::default()
+        };
+        let entries = mpris_metadata_entries(&metadata);
+        assert!(
+            entries
+                .iter()
+                .any(|(k, v)| *k == "mpris:length" && v == "int64 9223372036854775807")
+        );
+        let args =
+            mpris_properties_changed_args(&metadata, MediaPlaybackState::Playing, Some(u64::MAX));
+        assert!(args.iter().any(|a| a.contains("int64 9223372036854775807")));
+        assert!(!args.iter().any(|a| a.contains("int64 18446744073709551")));
     }
 }

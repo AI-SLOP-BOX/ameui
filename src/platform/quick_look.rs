@@ -96,7 +96,11 @@ pub fn validate_quick_look_request(paths: &[PathBuf], index: usize) -> Result<()
 /// Builds the `qlmanage` command arguments used to preview `path`.
 #[must_use]
 pub fn quick_look_command_args(path: &Path) -> Vec<String> {
-    vec!["-p".to_string(), path.to_string_lossy().into_owned()]
+    vec![
+        "-p".to_string(),
+        "--".to_string(),
+        path.to_string_lossy().into_owned(),
+    ]
 }
 
 /// Native Quick Look backend.
@@ -167,7 +171,11 @@ mod tests {
     fn noop_and_args() {
         assert_eq!(
             quick_look_command_args(Path::new("/tmp/file.pdf")),
-            vec!["-p", "/tmp/file.pdf"]
+            vec!["-p", "--", "/tmp/file.pdf"]
+        );
+        assert_eq!(
+            quick_look_command_args(Path::new("-draft.pdf")),
+            vec!["-p", "--", "-draft.pdf"]
         );
         let noop = NoopQuickLookBackend;
         assert_eq!(

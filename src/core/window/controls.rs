@@ -538,10 +538,17 @@ impl<A: App> AmeApplication<A> {
             } if !disabled => {
                 if value.is_finite() && min.is_finite() && max.is_finite() {
                     let (lo, hi) = (min.min(max), min.max(max));
-                    let step = ((hi - lo) / 100.0).max(f32::EPSILON);
+                    let tenth = (hi / 100.0 - lo / 100.0).abs();
+                    let step = if tenth.is_finite() && tenth > 0.0 {
+                        tenth
+                    } else {
+                        f32::EPSILON
+                    };
                     let next = (value + dir * step).clamp(lo, hi);
-                    self.notify_slider_change(id, next);
-                    self.notify_slider_release(id, next);
+                    if next.is_finite() && next != value {
+                        self.notify_slider_change(id, next);
+                        self.notify_slider_release(id, next);
+                    }
                 }
             }
             crate::view::ViewKind::Knob {
@@ -731,6 +738,48 @@ mod slider_like_accessibility_step_tests {
         };
         app.handle_accessibility_step(id, kind, true);
         assert!(app.app.0.is_empty());
+    }
+
+    #[test]
+    fn accessibility_slider_step_avoids_range_overflow_and_non_finite_values() {
+        let mut range_app = app();
+        let id = crate::view::ViewId(12);
+        let kind = crate::view::ViewKind::Slider {
+            value: 0.0,
+            min: -f32::MAX,
+            max: f32::MAX,
+            disabled: false,
+            action_id: Some("changed".to_owned()),
+            thumb_color: None,
+            active_color: None,
+            track_color: None,
+            track_thickness: None,
+            height: None,
+        };
+        range_app.handle_accessibility_step(id, kind, true);
+        let stepped = range_app.app.0.iter().find_map(|event| match event {
+            AmeEvent::SliderChanged { target, value } if *target == id => Some(*value),
+            _ => None,
+        });
+        let stepped = stepped.expect("slider change event");
+        assert!(stepped.is_finite());
+        assert!(stepped > 0.0 && stepped < f32::MAX);
+
+        let mut nan_app = app();
+        let nan = crate::view::ViewKind::Slider {
+            value: f32::NAN,
+            min: 0.0,
+            max: 1.0,
+            disabled: false,
+            action_id: None,
+            thumb_color: None,
+            active_color: None,
+            track_color: None,
+            track_thickness: None,
+            height: None,
+        };
+        nan_app.handle_accessibility_step(id, nan, true);
+        assert!(nan_app.app.0.is_empty());
     }
 
     #[test]

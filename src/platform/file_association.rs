@@ -124,14 +124,18 @@ pub fn windows_scheme_registry_key(scheme: &str) -> String {
 #[must_use]
 pub fn windows_parse_reg_sz_default(stdout: &str) -> Option<String> {
     for line in stdout.lines() {
-        let mut rest = line.trim_start();
-        while !rest.is_empty() {
-            let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
-            let (token, tail) = rest.split_at(end);
-            if token.eq_ignore_ascii_case("REG_SZ") {
-                return Some(tail.trim().to_string());
-            }
-            rest = tail.trim_start();
+        // `reg query` indents value lines; unindented lines are key headers.
+        if !line.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let rest = line.trim_start();
+        // Skip the value name token before matching the REG_SZ type token.
+        let name_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let rest = rest[name_end..].trim_start();
+        let type_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let (token, tail) = rest.split_at(type_end);
+        if token.eq_ignore_ascii_case("REG_SZ") {
+            return Some(tail.trim().to_string());
         }
     }
     None
@@ -609,6 +613,15 @@ mod tests {
             None
         );
         assert_eq!(windows_parse_reg_sz_default(""), None);
+        let header_with_token = "HKEY_CURRENT_USER\\Software\\Classes\\REG_SZ\\command\r\n    (Default)    REG_SZ    actual value\r\n";
+        assert_eq!(
+            windows_parse_reg_sz_default(header_with_token).as_deref(),
+            Some("actual value")
+        );
+        let header_only = "HKEY_CURRENT_USER\\Software\\Classes\\REG_SZ\\command\r\n";
+        assert_eq!(windows_parse_reg_sz_default(header_only), None);
+        let name_is_token = "    REG_SZ    REG_EXPAND_SZ    %1\r\n";
+        assert_eq!(windows_parse_reg_sz_default(name_is_token), None);
     }
 
     #[test]
