@@ -64,6 +64,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthChar;
 
 mod codegen;
+#[cfg(feature = "ffi")]
 pub mod ffi;
 mod manifest;
 #[path = "lang/parser.rs"]
@@ -100,6 +101,7 @@ pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTree
 
 #[path = "lang/eval.rs"]
 mod eval;
+#[cfg(feature = "aot-runtime")]
 pub use aot::{
     AMEC_MAGIC, AMEC_VERSION, AMEP_MAGIC, AMEP_VERSION, AmecDocument, AmecHeader, PackedAmecBundle,
     decode_bytecode_amec, decode_packed_amec, emit_bytecode_amec, emit_packed_amec,
@@ -113,6 +115,7 @@ mod lower;
 
 mod ame_runtime;
 mod ame_runtime_actions;
+#[cfg(feature = "aot-runtime")]
 mod aot;
 mod ast;
 mod compile;
