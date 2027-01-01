@@ -324,7 +324,11 @@ impl WidgetRenderer {
             let t = f64::from(position) / 100.0;
             let color = crate::widgets::gradient_color_at(&stops, t);
             let rgba = color.to_rgba8();
-            crate::view::rgb_to_hex([rgba.r, rgba.g, rgba.b])
+            if rgba.a == 255 {
+                crate::view::rgb_to_hex([rgba.r, rgba.g, rgba.b])
+            } else {
+                format!("#{:02X}{:02X}{:02X}{:02X}", rgba.r, rgba.g, rgba.b, rgba.a)
+            }
         };
         let selected_before = self
             .gradient_selected_stop

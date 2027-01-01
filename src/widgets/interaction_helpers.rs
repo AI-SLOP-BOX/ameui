@@ -100,6 +100,27 @@ pub(crate) fn palette_filter(
     scored.into_iter().map(|(_, index)| index).collect()
 }
 
+/// Parses a gradient stop color (`#RRGGBB` or `#RRGGBBAA`) into RGBA bytes.
+pub(crate) fn gradient_stop_rgba(color: &str) -> Option<[u8; 4]> {
+    let hex = color.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
+    let bytes = hex.as_bytes();
+    if bytes.len() != 6 && bytes.len() != 8 {
+        return None;
+    }
+    let component = |start: usize| -> Option<u8> {
+        let text = std::str::from_utf8(&bytes[start..start + 2]).ok()?;
+        u8::from_str_radix(text, 16).ok()
+    };
+    let r = component(0)?;
+    let g = component(2)?;
+    let b = component(4)?;
+    let a = if bytes.len() == 8 { component(6)? } else { 255 };
+    Some([r, g, b, a])
+}
+
 /// Interpolates the gradient's color at position `t` (0..=1) across its
 /// sorted stops; outside positions clamp to the end stops.
 pub(crate) fn gradient_color_at(stops: &[crate::view::GradientStop], t: f64) -> Color {
@@ -125,13 +146,13 @@ pub(crate) fn gradient_color_at(stops: &[crate::view::GradientStop], t: f64) -> 
             (a as f32 + (b as f32 - a as f32) * (offset / span)).round() as u8
         }
     };
-    let old = crate::view::hex_to_rgb(&left.color).unwrap_or([128, 128, 128]);
-    let new = crate::view::hex_to_rgb(&right.color).unwrap_or([128, 128, 128]);
+    let old = gradient_stop_rgba(&left.color).unwrap_or([128, 128, 128, 255]);
+    let new = gradient_stop_rgba(&right.color).unwrap_or([128, 128, 128, 255]);
     Color::from_rgba8(
         lerp(old[0], new[0]),
         lerp(old[1], new[1]),
         lerp(old[2], new[2]),
-        255,
+        lerp(old[3], new[3]),
     )
 }
 
@@ -473,6 +494,25 @@ pub(crate) fn timeline_major_tick_step(zoom: f32, min_major_px: f64) -> f64 {
         .unwrap_or(3600.0)
 }
 
+/// How many measures one major ruler tick spans: one measure when a measure
+/// already meets the minimum label spacing, otherwise the smallest multiple
+/// that does. Measures narrower than one pixel must still accumulate until
+/// they reach the spacing budget instead of clamping the denominator to 1.
+pub(crate) fn timeline_measure_groups(px_per_measure: f64, min_major_px: f64) -> f64 {
+    if px_per_measure >= min_major_px {
+        return 1.0;
+    }
+    if px_per_measure.is_finite()
+        && px_per_measure > 0.0
+        && min_major_px.is_finite()
+        && min_major_px > 0.0
+    {
+        (min_major_px / px_per_measure).ceil().max(1.0)
+    } else {
+        1.0
+    }
+}
+
 /// Major/minor tick steps in beats for the pure beats-domain axis: majors are
 /// whole measures (or N measures when zoomed out), minors subdivide down to
 /// half/quarter beats when zoomed in. Tempo-independent by construction; one
@@ -486,11 +526,7 @@ pub(crate) fn timeline_beat_domain_steps(
 ) -> (f64, f64) {
     let beats_per_measure = f64::from(numerator.max(1)) * (4.0 / f64::from(denominator.max(1)));
     let px_per_measure = beats_per_measure * f64::from(zoom);
-    let measures_step = if px_per_measure >= min_major_px {
-        1.0
-    } else {
-        (min_major_px / px_per_measure.max(1.0)).ceil()
-    };
+    let measures_step = timeline_measure_groups(px_per_measure, min_major_px);
     let major = beats_per_measure * measures_step;
     let mut minor = major;
     for step in [1.0, 0.5, 0.25] {
