@@ -1,4 +1,8 @@
 //! Optional OS text-to-speech contract (`AVSpeechSynthesizer` / `TextToSpeech` / `speechSynthesis`) (#887).
+//!
+//! Android uses the `ui.ame.AmeTextToSpeech` helper (`kotlin/android/AmeTextToSpeech.kt`),
+//! which waits for `TextToSpeech.OnInitListener` before speaking and forwards the volume
+//! through `TextToSpeech.Engine.KEY_PARAM_VOLUME`.
 
 /// Playback options for a single text-to-speech utterance.
 #[derive(Clone, Debug, PartialEq)]
@@ -110,22 +114,26 @@ pub struct NativeTextToSpeechBackend;
 /// (default `0.5`).
 #[allow(dead_code)]
 fn ios_speech_rate(relative: f32) -> f32 {
-    relative * 0.5
+    if relative.is_nan() {
+        return 0.5;
+    }
+    (relative * 0.5).clamp(0.0, 1.0)
 }
 
 impl TextToSpeechBackend for NativeTextToSpeechBackend {
     fn speak(&self, text: &str, options: &SpeechOptions) -> Result<(), String> {
+        let options = options.clamped();
         #[cfg(target_os = "ios")]
         {
-            ios_speak(text, options)
+            ios_speak(text, &options)
         }
         #[cfg(target_os = "android")]
         {
-            android_speak(text, options)
+            android_speak(text, &options)
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
-            let _ = (text, options);
+            let _ = (text, &options);
             Err("text_to_speech is not connected on this platform".to_string())
         }
     }
@@ -268,20 +276,21 @@ fn android_with_text_to_speech<T>(
                 .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))?
                 .clone();
             if let Some(raw) = existing {
-                let tts = ManuallyDrop::new(unsafe {
-                    JObject::from_raw(env, raw as jni::sys::jobject)
-                });
+                let tts =
+                    ManuallyDrop::new(unsafe { JObject::from_raw(env, raw as jni::sys::jobject) });
                 return f(env, &tts).map_err(JniErr);
             }
             let tts = env
                 .new_object(
-                    jni_str!("android/speech/tts/TextToSpeech"),
-                    jni_sig!(
-                        "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"
-                    ),
-                    &[JValue::Object(&*activity), JValue::Object(&JObject::null())],
+                    jni_str!("ui/ame/AmeTextToSpeech"),
+                    jni_sig!("(Landroid/content/Context;)V"),
+                    &[JValue::Object(&*activity)],
                 )
-                .map_err(|error| JniErr(error.to_string()))?;
+                .map_err(|error| {
+                    JniErr(format!(
+                        "ui/ame/AmeTextToSpeech helper is unavailable: {error}"
+                    ))
+                })?;
             let global = env
                 .new_global_ref(&tts)
                 .map_err(|error| JniErr(error.to_string()))?;
@@ -302,66 +311,35 @@ fn android_with_text_to_speech<T>(
 
 #[cfg(target_os = "android")]
 fn android_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
-    use jni::objects::JValue;
+    use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
     android_with_text_to_speech(|env, tts| {
-        if let Some(language) = options.language.as_deref() {
-            let lang = env.new_string(language).map_err(|e| e.to_string())?;
-            let locale = env
-                .call_static_method(
-                    jni_str!("java/util/Locale"),
-                    jni_str!("forLanguageTag"),
-                    jni_sig!("(Ljava/lang/String;)Ljava/util/Locale;"),
-                    &[JValue::Object(&lang)],
-                )
-                .map_err(|e| e.to_string())?
-                .l()
-                .map_err(|e| e.to_string())?;
-            if !locale.is_null() {
-                env.call_method(
-                    tts,
-                    jni_str!("setLanguage"),
-                    jni_sig!("(Ljava/util/Locale;)I"),
-                    &[JValue::Object(&locale)],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        }
-        env.call_method(
-            tts,
-            jni_str!("setSpeechRate"),
-            jni_sig!("(F)I"),
-            &[JValue::Float(options.rate)],
-        )
-        .map_err(|e| e.to_string())?;
-        env.call_method(
-            tts,
-            jni_str!("setPitch"),
-            jni_sig!("(F)I"),
-            &[JValue::Float(options.pitch)],
-        )
-        .map_err(|e| e.to_string())?;
         let utterance = env.new_string(text).map_err(|e| e.to_string())?;
-        let bundle = env
-            .new_object(jni_str!("android/os/Bundle"), jni_sig!("()V"), &[])
-            .map_err(|e| e.to_string())?;
-        // TextToSpeech.QUEUE_FLUSH == 0; SUCCESS == 0.
+        let language: JObject = match options.language.as_deref() {
+            Some(language) => env.new_string(language).map_err(|e| e.to_string())?.into(),
+            None => JObject::null(),
+        };
+        // TextToSpeech.SUCCESS == 0.
         let result = env
             .call_method(
                 tts,
-                jni_str!("speak"),
-                jni_sig!("(Ljava/lang/CharSequence;ILandroid/os/Bundle;)I"),
+                jni_str!("enqueue"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;FFFF)I"),
                 &[
                     JValue::Object(&utterance),
-                    JValue::Int(0),
-                    JValue::Object(&bundle),
+                    JValue::Object(&language),
+                    JValue::Float(options.rate),
+                    JValue::Float(options.pitch),
+                    JValue::Float(options.volume),
                 ],
             )
             .map_err(|e| e.to_string())?
             .i()
             .map_err(|e| e.to_string())?;
         if result != 0 {
-            return Err("Android TextToSpeech rejected speech (engine unavailable)".to_string());
+            return Err(
+                "Android TextToSpeech failed to initialize (engine unavailable)".to_string(),
+            );
         }
         Ok(())
     })
@@ -371,7 +349,7 @@ fn android_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
 fn android_stop_speaking() -> Result<(), String> {
     use jni::{jni_sig, jni_str};
     android_with_text_to_speech(|env, tts| {
-        env.call_method(tts, jni_str!("stop"), jni_sig!("()I"), &[])
+        env.call_method(tts, jni_str!("stop"), jni_sig!("()V"), &[])
             .map_err(|e| e.to_string())?;
         Ok(())
     })
@@ -497,6 +475,9 @@ mod tests {
     fn maps_ios_speech_rate_and_native_fallback() {
         assert_eq!(ios_speech_rate(1.0), 0.5);
         assert_eq!(ios_speech_rate(2.0), 1.0);
+        assert_eq!(ios_speech_rate(4.0), 1.0);
+        assert_eq!(ios_speech_rate(-2.0), 0.0);
+        assert_eq!(ios_speech_rate(f32::NAN), 0.5);
         let native = NativeTextToSpeechBackend;
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {

@@ -385,7 +385,11 @@ impl PushNotificationManager {
     /// Requests permission when needed and registers the device token.
     pub fn register(&mut self) -> Result<String, PushError> {
         match self.permission {
-            PushPermission::Granted | PushPermission::Unsupported => {}
+            PushPermission::Granted => {}
+            PushPermission::Unsupported => {
+                self.token = None;
+                return Err(PushError::Unsupported);
+            }
             PushPermission::Denied => return Err(PushError::PermissionDenied),
             PushPermission::NotDetermined => match self.request_permission() {
                 PushPermission::Denied => {
@@ -511,6 +515,16 @@ mod tests {
         assert_eq!(unsupported_prompt.register(), Err(PushError::Unsupported));
         assert_eq!(unsupported_prompt.token(), None);
         assert_eq!(unsupported_prompt.permission(), PushPermission::Unsupported);
+        // A cached Unsupported permission must keep skipping token registration.
+        assert_eq!(unsupported_prompt.register(), Err(PushError::Unsupported));
+        assert_eq!(unsupported_prompt.token(), None);
+
+        let mut already_unsupported = PushNotificationManager::with_backend(Arc::new(MockPush {
+            permission: PushPermission::Unsupported,
+            token: Ok("should-not-register".into()),
+        }));
+        assert_eq!(already_unsupported.register(), Err(PushError::Unsupported));
+        assert_eq!(already_unsupported.token(), None);
     }
 
     #[test]

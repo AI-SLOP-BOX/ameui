@@ -225,8 +225,31 @@ mod apple {
         (!text.trim().is_empty()).then_some(text)
     }
 
+    fn contact_summary(contact: *mut AnyObject) -> Option<ContactSummary> {
+        if contact.is_null() {
+            return None;
+        }
+        let identifier: *mut AnyObject = unsafe { objc2::msg_send![contact, identifier] };
+        let given: *mut AnyObject = unsafe { objc2::msg_send![contact, givenName] };
+        let family: *mut AnyObject = unsafe { objc2::msg_send![contact, familyName] };
+        let display_name = format!("{} {}", string_of(given), string_of(family))
+            .trim()
+            .to_string();
+        if display_name.is_empty() {
+            return None;
+        }
+        let emails: *mut AnyObject = unsafe { objc2::msg_send![contact, emailAddresses] };
+        let phones: *mut AnyObject = unsafe { objc2::msg_send![contact, phoneNumbers] };
+        Some(ContactSummary {
+            id: string_of(identifier),
+            display_name,
+            email: first_labeled_email_string(emails),
+            phone: first_labeled_phone_string(phones),
+        })
+    }
+
     pub(super) fn list(query: &str, limit: usize) -> Result<Vec<ContactSummary>, String> {
-        if !status().can_read() {
+        if !status().can_read() || limit == 0 {
             return Ok(Vec::new());
         }
         let Some(cls) = AnyClass::get("CNContactStore") else {
@@ -251,18 +274,57 @@ mod apple {
         .map(|key| unsafe { Retained::cast::<AnyObject>(NSString::from_str(key)) })
         .collect();
         let keys_array = NSArray::from_vec(keys);
-        let predicate: *mut AnyObject = if query.is_empty() {
-            let Some(predicate_cls) = AnyClass::get("NSPredicate") else {
-                return Err("NSPredicate is unavailable".to_string());
+        if query.is_empty() {
+            let Some(request_cls) = AnyClass::get("CNContactFetchRequest") else {
+                return Err("CNContactFetchRequest is unavailable".to_string());
             };
-            unsafe { objc2::msg_send![predicate_cls, predicateWithValue: Bool::YES] }
-        } else {
-            let Some(contact_cls) = AnyClass::get("CNContact") else {
-                return Err("CNContact is unavailable".to_string());
+            let request: *mut AnyObject = unsafe {
+                let alloc: *mut AnyObject = objc2::msg_send![request_cls, alloc];
+                objc2::msg_send![alloc, initWithKeysToFetch: &*keys_array]
             };
-            let ns_query = NSString::from_str(query);
-            unsafe { objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query] }
+            if request.is_null() {
+                return Err("could not create CNContactFetchRequest".to_string());
+            }
+            let contacts: std::sync::Arc<std::sync::Mutex<Vec<ContactSummary>>> =
+                std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let collected = std::sync::Arc::clone(&contacts);
+            let block = block2::RcBlock::new(move |contact: *mut AnyObject, stop: *mut Bool| {
+                if let Some(summary) = contact_summary(contact) {
+                    let mut guard = collected.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.push(summary);
+                    if guard.len() >= limit {
+                        drop(guard);
+                        if !stop.is_null() {
+                            // SAFETY: the Contacts framework passes a writable BOOL pointer.
+                            unsafe { *stop = Bool::YES };
+                        }
+                    }
+                }
+            });
+            let block_ref: &block2::Block<dyn Fn(*mut AnyObject, *mut Bool)> = &block;
+            let mut error: *mut AnyObject = std::ptr::null_mut();
+            let ok: Bool = unsafe {
+                objc2::msg_send![
+                    &*store,
+                    enumerateContactsWithFetchRequest: request,
+                    error: &mut error,
+                    usingBlock: block_ref
+                ]
+            };
+            if !ok.as_bool() {
+                return Err("contact query failed".to_string());
+            }
+            return Ok(contacts
+                .lock()
+                .map(|guard| guard.clone())
+                .unwrap_or_default());
+        }
+        let Some(contact_cls) = AnyClass::get("CNContact") else {
+            return Err("CNContact is unavailable".to_string());
         };
+        let ns_query = NSString::from_str(query);
+        let predicate: *mut AnyObject =
+            unsafe { objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query] };
         let mut error: *mut AnyObject = std::ptr::null_mut();
         let result: *mut AnyObject = unsafe {
             objc2::msg_send![
@@ -279,26 +341,9 @@ mod apple {
         let mut contacts = Vec::new();
         for index in 0..count.min(limit) {
             let contact: *mut AnyObject = unsafe { objc2::msg_send![result, objectAtIndex: index] };
-            if contact.is_null() {
-                continue;
+            if let Some(summary) = contact_summary(contact) {
+                contacts.push(summary);
             }
-            let identifier: *mut AnyObject = unsafe { objc2::msg_send![contact, identifier] };
-            let given: *mut AnyObject = unsafe { objc2::msg_send![contact, givenName] };
-            let family: *mut AnyObject = unsafe { objc2::msg_send![contact, familyName] };
-            let display_name = format!("{} {}", string_of(given), string_of(family))
-                .trim()
-                .to_string();
-            if display_name.is_empty() {
-                continue;
-            }
-            let emails: *mut AnyObject = unsafe { objc2::msg_send![contact, emailAddresses] };
-            let phones: *mut AnyObject = unsafe { objc2::msg_send![contact, phoneNumbers] };
-            contacts.push(ContactSummary {
-                id: string_of(identifier),
-                display_name,
-                email: first_labeled_email_string(emails),
-                phone: first_labeled_phone_string(phones),
-            });
         }
         Ok(contacts)
     }
@@ -483,8 +528,7 @@ mod android {
                             )?
                             .l()?;
                         if !text.is_null() {
-                            let text =
-                                jni::objects::JString::cast_local(env, text)?;
+                            let text = jni::objects::JString::cast_local(env, text)?;
                             *value = env.get_string(&text)?.into();
                         }
                     }

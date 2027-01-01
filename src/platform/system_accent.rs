@@ -189,42 +189,48 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     let raw = vm
         .attach_current_thread(
             |env: &mut jni::Env<'_>| -> Result<i32, jni::errors::Error> {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-                let resources = env
-                    .call_method(
-                        &activity,
-                        jni_str!("getResources"),
-                        jni_sig!("()Landroid/content/res/Resources;"),
-                        &[],
-                    )?
-                    .l()?;
-                let name = env.new_string("system_accent1_500")?;
-                let kind = env.new_string("color")?;
-                let package = env.new_string("android")?;
-                let identifier: i32 = env
-                    .call_method(
-                        &resources,
-                        jni_str!("getIdentifier"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
-                        &[
-                            JValue::Object(&name),
-                            JValue::Object(&kind),
-                            JValue::Object(&package),
-                        ],
-                    )?
-                    .i()?;
-                if identifier == 0 {
-                    return Ok(0);
+                let outcome = (|| -> Result<i32, jni::errors::Error> {
+                    let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                    let resources = env
+                        .call_method(
+                            &*activity,
+                            jni_str!("getResources"),
+                            jni_sig!("()Landroid/content/res/Resources;"),
+                            &[],
+                        )?
+                        .l()?;
+                    let name = env.new_string("system_accent1_500")?;
+                    let kind = env.new_string("color")?;
+                    let package = env.new_string("android")?;
+                    let identifier: i32 = env
+                        .call_method(
+                            &resources,
+                            jni_str!("getIdentifier"),
+                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I"),
+                            &[
+                                JValue::Object(&name),
+                                JValue::Object(&kind),
+                                JValue::Object(&package),
+                            ],
+                        )?
+                        .i()?;
+                    if identifier == 0 {
+                        return Ok(0);
+                    }
+                    let color: i32 = env
+                        .call_method(
+                            &resources,
+                            jni_str!("getColor"),
+                            jni_sig!("(I)I"),
+                            &[JValue::Int(identifier)],
+                        )?
+                        .i()?;
+                    Ok(color)
+                })();
+                if outcome.is_err() {
+                    env.exception_clear();
                 }
-                let color: i32 = env
-                    .call_method(
-                        &resources,
-                        jni_str!("getColor"),
-                        jni_sig!("(I)I"),
-                        &[JValue::Int(identifier)],
-                    )?
-                    .i()?;
-                Ok(color)
+                outcome
             },
         )
         .ok()?;

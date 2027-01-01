@@ -63,7 +63,7 @@ fn validate_items(
                         "Dock menu action id and label must not be empty".to_string(),
                     ));
                 }
-                if !seen.insert(id.clone()) {
+                if !seen.insert(id.trim().to_owned()) {
                     return Err(DockMenuError::Invalid(format!(
                         "duplicate Dock menu action id: {id}"
                     )));
@@ -167,9 +167,9 @@ pub fn macos_dock_menu_jxa_script(menu: &AppSubmenu) -> Result<String, DockMenuE
                 AppMenuItem::Submenu(submenu) => {
                     let tag = *counter;
                     *counter += 1;
+                    let title = jxa_string(&submenu.title);
                     out.push_str(&format!(
-                        "var s{tag} = $.NSMenu.alloc.init; s{tag}.setTitle({}); var mi{tag} = $.NSMenuItem.alloc.init; mi{tag}.setSubmenu(s{tag}); ",
-                        jxa_string(&submenu.title)
+                        "var s{tag} = $.NSMenu.alloc.init; s{tag}.setTitle({title}); var mi{tag} = $.NSMenuItem.alloc.init; mi{tag}.setTitle({title}); mi{tag}.setSubmenu(s{tag}); "
                     ));
                     emit(&submenu.items, out, counter, &format!("s{tag}"));
                     out.push_str(&format!("{target}.addItem(mi{tag}); "));
@@ -306,6 +306,26 @@ mod tests {
             ],
         };
         assert!(validate_dock_menu(&dup).is_err());
+        let whitespace_dup = AppSubmenu {
+            title: "x".into(),
+            items: vec![
+                AppMenuItem::Action {
+                    id: "save".into(),
+                    label: "Save".into(),
+                    accelerator: None,
+                    enabled: true,
+                    checked: None,
+                },
+                AppMenuItem::Action {
+                    id: " save ".into(),
+                    label: "Save again".into(),
+                    accelerator: None,
+                    enabled: true,
+                    checked: None,
+                },
+            ],
+        };
+        assert!(validate_dock_menu(&whitespace_dup).is_err());
     }
 
     #[test]
@@ -343,6 +363,7 @@ mod tests {
         assert!(script.contains("s0.addItem(i1);"));
         assert!(script.contains("m.addItem(mi0);"));
         assert!(script.contains("mi0.setSubmenu(s0);"));
+        assert!(script.contains("mi0.setTitle('Export');"));
         assert!(!script.contains("s0.addItem(m);"));
     }
 

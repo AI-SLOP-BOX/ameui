@@ -127,7 +127,7 @@ fn platform_clipboard_change_count() -> Option<u64> {
                 let service = env.new_string("clipboard")?;
                 let manager = env
                     .call_method(
-                        &activity,
+                        &*activity,
                         jni_str!("getSystemService"),
                         jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
                         &[JValue::Object(&service)],
@@ -183,7 +183,8 @@ fn platform_clipboard_change_count() -> Option<u64> {
                 if text.is_null() {
                     return Ok(String::new());
                 }
-                Ok(env.get_string(text.as_ref())?.into())
+                let java_string = jni::objects::JString::cast_local(env, text)?;
+                Ok(env.get_string(&java_string)?.into())
             },
         )
         .ok()?;

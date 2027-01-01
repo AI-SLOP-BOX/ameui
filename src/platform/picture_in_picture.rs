@@ -965,12 +965,6 @@ impl FloatingPipBackend {
     pub fn new() -> Self {
         Self::default()
     }
-
-    fn emit(&self, inner: &FloatingPipBackendInner, event: PipEvent) {
-        if let Some(listener) = &inner.listener {
-            listener(event);
-        }
-    }
 }
 
 impl PictureInPictureBackend for FloatingPipBackend {
@@ -990,31 +984,35 @@ impl PictureInPictureBackend for FloatingPipBackend {
 
     fn enter_pip_with_options(&self, options: &PipOptions) -> Result<(), PipError> {
         options.validate()?;
-        let Ok(mut inner) = self.inner.lock() else {
-            return Err(PipError::Backend("PiP lock poisoned".to_string()));
+        let listener = {
+            let Ok(mut inner) = self.inner.lock() else {
+                return Err(PipError::Backend("PiP lock poisoned".to_string()));
+            };
+            if inner.state.is_active() {
+                return Err(PipError::Backend("PiP is already active".to_string()));
+            }
+            inner.options = options.clone();
+            inner.state = PipState::Active;
+            inner.listener.clone()
         };
-        if inner.state.is_active() {
-            return Err(PipError::Backend("PiP is already active".to_string()));
-        }
-        inner.options = options.clone();
-        inner.state = PipState::Active;
-        let token = inner.listener.clone();
-        if let Some(listener) = token {
+        if let Some(listener) = listener {
             listener(PipEvent::StateChanged(PipState::Active));
         }
         Ok(())
     }
 
     fn exit_pip(&self) -> Result<(), PipError> {
-        let Ok(mut inner) = self.inner.lock() else {
-            return Err(PipError::Backend("PiP lock poisoned".to_string()));
+        let listener = {
+            let Ok(mut inner) = self.inner.lock() else {
+                return Err(PipError::Backend("PiP lock poisoned".to_string()));
+            };
+            if !inner.state.is_active() {
+                return Err(PipError::Backend("PiP is not active".to_string()));
+            }
+            inner.state = PipState::Inactive;
+            inner.listener.clone()
         };
-        if !inner.state.is_active() {
-            return Err(PipError::Backend("PiP is not active".to_string()));
-        }
-        inner.state = PipState::Inactive;
-        let token = inner.listener.clone();
-        if let Some(listener) = token {
+        if let Some(listener) = listener {
             listener(PipEvent::StateChanged(PipState::Inactive));
         }
         Ok(())
@@ -1034,17 +1032,20 @@ impl PictureInPictureBackend for FloatingPipBackend {
     }
 
     fn dispatch_action(&self, action: PipAction) -> Result<(), PipError> {
-        let Ok(inner) = self.inner.lock() else {
-            return Err(PipError::Backend("PiP lock poisoned".to_string()));
+        let listener = {
+            let Ok(inner) = self.inner.lock() else {
+                return Err(PipError::Backend("PiP lock poisoned".to_string()));
+            };
+            if !inner.state.is_active() {
+                return Err(PipError::Backend("PiP is not active".to_string()));
+            }
+            if !inner.options.actions.contains(&action) {
+                return Err(PipError::Backend(
+                    "action is not enabled in PipOptions".to_string(),
+                ));
+            }
+            inner.listener.clone()
         };
-        if !inner.state.is_active() {
-            return Err(PipError::Backend("PiP is not active".to_string()));
-        }
-        if !inner.options.actions.contains(&action) {
-            return Err(PipError::Backend(
-                "action is not enabled in PipOptions".to_string(),
-            ));
-        }
         let event = match action {
             PipAction::PlayPause => PipEvent::PlayPause,
             PipAction::Mute => PipEvent::MuteChanged(true),
@@ -1052,7 +1053,9 @@ impl PictureInPictureBackend for FloatingPipBackend {
             PipAction::Close => PipEvent::CloseRequested,
             PipAction::Custom(id) => PipEvent::Action(id),
         };
-        self.emit(&inner, event);
+        if let Some(listener) = listener {
+            listener(event);
+        }
         Ok(())
     }
 }
@@ -1139,6 +1142,39 @@ mod pip_mode_tests {
                 PipEvent::PlayPause,
                 PipEvent::CloseRequested,
                 PipEvent::StateChanged(PipState::Inactive),
+            ]
+        );
+    }
+
+    #[test]
+    fn floating_backend_listeners_can_reenter_without_deadlock() {
+        let backend = std::sync::Arc::new(FloatingPipBackend::new());
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&events);
+        let handle = std::sync::Arc::clone(&backend);
+        let exited = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        backend.set_event_listener(Some(std::sync::Arc::new(move |event| {
+            sink.lock().unwrap().push(event.clone());
+            if event == PipEvent::StateChanged(PipState::Active)
+                && !exited.swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                assert_eq!(handle.state(), PipState::Active);
+                handle.exit_pip().unwrap();
+            } else if event == PipEvent::CloseRequested {
+                assert_eq!(handle.state(), PipState::Active);
+            }
+        })));
+        backend.enter_pip(PipAspectRatio::default()).unwrap();
+        assert_eq!(backend.state(), PipState::Inactive);
+        backend.enter_pip(PipAspectRatio::default()).unwrap();
+        backend.dispatch_action(PipAction::Close).unwrap();
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![
+                PipEvent::StateChanged(PipState::Active),
+                PipEvent::StateChanged(PipState::Inactive),
+                PipEvent::StateChanged(PipState::Active),
+                PipEvent::CloseRequested,
             ]
         );
     }
