@@ -224,34 +224,9 @@ impl RouterStack {
     }
 
     fn navigate_internal(&mut self, url: &str, replace: bool) -> NavigationOutcome {
-        let mut target_url = url.to_owned();
-        let mut redirects = 0;
-        let matched = loop {
-            let Some(candidate) = self.resolve(&target_url) else {
-                return NavigationOutcome::NotFound(target_url);
-            };
-            let mut redirected = None;
-            for guard in &self.guards {
-                match guard(&candidate) {
-                    RouteGuardDecision::Allow => {}
-                    RouteGuardDecision::Block(reason) => {
-                        return NavigationOutcome::Blocked(reason);
-                    }
-                    RouteGuardDecision::Redirect(next) => {
-                        redirected = Some(next);
-                        break;
-                    }
-                }
-            }
-            if let Some(next) = redirected {
-                redirects += 1;
-                if redirects > 8 {
-                    return NavigationOutcome::Blocked("redirect loop detected".to_owned());
-                }
-                target_url = next;
-                continue;
-            }
-            break candidate;
+        let matched = match self.resolve_with_guards(url) {
+            Ok(matched) => matched,
+            Err(outcome) => return outcome,
         };
 
         if replace {
@@ -268,67 +243,97 @@ impl RouterStack {
         NavigationOutcome::Navigated(matched)
     }
 
+    /// Resolves `url` and follows its guard redirects until a guard allows the
+    /// candidate or the chain blocks/fails.
+    fn resolve_with_guards(&self, url: &str) -> Result<RouteMatch, NavigationOutcome> {
+        let mut target_url = url.to_owned();
+        let mut redirects = 0;
+        loop {
+            let Some(candidate) = self.resolve(&target_url) else {
+                return Err(NavigationOutcome::NotFound(target_url));
+            };
+            let mut redirected = None;
+            for guard in &self.guards {
+                match guard(&candidate) {
+                    RouteGuardDecision::Allow => {}
+                    RouteGuardDecision::Block(reason) => {
+                        return Err(NavigationOutcome::Blocked(reason));
+                    }
+                    RouteGuardDecision::Redirect(next) => {
+                        redirected = Some(next);
+                        break;
+                    }
+                }
+            }
+            if let Some(next) = redirected {
+                redirects += 1;
+                if redirects > 8 {
+                    return Err(NavigationOutcome::Blocked(
+                        "redirect loop detected".to_owned(),
+                    ));
+                }
+                target_url = next;
+                continue;
+            }
+            return Ok(candidate);
+        }
+    }
+
+    /// Evaluates guards for a stored history entry. Returns `Ok(None)` when the
+    /// entry is allowed as-is, `Ok(Some(match))` when the guards redirected it
+    /// to a new route, and `Err(())` when the entry is blocked or the redirect
+    /// cannot resolve.
+    fn traversal_target(&self, target: &RouteMatch) -> Result<Option<RouteMatch>, ()> {
+        let mut redirect = None;
+        for guard in &self.guards {
+            match guard(target) {
+                RouteGuardDecision::Allow => {}
+                RouteGuardDecision::Block(_) => return Err(()),
+                RouteGuardDecision::Redirect(dest) => {
+                    redirect = Some(dest);
+                    break;
+                }
+            }
+        }
+        match redirect {
+            None => Ok(None),
+            Some(dest) => self.resolve_with_guards(&dest).map(Some).map_err(|_| ()),
+        }
+    }
+
     /// Jumps back to the root history entry without discarding forward history.
     pub fn pop_to_root(&mut self) -> Option<&RouteMatch> {
         if self.cursor == 0 {
             return None;
         }
         let target = self.history[0].clone();
-        for g in &self.guards {
-            match g(&target) {
-                RouteGuardDecision::Allow => {}
-                RouteGuardDecision::Block(_) => return None,
-                RouteGuardDecision::Redirect(dest) => {
-                    return matches!(
-                        self.navigate_internal(&dest, true),
-                        NavigationOutcome::Navigated(_)
-                    )
-                    .then(|| self.current());
-                }
-            }
+        if let Some(redirected) = self.traversal_target(&target).ok()? {
+            self.history[0] = redirected;
         }
         self.cursor = 0;
         Some(&self.history[0])
     }
 
     pub fn go_back(&mut self) -> Option<&RouteMatch> {
-        if self.cursor == 0 {
-            return None;
+        let target_index = self.cursor.checked_sub(1)?;
+        let target = self.history[target_index].clone();
+        if let Some(redirected) = self.traversal_target(&target).ok()? {
+            self.history[target_index] = redirected;
         }
-        let target = self.history[self.cursor - 1].clone();
-        for g in &self.guards {
-            match g(&target) {
-                RouteGuardDecision::Allow => {}
-                RouteGuardDecision::Block(_) => return None,
-                RouteGuardDecision::Redirect(dest) => {
-                    return matches!(
-                        self.navigate_internal(&dest, true),
-                        NavigationOutcome::Navigated(_)
-                    )
-                    .then(|| self.current());
-                }
-            }
-        }
-        self.cursor -= 1;
+        self.cursor = target_index;
         Some(&self.history[self.cursor])
     }
 
     pub fn go_forward(&mut self) -> Option<&RouteMatch> {
-        if self.cursor + 1 >= self.history.len() {
+        let target_index = self.cursor + 1;
+        if target_index >= self.history.len() {
             return None;
         }
-        let target = self.history[self.cursor + 1].clone();
-        for g in &self.guards {
-            match g(&target) {
-                RouteGuardDecision::Allow => {}
-                RouteGuardDecision::Block(_) => return None,
-                RouteGuardDecision::Redirect(dest) => {
-                    let _ = self.replace(&dest);
-                    return Some(self.current());
-                }
-            }
+        let target = self.history[target_index].clone();
+        if let Some(redirected) = self.traversal_target(&target).ok()? {
+            self.history[target_index] = redirected;
         }
-        self.cursor += 1;
+        self.cursor = target_index;
         Some(&self.history[self.cursor])
     }
 
@@ -463,5 +468,62 @@ mod wildcard_and_guard_tests {
             root.pop_to_root().expect("redirect navigates").path,
             "/login"
         );
+    }
+
+    #[test]
+    fn history_traversal_redirects_land_on_the_redirected_entry_and_move_the_cursor() {
+        // Back onto a guarded entry redirects to /login and must land the
+        // cursor on that redirected entry instead of overwriting the current
+        // page and leaving "back" stuck.
+        let mut back =
+            RouterStack::new(["/home".into(), "/detail".into(), "/login".into()], "/home");
+        back.push("/detail");
+        back.add_guard(|m| {
+            if m.path == "/home" {
+                RouteGuardDecision::Redirect("/login".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert_eq!(back.go_back().expect("redirect navigates").path, "/login");
+        assert!(!back.can_go_back(), "cursor moved back onto the redirected entry");
+        assert!(back.can_go_forward());
+        assert_eq!(back.go_forward().expect("restores detail").path, "/detail");
+
+        // Forward onto a guarded entry redirects to /login and consumes the
+        // forward step instead of rewriting the current entry and looping.
+        let mut forward =
+            RouterStack::new(["/home".into(), "/detail".into(), "/login".into()], "/home");
+        forward.push("/detail");
+        assert!(forward.go_back().is_some());
+        forward.add_guard(|m| {
+            if m.path == "/detail" {
+                RouteGuardDecision::Redirect("/login".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert_eq!(
+            forward.go_forward().expect("redirect navigates").path,
+            "/login"
+        );
+        assert!(!forward.can_go_forward(), "forward moved onto the redirected entry");
+        assert_eq!(forward.go_back().expect("restores home").path, "/home");
+
+        // pop_to_root redirects the root entry in place while keeping the
+        // retained forward branch.
+        let mut root =
+            RouterStack::new(["/home".into(), "/detail".into(), "/login".into()], "/home");
+        root.push("/detail");
+        root.add_guard(|m| {
+            if m.path == "/home" {
+                RouteGuardDecision::Redirect("/login".into())
+            } else {
+                RouteGuardDecision::Allow
+            }
+        });
+        assert_eq!(root.pop_to_root().expect("redirect navigates").path, "/login");
+        assert!(!root.can_go_back());
+        assert_eq!(root.go_forward().expect("retained forward branch").path, "/detail");
     }
 }

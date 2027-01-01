@@ -665,6 +665,14 @@ impl WidgetRenderer {
     /// Programmatically moves focus to an existing enabled text field or button
     /// identified by its stable `NodePath`, returning `true` when applied (#1228).
     pub fn request_focus_by_path(&mut self, identity: &crate::view::NodePath) -> bool {
+        if !self.overlay_allows_identity(identity) {
+            return false;
+        }
+        if let Some(scope) = self.focus_trap_scope()
+            && !crate::dsl_runtime_parity::scope_contains(identity, &scope)
+        {
+            return false;
+        }
         if let Some(field) = self
             .text_field_bounds
             .iter()
