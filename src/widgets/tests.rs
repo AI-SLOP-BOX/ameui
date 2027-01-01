@@ -12,6 +12,8 @@ mod layout;
 mod rendering_controls;
 #[path = "tests/token_and_property_transitions.rs"]
 mod token_and_property_transitions;
+#[path = "tests/motion_audit.rs"]
+mod motion_audit;
 
 fn primary_modifiers() -> KeyModifiers {
     // Matches the `DesktopPlatform::MacOs` used in the selection tests
