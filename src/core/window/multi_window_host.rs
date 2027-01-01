@@ -266,22 +266,40 @@ impl MultiWindowHost {
     pub(crate) fn drain_secondary_pointer_captures<A: App>(
         &mut self,
         app: &mut A,
-        view_state: &mut ViewStateStore,
+        state_context: &StateContext,
     ) {
         for state in self.secondary.values_mut() {
             let samples = state.outbound_pointer_capture.poll();
             for sample in samples {
                 match sample.phase {
                     crate::platform::PointerCapturePhase::Moved => {
+                        let mut view_state = state
+                            .view_state
+                            .take()
+                            .unwrap_or_else(|| state_context.view_state_store());
                         super::secondary_interactions::handle_secondary_move(
-                            state, app, view_state, sample.x, sample.y,
+                            state,
+                            app,
+                            &mut view_state,
+                            sample.x,
+                            sample.y,
                         );
+                        state.view_state = Some(view_state);
                         state.window.request_redraw();
                     }
                     crate::platform::PointerCapturePhase::Released => {
+                        let mut view_state = state
+                            .view_state
+                            .take()
+                            .unwrap_or_else(|| state_context.view_state_store());
                         super::secondary_interactions::handle_secondary_release(
-                            state, app, view_state, sample.x, sample.y,
+                            state,
+                            app,
+                            &mut view_state,
+                            sample.x,
+                            sample.y,
                         );
+                        state.view_state = Some(view_state);
                         state.window.request_redraw();
                     }
                     crate::platform::PointerCapturePhase::Cancelled => {

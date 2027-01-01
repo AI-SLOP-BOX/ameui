@@ -595,3 +595,47 @@ app MaskProbe {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn visual_case_size_and_digest_stay_pinned_to_baseline_on_height_mismatch() {
+    let dir =
+        std::env::temp_dir().join(format!("amec-visual-case-size-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let base_path = dir.join("base.png");
+    let actual_path = dir.join("actual.png");
+    let report_path = dir.join("report.json");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([20, 40, 60, 255]))
+        .save(&base_path)
+        .unwrap();
+    image::RgbaImage::from_pixel(4, 8, image::Rgba([20, 40, 60, 255]))
+        .save(&actual_path)
+        .unwrap();
+
+    let res = crate::visual::run(vec![
+        base_path.display().to_string(),
+        actual_path.display().to_string(),
+        "--case".into(),
+        "hero".into(),
+        "--theme".into(),
+        "dark".into(),
+        "--output".into(),
+        report_path.display().to_string(),
+    ]);
+    assert!(res.is_err(), "height mismatch must fail");
+
+    let report: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(report["case"]["size"], json!([4, 4]));
+    let expected_digest = ame_ui::visual_regression::case_digest(
+        &ame_ui::visual_regression::SnapshotCase::new(
+            "hero".to_owned(),
+            ame_ui::visual_regression::ImageSize::new(4, 4),
+            "dark".to_owned(),
+        ),
+    )
+    .to_hex();
+    assert_eq!(report["case"]["digest"], json!(expected_digest));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

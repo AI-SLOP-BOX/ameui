@@ -255,21 +255,6 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 repeat: false,
-                ..
-            } if self.widgets.context_menu_open()
-                && (key == "Named(Enter)" || key == "Named(Space)") =>
-            {
-                if let Some((target, action_id)) = self.widgets.activate_context_menu_selection() {
-                    self.dispatch_context_menu_action(target, action_id, None);
-                }
-                if let Some(window) = &self.window {
-                    window.request_redraw();
-                }
-            }
-            AmeEvent::Key {
-                key,
-                pressed: true,
-                repeat: false,
                 modifiers,
                 ..
             } if !self.ime_composing

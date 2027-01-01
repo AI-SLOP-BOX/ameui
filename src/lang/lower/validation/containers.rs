@@ -82,7 +82,30 @@ pub(super) fn validate_containers(
                 validate_widget(child, ctx)?;
             }
         }
-        Widget::CardStyled { children, .. } => {
+        Widget::CardStyled {
+            children,
+            on_tap,
+            on_swipe_down,
+            background_color,
+            border_color,
+            ..
+        } => {
+            for action in [on_tap.as_ref(), on_swipe_down.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                    return Err(format!("Card refers to unknown action `{action}`"));
+                }
+            }
+            for color in [background_color.as_ref(), border_color.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                if color.contains('{') && color.contains('}') {
+                    validate_template(color, ctx.state_types)?;
+                }
+            }
             for child in children {
                 validate_widget(child, ctx)?;
             }

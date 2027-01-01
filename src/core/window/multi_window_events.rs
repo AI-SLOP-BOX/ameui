@@ -11,7 +11,16 @@ pub(crate) struct SecondaryWindowEventCtx<'a, A: App> {
     pub(crate) primary_window: Option<&'a Arc<Window>>,
     pub(crate) app: &'a mut A,
     pub(crate) state_context: &'a StateContext,
-    pub(crate) view_state: &'a mut ViewStateStore,
+}
+
+fn take_secondary_view_state(
+    state: &mut SecondaryWindowState,
+    state_context: &StateContext,
+) -> ViewStateStore {
+    state
+        .view_state
+        .take()
+        .unwrap_or_else(|| state_context.view_state_store())
 }
 
 impl MultiWindowHost {
@@ -111,7 +120,6 @@ impl MultiWindowHost {
             primary_window,
             app,
             state_context,
-            view_state,
         } = ctx;
         let Some(key) = self.winit_to_key.get(&winit_id).cloned() else {
             return false;
@@ -178,7 +186,10 @@ impl MultiWindowHost {
                         state.widgets.end_split_pane_drag();
                         state.widgets.end_curve_drag();
                         state.widgets.end_gradient_drag();
-                        state.widgets.end_timeline_drag(view_state);
+                        let vs = state
+                            .view_state
+                            .get_or_insert_with(|| state_context.view_state_store());
+                        state.widgets.end_timeline_drag(vs);
                         state.widgets.end_table_column_drag();
                         state.widgets.end_scrollbar_drag();
                         state.widgets.end_rating_drag();
@@ -297,9 +308,11 @@ impl MultiWindowHost {
                         None,
                     );
                     dirty |= state.widgets.move_external_file_drag(lx, ly);
+                    let mut vs = take_secondary_view_state(state, state_context);
                     dirty |= super::secondary_interactions::handle_secondary_move(
-                        state, app, view_state, lx, ly,
+                        state, app, &mut vs, lx, ly,
                     );
+                    state.view_state = Some(vs);
                     let cursor = super::secondary_canvas::cursor_for_pointer(state, app, lx, ly);
                     crate::platform::winit_adapter::WinitWindowAdapter::new(&state.window)
                         .on_pointer_activity();
@@ -374,9 +387,12 @@ impl MultiWindowHost {
                         let zoom_mod = state.modifiers.control
                             || state.modifiers.super_key
                             || state.modifiers.alt;
+                        let tl_view_state = state
+                            .view_state
+                            .get_or_insert_with(|| state_context.view_state_store());
                         let (tl_consumed, tl_nav) = state
                             .widgets
-                            .scroll_timeline_at(view_state, lx, ly, dx, dy, zoom_mod);
+                            .scroll_timeline_at(tl_view_state, lx, ly, dx, dy, zoom_mod);
                         if let Some((id, zoom, offset)) = tl_nav {
                             state.actions.invoke_timeline_zoom(id, zoom);
                             state.actions.invoke_timeline_pan(id, offset);
@@ -477,9 +493,11 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Primary),
                             ) {
+                                let mut vs = take_secondary_view_state(state, state_context);
                                 super::secondary_interactions::handle_secondary_press(
-                                    state, app, view_state, lx, ly,
+                                    state, app, &mut vs, lx, ly,
                                 );
+                                state.view_state = Some(vs);
                                 sync_secondary_ime_cursor_area(state, app);
                                 state.widgets.invalidate_paint_cache();
                             }
@@ -497,9 +515,11 @@ impl MultiWindowHost {
                                 ly,
                                 Some(crate::event::PointerButton::Primary),
                             ) {
+                                let mut vs = take_secondary_view_state(state, state_context);
                                 super::secondary_interactions::handle_secondary_release(
-                                    state, app, view_state, lx, ly,
+                                    state, app, &mut vs, lx, ly,
                                 );
+                                state.view_state = Some(vs);
                                 sync_secondary_ime_cursor_area(state, app);
                                 state.widgets.invalidate_paint_cache();
                             }
@@ -549,15 +569,19 @@ impl MultiWindowHost {
             }
             WindowEvent::Ime(ime) => {
                 if let Some(state) = self.secondary.get_mut(&key) {
-                    secondary_keyboard::handle_secondary_ime(state, app, view_state, ime);
+                    let mut vs = take_secondary_view_state(state, state_context);
+                    secondary_keyboard::handle_secondary_ime(state, app, &mut vs, ime);
+                    state.view_state = Some(vs);
                 }
                 return true;
             }
             WindowEvent::KeyboardInput { .. } => {
                 if let Some(state) = self.secondary.get_mut(&key) {
+                    let mut vs = take_secondary_view_state(state, state_context);
                     secondary_keyboard::handle_secondary_keyboard_input(
-                        state, app, view_state, &event,
+                        state, app, &mut vs, &event,
                     );
+                    state.view_state = Some(vs);
                 }
                 return true;
             }
@@ -612,7 +636,6 @@ impl MultiWindowHost {
                         primary_window,
                         app,
                         state_context,
-                        view_state,
                     );
                 }
                 return true;
