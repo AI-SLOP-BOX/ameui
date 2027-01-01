@@ -520,11 +520,11 @@ impl WidgetRenderer {
                     x,
                     y,
                     canvas,
-                )?;
+                );
                 if needs_layer {
                     scene.pop_layer();
                 }
-                let _ = painted;
+                painted?;
                 Ok(true)
             }
             _ => self.paint_viewport_container_tail0(ContainerPaintArgs {

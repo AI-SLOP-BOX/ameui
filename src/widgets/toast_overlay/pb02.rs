@@ -1,17 +1,21 @@
 use super::*;
 
 impl WidgetRenderer {
-    pub(crate) fn entries_is_empty(renderer: &WidgetRenderer) -> bool {
-        let filter = renderer.notification_tone_filter;
-        !renderer
-            .notification_history
+    pub(crate) fn filtered_notification_count(&self) -> usize {
+        let filter = self.notification_tone_filter;
+        self.notification_history
             .iter()
-            .any(|entry| match entry.tone {
+            .filter(|entry| match entry.tone {
                 crate::notification::ToastTone::Info => filter & 0b0001 != 0,
                 crate::notification::ToastTone::Success => filter & 0b0010 != 0,
                 crate::notification::ToastTone::Warning => filter & 0b0100 != 0,
                 crate::notification::ToastTone::Error => filter & 0b1000 != 0,
             })
+            .count()
+    }
+
+    pub(crate) fn entries_is_empty(renderer: &WidgetRenderer) -> bool {
+        renderer.filtered_notification_count() == 0
     }
 
     /// Whether the notification center panel is open.
