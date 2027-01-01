@@ -153,6 +153,14 @@ impl CrdtText {
             .collect()
     }
 
+    pub(crate) fn visible_ids(&self) -> Vec<OpId> {
+        self.nodes
+            .iter()
+            .filter(|n| !n.deleted)
+            .map(|n| n.id)
+            .collect()
+    }
+
     fn place_insert(&mut self, id: OpId, after: Option<OpId>, ch: char) {
         let mut pos = match after {
             None => 0,
