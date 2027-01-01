@@ -1,6 +1,13 @@
 use super::*;
 use crate::core::engine::RenderError;
 
+/// Per-window render configuration for a secondary window. Every per-window
+/// widget setting pushed before a frame (title, text direction) must come from
+/// this window's own config, never from the primary window's `window_config()`.
+fn secondary_render_config<A: App + ?Sized>(app: &A, key: &str) -> crate::app::WindowConfig {
+    app.window_config_for(key)
+}
+
 impl MultiWindowHost {
     pub(crate) fn render_secondary<A: App>(
         &mut self,
@@ -47,6 +54,7 @@ impl MultiWindowHost {
         );
         let viewport = Viewport { width, height };
         app.set_layout_viewport(viewport);
+        let config = secondary_render_config(app, key);
         let adaptation = app.accessibility_adaptation();
         state
             .widgets
@@ -54,9 +62,7 @@ impl MultiWindowHost {
         state.widgets.set_reduced_motion(
             adaptation.reduced_motion || crate::system_appearance::prefers_reduced_motion(),
         );
-        state
-            .widgets
-            .set_text_direction(app.window_config().text_direction);
+        state.widgets.set_text_direction(config.text_direction);
         state
             .widgets
             .set_layout_motion_interpolation(app.layout_motion_interpolation());
@@ -74,7 +80,6 @@ impl MultiWindowHost {
             ));
         let theme = app.theme();
         state.widgets.set_design_tokens(app.design_token_set());
-        let config = app.window_config_for(key);
         if state.applied_title.as_deref() != Some(config.title.as_str()) {
             state.window.set_title(&config.title);
             state.applied_title = Some(config.title.clone());
@@ -210,6 +215,44 @@ fn request_primary_device_recovery(engine: &Engine, primary_window: Option<&Arc<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct DirectionalWindowsApp;
+
+    impl App for DirectionalWindowsApp {
+        fn window_config(&self) -> crate::app::WindowConfig {
+            crate::app::WindowConfig::default()
+        }
+
+        fn window_config_for(&self, key: &str) -> crate::app::WindowConfig {
+            if key == "panel" {
+                crate::app::WindowConfig::default()
+                    .text_direction(crate::rtl_layout::TextDirection::Rtl)
+            } else {
+                crate::app::WindowConfig::default()
+            }
+        }
+    }
+
+    #[test]
+    fn secondary_render_reads_the_windows_own_text_direction() {
+        let app = DirectionalWindowsApp;
+        assert_eq!(
+            app.window_config().text_direction,
+            crate::rtl_layout::TextDirection::Ltr
+        );
+        let panel = secondary_render_config(&app, "panel");
+        assert_eq!(
+            panel.text_direction,
+            crate::rtl_layout::TextDirection::Rtl,
+            "a secondary window must render with its own text direction, not the primary's"
+        );
+        let mut widgets = WidgetRenderer::default();
+        widgets.set_text_direction(panel.text_direction);
+        assert_eq!(
+            widgets.text_direction(),
+            crate::rtl_layout::TextDirection::Rtl
+        );
+    }
 
     #[test]
     fn secondary_device_loss_handoff_keeps_lost_flag_for_primary_recovery() {

@@ -374,27 +374,31 @@ impl<A: App> AmeApplication<A> {
             .restore_geometry
             .as_deref()
             .and_then(crate::app::WindowGeometry::load_from_path);
+        let origin = restore_origin(
+            raw_restored.as_ref(),
+            &monitors,
+            config.min_width,
+            config.min_height,
+        );
+        if let RestoreOrigin::Position(x, y) = origin {
+            window.set_outer_position(PhysicalPosition::new(x, y));
+        }
         let restored = raw_restored.map(|g| {
-            if let Some(clamped) =
-                g.clamp_to_available_monitors(&monitors, config.min_width, config.min_height)
-            {
-                if let (Some(cx), Some(cy)) = (clamped.x, clamped.y) {
-                    window.set_outer_position(PhysicalPosition::new(cx, cy));
-                }
-                clamped
-            } else {
-                let mut cleared = g;
-                cleared.x = None;
-                cleared.y = None;
-                cleared
-            }
+            g.clamp_to_available_monitors(&monitors, config.min_width, config.min_height)
+                .unwrap_or(crate::app::WindowGeometry {
+                    x: None,
+                    y: None,
+                    ..g
+                })
         });
-        let has_restored_pos = restored
-            .as_ref()
-            .is_some_and(|g| g.x.is_some() && g.y.is_some());
-        if (config.placement == WindowPlacement::Center || raw_restored.is_some())
-            && !has_restored_pos
-        {
+        let center_on_open = match origin {
+            RestoreOrigin::Position(..) => false,
+            RestoreOrigin::Center => true,
+            RestoreOrigin::Unspecified => {
+                config.placement == WindowPlacement::Center || raw_restored.is_some()
+            }
+        };
+        if center_on_open {
             let monitor = window
                 .current_monitor()
                 .or_else(|| event_loop.primary_monitor());
