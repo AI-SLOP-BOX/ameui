@@ -345,26 +345,12 @@ pub(crate) fn handle_secondary_arrow_key(
         },
         modifiers.shift,
     ) {
-        state.actions.invoke_slider_change(id, value);
-        app.on_event(&AmeEvent::SliderChanged { target: id, value });
-        emit(
-            app,
-            id,
-            event::ActionKind::SliderChange,
-            event::ActionValue::Number(f64::from(value)),
-        );
+        super::super::secondary_interactions::secondary_slider_change(state, app, id, value);
     } else if let Some((id, ratio)) = state
         .widgets
         .adjust_focused_split_pane(dir, modifiers.shift)
     {
-        state.actions.invoke_split_pane_change(id, ratio);
-        app.on_event(&AmeEvent::SplitPaneChanged { target: id, ratio });
-        emit(
-            app,
-            id,
-            event::ActionKind::SplitPaneChange,
-            event::ActionValue::Number(f64::from(ratio)),
-        );
+        super::super::secondary_interactions::secondary_split_pane_change(state, app, id, ratio);
     } else {
         let scopes = secondary_focus_scopes(state);
         if state
