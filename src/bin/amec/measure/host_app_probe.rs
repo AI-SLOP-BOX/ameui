@@ -28,7 +28,7 @@ impl Drop for TempDirGuard {
 
 fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
     let default_quality = super::QualityAuditOptions::default();
-    let checks: [(&'static str, bool); 45] = [
+    let checks: [(&'static str, bool); 46] = [
         ("--canvas-image", !parsed.canvas_images.is_empty()),
         ("--report-html", parsed.report_html_path.is_some()),
         ("--assets", parsed.assets_dir.is_some()),
@@ -132,6 +132,7 @@ fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
         ),
         ("--find-min-width", parsed.find_min_width.is_some()),
         ("--sweep-width", parsed.width_sweep.is_some()),
+        ("--sample-ms", !parsed.sample_times_ms.is_empty()),
     ];
     checks
         .into_iter()
@@ -270,6 +271,13 @@ fn interaction_name(interaction: &MeasureInteraction) -> &'static str {
     }
 }
 
+fn decode_snapshot(path: &Path, label: &str) -> Result<image::RgbaImage, String> {
+    let (width, height, raw) = crate::visual::decode_rgba_sized(path)
+        .map_err(|error| format!("failed to open {label} snapshot: {error}"))?;
+    image::RgbaImage::from_raw(width, height, raw)
+        .ok_or_else(|| format!("failed to open {label} snapshot: decoded buffer size mismatch"))
+}
+
 pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Result<(), String> {
     let parsed = parse_arguments(arguments)?;
     if let Some(flag) = unsupported_probe_option(&parsed) {
@@ -303,14 +311,11 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
 
     let needs_visual_diff = parsed.assert_visual_changed || parsed.min_changed_ratio.is_some();
     let temp_dir = if needs_visual_diff {
-        let dir = std::env::temp_dir().join(format!(
-            "amec-host-probe-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).map_err(|err| format!("failed to create temp dir: {err}"))?;
+        let dir = ame_ui::atomic_file::create_private_temp_dir(
+            &std::env::temp_dir(),
+            "amec-host-probe-",
+        )
+        .map_err(|err| format!("failed to create temp dir: {err}"))?;
         Some(dir)
     } else {
         None
@@ -445,12 +450,8 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     let mut visual_changed_ratio = None;
     let mut visual_changed_failed = false;
     if let (Some(before_path), Some(after_path)) = (&before_png_path, &final_snapshot_path) {
-        let before = image::open(before_path)
-            .map_err(|e| format!("failed to open initial snapshot: {e}"))?
-            .to_rgba8();
-        let after = image::open(after_path)
-            .map_err(|e| format!("failed to open final snapshot: {e}"))?
-            .to_rgba8();
+        let before = decode_snapshot(before_path, "initial")?;
+        let after = decode_snapshot(after_path, "final")?;
         let diff = ame_ui::testing::compare_snapshots(&before, &after, parsed.pixel_threshold)?;
         visual_changed_ratio = Some(diff.changed_ratio);
         if parsed.assert_visual_changed && diff.changed_ratio <= 0.0 {
@@ -650,6 +651,12 @@ mod tests {
             vec!["--assert-centered".to_owned(), "Save".to_owned()],
             vec!["--assert-a11y-complete".to_owned()],
             vec!["--find-min-width".to_owned(), "100:400:50:10".to_owned()],
+            vec![
+                "--click".to_owned(),
+                "10,10".to_owned(),
+                "--sample-ms".to_owned(),
+                "100".to_owned(),
+            ],
         ] {
             let err = run_host_app_probe(script.clone(), args.clone()).unwrap_err();
             assert!(
