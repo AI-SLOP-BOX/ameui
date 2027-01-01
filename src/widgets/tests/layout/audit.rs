@@ -54,6 +54,74 @@ fn virtual_grid_rows_use_the_declared_row_height() {
 }
 
 #[test]
+fn virtual_grid_re_resolution_keeps_items_in_the_computed_layout() {
+    let items: Vec<(StableKey, View)> = (0..100)
+        .map(|i| (StableKey::from(i as u64), View::Text(format!("Item {i}"))))
+        .collect();
+    let vlist = View::VirtualList {
+        height: 300,
+        row_height: 40,
+        overscan: 0,
+        total_count: 100,
+        start_index: 0,
+        source_id: None,
+        grid: Some(crate::view::AdaptiveGridSpec {
+            min_item_width: 160,
+            max_item_width: None,
+            max_columns: 8,
+            spacing: 12,
+        }),
+        variable_height: false,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
+        children: items,
+    }
+    .build()
+    .unwrap();
+    let tree = vlist.tree;
+    let item0_id = tree.root.children[0].id;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw_with_layout_reuse(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 1000,
+                height: 400,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+            true,
+        )
+        .expect("wide grid draw");
+    renderer
+        .draw_with_layout_reuse(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 240,
+                height: 400,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+            true,
+        )
+        .expect("narrow grid draw");
+    let item0 = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&item0_id])
+        .expect("item layout");
+    assert!(
+        item0.size.width > 0.0 && item0.size.height > 0.0,
+        "re-resolved grid item must be attached to the computed layout tree, got {:?}",
+        item0
+    );
+}
+
+#[test]
 fn responsive_height_follows_a_selected_branch_that_collapses_to_zero_on_resize() {
     let tree = View::VStack(vec![
         View::Responsive {

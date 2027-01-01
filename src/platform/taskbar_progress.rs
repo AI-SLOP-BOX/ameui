@@ -122,7 +122,7 @@ pub fn linux_launcher_progress_args(
         "--signal".to_string(),
         "com.canonical.Unity.LauncherEntry.Update".to_string(),
         format!("'{escaped_uri}'"),
-        format!("{{'progress': <{progress}>, 'progress-visible': <{visible}>}}"),
+        format!("{{'progress': <{progress:.6}>, 'progress-visible': <{visible}>}}"),
     ]
 }
 
@@ -289,16 +289,17 @@ impl TaskbarProgressBackend for NativeTaskbarProgressBackend {
                 )));
             }
         }
-        let mut guard = NATIVE_TASKBAR_STATE
-            .write()
-            .map_err(|_| TaskbarProgressError::Backend("taskbar state lock poisoned".into()))?;
-        guard.2 = items.to_vec();
         #[cfg(target_os = "windows")]
         {
+            let _ = items;
             return Err(TaskbarProgressError::Unsupported);
         }
         #[cfg(not(target_os = "windows"))]
         {
+            let mut guard = NATIVE_TASKBAR_STATE
+                .write()
+                .map_err(|_| TaskbarProgressError::Backend("taskbar state lock poisoned".into()))?;
+            guard.2 = items.to_vec();
             Ok(())
         }
     }
@@ -490,7 +491,7 @@ mod tests {
         assert!(
             linux
                 .iter()
-                .any(|a| a == "{'progress': <0.5>, 'progress-visible': <true>}")
+                .any(|a| a == "{'progress': <0.500000>, 'progress-visible': <true>}")
         );
         assert!(!linux.iter().any(|a| a.contains("dict:")));
         assert!(!linux.iter().any(|a| a.contains("variant:")));
@@ -504,12 +505,47 @@ mod tests {
         assert!(
             hidden
                 .iter()
-                .any(|a| a == "{'progress': <0.5>, 'progress-visible': <false>}")
+                .any(|a| a == "{'progress': <0.500000>, 'progress-visible': <false>}")
         );
         let script = windows_taskbar_progress_script(7, TaskbarProgressState::Error, 1.5);
         assert!(script.contains("SetProgressState"));
         assert!(script.contains("[IntPtr]7"));
         assert!(script.contains("[ulong]1000"));
+    }
+
+    #[test]
+    fn linux_launcher_progress_emits_double_for_whole_fractions() {
+        for (state, value, expected) in [
+            (
+                TaskbarProgressState::Normal,
+                0.0_f32,
+                "{'progress': <0.000000>, 'progress-visible': <true>}",
+            ),
+            (
+                TaskbarProgressState::Normal,
+                1.0_f32,
+                "{'progress': <1.000000>, 'progress-visible': <true>}",
+            ),
+            (
+                TaskbarProgressState::Indeterminate,
+                0.42_f32,
+                "{'progress': <0.000000>, 'progress-visible': <true>}",
+            ),
+        ] {
+            let args = linux_launcher_progress_args("app.desktop", state, value);
+            assert!(
+                args.iter().any(|a| a == expected),
+                "state {state:?} value {value} emitted {args:?}"
+            );
+            let dict = args
+                .iter()
+                .find(|a| a.starts_with("{'progress'"))
+                .expect("progress dict entry");
+            assert!(
+                dict.contains("<0.") || dict.contains("<1."),
+                "progress must use a GVariant double literal: {dict}"
+            );
+        }
     }
 
     #[test]

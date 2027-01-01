@@ -579,43 +579,37 @@ impl WidgetRenderer {
         let content_height =
             (viewport.height as f32 - insets.top as f32 - insets.bottom as f32 - top_chrome)
                 .max(1.0);
-        let shell = layout.upsert(
-            self.layout_shell,
-            FlexStyle {
-                flex_direction: taffy::FlexDirection::Column,
-                direction: self.layout_direction(),
-                size: LayoutSize {
-                    width: length(content_width),
-                    height: length(content_height),
-                },
-                align_items: taffy::AlignItems::STRETCH,
-                justify_content: taffy::JustifyContent::FLEX_START,
-                ..Default::default()
+        let shell_style = FlexStyle {
+            flex_direction: taffy::FlexDirection::Column,
+            direction: self.layout_direction(),
+            size: LayoutSize {
+                width: length(content_width),
+                height: length(content_height),
             },
-            &[content],
-        )?;
+            align_items: taffy::AlignItems::STRETCH,
+            justify_content: taffy::JustifyContent::FLEX_START,
+            ..Default::default()
+        };
+        let root_style = FlexStyle {
+            flex_direction: taffy::FlexDirection::Column,
+            direction: self.layout_direction(),
+            size: LayoutSize {
+                width: length(viewport.width as f32),
+                height: length(viewport.height as f32),
+            },
+            align_items: taffy::AlignItems::CENTER,
+            justify_content: taffy::JustifyContent::FLEX_START,
+            padding: taffy::geometry::Rect {
+                top: taffy::style::LengthPercentage::length(insets.top as f32),
+                right: taffy::style::LengthPercentage::length(insets.right as f32),
+                bottom: taffy::style::LengthPercentage::length(insets.bottom as f32),
+                left: taffy::style::LengthPercentage::length(insets.left as f32),
+            },
+            ..Default::default()
+        };
+        let shell = layout.upsert(self.layout_shell, shell_style.clone(), &[content])?;
         self.layout_shell = Some(shell);
-        let root = layout.upsert(
-            self.layout_root,
-            FlexStyle {
-                flex_direction: taffy::FlexDirection::Column,
-                direction: self.layout_direction(),
-                size: LayoutSize {
-                    width: length(viewport.width as f32),
-                    height: length(viewport.height as f32),
-                },
-                align_items: taffy::AlignItems::CENTER,
-                justify_content: taffy::JustifyContent::FLEX_START,
-                padding: taffy::geometry::Rect {
-                    top: taffy::style::LengthPercentage::length(insets.top as f32),
-                    right: taffy::style::LengthPercentage::length(insets.right as f32),
-                    bottom: taffy::style::LengthPercentage::length(insets.bottom as f32),
-                    left: taffy::style::LengthPercentage::length(insets.left as f32),
-                },
-                ..Default::default()
-            },
-            &[shell],
-        )?;
+        let root = layout.upsert(self.layout_root, root_style.clone(), &[shell])?;
         self.layout_root = Some(root);
         if !reuse_layout || viewport_changed {
             layout.compute(root, viewport.width as f32, viewport.height as f32)?;
@@ -649,7 +643,12 @@ impl WidgetRenderer {
                 self.layout_nodes.clear();
                 self.layout_walk_generation += 1;
                 self.baseline_offsets.clear();
-                let _ = self.create_layout_node(&mut layout, &tree.root)?;
+                let content = self.create_layout_node(&mut layout, &tree.root)?;
+                let shell =
+                    layout.upsert(Some(shell), shell_style.clone(), &[content])?;
+                self.layout_shell = Some(shell);
+                let root = layout.upsert(Some(root), root_style.clone(), &[shell])?;
+                self.layout_root = Some(root);
                 layout.compute(root, viewport.width as f32, viewport.height as f32)?;
                 for _ in 0..3 {
                     if !self.finalize_responsive_branches(&tree.root, &mut layout)? {
