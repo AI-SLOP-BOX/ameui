@@ -418,8 +418,11 @@ mod tests {
         std::fs::write(&path, vec![0u8; MAX_STATE_RESTORATION_BYTES * 2]).unwrap();
 
         let backend = FileStateRestorationBackend::new(&path);
-        let loaded = backend.load_state().unwrap();
-        assert_eq!(loaded.len(), MAX_STATE_RESTORATION_BYTES + 1);
+        assert_eq!(
+            backend.load_state(),
+            None,
+            "oversized restoration state must be rejected instead of truncated into the caller"
+        );
         assert!(load_restoration_state_checked_with(&backend).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }

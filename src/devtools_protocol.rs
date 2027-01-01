@@ -281,17 +281,19 @@ impl DevToolsSession {
     pub fn chrome_trace_json(&self) -> String {
         let mut events = Vec::new();
         for frame in &self.frames {
-            let base = (frame.frame.saturating_sub(1)) * 1000;
+            let base = frame.frame.saturating_sub(1).saturating_mul(1000);
+            let paint_offset = frame.layout_us;
+            let raster_offset = frame.layout_us.saturating_add(frame.paint_us);
             for (name, dur, offset) in [
                 ("layout", frame.layout_us, 0),
-                ("paint", frame.paint_us, frame.layout_us),
-                ("raster", frame.raster_us, frame.layout_us + frame.paint_us),
+                ("paint", frame.paint_us, paint_offset),
+                ("raster", frame.raster_us, raster_offset),
             ] {
                 events.push(ChromeTraceEvent {
                     name: name.to_string(),
                     cat: "ameui.frame".to_string(),
                     ph: "X".to_string(),
-                    ts: base + offset,
+                    ts: base.saturating_add(offset),
                     dur: dur.max(1),
                     pid: 1,
                     tid: 1,
@@ -472,6 +474,20 @@ mod tests {
             session.handle(DevToolsRequest::Ping, "", "", ""),
             DevToolsResponse::Pong
         );
+    }
+
+    #[test]
+    fn extreme_frame_timings_export_without_overflowing() {
+        let mut config = DevToolsConfig::default_for_build();
+        config.enabled = true;
+        let mut session = DevToolsSession::new(config).unwrap();
+        session.record_frame(u64::MAX, 10, 10);
+        session.record_frame(u64::MAX, u64::MAX, u64::MAX);
+        let trace_json = session.chrome_trace_json();
+        let events: Vec<ChromeTraceEvent> = serde_json::from_str(&trace_json).unwrap();
+        assert_eq!(events.len(), 6);
+        assert_eq!(events[1].ts, u64::MAX);
+        assert_eq!(events[2].ts, u64::MAX);
     }
 
     #[test]
