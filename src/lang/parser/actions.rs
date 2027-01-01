@@ -392,11 +392,12 @@ impl Parser {
         }
         self.expect_symbol('=')?;
         let value = self.parse_expression()?;
-        if let Ok(ty) = check_expression(&value, &self.visible_types) {
+        let ty = check_expression(&value, &self.visible_types).ok();
+        if let Some(ty) = ty {
             self.visible_types.insert(name.clone(), ty);
         }
         self.optional_symbol(';');
-        Ok(ActionStatement::LocalBinding { name, value })
+        Ok(ActionStatement::LocalBinding { name, value, ty })
     }
 
     pub(super) fn parse_if_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {

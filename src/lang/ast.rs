@@ -169,6 +169,7 @@ pub(crate) enum ActionStatement {
     LocalBinding {
         name: String,
         value: Expr,
+        ty: Option<AmeType>,
     },
     If {
         condition: Expr,
