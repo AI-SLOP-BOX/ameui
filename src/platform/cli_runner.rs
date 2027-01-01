@@ -1,6 +1,7 @@
 //! Shared hardened runner for external CLI tools used by platform backends
 //! (`osascript`, `powershell`, `zenity`, `kdialog`, `notify-send`, ...).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};

@@ -971,13 +971,150 @@ fn round3(value: f64) -> f64 {
     (value * 1_000.0).round() / 1_000.0
 }
 
-fn diff_json(diff: &DiffMetrics) -> serde_json::Value {
-    serde_json::json!({
-        "mean_abs_diff": round3(diff.mean_abs_diff),
-        "max_channel_diff": diff.max_channel_diff,
-        "changed_pixels": diff.changed_pixels,
-        "changed_ratio": round4(diff.changed_ratio),
-    })
+#[derive(serde::Serialize)]
+struct DiffReport {
+    mean_abs_diff: f64,
+    max_channel_diff: u8,
+    changed_pixels: u64,
+    changed_ratio: f64,
+}
+
+fn diff_report(diff: &DiffMetrics) -> DiffReport {
+    DiffReport {
+        mean_abs_diff: round3(diff.mean_abs_diff),
+        max_channel_diff: diff.max_channel_diff,
+        changed_pixels: diff.changed_pixels,
+        changed_ratio: round4(diff.changed_ratio),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct RegionReport<'a> {
+    name: &'a str,
+    rect: [u32; 4],
+    mean_luma: f64,
+    max_luma: f64,
+    mean_rgb: [f64; 3],
+    dominant_color: [u8; 3],
+    dominant_ratio: f64,
+}
+
+#[derive(serde::Serialize)]
+struct FrameReport<'a> {
+    file: &'a str,
+    index: usize,
+    size: [u32; 2],
+    mean_luma: f64,
+    max_luma: f64,
+    min_luma: f64,
+    clipped_white_ratio: f64,
+    clipped_black_ratio: f64,
+    mean_rgb: [f64; 3],
+    histogram: [u64; HISTOGRAM_BINS],
+    dominant_color: [u8; 3],
+    dominant_ratio: f64,
+    black: bool,
+    #[serde(rename = "static")]
+    static_pair: bool,
+    diff_prev: Option<DiffReport>,
+    regions: Vec<RegionReport<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct ThresholdsReport {
+    clip_white: u8,
+    clip_black: u8,
+    black_frame_luma: f64,
+    color_tolerance: u8,
+    min_mean_luma: Option<f64>,
+    max_mean_luma: Option<f64>,
+    min_max_luma: Option<f64>,
+    max_clipped_white_ratio: Option<f64>,
+    max_clipped_black_ratio: Option<f64>,
+    max_flicker: Option<f64>,
+    min_motion: Option<f64>,
+    max_static_frames: Option<usize>,
+    max_black_frames: Option<usize>,
+    max_single_color_ratio: Option<f64>,
+    min_region_luma: Option<f64>,
+    max_region_luma: Option<f64>,
+    max_region_single_color_ratio: Option<f64>,
+}
+
+impl ThresholdsReport {
+    fn from_args(args: &FramesArgs) -> Self {
+        Self {
+            clip_white: args.clip_white,
+            clip_black: args.clip_black,
+            black_frame_luma: args.black_frame_luma,
+            color_tolerance: args.color_tolerance,
+            min_mean_luma: args.min_mean_luma,
+            max_mean_luma: args.max_mean_luma,
+            min_max_luma: args.min_max_luma,
+            max_clipped_white_ratio: args.max_clipped_white_ratio,
+            max_clipped_black_ratio: args.max_clipped_black_ratio,
+            max_flicker: args.max_flicker,
+            min_motion: args.min_motion,
+            max_static_frames: args.max_static_frames,
+            max_black_frames: args.max_black_frames,
+            max_single_color_ratio: args.max_single_color_ratio,
+            min_region_luma: args.min_region_luma,
+            max_region_luma: args.max_region_luma,
+            max_region_single_color_ratio: args.max_region_single_color_ratio,
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct MeanLumaReport {
+    avg: f64,
+    min: f64,
+    max: f64,
+}
+
+#[derive(serde::Serialize)]
+struct BlackFramesReport {
+    count: usize,
+    files: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct FlickerReport {
+    mean: f64,
+    max: f64,
+    pairs: usize,
+}
+
+#[derive(serde::Serialize)]
+struct AggregateReport {
+    frame_count: usize,
+    size: [u32; 2],
+    mean_luma: MeanLumaReport,
+    max_luma: f64,
+    clipped_white_ratio_max: f64,
+    clipped_black_ratio_max: f64,
+    dominant_ratio_max: f64,
+    black_frames: BlackFramesReport,
+    flicker: Option<FlickerReport>,
+    static_pairs: usize,
+    motion_still: bool,
+    histogram: [u64; HISTOGRAM_BINS],
+}
+
+#[derive(serde::Serialize)]
+struct FramesReport<'a> {
+    command: &'static str,
+    target: String,
+    source: &'static str,
+    frame_count: usize,
+    size: [u32; 2],
+    frames: Vec<FrameReport<'a>>,
+    aggregate: AggregateReport,
+    thresholds: ThresholdsReport,
+    failures: &'a [String],
+    status: &'static str,
+    passed: bool,
+    scope: &'static str,
 }
 
 /// Build the complete JSON report for a sequence and its gate failures.
@@ -1025,117 +1162,97 @@ pub(super) fn build_report(
         }
     }
     let motion_still = frame_count > 1 && static_pairs == frame_count - 1;
-    let frames_json: Vec<serde_json::Value> = records
+    let frames: Vec<FrameReport<'_>> = records
         .iter()
         .enumerate()
         .map(|(index, record)| {
             let metrics = &record.metrics;
-            let regions: Vec<serde_json::Value> = args
+            let regions: Vec<RegionReport<'_>> = args
                 .regions
                 .iter()
                 .zip(&metrics.regions)
-                .map(|(spec, region)| {
-                    serde_json::json!({
-                        "name": spec.name,
-                        "rect": [spec.rect.x, spec.rect.y, spec.rect.width, spec.rect.height],
-                        "mean_luma": round3(region.mean_luma),
-                        "max_luma": round3(region.max_luma),
-                        "mean_rgb": [
-                            round3(region.mean_rgb[0]),
-                            round3(region.mean_rgb[1]),
-                            round3(region.mean_rgb[2]),
-                        ],
-                        "dominant_color": region.dominant_color,
-                        "dominant_ratio": round4(region.dominant_ratio),
-                    })
+                .map(|(spec, region)| RegionReport {
+                    name: &spec.name,
+                    rect: [spec.rect.x, spec.rect.y, spec.rect.width, spec.rect.height],
+                    mean_luma: round3(region.mean_luma),
+                    max_luma: round3(region.max_luma),
+                    mean_rgb: [
+                        round3(region.mean_rgb[0]),
+                        round3(region.mean_rgb[1]),
+                        round3(region.mean_rgb[2]),
+                    ],
+                    dominant_color: region.dominant_color,
+                    dominant_ratio: round4(region.dominant_ratio),
                 })
                 .collect();
-            serde_json::json!({
-                "file": record.file,
-                "index": index,
-                "size": [record.width, record.height],
-                "mean_luma": round3(metrics.mean_luma),
-                "max_luma": round3(metrics.max_luma),
-                "min_luma": round3(metrics.min_luma),
-                "clipped_white_ratio": round4(metrics.clipped_white_ratio),
-                "clipped_black_ratio": round4(metrics.clipped_black_ratio),
-                "mean_rgb": [
+            FrameReport {
+                file: &record.file,
+                index,
+                size: [record.width, record.height],
+                mean_luma: round3(metrics.mean_luma),
+                max_luma: round3(metrics.max_luma),
+                min_luma: round3(metrics.min_luma),
+                clipped_white_ratio: round4(metrics.clipped_white_ratio),
+                clipped_black_ratio: round4(metrics.clipped_black_ratio),
+                mean_rgb: [
                     round3(metrics.mean_rgb[0]),
                     round3(metrics.mean_rgb[1]),
                     round3(metrics.mean_rgb[2]),
                 ],
-                "histogram": metrics.histogram,
-                "dominant_color": metrics.dominant_color,
-                "dominant_ratio": round4(metrics.dominant_ratio),
-                "black": record.black,
-                "static": record.static_pair,
-                "diff_prev": record.diff_prev.as_ref().map(diff_json),
-                "regions": regions,
-            })
+                histogram: metrics.histogram,
+                dominant_color: metrics.dominant_color,
+                dominant_ratio: round4(metrics.dominant_ratio),
+                black: record.black,
+                static_pair: record.static_pair,
+                diff_prev: record.diff_prev.as_ref().map(diff_report),
+                regions,
+            }
         })
         .collect();
-    let threshold_json = serde_json::json!({
-        "clip_white": args.clip_white,
-        "clip_black": args.clip_black,
-        "black_frame_luma": args.black_frame_luma,
-        "color_tolerance": args.color_tolerance,
-        "min_mean_luma": args.min_mean_luma,
-        "max_mean_luma": args.max_mean_luma,
-        "min_max_luma": args.min_max_luma,
-        "max_clipped_white_ratio": args.max_clipped_white_ratio,
-        "max_clipped_black_ratio": args.max_clipped_black_ratio,
-        "max_flicker": args.max_flicker,
-        "min_motion": args.min_motion,
-        "max_static_frames": args.max_static_frames,
-        "max_black_frames": args.max_black_frames,
-        "max_single_color_ratio": args.max_single_color_ratio,
-        "min_region_luma": args.min_region_luma,
-        "max_region_luma": args.max_region_luma,
-        "max_region_single_color_ratio": args.max_region_single_color_ratio,
-    });
     let passed = failures.is_empty();
-    serde_json::json!({
-        "command": "frames",
-        "target": args.target.display().to_string(),
-        "source": if args.raw_size.is_some() { "raw_rgba8" } else { "png" },
-        "frame_count": frame_count,
-        "size": [width, height],
-        "frames": frames_json,
-        "aggregate": {
-            "frame_count": frame_count,
-            "size": [width, height],
-            "mean_luma": {
-                "avg": round3(mean_luma_sum / frame_count as f64),
-                "min": round3(mean_luma_min),
-                "max": round3(mean_luma_max),
-            },
-            "max_luma": round3(max_luma_peak),
-            "clipped_white_ratio_max": round4(clipped_white_max),
-            "clipped_black_ratio_max": round4(clipped_black_max),
-            "dominant_ratio_max": round4(dominant_max),
-            "black_frames": {
-                "count": black_files.len(),
-                "files": black_files,
-            },
-            "flicker": if flicker_count == 0 {
-                serde_json::Value::Null
-            } else {
-                serde_json::json!({
-                    "mean": round3(flicker_sum / flicker_count as f64),
-                    "max": round3(max_flicker_value(records).unwrap_or(0.0)),
-                    "pairs": flicker_count,
-                })
-            },
-            "static_pairs": static_pairs,
-            "motion_still": motion_still,
-            "histogram": histogram,
+    let report = FramesReport {
+        command: "frames",
+        target: args.target.display().to_string(),
+        source: if args.raw_size.is_some() {
+            "raw_rgba8"
+        } else {
+            "png"
         },
-        "thresholds": threshold_json,
-        "failures": failures,
-        "status": if passed { "PASS" } else { "FAIL" },
-        "passed": passed,
-        "scope": "RGBA8 CPU metrics over decoded frames; Rec.709 luma, alpha ignored; no GPU capture",
-    })
+        frame_count,
+        size: [width, height],
+        frames,
+        aggregate: AggregateReport {
+            frame_count,
+            size: [width, height],
+            mean_luma: MeanLumaReport {
+                avg: round3(mean_luma_sum / frame_count as f64),
+                min: round3(mean_luma_min),
+                max: round3(mean_luma_max),
+            },
+            max_luma: round3(max_luma_peak),
+            clipped_white_ratio_max: round4(clipped_white_max),
+            clipped_black_ratio_max: round4(clipped_black_max),
+            dominant_ratio_max: round4(dominant_max),
+            black_frames: BlackFramesReport {
+                count: black_files.len(),
+                files: black_files,
+            },
+            flicker: (flicker_count != 0).then(|| FlickerReport {
+                mean: round3(flicker_sum / flicker_count as f64),
+                max: round3(max_flicker_value(records).unwrap_or(0.0)),
+                pairs: flicker_count,
+            }),
+            static_pairs,
+            motion_still,
+            histogram,
+        },
+        thresholds: ThresholdsReport::from_args(args),
+        failures,
+        status: if passed { "PASS" } else { "FAIL" },
+        passed,
+        scope: "RGBA8 CPU metrics over decoded frames; Rec.709 luma, alpha ignored; no GPU capture",
+    };
+    serde_json::to_value(&report).expect("frames report is serializable")
 }
 
 fn emit(

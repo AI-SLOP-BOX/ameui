@@ -194,7 +194,7 @@ fn collect_ame_files_inner(
 fn check_one_file(path: &Path, strict_fmt: bool, fix_fmt: bool) -> Value {
     let t0 = Instant::now();
     let path_str = path.to_string_lossy().into_owned();
-    let source = match fs::read_to_string(path) {
+    let source = match crate::io_guard::read_text_bounded(path, crate::io_guard::MAX_TEXT_BYTES) {
         Ok(s) => s,
         Err(e) => {
             return json!({

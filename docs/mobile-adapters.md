@@ -35,3 +35,20 @@ StoreKit transactions. `confirm_pending(transaction_id)` acknowledges/finishes
 the store transaction only after server-side receipt/JWS verification in
 production. `PurchaseManager` applies results to `EntitlementLedger`, keeping
 the previous entitlement on cancellation and activating restored product IDs.
+
+## Native adapter lifecycle checklist
+
+The mobile adapters are only exercised on device CI, so review them against
+this checklist whenever an asynchronous adapter gains a new state transition:
+
+- Android adapters with `onInit` / `stop()` / `shutdown()`: `stop()` clears
+  queued work, `shutdown()` sets a terminal flag, clears its queue, and
+  releases the native handle; late `onInit` callbacks return early once the
+  terminal flag is set.
+- Apple `objc2` `alloc` / `init` / `new` sites transfer ownership into
+  `Retained::from_raw` immediately so every early return releases the object.
+  `tests/apple_ffi_ownership_guard.rs` rejects new raw `alloc` sites without
+  `Retained::from_raw`.
+- New `unsafe` blocks in `src/platform/` modules carry a `// SAFETY:` comment
+  documenting the invariant they rely on; modules listed with
+  `#![warn(clippy::undocumented_unsafe_blocks)]` enforce this via clippy.

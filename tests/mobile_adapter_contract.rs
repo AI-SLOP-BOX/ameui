@@ -622,3 +622,43 @@ fn kotlin_foldable_reads_density_per_observation_with_guard() {
         "AmeFoldable.observe",
     );
 }
+
+#[test]
+fn kotlin_tts_lifecycle_discards_queue_and_ignores_late_init() {
+    let source = read("kotlin/android/AmeTextToSpeech.kt");
+    let stop = source
+        .split("fun stop()")
+        .nth(1)
+        .and_then(|rest| rest.split("fun shutdown()").next())
+        .expect("stop body");
+    contains_all(stop, &["pending.clear()", "tts.stop()"], "AmeTextToSpeech.stop");
+    let shutdown = source
+        .split("fun shutdown()")
+        .nth(1)
+        .expect("shutdown body");
+    contains_all(
+        shutdown,
+        &["shutDown = true", "pending.clear()", "tts.shutdown()"],
+        "AmeTextToSpeech.shutdown",
+    );
+    let on_init = source
+        .split("override fun onInit(status: Int)")
+        .nth(1)
+        .and_then(|rest| rest.split("private fun speakNow").next())
+        .expect("onInit body");
+    contains_all(
+        on_init,
+        &["if (shutDown) {", "pending.clear()", "if (shutDown || failed)"],
+        "AmeTextToSpeech.onInit",
+    );
+    let enqueue = source
+        .split("fun enqueue(")
+        .nth(1)
+        .and_then(|rest| rest.split("fun stop()").next())
+        .expect("enqueue body");
+    contains_all(
+        enqueue,
+        &["if (failed || shutDown) return TextToSpeech.ERROR"],
+        "AmeTextToSpeech.enqueue",
+    );
+}

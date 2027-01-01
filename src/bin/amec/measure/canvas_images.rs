@@ -24,9 +24,8 @@ pub(crate) fn load_canvas_images(
 ) -> Result<Vec<(String, image::RgbaImage)>, String> {
     let mut loaded = Vec::with_capacity(specs.len());
     for (id, path) in specs {
-        let img = image::open(path)
-            .map_err(|error| format!("--canvas-image `{id}` ({}): {error}", path.display()))?
-            .to_rgba8();
+        let img = crate::io_guard::decode_rgba_bounded(path)
+            .map_err(|error| format!("--canvas-image `{id}` ({error})"))?;
         loaded.push((id.clone(), img));
     }
     Ok(loaded)
@@ -108,21 +107,60 @@ pub(crate) fn composite_canvas_images<A: ame_ui::app::App>(
             missing.push(id.clone());
             continue;
         }
-        let dst_x = (x * eff_scale).round() as i64;
-        let dst_y = (y * eff_scale).round() as i64;
-        let dst_w = (w * eff_scale).round().max(0.0) as u32;
-        let dst_h = (h * eff_scale).round().max(0.0) as u32;
-        if dst_w == 0 || dst_h == 0 {
-            continue;
-        }
-        let fitted = if src.width() == dst_w && src.height() == dst_h {
-            src.clone()
-        } else {
-            image::imageops::resize(src, dst_w, dst_h, image::imageops::FilterType::Triangle)
-        };
-        blit_rgba_alpha_over(snapshot, &fitted, dst_x, dst_y);
+        composite_one(snapshot, src, [x, y, w, h], eff_scale);
     }
     missing
+}
+
+/// Composites one canvas image clipped to the visible snapshot intersection so
+/// oversized off-screen layout bounds never allocate an unbounded resize buffer.
+fn composite_one(
+    snapshot: &mut image::RgbaImage,
+    src: &image::RgbaImage,
+    [x, y, w, h]: [f32; 4],
+    eff_scale: f32,
+) {
+    let dst_x = (x * eff_scale).round() as i64;
+    let dst_y = (y * eff_scale).round() as i64;
+    let dst_w = (w * eff_scale).round().max(0.0) as i64;
+    let dst_h = (h * eff_scale).round().max(0.0) as i64;
+    if dst_w == 0 || dst_h == 0 || src.width() == 0 || src.height() == 0 {
+        return;
+    }
+    let snap_w = i64::from(snapshot.width());
+    let snap_h = i64::from(snapshot.height());
+    let vis_x0 = dst_x.max(0);
+    let vis_y0 = dst_y.max(0);
+    let vis_x1 = dst_x.saturating_add(dst_w).min(snap_w);
+    let vis_y1 = dst_y.saturating_add(dst_h).min(snap_h);
+    if vis_x1 <= vis_x0 || vis_y1 <= vis_y0 {
+        return;
+    }
+    let vis_w = (vis_x1 - vis_x0) as u64;
+    let vis_h = (vis_y1 - vis_y0) as u64;
+    if vis_w > u64::from(crate::visual::MAX_IMAGE_DIMENSION)
+        || vis_h > u64::from(crate::visual::MAX_IMAGE_DIMENSION)
+        || vis_w.saturating_mul(vis_h) > crate::visual::MAX_IMAGE_PIXELS
+    {
+        return;
+    }
+    let (vis_w, vis_h) = (vis_w as u32, vis_h as u32);
+    let src_w = src.width() as f64;
+    let src_h = src.height() as f64;
+    let sx0 = (((vis_x0 - dst_x) as f64) * src_w / dst_w as f64).floor() as u32;
+    let sy0 = (((vis_y0 - dst_y) as f64) * src_h / dst_h as f64).floor() as u32;
+    let sx1 = ((((vis_x1 - dst_x) as f64) * src_w / dst_w as f64).ceil() as u32)
+        .clamp(sx0 + 1, src.width());
+    let sy1 = ((((vis_y1 - dst_y) as f64) * src_h / dst_h as f64).ceil() as u32)
+        .clamp(sy0 + 1, src.height());
+    let (sw, sh) = (sx1 - sx0, sy1 - sy0);
+    let cropped = image::imageops::crop_imm(src, sx0, sy0, sw, sh).to_image();
+    let fitted = if sw == vis_w && sh == vis_h {
+        cropped
+    } else {
+        image::imageops::resize(&cropped, vis_w, vis_h, image::imageops::FilterType::Triangle)
+    };
+    blit_rgba_alpha_over(snapshot, &fitted, vis_x0, vis_y0);
 }
 
 #[cfg(test)]
@@ -151,5 +189,38 @@ mod tests {
         assert!(p[0] > 120 && p[0] < 136);
         assert_eq!(p[1], 0);
         assert_eq!(p[3], 255);
+    }
+
+    #[test]
+    fn composite_one_caps_huge_layout_bounds_to_snapshot_visible_area() {
+        let mut snapshot = image::RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 0, 255]));
+        let src = image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]));
+        composite_one(&mut snapshot, &src, [0.0, 0.0, 1_000_000.0, 1_000_000.0], 1.0);
+        assert_eq!(snapshot.get_pixel(0, 0).0, [255, 0, 0, 255]);
+        assert_eq!(snapshot.get_pixel(63, 63).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn composite_one_clips_partially_visible_canvas() {
+        let mut snapshot = image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 255]));
+        let src = image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 255, 0, 255]));
+        composite_one(&mut snapshot, &src, [2.0, 2.0, 4.0, 4.0], 1.0);
+        assert_eq!(snapshot.get_pixel(1, 1).0, [0, 0, 0, 255]);
+        assert_eq!(snapshot.get_pixel(2, 2).0, [0, 255, 0, 255]);
+        assert_eq!(snapshot.get_pixel(3, 3).0, [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn load_canvas_images_rejects_oversized_dimensions() {
+        let path = std::env::temp_dir().join(format!(
+            "amec-canvas-image-oversized-{}.png",
+            std::process::id()
+        ));
+        let image = image::RgbaImage::from_pixel(8193, 1, image::Rgba([0, 0, 0, 255]));
+        image.save(&path).unwrap();
+        let specs = vec![("huge".to_owned(), path.clone())];
+        let err = load_canvas_images(&specs).unwrap_err();
+        let _ = std::fs::remove_file(&path);
+        assert!(err.contains("huge"), "unexpected error: {err}");
     }
 }
