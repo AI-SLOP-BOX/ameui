@@ -16,7 +16,7 @@ pub(crate) fn seed_fallback_font_if_empty(font_cx: &mut parley::FontContext) {
     let is_empty = font_cx.collection.family_names().next().is_none();
     if cfg!(target_arch = "wasm32") || is_empty {
         font_cx.collection.register_fonts(
-            include_bytes!("../tests/fixtures/fonts/FiraMono-Medium.ttf")
+            include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf")
                 .to_vec()
                 .into(),
             None,

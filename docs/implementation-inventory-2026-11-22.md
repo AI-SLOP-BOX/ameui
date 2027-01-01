@@ -49,7 +49,7 @@ Representative modules:
   `amec check --format json`, `amec schema`, `amec measure --list-targets`,
   `amec check --dry-run --scenario`, `amec semantic-tree`, `amec trace`,
   `amec tree`, `amec build --minimal`.
-- `src/cap_policy.rs` (paste / ForEach / SVG caps), `src/type_ahead.rs` +
+- `src/infra/cap_policy.rs` (paste / ForEach / SVG caps), `src/type_ahead.rs` +
   `src/widgets/focus/type_ahead.rs`, `src/thumbnail_scope.rs` — helper/policy logic.
 - `semantic_export::redact_sensitive_values()`, `compile_file_with_options()` +
   `CompileOptions { sandbox_root }`, Markdown URL-scheme allowlist — security guards.
@@ -94,34 +94,34 @@ Animation/motion: `RetargetSpring` (velocity-preserving target swap), `Transitio
 `MotionPolicy` / `UnifiedMotion`), `frame_animation_bridge`,
 `reduced_motion` (tween collapse), `caret_scroll` (blink + scroll anchor).
 
-SDF/optics/color: `src/sdf.rs` (Circle/Box + union/subtract/intersect/smooth_union,
+SDF/optics/color: `src/render/sdf.rs` (Circle/Box + union/subtract/intersect/smooth_union,
 normals, AA, Transform/Clip), `src/core/oklch.rs` (`harmonize`, WCAG ≥ 4.5,
 `scrollbar_opacity`), `hdr` (wide-range `HdrColor`, monotone `ToneMapper`,
 `glow_accumulate`, specular), `liquid_glass` (SDF-normal refraction, chromatic
-aberration, bezel/roughness), `src/alpha_mask.rs`, 8x8 Bayer dither
+aberration, bezel/roughness), `src/render/alpha_mask.rs`, 8x8 Bayer dither
 (`dither_rgba_gradient`), metaball field with 4-connected classification,
 `src/text_style.rs` (gradient fill / stroke / shadow), squircle corners
 (`smooth_rounded_rect_path`).
 
 Layout: `src/grid_named.rs`, `src/variable_virtual.rs` (variable-height virtualization),
-`src/dirty_region.rs`, `src/multi_window.rs`, `src/design_tokens.rs` (deterministic
+`src/render/dirty_region.rs`, `src/window/multi_window.rs`, `src/design_tokens.rs` (deterministic
 SceneParams digest), `rtl_layout`, `fill_available` (`FillSpec`), `canvas_basis`
 (coordinate spaces/anchor-preserving zoom), `fluid_reflow` (LCS clusters),
 `AlignGroup` shared label width, baseline alignment + tabular-width math,
 `View::ZoomLod` policy.
 
 Input/a11y: `src/a11y_bridge.rs`, `src/caret_scroll.rs`, `src/locale_negotiation.rs`,
-`src/cross_window_dnd.rs`, `src/dynamic_tray.rs`, `src/key_sequence.rs`,
-`src/ime_bridge.rs` + `CompositionState`, `src/global_hotkey.rs`,
+`src/window/cross_window_dnd.rs`, `src/window/dynamic_tray.rs`, `src/key_sequence.rs`,
+`src/ime_bridge.rs` + `CompositionState`, `src/window/global_hotkey.rs`,
 `DragTransaction` / `CrossWindowDrag` / `DragUndoManager`, bidi selection (UAX#9 L2),
 `host_contract` (`Capability` / negotiate), `src/lsp_features.rs` (+ `_more`, `_tests`),
 `visual_regression.rs`, `quality_gate.rs`.
 
 Persistence: `PersistStore`/`MemoryPersistStore` + `PersistBinding<T>`,
-`src/hot_reload.rs` (`transfer_preserving_state`), `src/crash_recovery.rs`,
+`src/hot_reload.rs` (`transfer_preserving_state`), `src/infra/crash_recovery.rs`,
 `snapshot_policy` (128-bit digest / `diff_report` / `PerfReport`).
 
-Security: `src/cap_policy.rs` (paste 128 KiB / 65536 chars, ForEach 10000 rows,
+Security: `src/infra/cap_policy.rs` (paste 128 KiB / 65536 chars, ForEach 10000 rows,
 SVG 8192 px / 16 Mpx / 4 MiB), import path sandbox, URL-scheme allowlist
 (http/https only), secret redaction in diagnostics, `secure: true` field guards,
 `BudgetGuard` resource checks.
@@ -132,9 +132,9 @@ SVG 8192 px / 16 Mpx / 4 MiB), import path sandbox, URL-scheme allowlist
 
 Representative adapters (pure model → real Vello/WidgetRenderer *paint*):
 - `src/widgets/render/gpu_effect_paint.rs`, `shape_effects_paint.rs`, `reflow_paint.rs`
-  (REQ-552/562/554), `src/hdr_integration.rs`, `src/net_image_view.rs`,
+  (REQ-552/562/554), `src/render/hdr_integration.rs`, `src/net_image_view.rs`,
   `src/frame_animation_bridge.rs`, `src/layout_direction_bridge.rs`,
-  `src/runtime_input_bridge.rs`, `src/dsl_runtime_parity.rs`, `src/os_feature_matrix.rs`.
+  `src/runtime_input_bridge.rs`, `src/dsl_runtime_parity.rs`, `src/infra/os_feature_matrix.rs`.
 - Earlier wired paint paths: magnetic snap (`snap_drag_point`), concentric corners
   (`concentric_parents`), inner shadow, smooth caret/tab indicator, tooltip warmup +
   viewport flip, row-reorder indicator, breadcrumb elision.

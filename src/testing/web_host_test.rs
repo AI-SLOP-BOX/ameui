@@ -4,14 +4,14 @@ mod host_page_tests {
     /// this runner provides, otherwise the browser host is dead on load.
     #[test]
     fn host_page_references_the_wasm_exports() {
-        let page = include_str!("../web/index.html");
+        let page = include_str!("../../web/index.html");
         for export in ["WebHost", "js_canvas_size", "js_resize_canvas"] {
             assert!(
                 page.contains(export),
                 "host page must import/call wasm export `{export}`"
             );
         }
-        let source = include_str!("wasm_runner.rs");
+        let source = include_str!("../wasm_runner.rs");
         for export in [
             "pub fn compile_program",
             "pub fn js_canvas_size",
@@ -26,13 +26,13 @@ mod host_page_tests {
     /// catches even though the real browser E2E needs headless Chromium.
     #[test]
     fn webgpu_present_path_is_wired() {
-        let page = include_str!("../web/index.html");
+        let page = include_str!("../../web/index.html");
         assert!(
             page.contains("init_webgpu("),
             "host page must invoke WebHost.init_webgpu()"
         );
 
-        let runner = include_str!("wasm_runner.rs");
+        let runner = include_str!("../wasm_runner.rs");
         for marker in [
             "pub async fn init_webgpu(",
             "BROWSER_WEBGPU",
@@ -58,12 +58,12 @@ mod host_page_tests {
 
         // The wasm browser host cannot spawn the native parser worker or the
         // native asset-decode threads. Both guards are part of the fix.
-        let compile = include_str!("lang/compile.rs");
+        let compile = include_str!("../lang/compile.rs");
         assert!(
             compile.contains("target_arch = \"wasm32\""),
             "wasm inline parser branch lost"
         );
-        let pool = include_str!("widgets/state_types.rs");
+        let pool = include_str!("../widgets/state_types.rs");
         assert!(
             pool.contains("not(target_arch = \"wasm32\")"),
             "wasm thread guard lost"
@@ -76,7 +76,7 @@ mod host_page_tests {
     /// and the presented canvas frame.
     #[test]
     fn full_widget_paint_is_wired_from_webgpu_init() {
-        let runner = include_str!("wasm_runner.rs");
+        let runner = include_str!("../wasm_runner.rs");
         for marker in [
             "pub fn paint_scene(",
             "pub fn register_font(",
@@ -118,7 +118,7 @@ mod host_page_tests {
     /// `tools/webgpu_smoke.py` rejects missing draws, blank canvases, and JS panics.
     #[test]
     fn web_host_resize_and_smoke_script_are_hardened() {
-        let runner = include_str!("wasm_runner.rs");
+        let runner = include_str!("../wasm_runner.rs");
         let resize_start = runner
             .find("pub fn resize(")
             .expect("WebHost::resize must exist");
@@ -128,7 +128,7 @@ mod host_page_tests {
             "WebHost::resize must reconfigure the retained WebGPU surface"
         );
 
-        let smoke = include_str!("../tools/webgpu_smoke.py");
+        let smoke = include_str!("../../tools/webgpu_smoke.py");
         for marker in [
             "pageerror",
             "AMEUI PANIC:",
@@ -148,7 +148,7 @@ mod host_page_tests {
     /// the clamped physical framebuffer size (#2931 leftovers).
     #[test]
     fn web_host_clamps_logical_viewport_extents() {
-        let runner = include_str!("wasm_runner.rs");
+        let runner = include_str!("../wasm_runner.rs");
         let resize_start = runner.find("pub fn resize(").expect("resize must exist");
         let resize_body = &runner[resize_start..];
         assert!(
@@ -188,7 +188,7 @@ mod host_page_tests {
     /// paths found in the mobile/web host audit.
     #[test]
     fn web_host_input_and_lifecycle_are_wired() {
-        let page = include_str!("../web/index.html");
+        let page = include_str!("../../web/index.html");
         for marker in [
             "beforeinput",
             "clipboard_copy()",
@@ -203,7 +203,7 @@ mod host_page_tests {
             assert!(page.contains(marker), "web/index.html lost `{marker}`");
         }
 
-        let starter = include_str!("../examples/web_starter/web/index.html");
+        let starter = include_str!("../../examples/web_starter/web/index.html");
         for marker in ["deltaMode", "pagehide", "free()"] {
             assert!(starter.contains(marker), "web starter lost `{marker}`");
         }
@@ -219,7 +219,7 @@ mod host_page_tests {
             .expect("compositionend must commit the composition");
         assert!(clear < commit, "preedit must be cleared before ime_commit");
 
-        let runner = include_str!("wasm_runner.rs");
+        let runner = include_str!("../wasm_runner.rs");
         for marker in [
             "resize_should_write_css_style(",
             "self.renderer.edit_key(",
@@ -257,8 +257,8 @@ mod host_page_tests {
 
     #[test]
     fn web_starter_only_calls_exported_web_host_methods() {
-        let starter = include_str!("../examples/web_starter/web/index.html");
-        let runner = include_str!("wasm_runner.rs");
+        let starter = include_str!("../../examples/web_starter/web/index.html");
+        let runner = include_str!("../wasm_runner.rs");
         for method in [
             "dispose",
             "text_input",

@@ -79,7 +79,7 @@ cause.
 A visual-regression baseline needs two things: a stable identity for the case
 that produced it, and a deterministic rule for comparing two candidate images.
 Two pure modules provide those, both pinned by unit tests (7 pins in
-`src/visual_regression.rs`; 5 pins in `src/snapshot_policy.rs`, shared with the
+`src/visual_regression.rs`; 5 pins in `src/infra/snapshot_policy.rs`, shared with the
 `PerfRecord`/`PerfReport` coverage described in
 [performance-baselines.md](performance-baselines.md#pinned-performance-policy-foundations-not-measurements)):
 
@@ -96,7 +96,7 @@ Two pure modules provide those, both pinned by unit tests (7 pins in
   **Honest scope:** identity + comparison policy only — no GPU/framebuffer
   readback, no PNG/asset I/O, no baseline-manifest storage, no perceptual/SSIM
   metric, and no cross-platform anti-aliasing tolerance model.
-- **`src/snapshot_policy.rs` (REQ-551) scene digest/diff.** `SceneParams`
+- **`src/infra/snapshot_policy.rs` (REQ-551) scene digest/diff.** `SceneParams`
   (theme, width, height, scale, ordered `SceneItem`s) is hashed by
   `capture_digest` into a 128-bit `SnapshotDigest` using a fixed, domain-tagged
   FNV-1a two-lane hash with canonical `f32` bits. `diff_report` /
