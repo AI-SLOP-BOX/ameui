@@ -15,6 +15,15 @@ use crate::platform::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Maximum logical or physical viewport extent accepted by the web host.
+pub const MAX_WEB_VIEWPORT_DIMENSION: u32 = 16_384;
+
+/// Clamps a requested viewport extent into the supported `1..=16_384` range.
+#[must_use]
+pub fn clamp_viewport_dimension(dimension: u32) -> u32 {
+    dimension.clamp(1, MAX_WEB_VIEWPORT_DIMENSION)
+}
+
 /// Presence flags for browser APIs probed at host startup.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WebCapabilities {
@@ -303,7 +312,7 @@ impl WebHistoryState {
     pub fn from_url(url: &str) -> Self {
         let without_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
         let path_start = without_scheme
-            .find('/')
+            .find(|c| matches!(c, '/' | '?' | '#'))
             .map_or(without_scheme.len(), |idx| idx);
         let path_and_fragment = &without_scheme[path_start..];
         let (path, hash) = path_and_fragment
@@ -619,6 +628,31 @@ mod tests {
                 hash: String::new(),
                 depth: 0
             }
+        );
+    }
+
+    #[test]
+    fn history_state_from_url_keeps_fragment_for_empty_paths() {
+        let state = WebHistoryState::from_url("https://app.example.com#tab=2");
+        assert_eq!(state.path, "/");
+        assert_eq!(state.hash, "tab=2");
+
+        let state = WebHistoryState::from_url("https://app.example.com?q=1#tab=3");
+        assert_eq!(state.path, "/");
+        assert_eq!(state.hash, "tab=3");
+
+        let state = WebHistoryState::from_url("https://app.example.com/window?q=1#tab=4");
+        assert_eq!(state.path, "/window");
+        assert_eq!(state.hash, "tab=4");
+    }
+
+    #[test]
+    fn viewport_dimension_clamps_to_supported_range() {
+        assert_eq!(clamp_viewport_dimension(0), 1);
+        assert_eq!(clamp_viewport_dimension(480), 480);
+        assert_eq!(
+            clamp_viewport_dimension(u32::MAX),
+            MAX_WEB_VIEWPORT_DIMENSION
         );
     }
 
