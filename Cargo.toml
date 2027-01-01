@@ -1,6 +1,70 @@
 [workspace]
 members = [".", "crates/ameui-color", "crates/ameui-motion", "crates/ameui-resident"]
 
+[workspace.dependencies]
+ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
+ameui-motion = { path = "crates/ameui-motion", version = "0.1.0" }
+ameui-resident = { path = "crates/ameui-resident", version = "0.1.0" }
+accesskit = "0.25"
+accesskit_winit = "0.34"
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
+base64 = "0.22"
+block2 = "0.5.1"
+core-foundation = "0.9"
+core-foundation-sys = "0.8"
+getrandom = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+jni = "0.22.4"
+js-sys = "0.3"
+jsonschema = { version = "0.29", default-features = false }
+muda = { version = "0.21.2", default-features = false }
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
+notify = "8.2"
+objc2 = "0.5.2"
+objc2-app-kit = "0.2.2"
+objc2-core-location = "0.2.2"
+objc2-foundation = "0.2.2"
+objc2-ui-kit = "0.2.2"
+objc2-user-notifications = "0.2.2"
+parley = { version = "0.13", features = ["complex-scripts"] }
+png = "0.18"
+pollster = "1.0"
+raw-window-handle = "0.6"
+resvg = "0.51.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+swash = "0.2"
+taffy = "0.15"
+toml_edit = "0.25.17"
+tray-icon = { version = "0.26.1", default-features = false }
+unicode-bidi = "0.3"
+unicode-script = "0.5"
+unicode-segmentation = "1"
+unicode-width = "0.2.2"
+vello = "0.11"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement",
+    "EventTarget", "Event", "FileList", "File", "DomException",
+    "ResizeObserver", "ResizeObserverEntry",
+    "Storage",
+    "console",
+] }
+web-time = "1"
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem", "Win32_Globalization"] }
+winit = { version = "0.30.13", default-features = false }
+x11rb = { version = "0.13.2", default-features = false }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
 [package]
 name = "ame-ui"
 version = "0.1.0"
@@ -41,20 +105,21 @@ include = [
     "tools/webgpu_smoke.py",
 ]
 
+[lints]
+workspace = true
+
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
 # REQ-505 modular Cargo features. The resolver (src/infra/feature_presets.rs) pins
 # the preset -> feature -> dependency mapping below: `compiler`, `watch`,
 # `svg`, `clipboard`, `tray`, and `motion-fx` wire optional dependencies or
-# crate features. `aot-runtime` and `ffi` are marker flags only: they activate
-# no dependency and gate no module yet (the feature resolver pins those empty
-# activations), but are kept so preset expansion and `--features` invocations
-# stay stable. Full `#[cfg(feature)]` module gating and binary/wasm size
-# measurement remain follow-up work.
+# crate features. `aot-runtime` gates the AOT bytecode/runtime module and
+# `ffi` gates the C ABI module (`src/lang/ffi`); both keep empty activations so
+# preset expansion and `--features` invocations stay stable.
 [features]
 default = ["studio"]
-# Minimal AOT core marker: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
+# Minimal AOT core: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
 aot-runtime = []
 # Individual opt-in capabilities.
 compiler = ["dep:toml_edit"]
@@ -64,8 +129,7 @@ clipboard = ["dep:arboard"]
 # `muda` is only declared for macOS/Windows below; on Linux `tray` resolves to
 # `tray-icon`'s ksni backend (`dep:muda` is a no-op on that target).
 tray = ["dep:muda", "dep:tray-icon"]
-# Reserved host-FFI marker flag: the C ABI is always compiled and this flag
-# currently adds no dependency.
+# Host C ABI gate (`src/lang/ffi`): adds no dependency, gates the module.
 ffi = []
 motion-fx = ["ameui-motion/morph-fx"]
 # Whole-configuration presets, kept flat so pins compare one explicit list.
@@ -74,53 +138,53 @@ desktop = ["aot-runtime", "compiler", "svg", "clipboard", "tray", "ffi"]
 studio = ["aot-runtime", "compiler", "watch", "svg", "clipboard", "tray", "ffi", "motion-fx"]
 
 [dependencies]
-ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
-ameui-motion = { path = "crates/ameui-motion", version = "0.1.0" }
-ameui-resident = { path = "crates/ameui-resident", version = "0.1.0" }
-accesskit = "0.25"
-accesskit_winit = "0.34"
-base64 = "0.22"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
-naga = { version = "=31.0.1", features = ["wgsl-in"] }
-notify = { version = "8.2", optional = true }
-parley = { version = "0.13", features = ["complex-scripts"] }
-pollster = "1.0"
-resvg = { version = "0.51.0", optional = true }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-swash = "0.2"
-taffy = "0.15"
-unicode-segmentation = "1"
-unicode-script = "0.5"
-unicode-width = "0.2.2"
-unicode-bidi = "0.3"
-toml_edit = { version = "0.25.17", optional = true }
-vello = "0.11"
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+ameui-color = { workspace = true }
+ameui-motion = { workspace = true }
+ameui-resident = { workspace = true }
+accesskit = { workspace = true }
+accesskit_winit = { workspace = true }
+base64 = { workspace = true }
+image = { workspace = true }
+naga = { workspace = true }
+notify = { workspace = true, optional = true }
+parley = { workspace = true }
+pollster = { workspace = true }
+resvg = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+swash = { workspace = true }
+taffy = { workspace = true }
+unicode-segmentation = { workspace = true }
+unicode-script = { workspace = true }
+unicode-width = { workspace = true }
+unicode-bidi = { workspace = true }
+toml_edit = { workspace = true, optional = true }
+vello = { workspace = true }
+winit = { workspace = true, features = ["rwh_06"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem", "Win32_Globalization"] }
+windows-sys = { workspace = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-muda = { version = "0.21.2", default-features = false, optional = true }
-raw-window-handle = "0.6"
-tray-icon = { version = "0.26.1", default-features = false, optional = true }
+muda = { workspace = true, optional = true }
+raw-window-handle = { workspace = true }
+tray-icon = { workspace = true, optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"], optional = true }
+arboard = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
-objc2 = "0.5.2"
-block2 = "0.5.1"
-core-foundation = "0.9"
-core-foundation-sys = "0.8"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSValue", "block2"] }
-objc2-user-notifications = { version = "0.2.2", features = [
+objc2 = { workspace = true }
+block2 = { workspace = true }
+core-foundation = { workspace = true }
+core-foundation-sys = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSValue", "block2"] }
+objc2-user-notifications = { workspace = true, features = [
     "block2",
     "UNUserNotificationCenter",
 ] }
-objc2-core-location = { version = "0.2.2", features = ["CLLocation", "CLLocationManager"] }
-objc2-ui-kit = { version = "0.2.2", features = [
+objc2-core-location = { workspace = true, features = ["CLLocation", "CLLocationManager"] }
+objc2-ui-kit = { workspace = true, features = [
     "block2",
     "UIActivity",
     "UIActivityViewController",
@@ -148,19 +212,19 @@ objc2-ui-kit = { version = "0.2.2", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2 = "0.5.1"
-objc2 = "0.5.2"
-objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSFileManager", "NSGeometry", "NSLocale", "NSString", "NSThread", "NSURL"] }
-objc2-app-kit = { version = "0.2.2", features = ["NSApplication", "NSDockTile", "NSDocumentController", "NSHapticFeedback", "NSEvent", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "block2"] }
-core-foundation = "0.9"
+block2 = { workspace = true }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSFileManager", "NSGeometry", "NSLocale", "NSString", "NSThread", "NSURL"] }
+objc2-app-kit = { workspace = true, features = ["NSApplication", "NSDockTile", "NSDocumentController", "NSHapticFeedback", "NSEvent", "NSResponder", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSPasteboard", "block2"] }
+core-foundation = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-native-activity"] }
-jni = "0.22.4"
+winit = { workspace = true, features = ["rwh_06", "android-native-activity"] }
+jni = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
-tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"], optional = true }
+winit = { workspace = true, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+tray-icon = { workspace = true, features = ["ksni"], optional = true }
 # REQ-576: X11 global hotkey (XGrabKey) on a dedicated connection. Already
 # locked as a transitive dep of winit 0.30.13; declared directly so our code can
 # use it. No extra features are required: the pure-Rust `RustConnection` and the
@@ -168,38 +232,32 @@ tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"],
 # `default-features = false` avoids pulling libxcb/dlopen just for this use.
 # NOTE: x11rb 0.13.x has no feature named "x11"; "xkb" is only needed for the
 # XKB extension, which this implementation does not use.
-x11rb = { version = "0.13.2", default-features = false }
+x11rb = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-getrandom = "0.4"
+getrandom = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # getrandom 0.4.x refuses to compile on wasm32-unknown-unknown without a
 # backend; wasm_js selects the wasm-bindgen backend. The cfg flag is required
 # in lockstep (see .cargo/config.toml) — the feature alone is not enough.
-getrandom = { version = "0.4", features = ["wasm_js"] }
-winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
-web-time = "1"
+getrandom = { workspace = true, features = ["wasm_js"] }
+winit = { workspace = true }
+web-time = { workspace = true }
 # REQ-385 browser host runner: wasm bindings + DOM canvas access.
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
-js-sys = "0.3"
-web-sys = { version = "0.3", features = [
-    "Window", "Document", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement",
-    "EventTarget", "Event", "FileList", "File", "DomException",
-    "ResizeObserver", "ResizeObserverEntry",
-    "Storage",
-    "console",
-] }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+js-sys = { workspace = true }
+web-sys = { workspace = true }
 
 [dev-dependencies]
-# Local-only schema validation; resolve-http/resolve-file are 
+# Local-only schema validation; resolve-http/resolve-file are
 # unsupported on wasm and unused (we never fetch remote refs).
-jsonschema = { version = "0.29", default-features = false }
+jsonschema = { workspace = true }
 # Test-only animated PNG (APNG) encoder; the image crate does not write APNG.
 # The version matches the image crate's optional dependency so the lockfile
 # does not grow a second copy.
-png = "0.18"
+png = { workspace = true }
 
 
 [[example]]

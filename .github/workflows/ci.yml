@@ -14,13 +14,18 @@ jobs:
   license-audit:
     name: Dependency policy audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: Swatinem/rust-cache@v2
+
       - name: Install cargo-deny
-        run: cargo install cargo-deny --version 0.20.2 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.20.2
 
       - name: Check advisories, bans, licenses, and sources
         run: cargo deny check --hide-inclusion-graph advisories bans licenses sources
@@ -28,18 +33,21 @@ jobs:
   msrv:
     name: Minimum supported Rust version
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.90.0
+      - uses: Swatinem/rust-cache@v2
       - name: Install fontconfig build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes pkg-config libfontconfig1-dev
-      - run: cargo check --locked --all-targets
+      - run: cargo check --locked --workspace --all-targets
 
   coverage:
     name: Linux test coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -76,11 +84,13 @@ jobs:
         run: ./scripts/preflight.sh
 
       - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov --version 0.9.1 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov@0.9.1
       - name: Collect coverage
         env:
           RUST_TEST_THREADS: "1"
-        run: cargo llvm-cov --locked --all-targets --lcov --output-path lcov.info
+        run: cargo llvm-cov --locked --workspace --all-targets --lcov --output-path lcov.info
       - name: Test coverage floor script
         run: python3 -m unittest scripts/test_coverage_floor.py -v
       - name: Enforce coverage floors
@@ -105,6 +115,7 @@ jobs:
   supply-chain:
     name: SBOM and build provenance
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       id-token: write
@@ -113,12 +124,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: Install fontconfig build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install --yes pkg-config libfontconfig1-dev
       - name: Install CycloneDX Cargo plugin
-        run: cargo install cargo-cyclonedx --version 0.5.9 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-cyclonedx@0.5.9
       - name: Generate CycloneDX SBOM
         run: scripts/generate_sbom.sh
       - name: Build CLI artifact
@@ -145,6 +159,7 @@ jobs:
 
   verify:
     name: ${{ matrix.os }} / ${{ matrix.target }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -196,6 +211,7 @@ jobs:
         run: ./scripts/preflight.sh
 
       - name: Check formatting
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: cargo fmt --all -- --check
 
       - name: Check documentation links
@@ -205,16 +221,22 @@ jobs:
         run: cargo doc --locked --no-deps --lib --target ${{ matrix.target }}
 
       - name: Run Clippy
-        run: cargo clippy --locked --all-targets --target ${{ matrix.target }} -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --target ${{ matrix.target }} -- -D warnings
 
       - name: Run tests
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Linux" ]; then
-            RUST_TEST_THREADS=1 cargo test --locked --all-targets --target ${{ matrix.target }}
+            RUST_TEST_THREADS=1 cargo test --locked --workspace --all-targets --target ${{ matrix.target }}
           else
-            cargo test --locked --all-targets --target ${{ matrix.target }}
+            cargo test --locked --workspace --all-targets --target ${{ matrix.target }}
           fi
+
+      - name: Check minimal and desktop feature presets
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          cargo check --locked --no-default-features --features minimal --lib --target ${{ matrix.target }}
+          cargo check --locked --no-default-features --features desktop --lib --target ${{ matrix.target }}
 
       - name: Run live X11 & Wayland display-server smoke + GPU/input E2E
         if: matrix.target == 'x86_64-unknown-linux-gnu'
@@ -238,8 +260,11 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: sh scripts/check_examples.sh
 
-      - name: Check library and examples
-        run: cargo check --locked --all-targets --target ${{ matrix.target }}
+      - name: Check production file-size budget
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          python3 -m unittest scripts/test_check_file_size.py -v
+          python3 scripts/check_file_size.py
 
       - name: Build native JSON host
         run: cargo build --locked --example json_host --target ${{ matrix.target }}
@@ -312,6 +337,7 @@ jobs:
   language-bindings:
     name: C ABI language bindings (dotnet, Ruby, Zig)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -373,6 +399,7 @@ jobs:
 
   mobile-cross-check:
     name: Mobile library check / ${{ matrix.target }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -396,6 +423,9 @@ jobs:
 
       - name: Check mobile library target
         run: cargo check --locked --lib --target ${{ matrix.target }}
+
+      - name: Run Clippy on mobile library target
+        run: cargo clippy --locked --lib --target ${{ matrix.target }} -- -D warnings
 
       - name: Install fontconfig build dependencies for host tests
         if: runner.os == 'Linux' && matrix.target != 'wasm32-unknown-unknown'
@@ -432,7 +462,9 @@ jobs:
         run: cargo build --locked --lib --target wasm32-unknown-unknown
 
       - name: Install wasm-bindgen-cli
-        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen-cli@0.2.130
 
       - name: Generate web/pkg bindings
         run: wasm-bindgen --target web --out-dir web/pkg target/wasm32-unknown-unknown/debug/ame_ui.wasm
