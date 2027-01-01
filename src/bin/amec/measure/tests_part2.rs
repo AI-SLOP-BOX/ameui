@@ -505,3 +505,13 @@ app CanvasImageMissingProbe {
     assert!(err.contains("missing.canvas"), "unexpected error: {err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn scenario_snap_stable_rejects_single_frame() {
+    let err = super::super::scenario::validate_snap_stable_frames(1)
+        .expect_err("a single frame has nothing to compare");
+    assert!(err.contains("between 2 and 600"), "{err}");
+    assert!(super::super::scenario::validate_snap_stable_frames(2).is_ok());
+    assert!(super::super::scenario::validate_snap_stable_frames(0).is_err());
+    assert!(super::super::scenario::validate_snap_stable_frames(601).is_err());
+}

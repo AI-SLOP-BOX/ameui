@@ -55,11 +55,9 @@ public final class AmePiPController: NSObject, AVPictureInPictureControllerDeleg
     @available(iOS 15.0, *)
     public func attach(
         sampleBufferDisplayLayer: AVSampleBufferDisplayLayer,
-        playbackDelegate: AVPictureInPictureSampleBufferPlaybackDelegate,
-        controlsStyle: AVPictureInPictureController.ContentSource.SampleBufferVideoCallControlsStyle = .default
+        playbackDelegate: AVPictureInPictureSampleBufferPlaybackDelegate
     ) {
         precondition(Thread.isMainThread, "PiP attachment must run on the main thread")
-        _ = controlsStyle
         let source = AVPictureInPictureController.ContentSource(
             sampleBufferDisplayLayer: sampleBufferDisplayLayer,
             playbackDelegate: playbackDelegate
@@ -71,8 +69,13 @@ public final class AmePiPController: NSObject, AVPictureInPictureControllerDeleg
     }
 
     public func setAutoEnterEnabled(_ enabled: Bool) {
-        autoEnter = enabled
+        if Thread.isMainThread {
+            autoEnter = enabled
+            controller?.canStartPictureInPictureAutomaticallyFromInline = enabled
+            return
+        }
         DispatchQueue.main.async { [weak self] in
+            self?.autoEnter = enabled
             self?.controller?.canStartPictureInPictureAutomaticallyFromInline = enabled
         }
     }

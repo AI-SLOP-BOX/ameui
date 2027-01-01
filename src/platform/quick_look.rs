@@ -123,10 +123,13 @@ impl QuickLookBackend for NativeQuickLookBackend {
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null());
-            command
+            let mut child = command
                 .spawn()
-                .map(|_| ())
-                .map_err(|e| QuickLookError::Backend(format!("qlmanage launch failed: {e}")))
+                .map_err(|e| QuickLookError::Backend(format!("qlmanage launch failed: {e}")))?;
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            Ok(())
         }
         #[cfg(not(target_os = "macos"))]
         {

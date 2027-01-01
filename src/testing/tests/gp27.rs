@@ -205,3 +205,36 @@ fn command_palette_exposes_query_and_rows_in_report_and_a11y() {
         assert_eq!(a11y.unlabeled_interactive_count, 0);
     }
 }
+
+#[test]
+fn ime_commit_reports_false_when_palette_rejects_control_only_text() {
+    let source = r#"
+app PaletteImeReject {
+  window { title: "P" size: 400, 300 min_size: 300, 200 }
+  action run_command;
+  view {
+    CommandPalette(action: run_command, placeholder: "search commands") {
+      Command("a", "Alpha")
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("palette_ime_reject.ame", source).expect("compiles");
+    let mut harness = UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        harness
+            .type_text_in_field("search commands", "abc")
+            .expect("type dispatches")
+    );
+    assert!(
+        !harness.ime_commit("\u{0000}").expect("commit dispatches"),
+        "control-only text must not report a successful palette commit"
+    );
+}

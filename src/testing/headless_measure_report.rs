@@ -23,7 +23,7 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
 
-        let animation_now = Instant::now();
+        let animation_now = self.renderer.animation_now();
         struct VisitCtx<'a, A: App> {
             harness: &'a UiTestHarness<A>,
             painted: &'a std::collections::HashMap<ViewId, ([f32; 4], String)>,

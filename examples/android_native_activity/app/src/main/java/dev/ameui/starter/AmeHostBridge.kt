@@ -31,6 +31,8 @@ object AmeHostBridge {
     const val PERMISSION_PHOTOS = 2
     const val PERMISSION_LOCATION = 3
     const val PERMISSION_NOTIFICATIONS = 4
+    const val PERMISSION_CONTACTS = 5
+    const val PERMISSION_CALENDAR = 6
 
     private const val REQUEST_BASE = 0x414d
 
@@ -65,7 +67,7 @@ object AmeHostBridge {
         grantResults: IntArray,
     ) {
         val permission = requestCode - REQUEST_BASE
-        if (permission !in PERMISSION_CAMERA..PERMISSION_NOTIFICATIONS) return
+        if (permission !in PERMISSION_CAMERA..PERMISSION_CALENDAR) return
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         val status = when {
             granted -> 0
@@ -128,6 +130,8 @@ object AmeHostBridge {
         }
         PERMISSION_LOCATION -> android.Manifest.permission.ACCESS_FINE_LOCATION
         PERMISSION_NOTIFICATIONS -> android.Manifest.permission.POST_NOTIFICATIONS
+        PERMISSION_CONTACTS -> android.Manifest.permission.READ_CONTACTS
+        PERMISSION_CALENDAR -> android.Manifest.permission.READ_CALENDAR
         else -> null
     }
 

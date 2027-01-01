@@ -16,6 +16,11 @@ pub fn compare_snapshots(
         ));
     }
     let (width, height) = expected.dimensions();
+    if width == 0 || height == 0 {
+        return Err(format!(
+            "snapshot dimensions must be positive: {width}x{height}"
+        ));
+    }
     let mut changed_pixels = 0u64;
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (width, height, 0, 0);
     let mut heat = image::RgbaImage::new(width, height);
@@ -220,6 +225,18 @@ pub(crate) fn read_snapshot_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compare_snapshots_rejects_empty_images() {
+        let empty = image::RgbaImage::new(0, 0);
+        let err =
+            compare_snapshots(&empty, &empty, 0).expect_err("empty snapshots cannot be compared");
+        assert!(err.contains("must be positive"), "{err}");
+        let zero_width = image::RgbaImage::new(0, 4);
+        assert!(compare_snapshots(&zero_width, &zero_width, 0).is_err());
+        let zero_height = image::RgbaImage::new(4, 0);
+        assert!(compare_snapshots(&zero_height, &zero_height, 0).is_err());
+    }
 
     #[test]
     fn snapshot_row_layout_rejects_overflowing_widths() {
