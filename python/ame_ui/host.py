@@ -25,6 +25,11 @@ from . import (
 )
 
 
+MAX_RECORD_BYTES = 8 * 1024 * 1024
+MAX_VALUE_DEPTH = 128
+MAX_BINDING_NAME_CHARS = 128
+
+
 class JsonHost:
     """Own a native host subprocess and exchange validated JSONL records.
 
@@ -40,9 +45,6 @@ class JsonHost:
             list(command),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            bufsize=1,
         )
         self._ready = False
 
@@ -64,6 +66,8 @@ class JsonHost:
         """Update a typed binding declared by a running `.ame` program."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
             raise ValueError("binding name must be an Ame identifier")
+        if len(name) > MAX_BINDING_NAME_CHARS:
+            raise ValueError("binding name must contain at most 128 characters")
         _validate_binding_value(value)
         self._write(json.dumps(
             {"type": "set_binding", "name": name, "value": value},
@@ -84,7 +88,26 @@ class JsonHost:
         stream = self._process.stdout
         if stream is None:
             raise RuntimeError("host stdout is unavailable")
-        for line_number, line in enumerate(stream, start=1):
+        line_number = 0
+        while True:
+            raw = stream.readline(MAX_RECORD_BYTES + 2)
+            if not raw:
+                break
+            line_number += 1
+            if raw.endswith(b"\n"):
+                raw = raw[:-1]
+                if raw.endswith(b"\r"):
+                    raw = raw[:-1]
+            if len(raw) > MAX_RECORD_BYTES:
+                raise HostProtocolError(
+                    f"host event on stdout line {line_number} exceeded {MAX_RECORD_BYTES} bytes"
+                )
+            try:
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError as error:
+                raise HostProtocolError(
+                    f"host emitted invalid UTF-8 on stdout line {line_number}: {error}"
+                ) from error
             try:
                 record = json.loads(line, parse_constant=_reject_non_finite)
             except ValueError as error:
@@ -141,8 +164,11 @@ class JsonHost:
                 f"Ame UI host exited before accepting an update "
                 f"(status {self._process.returncode})"
             )
+        payload = (line + "\n").encode("utf-8")
+        if len(payload) - 1 > MAX_RECORD_BYTES:
+            raise ValueError(f"Ame protocol record exceeded {MAX_RECORD_BYTES} bytes")
         try:
-            stream.write(line + "\n")
+            stream.write(payload)
             stream.flush()
         except BrokenPipeError as error:
             raise RuntimeError(
@@ -150,7 +176,9 @@ class JsonHost:
             ) from error
 
 
-def _validate_binding_value(value: Any) -> None:
+def _validate_binding_value(
+    value: Any, depth: int = 0, ancestors: set[int] | None = None
+) -> None:
     if value is None:
         return
     if isinstance(value, bool) or isinstance(value, str):
@@ -163,12 +191,20 @@ def _validate_binding_value(value: Any) -> None:
         if math.isfinite(value):
             return
         raise ValueError("Ame binding floats must be finite")
-    if isinstance(value, list):
-        for item in value:
-            _validate_binding_value(item)
-        return
-    if isinstance(value, dict) and all(isinstance(key, str) for key in value):
-        for item in value.values():
-            _validate_binding_value(item)
+    if isinstance(value, list) or (isinstance(value, dict) and all(isinstance(key, str) for key in value)):
+        if depth >= MAX_VALUE_DEPTH:
+            raise ValueError("Ame binding value is nested too deeply")
+        if ancestors is None:
+            ancestors = set()
+        identity = id(value)
+        if identity in ancestors:
+            raise ValueError("Ame binding value must not contain cycles")
+        ancestors.add(identity)
+        try:
+            items = value if isinstance(value, list) else value.values()
+            for item in items:
+                _validate_binding_value(item, depth + 1, ancestors)
+        finally:
+            ancestors.discard(identity)
         return
     raise ValueError("unsupported Ame binding value")
