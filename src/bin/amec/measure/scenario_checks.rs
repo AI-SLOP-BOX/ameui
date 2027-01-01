@@ -364,6 +364,7 @@ pub(super) fn run_inline_assertion(
             }
             check_target_condition(harness, source, target, enabled, visible, focusable)
         }
-        _ => check_wait_condition(harness, source, spec),
+        Some(other) => Err(format!("unknown scenario assertion op `{other}`")),
+        None => check_wait_condition(harness, source, spec),
     }
 }

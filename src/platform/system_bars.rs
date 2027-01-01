@@ -258,7 +258,7 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
         let result = apply(env);
         if result.is_err() {
             // Leave no pending Java exception on the attached event-loop thread.
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         result
     })

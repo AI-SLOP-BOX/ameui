@@ -17,11 +17,12 @@
 //! motion, whereas `(current, carried_velocity)` keeps `C0`/`C1` continuity
 //! across the interruption.
 //!
-//! This is the math-only slice. The tween binding that feeds the sampler's
-//! output back into `retarget_spring_position` on each retarget is pending, so
-//! nothing in the renderer consults these helpers yet — only the unit tests
-//! below do.
-#![allow(dead_code)] // tween wiring pending; tests consume this today
+//! The tween layer (`WidgetSpring` in `widget_motion.rs`) consumes these
+//! helpers on every retarget and every step: `set_target` projects the
+//! current position and carries the incoming velocity through
+//! [`retarget_spring_position`], and `step` samples
+//! [`spring_displacement`] so an interrupted spring folds into its new target
+//! with C0/C1 continuity.
 
 /// Project a mid-flight retarget onto the start state of a new spring segment.
 ///

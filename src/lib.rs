@@ -326,6 +326,7 @@ pub(crate) use unstable::net_image;
 // only the pure API and its pins are consumed today.
 pub use window::notification;
 pub(crate) use unstable::numeric_control;
+pub mod nudge;
 // REQ-386 pure GPU offscreen-cache composition policy for immutable subtrees:
 // stable SubtreeKey fingerprints, a byte-capped LRU OffscreenCache with
 // frame-based recency and hit/miss stats, and prefix invalidation. No wgpu /

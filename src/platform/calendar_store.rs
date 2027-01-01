@@ -163,6 +163,19 @@ mod apple {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::NSString;
+
+    fn error_description(error: *mut AnyObject) -> Option<String> {
+        if error.is_null() {
+            return None;
+        }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
+        let text: *mut NSString = unsafe { objc2::msg_send![error, localizedDescription] };
+        if text.is_null() {
+            return None;
+        }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
+        Some(unsafe { (*text).to_string() })
+    }
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -173,12 +186,14 @@ mod apple {
         let Some(cls) = AnyClass::get("EKEventStore") else {
             return CalendarAccessStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         calendar_status_from_raw(raw)
     }
 
     fn new_store() -> Option<Retained<AnyObject>> {
         let cls = AnyClass::get("EKEventStore")?;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let store: *mut AnyObject = objc2::msg_send![cls, alloc];
             let store: *mut AnyObject = objc2::msg_send![store, init];
@@ -198,12 +213,14 @@ mod apple {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let has_full_access: Bool = unsafe {
             objc2::msg_send![
                 &*store,
                 respondsToSelector: objc2::sel!(requestFullAccessToEventsWithCompletion:)
             ]
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             if has_full_access.as_bool() {
                 let _: () = objc2::msg_send![
@@ -230,6 +247,7 @@ mod apple {
             return std::ptr::null_mut();
         };
         let seconds = epoch_ms as f64 / 1000.0;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe { objc2::msg_send![cls, dateWithTimeIntervalSince1970: seconds] }
     }
 
@@ -241,6 +259,7 @@ mod apple {
             return Err("EKEvent is unavailable".to_string());
         };
         let event: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { objc2::msg_send![event_cls, eventWithEventStore: &*store] };
         if event.is_null() {
             return Err("could not allocate EKEvent".to_string());
@@ -252,10 +271,12 @@ mod apple {
             return Err("calendar event dates are unavailable".to_string());
         }
         let default_calendar: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { objc2::msg_send![&*store, defaultCalendarForNewEvents] };
         if default_calendar.is_null() {
             return Err("no default calendar is configured".to_string());
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![event, setTitle: &*title];
             let _: () = objc2::msg_send![event, setStartDate: start];
@@ -264,6 +285,7 @@ mod apple {
             let _: () = objc2::msg_send![event, setCalendar: default_calendar];
         }
         let mut error: *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let saved: Bool = unsafe {
             objc2::msg_send![
                 &*store,
@@ -273,13 +295,18 @@ mod apple {
             ]
         };
         if !saved.as_bool() {
-            return Err("saving the calendar event failed".to_string());
+            return Err(match error_description(error) {
+                Some(description) => format!("saving the calendar event failed: {description}"),
+                None => "saving the calendar event failed".to_string(),
+            });
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let identifier: *mut AnyObject = unsafe { objc2::msg_send![event, eventIdentifier] };
         if identifier.is_null() {
             Ok("saved".to_string())
         } else {
             let ptr: *mut NSString = identifier.cast();
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             Ok(unsafe { (*ptr).to_string() })
         }
     }
@@ -300,6 +327,7 @@ mod apple {
         if start.is_null() || end.is_null() {
             return Err("calendar event dates are unavailable".to_string());
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let predicate: *mut AnyObject = unsafe {
             objc2::msg_send![
                 &*store,
@@ -312,10 +340,12 @@ mod apple {
             return Ok(Vec::new());
         }
         let events: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { objc2::msg_send![&*store, eventsMatchingPredicate: predicate] };
         if events.is_null() {
             return Ok(Vec::new());
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let count: usize = unsafe { objc2::msg_send![events, count] };
         let mut result = Vec::new();
         for index in 0..count.min(limit) {
@@ -323,24 +353,29 @@ mod apple {
             if event.is_null() {
                 continue;
             }
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let title_obj: *mut AnyObject = unsafe { objc2::msg_send![event, title] };
             let title = if title_obj.is_null() {
                 String::new()
             } else {
                 let ptr: *mut NSString = title_obj.cast();
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { (*ptr).to_string() }
             };
             let start_obj: *mut AnyObject = unsafe { objc2::msg_send![event, startDate] };
             let end_obj: *mut AnyObject = unsafe { objc2::msg_send![event, endDate] };
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let all_day: Bool = unsafe { objc2::msg_send![event, isAllDay] };
             let start_sec: f64 = if start_obj.is_null() {
                 0.0
             } else {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![start_obj, timeIntervalSince1970] }
             };
             let end_sec: f64 = if end_obj.is_null() {
                 0.0
             } else {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![end_obj, timeIntervalSince1970] }
             };
             result.push(CalendarEventDraft {
@@ -404,6 +439,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_string());
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
@@ -411,7 +447,7 @@ mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -605,7 +641,7 @@ mod android {
                         .l()?;
                     if !title_obj.is_null() {
                         let title_string = jni::objects::JString::cast_local(env, title_obj)?;
-                        title = env.get_string(&title_string)?.into();
+                        title = title_string.try_to_string(env)?;
                     }
                     let start = env
                         .call_method(

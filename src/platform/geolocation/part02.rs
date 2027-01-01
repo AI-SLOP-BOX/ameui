@@ -1,5 +1,5 @@
 #[cfg(target_os = "android")]
-pub(crate) mod android {
+pub(crate) mod android_backend {
     use super::super::{
         GeoPosition, GeolocationError, LocationAccuracy, PermissionStatus, android_accuracy_m,
         android_location_provider,
@@ -44,7 +44,7 @@ pub(crate) mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -126,7 +126,7 @@ pub(crate) mod android {
         Ok(position.is_valid().then_some(position))
     }
 
-    pub(super) fn api_current_position(
+    pub(crate) fn api_current_position(
         accuracy: LocationAccuracy,
     ) -> Result<GeoPosition, GeolocationError> {
         let primary = android_location_provider(accuracy);
@@ -148,13 +148,13 @@ pub(crate) mod android {
         }
     }
 
-    pub(super) fn current_position(
+    pub(crate) fn current_position(
         accuracy: LocationAccuracy,
     ) -> Result<GeoPosition, GeolocationError> {
         api_current_position(accuracy)
     }
 
-    pub(super) fn start_watching(accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
+    pub(crate) fn start_watching(accuracy: LocationAccuracy) -> Result<(), GeolocationError> {
         let permitted = attach(|env, activity| check_permission(env, activity));
         match permitted {
             Ok(true) => {
@@ -169,7 +169,7 @@ pub(crate) mod android {
         }
     }
 
-    pub(super) fn stop_watching() -> Result<(), GeolocationError> {
+    pub(crate) fn stop_watching() -> Result<(), GeolocationError> {
         WATCHING.store(false, Ordering::SeqCst);
         if let Ok(mut slot) = WATCH_ACCURACY.lock() {
             *slot = None;
@@ -181,7 +181,7 @@ pub(crate) mod android {
     /// accuracy requested in [`start_watching`]. Android's `LocationManager`
     /// update stream is not registered, so this returns `None` until the OS
     /// has a cached fix for that provider.
-    pub(super) fn poll_position() -> Option<GeoPosition> {
+    pub(crate) fn poll_position() -> Option<GeoPosition> {
         if !WATCHING.load(Ordering::SeqCst) {
             return None;
         }
@@ -193,7 +193,7 @@ pub(crate) mod android {
         api_current_position(accuracy).ok()
     }
 
-    pub(super) fn permission_status() -> PermissionStatus {
+    pub(crate) fn permission_status() -> PermissionStatus {
         match attach(|env, activity| check_permission(env, activity)) {
             Ok(true) => PermissionStatus::Granted,
             Ok(false) => PermissionStatus::Denied,
@@ -201,7 +201,7 @@ pub(crate) mod android {
         }
     }
 
-    pub(super) fn request_permission() -> PermissionStatus {
+    pub(crate) fn request_permission() -> PermissionStatus {
         let result = attach(|env, activity| {
             if check_permission(env, activity)? {
                 return Ok(PermissionStatus::Granted);

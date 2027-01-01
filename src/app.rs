@@ -70,6 +70,7 @@ pub use pointer_lock::{
 };
 pub use traits::{
     App, CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,
+    UndoHistoryState,
 };
 
 /// Logical-pixel bounds assigned to a `NativeSurface` embed slot.

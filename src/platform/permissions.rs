@@ -322,6 +322,7 @@ mod ios {
             return PermissionStatus::NotDetermined;
         };
         let media = NSString::from_str(media_type);
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForMediaType: &*media] };
         ios_capture_status_from_raw(raw)
     }
@@ -336,6 +337,7 @@ mod ios {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![
                 cls,
@@ -354,10 +356,12 @@ mod ios {
         let Some(cls) = AnyClass::get("PHPhotoLibrary") else {
             return PermissionStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let has_access_level: Bool = unsafe {
             objc2::msg_send![cls, respondsToSelector: sel!(authorizationStatusForAccessLevel:)]
         };
         let raw: isize = if has_access_level.as_bool() {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { objc2::msg_send![cls, authorizationStatusForAccessLevel: 2isize] }
         } else {
             unsafe { objc2::msg_send![cls, authorizationStatus] }
@@ -369,6 +373,7 @@ mod ios {
         let Some(cls) = AnyClass::get("PHPhotoLibrary") else {
             return PermissionStatus::Denied;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let has_access_level: Bool = unsafe {
             objc2::msg_send![cls, respondsToSelector: sel!(requestAuthorizationForAccessLevel:handler:)]
         };
@@ -378,6 +383,7 @@ mod ios {
                 let _ = tx.send(status);
             });
             let block_ref: &block2::Block<dyn Fn(isize)> = &block;
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = objc2::msg_send![
                     cls,
@@ -390,6 +396,7 @@ mod ios {
                 let _ = tx.send(status);
             });
             let block_ref: &block2::Block<dyn Fn(isize)> = &block;
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = objc2::msg_send![cls, requestAuthorization: block_ref];
             }
@@ -404,6 +411,7 @@ mod ios {
         let Some(cls) = AnyClass::get("CLLocationManager") else {
             return PermissionStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatus] };
         ios_location_status_from_raw(raw)
     }
@@ -414,22 +422,33 @@ mod ios {
         let Some(cls) = AnyClass::get("CLLocationManager") else {
             return;
         };
-        let Ok(mut slot) = LOCATION_MANAGER.lock() else {
-            return;
+        let mut slot = LOCATION_MANAGER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let manager = match *slot {
+            Some(raw) => raw as *mut AnyObject,
+            None => {
+                // SAFETY: alloc/init runs on the main thread and returns an
+                // owned (+1) CLLocationManager wrapped in `Retained`.
+                let raw: *mut AnyObject = unsafe {
+                    let alloc: *mut AnyObject = objc2::msg_send![cls, alloc];
+                    objc2::msg_send![alloc, init]
+                };
+                // SAFETY: the Objective-C pointer is a +1 reference that Rust now owns.
+                let Some(manager) = (unsafe { Retained::from_raw(raw) }) else {
+                    return;
+                };
+                let raw = Retained::into_raw(manager);
+                *slot = Some(raw as usize);
+                raw
+            }
         };
-        if let Some(old) = slot.take() {
-            unsafe {
-                let _: () = objc2::msg_send![old as *mut AnyObject, release];
-            }
+        if manager.is_null() {
+            return;
         }
-        unsafe {
-            let manager: *mut AnyObject = objc2::msg_send![cls, alloc];
-            let manager: *mut AnyObject = objc2::msg_send![manager, init];
-            if let Some(manager) = Retained::from_raw(manager) {
-                let _: () = objc2::msg_send![&*manager, requestWhenInUseAuthorization];
-                *slot = Some(Retained::into_raw(manager) as usize);
-            }
-        }
+        // SAFETY: requestWhenInUseAuthorization is dispatched on the main
+        // thread via `dispatch_async_f`.
+        let _: () = unsafe { objc2::msg_send![manager, requestWhenInUseAuthorization] };
     }
 
     fn request_location() -> PermissionStatus {
@@ -437,6 +456,7 @@ mod ios {
         if !matches!(status, PermissionStatus::NotDetermined) {
             return status;
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe {
             dispatch_async_f(
                 dispatch_get_main_queue(),
@@ -451,6 +471,7 @@ mod ios {
         let Some(cls) = AnyClass::get("CNContactStore") else {
             return PermissionStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe {
             objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
         };
@@ -466,6 +487,7 @@ mod ios {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![
                 cls,
@@ -484,6 +506,7 @@ mod ios {
         let Some(cls) = AnyClass::get("EKEventStore") else {
             return PermissionStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe {
             objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
         };
@@ -494,6 +517,7 @@ mod ios {
         let Some(cls) = AnyClass::get("EKEventStore") else {
             return PermissionStatus::Denied;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let store: Retained<AnyObject> = unsafe {
             let raw: *mut AnyObject = objc2::msg_send![cls, alloc];
             let raw: *mut AnyObject = objc2::msg_send![raw, init];
@@ -507,12 +531,14 @@ mod ios {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let has_full_access: Bool = unsafe {
             objc2::msg_send![
                 &*store,
                 respondsToSelector: sel!(requestFullAccessToEventsWithCompletion:)
             ]
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             if has_full_access.as_bool() {
                 let _: () = objc2::msg_send![
@@ -538,6 +564,7 @@ mod ios {
         let Some(cls) = AnyClass::get("UNUserNotificationCenter") else {
             return PermissionStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         if center.is_null() {
             return PermissionStatus::NotDetermined;
@@ -547,11 +574,13 @@ mod ios {
             let status = if settings.is_null() {
                 0
             } else {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![settings, authorizationStatus] }
             };
             let _ = tx.send(status);
         });
         let block_ref: &block2::Block<dyn Fn(*mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![
                 center,
@@ -568,6 +597,7 @@ mod ios {
         let Some(cls) = AnyClass::get("UNUserNotificationCenter") else {
             return PermissionStatus::Denied;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         if center.is_null() {
             return PermissionStatus::Denied;
@@ -578,6 +608,7 @@ mod ios {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![
                 center,
@@ -713,6 +744,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return None;
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
@@ -720,7 +752,7 @@ mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -764,6 +796,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return PermissionStatus::Denied;
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         let outcome = vm
             .attach_current_thread(
@@ -774,6 +807,7 @@ mod android {
                             return Ok(None);
                         }
                         let activity =
+                            // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
                             ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                         let current = check_with_env(env, &activity, permission)?;
                         if current == PermissionStatus::Granted {
@@ -823,7 +857,7 @@ mod android {
                         Ok(Some((request_code, result.unwrap_or(false))))
                     })();
                     if result.is_err() {
-                        env.exception_clear();
+                        let _ = crate::platform::clear_and_describe_exception(env);
                     }
                     result
                 },

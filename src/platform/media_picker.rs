@@ -195,7 +195,7 @@ pub trait MediaPickerBackend {
 }
 
 #[cfg(target_os = "android")]
-pub use android::complete_android_media_picker;
+pub use android_backend::complete_android_media_picker;
 
 /// Native desktop media picker backend.
 ///
@@ -210,11 +210,11 @@ impl MediaPickerBackend for NativeMediaPickerBackend {
         validate_media_picker_request(request)?;
         #[cfg(target_os = "ios")]
         {
-            return ios::pick(request);
+            return ios_backend::pick(request);
         }
         #[cfg(target_os = "android")]
         {
-            return android::pick(request);
+            return android_backend::pick(request);
         }
         #[cfg(target_os = "macos")]
         {

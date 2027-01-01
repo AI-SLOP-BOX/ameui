@@ -614,3 +614,22 @@ app BadHexText {{
         let _ = crate::lang::compile("bad_text.ame", &color_src);
     }
 }
+
+#[test]
+fn timeline_tick_labels_and_zoomed_out_measure_groups_keep_step_precision() {
+    use crate::widgets::render::timeline::format_tick_label;
+    // Centisecond and quarter-second major steps must not collapse onto one
+    // decimal label (which duplicated 0:00.0 / rounded 0.25 to 0:00.2).
+    assert_eq!(format_tick_label(0.05, 0.05), "0:00.05");
+    assert_eq!(format_tick_label(0.25, 0.25), "0:00.25");
+    assert_eq!(format_tick_label(1.0, 1.0), "0:01");
+    assert_eq!(format_tick_label(59.999, 0.01), "1:00.00");
+
+    // Measures narrower than a pixel must group until the major tick reaches
+    // the minimum label spacing instead of stalling at 64 measures per tick.
+    let (major, _) = timeline_beat_domain_steps(0.1, 48.0, 1, 64);
+    assert!(
+        major * 0.1 >= 48.0 - 1e-9,
+        "zoomed-out major ticks must meet the ruler spacing, got {major} beats"
+    );
+}

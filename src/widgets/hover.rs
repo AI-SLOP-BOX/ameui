@@ -83,6 +83,7 @@ impl WidgetRenderer {
         self.tooltip_warmup = None;
         self.dynamic_canvas_tooltip = None;
         self.pointer_position = None;
+        self.hover_pointer_sample = None;
     }
 
     pub fn set_dynamic_canvas_tooltip(
@@ -155,6 +156,19 @@ impl WidgetRenderer {
     /// Updates persistent hover state using a structural node identity.
     pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
         let mut changed = false;
+        let now = self.animation_now();
+        let pointer_velocity = match self.hover_pointer_sample {
+            Some((px, py, at)) if self.pointer_position == Some((px, py)) => {
+                let dt = now.saturating_duration_since(at).as_secs_f32();
+                if dt > 0.0005 && dt <= 0.25 {
+                    ((x - px) as f32 / dt, (y - py) as f32 / dt)
+                } else {
+                    (0.0, 0.0)
+                }
+            }
+            _ => (0.0, 0.0),
+        };
+        self.hover_pointer_sample = Some((x, y, now));
         if self.pointer_position != Some((x, y)) {
             self.pointer_position = Some((x, y));
             changed = true;
@@ -162,7 +176,6 @@ impl WidgetRenderer {
         // Hover-action targets: enter fires immediately, exit honors its
         // optional delay and stays open while any group member is hovered.
         let blocked = self.pointer_blocked_by_overlay(x, y);
-        let now = self.animation_now();
         if !self.hover_action_bounds.is_empty() || !self.active_hover_actions.is_empty() {
             let mut hovered_actions = HashSet::new();
             let mut hovered_groups = HashSet::new();
@@ -393,10 +406,18 @@ impl WidgetRenderer {
                 .as_ref()
                 .map_or(crate::hover_machine::TOOLTIP_DELAY, |hover| hover.delay)
         };
-        changed |= self.machines.hover.step_with_delay(
+        let to_target = tooltip_hover.as_ref().map_or((0.0, 0.0), |hover| {
+            (
+                hover.rect[0] + hover.rect[2] * 0.5 - x as f32,
+                hover.rect[1] + hover.rect[3] * 0.5 - y as f32,
+            )
+        });
+        changed |= self.machines.hover.step_with_intent(
             tooltip_hover.as_ref().map(|hover| hover.identity.clone()),
             now,
             delay,
+            pointer_velocity,
+            to_target,
         );
         if tooltip_hover.is_some() && warm.is_none() {
             self.tooltip_warmup = None;

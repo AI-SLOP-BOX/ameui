@@ -1,9 +1,9 @@
 use super::super::multi_window_host::{SecondaryWindowState, dispatch_secondary_control_release};
 use super::super::*;
 use super::{
-    cancel_secondary_color_coalescer, emit_action, emit_timeline_action, secondary_color_change,
-    secondary_color_release, secondary_slider_change, secondary_slider_release,
-    secondary_split_pane_change, secondary_table_column_width_change,
+    emit_action, emit_timeline_action, secondary_color_change, secondary_color_release,
+    secondary_slider_change, secondary_slider_release, secondary_split_pane_change,
+    secondary_table_column_width_change,
 };
 
 pub(crate) fn handle_secondary_move<A: App>(

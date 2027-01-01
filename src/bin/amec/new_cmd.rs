@@ -123,12 +123,15 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         return Err(format!("{} already exists", temp.display()));
     }
 
-    let ame_ui_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .canonicalize()
-        .map_err(|error| format!("could not locate Ame UI source: {error}"))?;
-    let ame_ui_path =
-        serde_json::to_string(&strip_windows_verbatim_prefix(&ame_ui_path).replace('\\', "/"))
-            .map_err(|error| error.to_string())?;
+    let app_ident = name.replace('-', "_");
+
+    if web {
+        let display_name = display_name_override.unwrap_or_else(|| name.to_owned());
+        return scaffold_web_project(name, &app_ident, &output, &temp, &display_name);
+    }
+
+    let ame_ui_dependency =
+        ame_ui_dependency_line(resolve_ame_ui_path().as_deref(), env!("CARGO_PKG_VERSION"))?;
 
     if ios {
         return scaffold_ios_project(
@@ -136,23 +139,18 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             &output,
             &temp,
             &package_override.unwrap_or_else(|| {
-                format!("dev.ameui.{}", name.to_ascii_lowercase().replace('-', "_"))
+                format!("dev.ameui.{}", name.to_ascii_lowercase().replace('_', "-"))
             }),
             &display_name_override.unwrap_or_else(|| name.to_owned()),
             &version_name,
             version_code,
-            &ame_ui_path,
+            &ame_ui_dependency,
         );
     }
     let slug = name.to_ascii_lowercase().replace('-', "_");
-    let app_ident = name.replace('-', "_");
     let package = package_override.unwrap_or_else(|| format!("dev.ameui.{slug}"));
     let display_name = display_name_override.unwrap_or_else(|| name.to_owned());
     let library = format!("ame_{slug}");
-
-    if web {
-        return scaffold_web_project(name, &app_ident, &output, &temp, &display_name);
-    }
 
     let files = [
         (
@@ -231,7 +229,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             .replace("dev_ameui_starter", &kotlin_jni_package)
             .replace("ame_android_starter", &library)
             .replace("ame-android-starter", &slug.replace('_', "-"))
-            .replace("path = \"../../..\"", &format!("path = {ame_ui_path}"))
+            .replace("ame-ui = { path = \"../../..\" }", &ame_ui_dependency)
             .replace(
                 "Android NativeActivity starter",
                 &format!("{name} Android app"),
@@ -639,6 +637,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn ame_ui_dependency_line_falls_back_to_published_version() {
+        let published = super::ame_ui_dependency_line(None, "0.1.0").unwrap();
+        assert_eq!(published, "ame-ui = \"0.1.0\"");
+
+        let dir = std::env::temp_dir().join("amec-dependency-path-test");
+        let local = super::ame_ui_dependency_line(Some(&dir), "0.1.0").unwrap();
+        assert!(local.starts_with("ame-ui = { path = \""), "{local}");
+        assert!(local.ends_with("\" }"), "{local}");
+    }
+
+    #[test]
+    fn new_ios_default_bundle_id_preserves_hyphens() {
+        let dir = std::env::temp_dir().join(format!("amec_new_ios_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let project = dir.join("my-ios-app");
+        super::new_project(vec![
+            "my-ios-app".to_owned(),
+            "--ios".to_owned(),
+            "--output".to_owned(),
+            project.to_string_lossy().into_owned(),
+        ])
+        .expect("ios scaffold succeeds");
+        let plist = std::fs::read_to_string(project.join("ios/Info.plist")).unwrap();
+        assert!(
+            plist.contains("<string>dev.ameui.my-ios-app</string>"),
+            "{plist}"
+        );
+        let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).unwrap();
+        assert!(
+            cargo.contains("ame-ui = { path = \"") || cargo.contains("ame-ui = \"0."),
+            "{cargo}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn format_file_rejects_symlink_destination_without_following_it() {
@@ -723,6 +757,31 @@ pub(crate) fn inject_manifest_permissions(manifest: &str, permissions: &[&str]) 
 #[path = "new_cmd_capability_permission_tests.rs"]
 mod capability_permission_tests;
 
+fn resolve_ame_ui_path() -> Option<PathBuf> {
+    let from_env = std::env::var_os("AME_UI_PATH").map(PathBuf::from);
+    let from_manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    from_env
+        .into_iter()
+        .chain(std::iter::once(from_manifest))
+        .filter_map(|path| path.canonicalize().ok())
+        .find(|path| path.join("Cargo.toml").is_file())
+}
+
+fn ame_ui_dependency_line(
+    resolved: Option<&std::path::Path>,
+    version: &str,
+) -> Result<String, String> {
+    match resolved {
+        Some(path) => {
+            let rendered =
+                serde_json::to_string(&strip_windows_verbatim_prefix(path).replace('\\', "/"))
+                    .map_err(|error| error.to_string())?;
+            Ok(format!("ame-ui = {{ path = {rendered} }}"))
+        }
+        None => Ok(format!("ame-ui = \"{version}\"")),
+    }
+}
+
 fn scaffold_ios_project(
     name: &str,
     output: &std::path::Path,
@@ -731,7 +790,7 @@ fn scaffold_ios_project(
     display_name: &str,
     version_name: &str,
     build_number: u32,
-    ame_ui_path: &str,
+    ame_ui_dependency: &str,
 ) -> Result<(), String> {
     let info_plist = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n  <key>CFBundleExecutable</key><string>{name}</string>\n  <key>CFBundleIdentifier</key><string>{bundle_id}</string>\n  <key>CFBundleName</key><string>{display_name}</string>\n  <key>CFBundleDisplayName</key><string>{display_name}</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>CFBundleShortVersionString</key><string>{version_name}</string>\n  <key>CFBundleVersion</key><string>{build_number}</string>\n  <key>UILaunchScreen</key><dict/>\n  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>\n</dict></plist>\n"
@@ -747,7 +806,7 @@ fn scaffold_ios_project(
             &format!("ame-ios-{}", slug.replace('_', "-")),
         )
         .replace("ame_ios_starter", &format!("ame_ios_{slug}"))
-        .replace("path = \"../../..\"", &format!("path = {ame_ui_path}"));
+        .replace("ame-ui = { path = \"../../..\" }", ame_ui_dependency);
     let readme = format!(
         "# {name} (iOS)\n\nGenerated by `amec new --ios`.\n- Bundle ID: `{bundle_id}`\n- Version: `{version_name} ({build_number})`\n\n## Files\n\n- `ame.toml` + `rust/src/main.ame` — the embedded Ame program.\n- `rust/src/lib.rs` — host entry point registering the iOS adapters and running the program.\n- `rust/Cargo.toml` — crate manifest pointing at the Ame UI checkout used to generate this project.\n- `ios/Info.plist` — app manifest with bundle id, launch screen, and supported orientations.\n\n## Build\n\n```sh\nrustup target add aarch64-apple-ios aarch64-apple-ios-sim\ncargo build --manifest-path rust/Cargo.toml --target aarch64-apple-ios --release\n```\n\nLink the produced static library from an Xcode app target; see `docs/ios.md` in the Ame UI checkout.\n"
     );

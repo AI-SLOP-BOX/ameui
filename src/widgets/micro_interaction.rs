@@ -14,11 +14,10 @@
 //!   glow radius.
 //!
 //! Both helpers are pure transforms: no widget state, no pointer tracking, no
-//! rendering. The `.ame` modifiers, press/move event plumbing, tween binding,
-//! and paint path that feeds these outputs into the renderer are all pending,
-//! so nothing in the widget renderer consults them yet — only the unit tests
-//! below do.
-#![allow(dead_code)] // modifier / event / paint wiring pending; tests consume this today
+//! rendering. The renderer consumes them: `press_scale` drives the button
+//! press transform (`render/button.rs`) and `pointer_glow_alpha` fades the
+//! radial `.pointer_lighting` / pointer-glow paint path
+//! (`render/viewport_containers/tail2.rs`).
 
 /// Scale factor for a press interaction at `progress`.
 ///

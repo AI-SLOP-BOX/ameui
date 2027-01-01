@@ -210,6 +210,7 @@ fn ios_share(payload: &SharePayload) -> Result<(), String> {
     let mut presenter = window
         .rootViewController()
         .ok_or_else(|| "active UIWindow has no root view controller".to_string())?;
+    // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
     while let Some(presented) = unsafe { presenter.presentedViewController() } {
         presenter = presented;
     }
@@ -221,6 +222,7 @@ fn ios_share(payload: &SharePayload) -> Result<(), String> {
         .map(str::trim)
         .filter(|text| !text.is_empty())
     {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         items.push(unsafe { Retained::cast::<AnyObject>(NSString::from_str(text)) });
     }
     if let Some(url) = payload
@@ -230,12 +232,14 @@ fn ios_share(payload: &SharePayload) -> Result<(), String> {
         .filter(|url| !url.is_empty())
     {
         let ns_url_string = NSString::from_str(url);
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         if let Some(ns_url) = unsafe { NSURL::URLWithString(&ns_url_string) } {
             items.push(unsafe { Retained::cast::<AnyObject>(ns_url) });
         }
     }
     if let Some(path) = &payload.file_path {
         let ns_path = NSString::from_str(&path.to_string_lossy());
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let ns_url = unsafe { NSURL::fileURLWithPath(&ns_path) };
         items.push(unsafe { Retained::cast::<AnyObject>(ns_url) });
     }
@@ -279,6 +283,7 @@ fn android_share(payload: &SharePayload) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android JVM or activity pointer is null".to_string());
     }
+    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr(String);
     impl From<jni::errors::Error> for JniErr {
@@ -288,6 +293,7 @@ fn android_share(payload: &SharePayload) -> Result<(), String> {
     }
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let outcome = (|| -> Result<(), JniErr> {
+            // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
             let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
             let action = env.new_string("android.intent.action.SEND")?;
             let intent = env.new_object(
@@ -369,7 +375,7 @@ fn android_share(payload: &SharePayload) -> Result<(), String> {
         })();
         if outcome.is_err() {
             // Leave no pending Java exception on the attached event-loop thread.
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         outcome
     })

@@ -7,18 +7,38 @@ use vello::Scene;
 use vello::kurbo::{Affine, RoundedRect};
 use vello::peniko::Fill;
 
+/// Decimal places needed to render a ruler tick at `step` without rounding
+/// distinct major ticks onto the same label.
+pub(crate) fn tick_label_decimals(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 1;
+    }
+    for decimals in 0..=3 {
+        let scaled = step * 10f64.powi(decimals as i32);
+        if (scaled - scaled.round()).abs() <= 1e-9 * scaled.abs().max(1.0) {
+            return decimals;
+        }
+    }
+    3
+}
+
 /// Formats a ruler tick label: whole seconds and above as M:SS, sub-second
-/// steps as M:SS.d with the precision the step implies.
-pub(crate) fn format_tick_label(time: f64) -> String {
+/// steps with the precision the step implies (M:SS.dd for centisecond steps).
+pub(crate) fn format_tick_label(time: f64, step: f64) -> String {
+    let decimals = tick_label_decimals(step);
+    let scale = 10f64.powi(decimals as i32);
     let total_seconds = time.max(0.0);
-    let minutes = (total_seconds / 60.0).floor();
-    let seconds = total_seconds - minutes * 60.0;
-    if seconds >= 59.95 {
+    let rounded = (total_seconds * scale).round() / scale;
+    let minutes = (rounded / 60.0).floor();
+    let seconds = rounded - minutes * 60.0;
+    let carry = 0.5 / scale;
+    if seconds >= 60.0 - carry {
         // Carry rounding artifacts into the next minute.
         let minutes = minutes + 1.0;
         return format!("{minutes:.0}:00");
     }
-    format!("{minutes:.0}:{seconds:04.1}")
+    let width = if decimals == 0 { 2 } else { decimals + 3 };
+    format!("{minutes:.0}:{seconds:0width$.decimals$}")
 }
 
 pub(crate) struct TimelinePaintArgs<'a> {
@@ -133,17 +153,13 @@ impl WidgetRenderer {
             } => {
                 let sec_per_beat = 60.0 / bpm.max(1.0);
                 let beats_per_measure = f64::from((*numerator).max(1));
-                let sec_per_measure = sec_per_beat
-                    * beats_per_measure
-                    * (4.0 / f64::from((*denominator).max(1)));
+                let sec_per_measure =
+                    sec_per_beat * beats_per_measure * (4.0 / f64::from((*denominator).max(1)));
                 let px_per_measure = sec_per_measure * f64::from(zoom);
 
                 // Adaptive measure subdivision: whole measures if enough room, or N measures
-                let measures_step = if px_per_measure >= min_major_px {
-                    1.0
-                } else {
-                    (min_major_px / px_per_measure.max(1.0)).ceil()
-                };
+                let measures_step =
+                    crate::widgets::timeline_measure_groups(px_per_measure, min_major_px);
                 let major_step_sec = sec_per_measure * measures_step;
                 let beat_step_sec = if px_per_measure >= min_major_px * 2.0 {
                     sec_per_beat
@@ -205,8 +221,8 @@ impl WidgetRenderer {
                 // a host canvas that grids in musical position.
                 let visible_end = offset + f64::from(timeline_w) / f64::from(zoom);
                 if time_signature_changes.is_empty() {
-                    let beats_per_measure = f64::from((*numerator).max(1))
-                        * (4.0 / f64::from((*denominator).max(1)));
+                    let beats_per_measure =
+                        f64::from((*numerator).max(1)) * (4.0 / f64::from((*denominator).max(1)));
                     let (major_step, minor_step) =
                         timeline_beat_domain_steps(zoom, min_major_px, *numerator, *denominator);
                     if !minor_step.is_finite() || minor_step <= 0.0 {
@@ -323,7 +339,7 @@ impl WidgetRenderer {
                                 ),
                             );
                             if is_major {
-                                let label = format_tick_label(tick_time);
+                                let label = format_tick_label(tick_time, step);
                                 self.draw_text(
                                     scene,
                                     &label,

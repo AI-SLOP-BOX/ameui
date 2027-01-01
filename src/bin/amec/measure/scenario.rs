@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use ame_ui::app::App as _;
+
 const MAX_SCENARIO_BYTES: usize = 16 * 1024 * 1024;
 
 fn resolve_target(
@@ -74,6 +76,33 @@ fn step_coalesced_samples(step: &Value) -> Result<Vec<ame_ui::app::CanvasPointer
     ame_ui::testing::parse_coalesced_samples(Some(&samples))
 }
 
+fn step_pointer_pressure(step: &Value) -> Result<Option<f32>, String> {
+    match step.get("pressure") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => {
+            let pressure = value
+                .as_f64()
+                .ok_or("canvas_pointer `pressure` must be a number")?
+                as f32;
+            if !pressure.is_finite() || !(0.0..=1.0).contains(&pressure) {
+                return Err("canvas_pointer `pressure` must be between 0.0 and 1.0".into());
+            }
+            Ok(Some(pressure))
+        }
+    }
+}
+
+fn step_click_count(step: &Value) -> Result<u32, String> {
+    let raw = match step.get("click_count") {
+        None | Some(Value::Null) => return Ok(1),
+        Some(value) => value
+            .as_u64()
+            .ok_or("canvas_pointer `click_count` must be a non-negative integer")?,
+    };
+    let count = u32::try_from(raw).map_err(|_| "canvas_pointer `click_count` is out of range")?;
+    Ok(count.max(1))
+}
+
 fn step_target_str(step: &Value) -> Option<&str> {
     step.get("target")
         .or_else(|| step.get("selector"))
@@ -95,6 +124,65 @@ fn save_step_png(
 mod checks;
 use checks::{run_inline_assertion, run_wait_for};
 
+fn check_undo_assertion(
+    before: Option<&ame_ui::app::UndoHistoryState>,
+    after: Option<&ame_ui::app::UndoHistoryState>,
+    coalesced: Option<usize>,
+    label: Option<&str>,
+    unchanged: bool,
+) -> Result<(), String> {
+    if coalesced.is_none() && label.is_none() && !unchanged {
+        return Ok(());
+    }
+    let Some(after) = after else {
+        return Err("unsupported: host does not expose undo history".into());
+    };
+    if let Some(expected) = coalesced {
+        let Some(before) = before else {
+            return Err("unsupported: host does not expose undo history".into());
+        };
+        let delta = after.undo_len as i64 - before.undo_len as i64;
+        if delta != expected as i64 {
+            return Err(format!(
+                "assert_undo_coalesced failed: undo_len delta {delta} != {expected}"
+            ));
+        }
+    }
+    if unchanged {
+        let Some(before) = before else {
+            return Err("unsupported: host does not expose undo history".into());
+        };
+        if after.undo_len != before.undo_len {
+            return Err(format!(
+                "assert_undo_unchanged failed: undo_len {} != {}",
+                after.undo_len, before.undo_len
+            ));
+        }
+    }
+    if let Some(prefix) = label {
+        let actual = after.last_undo_label.as_deref().unwrap_or("");
+        if !actual.starts_with(prefix) {
+            return Err(format!(
+                "assert_undo_label failed: `{actual}` does not start with `{prefix}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn step_undo_fields(step: &Value) -> (Option<usize>, Option<&str>, bool) {
+    let coalesced = step
+        .get("assert_undo_coalesced")
+        .and_then(Value::as_u64)
+        .map(|value| value as usize);
+    let label = step.get("assert_undo_label").and_then(Value::as_str);
+    let unchanged = step
+        .get("assert_undo_unchanged")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    (coalesced, label, unchanged)
+}
+
 fn execute_step(
     harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
     source: &str,
@@ -102,6 +190,7 @@ fn execute_step(
     drag_steps: usize,
     gpu_probe: bool,
     step: &Value,
+    scenario_undo_baseline: Option<&ame_ui::app::UndoHistoryState>,
 ) -> Result<Option<String>, String> {
     let op = step
         .get("op")
@@ -257,6 +346,7 @@ fn execute_step(
                 step_string_list(step, "modifiers")?.as_ref(),
             )?;
             let schedule = ame_ui::testing::parse_modifier_schedule_json(step.get("modifiers_at"))?;
+            let undo_before = harness.app().undo_history_state();
             let trace = harness
                 .drag_pointer_timed_with_modifier_schedule(
                     sx, sy, ex, ey, steps, gpu_probe, modifiers, &schedule,
@@ -266,13 +356,25 @@ fn execute_step(
                 if !max_px.is_finite() || max_px < 0.0 {
                     return Err("drag `assert_no_jump` must be a finite non-negative number".into());
                 }
-                if trace.max_step_delta_px > max_px {
+                let observed = trace
+                    .max_target_step_delta_px
+                    .unwrap_or(trace.max_step_delta_px);
+                if observed > max_px {
                     return Err(format!(
                         "drag assert_no_jump failed: max_step_delta_px={:.3} > {:.3}",
-                        trace.max_step_delta_px, max_px
+                        observed, max_px
                     ));
                 }
             }
+            let (coalesced, label, unchanged) = step_undo_fields(step);
+            let undo_after = harness.app().undo_history_state();
+            check_undo_assertion(
+                undo_before.as_ref(),
+                undo_after.as_ref(),
+                coalesced,
+                label,
+                unchanged,
+            )?;
         }
         "action" => {
             let name = step
@@ -333,46 +435,110 @@ fn execute_step(
                 .get("y")
                 .and_then(Value::as_f64)
                 .ok_or("canvas_pointer requires `y`")?;
+            if !x.is_finite() || !y.is_finite() {
+                return Err("canvas_pointer coordinates must be finite".into());
+            }
             let button = ame_ui::testing::parse_pointer_button_name(
                 step.get("button").and_then(Value::as_str),
             )?;
-            let click_count = step
-                .get("click_count")
-                .and_then(Value::as_u64)
-                .unwrap_or(1)
-                .max(1) as u32;
+            let click_count = step_click_count(step)?;
             let modifiers = ame_ui::testing::parse_modifiers_json(
                 step_string_list(step, "modifiers")?.as_ref(),
             )?;
-            let pressure = match step.get("pressure") {
-                None | Some(Value::Null) => None,
-                Some(value) => Some(
-                    value
-                        .as_f64()
-                        .ok_or("canvas_pointer `pressure` must be a number")?
-                        as f32,
-                ),
-            };
+            let pressure = step_pointer_pressure(step)?;
             let coalesced_samples = step_coalesced_samples(step)?;
-            let input = ame_ui::testing::CanvasPointerInput {
-                phase,
-                x,
-                y,
-                button,
-                click_count,
-                modifiers,
-                pressure,
-                coalesced_samples,
+            if let Some(pressure) = pressure
+                && (!pressure.is_finite() || !(0.0..=1.0).contains(&pressure))
+            {
+                return Err("canvas_pointer `pressure` must be between 0.0 and 1.0".into());
+            }
+            let pointer_id = step.get("pointer_id").and_then(Value::as_u64);
+            let tilt = match step.get("tilt") {
+                None | Some(Value::Null) => None,
+                Some(value) => {
+                    let Some(items) = value.as_array() else {
+                        return Err("canvas_pointer `tilt` must be [x, y]".into());
+                    };
+                    let values = items
+                        .iter()
+                        .map(|item| {
+                            item.as_f64()
+                                .ok_or("canvas_pointer `tilt` values must be numbers")
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    ame_ui::testing::parse_pointer_tilt(Some(&values))?
+                }
             };
+            let kind =
+                ame_ui::testing::parse_pointer_kind_name(step.get("kind").and_then(Value::as_str))?;
+            let delta_x = step.get("delta_x").and_then(Value::as_f64).unwrap_or(0.0);
+            let delta_y = step.get("delta_y").and_then(Value::as_f64).unwrap_or(0.0);
+            if !delta_x.is_finite() || !delta_y.is_finite() {
+                return Err("canvas_pointer `delta_x`/`delta_y` must be finite".into());
+            }
+            let mut input = ame_ui::testing::CanvasPointerInput::mouse(phase, x, y, modifiers);
+            input.button = button;
+            input.click_count = click_count;
+            input.pressure = pressure;
+            input.coalesced_samples = coalesced_samples;
+            input.pointer_id = pointer_id;
+            input.tilt = tilt;
+            input.kind = kind;
+            input.delta_x = delta_x;
+            input.delta_y = delta_y;
+            input.space_pressed = step
+                .get("space_pressed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            input.locked = step.get("locked").and_then(Value::as_bool).unwrap_or(false);
+            let undo_before = harness.app().undo_history_state();
             harness
-                .canvas_pointer_full(canvas_id, input)
+                .canvas_pointer_with(canvas_id, input)
                 .map_err(|e| e.to_string())?;
+            let (coalesced, label, unchanged) = step_undo_fields(step);
+            let undo_after = harness.app().undo_history_state();
+            check_undo_assertion(
+                undo_before.as_ref(),
+                undo_after.as_ref(),
+                coalesced,
+                label,
+                unchanged,
+            )?;
+        }
+        "assert_undo_coalesced" | "assert_undo_label" | "assert_undo_unchanged" => {
+            let (coalesced, label, unchanged) = if op == "assert_undo_coalesced" {
+                (
+                    step.get("count")
+                        .or_else(|| step.get("value"))
+                        .and_then(Value::as_u64)
+                        .map(|value| value as usize)
+                        .or(Some(1)),
+                    None,
+                    false,
+                )
+            } else if op == "assert_undo_label" {
+                (
+                    None,
+                    step.get("prefix")
+                        .or_else(|| step.get("label"))
+                        .and_then(Value::as_str),
+                    false,
+                )
+            } else {
+                (None, None, true)
+            };
+            let undo_after = harness.app().undo_history_state();
+            check_undo_assertion(
+                scenario_undo_baseline,
+                undo_after.as_ref(),
+                coalesced,
+                label,
+                unchanged,
+            )?;
         }
         "assert_snap_stable" => {
             let frames = step.get("frames").and_then(Value::as_u64).unwrap_or(3) as usize;
-            if frames == 0 || frames > 600 {
-                return Err("assert_snap_stable `frames` must be between 1 and 600".into());
-            }
+            validate_snap_stable_frames(frames)?;
             let interval_ms = step
                 .get("interval_ms")
                 .and_then(Value::as_u64)
@@ -537,6 +703,13 @@ fn execute_step(
     Ok(explicit_snapshot)
 }
 
+pub(super) fn validate_snap_stable_frames(frames: usize) -> Result<(), String> {
+    if !(2..=600).contains(&frames) {
+        return Err("assert_snap_stable `frames` must be between 2 and 600".into());
+    }
+    Ok(())
+}
+
 pub(super) fn run_scenario(
     harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
     source: &str,
@@ -578,6 +751,7 @@ pub(super) fn run_scenario(
 
     let mut step_results = Vec::with_capacity(steps.len());
     let mut failed_step: Option<(usize, String, String)> = None;
+    let scenario_undo_baseline = harness.app().undo_history_state();
 
     for (idx, step) in steps.iter().enumerate() {
         let op = step
@@ -588,7 +762,15 @@ pub(super) fn run_scenario(
             .unwrap_or("unknown")
             .to_owned();
         let started = Instant::now();
-        match execute_step(harness, source, viewport, drag_steps, gpu_probe, step) {
+        match execute_step(
+            harness,
+            source,
+            viewport,
+            drag_steps,
+            gpu_probe,
+            step,
+            scenario_undo_baseline.as_ref(),
+        ) {
             Ok(mut snapshot_out) => {
                 if snapshot_out.is_none()
                     && let Some(dir) = scenario_dir
@@ -645,4 +827,68 @@ pub(super) fn run_scenario(
     }
 
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canvas_pointer_pressure_rejects_out_of_range_and_overflow() {
+        for bad in [json!(-5.0), json!(5.0), json!(1e40), json!(-1e40)] {
+            let err = step_pointer_pressure(&json!({ "pressure": bad })).unwrap_err();
+            assert_eq!(
+                err, "canvas_pointer `pressure` must be between 0.0 and 1.0",
+                "pressure {bad}"
+            );
+        }
+        assert_eq!(step_pointer_pressure(&json!({})).unwrap(), None);
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 0.0 })).unwrap(),
+            Some(0.0)
+        );
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 0.5 })).unwrap(),
+            Some(0.5)
+        );
+        assert_eq!(
+            step_pointer_pressure(&json!({ "pressure": 1.0 })).unwrap(),
+            Some(1.0)
+        );
+        assert!(step_pointer_pressure(&json!({ "pressure": "0.5" })).is_err());
+    }
+
+    #[test]
+    fn coalesced_samples_pressure_rejects_out_of_range_and_overflow() {
+        let step = json!({ "coalesced_samples": [[90, 100, 5.0], [95, 100, -2.0]] });
+        let err = step_coalesced_samples(&step).unwrap_err();
+        assert_eq!(
+            err,
+            "coalesced_samples pressure must be between 0.0 and 1.0"
+        );
+        let overflow = json!({ "coalesced_samples": [[90, 100, 1e40]] });
+        assert_eq!(
+            step_coalesced_samples(&overflow).unwrap_err(),
+            "coalesced_samples pressure must be between 0.0 and 1.0"
+        );
+        for ok in [0.0, 0.5, 1.0] {
+            let step = json!({ "coalesced_samples": [[90, 100, ok]] });
+            assert_eq!(step_coalesced_samples(&step).unwrap().len(), 1);
+        }
+        let no_pressure = json!({ "coalesced_samples": [[90, 100]] });
+        assert_eq!(step_coalesced_samples(&no_pressure).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn click_count_rejects_u32_overflow() {
+        assert_eq!(step_click_count(&json!({})).unwrap(), 1);
+        assert_eq!(step_click_count(&json!({ "click_count": 0 })).unwrap(), 1);
+        assert_eq!(step_click_count(&json!({ "click_count": 2 })).unwrap(), 2);
+        assert_eq!(
+            step_click_count(&json!({ "click_count": u64::from(u32::MAX) })).unwrap(),
+            u32::MAX
+        );
+        assert!(step_click_count(&json!({ "click_count": 4_294_967_297u64 })).is_err());
+        assert!(step_click_count(&json!({ "click_count": -1 })).is_err());
+    }
 }

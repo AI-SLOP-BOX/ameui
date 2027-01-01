@@ -84,6 +84,17 @@ impl WidgetSpring {
         if !target.is_finite() {
             return;
         }
+        // Project the new segment onto the current state, carrying the
+        // incoming velocity across the retarget (REQ-426 / #3171). Starting
+        // from `(current, 0.0)` would stall for a frame and visibly snap.
+        let (start, carried) = crate::widgets::spring_interrupt::retarget_spring_position(
+            self.value,
+            self.velocity,
+            target,
+            0,
+        );
+        self.value = start;
+        self.velocity = carried;
         self.target = target;
         if self.reduced_motion {
             self.value = target;
@@ -113,14 +124,30 @@ impl WidgetSpring {
         } else {
             defaults.damping
         };
+        let next_value = crate::widgets::spring_interrupt::spring_displacement(
+            self.value,
+            self.target,
+            self.velocity,
+            dt_secs,
+            stiffness,
+            damping,
+        );
+        let mut scratch_value = self.value;
+        let mut next_velocity = self.velocity;
         advance_damped_spring(
-            &mut self.value,
-            &mut self.velocity,
+            &mut scratch_value,
+            &mut next_velocity,
             self.target,
             stiffness,
             damping,
             dt_secs,
         );
+        if next_value.is_finite() {
+            self.value = next_value;
+        } else {
+            self.value = scratch_value;
+        }
+        self.velocity = next_velocity;
         if self.is_settled() {
             self.value = self.target;
             self.velocity = 0.0;
@@ -317,6 +344,31 @@ mod tests {
             stepped.value()
         );
         assert!(spring.is_settled());
+    }
+
+    /// PIN (#3171): retargeting mid-flight keeps the incoming velocity, so
+    /// folding into the opposite target never freezes for a frame.
+    #[test]
+    fn mid_flight_retarget_preserves_velocity_and_does_not_stall() {
+        let mut s = WidgetSpring::new(0.0, WidgetSpringParams::default(), false);
+        s.set_target(1.0);
+        for _ in 0..6 {
+            s.step(1.0 / 60.0);
+        }
+        let before = s.value();
+        let velocity_before = s.velocity;
+        assert!(velocity_before > 0.0, "moving toward target");
+        assert!(before > 0.0 && before < 1.0);
+
+        // Reverse the target mid-flight: the carried velocity must not reset.
+        s.set_target(0.0);
+        assert_eq!(s.velocity, velocity_before, "retarget must carry velocity");
+        assert_eq!(s.value(), before, "retarget must not jump position");
+        s.step(1.0 / 60.0);
+        assert!(
+            s.value() > before,
+            "carried velocity keeps moving for a frame instead of stalling"
+        );
     }
 
     #[test]

@@ -636,15 +636,19 @@ impl<A: App> AmeApplication<A> {
                     self.notify_font_change(id, families[next].clone());
                 }
             }
-            crate::view::ViewKind::GradientPicker {
-                angle, mut stops, ..
-            } if !stops.is_empty() => {
-                stops[0].position = (stops[0].position + dir * 5.0).clamp(0.0, 100.0);
-                self.notify_gradient_change(id, crate::view::format_gradient_css(angle, &stops));
+            crate::view::ViewKind::GradientPicker { .. } => {
+                if let Some((target, css)) =
+                    self.widgets.adjust_gradient_picker_at(id, step_i, false)
+                {
+                    self.notify_gradient_change(target, css);
+                }
             }
-            crate::view::ViewKind::CurveEditor { mut points, .. } if !points.is_empty() => {
-                points[0].x = (points[0].x + dir * 0.05).clamp(0.0, 1.0);
-                self.notify_curve_change(id, crate::view::format_curve_json(&points));
+            crate::view::ViewKind::CurveEditor { .. } => {
+                if let Some((target, json)) =
+                    self.widgets.adjust_curve_editor_at(id, 0, -step_i, false)
+                {
+                    self.notify_curve_change(target, json);
+                }
             }
             _ => {}
         }
@@ -794,5 +798,102 @@ mod slider_like_accessibility_step_tests {
             AmeEvent::SplitPaneChanged { target, ratio }
                 if *target == id && (*ratio - 0.49).abs() < 1e-4
         )));
+    }
+
+    #[test]
+    fn accessibility_gradient_step_moves_selected_stop_and_keeps_order() {
+        let mut app = app();
+        let tree = crate::view::View::GradientPicker(
+            crate::view::GradientPickerView::new([
+                crate::view::GradientStop::new(0.0, "#111111"),
+                crate::view::GradientStop::new(3.0, "#222222"),
+            ])
+            .action_id("gp"),
+        )
+        .build()
+        .expect("gradient picker builds")
+        .tree;
+        let id = tree.root.id;
+        let kind = tree.root.kind.clone();
+        let context = crate::app::StateContext::default();
+        let mut states = context.view_state_store();
+        app.widgets
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 400,
+                    height: 120,
+                },
+                &mut states,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
+            .expect("gradient picker draws");
+        app.last_view_tree = Some(std::sync::Arc::new(tree));
+        app.handle_accessibility_step(id, kind, true);
+        let css = app
+            .app
+            .0
+            .iter()
+            .find_map(|event| match event {
+                AmeEvent::ActionInvoked {
+                    value: Some(crate::event::ActionValue::Text(text)),
+                    ..
+                } => Some(text.clone()),
+                _ => None,
+            })
+            .expect("gradient change event");
+        assert_eq!(css, "linear-gradient(90deg, 3% #222222, 5% #111111)");
+    }
+
+    #[test]
+    fn accessibility_curve_step_keeps_endpoints_pinned() {
+        let mut app = app();
+        let tree = crate::view::View::CurveEditor(
+            crate::view::CurveEditorView::new([
+                crate::view::CurvePoint::new(0.0, 0.0),
+                crate::view::CurvePoint::new(0.5, 0.5),
+                crate::view::CurvePoint::new(1.0, 1.0),
+            ])
+            .action_id("curve"),
+        )
+        .build()
+        .expect("curve editor builds")
+        .tree;
+        let id = tree.root.id;
+        let kind = tree.root.kind.clone();
+        let context = crate::app::StateContext::default();
+        let mut states = context.view_state_store();
+        app.widgets
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 240,
+                },
+                &mut states,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
+            .expect("curve editor draws");
+        app.last_view_tree = Some(std::sync::Arc::new(tree));
+        app.handle_accessibility_step(id, kind, true);
+        let json = app
+            .app
+            .0
+            .iter()
+            .find_map(|event| match event {
+                AmeEvent::ActionInvoked {
+                    value: Some(crate::event::ActionValue::Text(text)),
+                    ..
+                } => Some(text.clone()),
+                _ => None,
+            })
+            .expect("curve change event");
+        let parsed = crate::view::parse_curve_json(&json).expect("emitted curve JSON must parse");
+        assert_eq!(parsed[0].x, 0.0);
+        assert_eq!(parsed[parsed.len() - 1].x, 1.0);
     }
 }

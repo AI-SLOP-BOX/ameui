@@ -264,76 +264,7 @@ pub(crate) mod macos {
     }
 }
 
-#[cfg(target_os = "android")]
-pub(crate) mod android {
-    use crate::view::EdgeInsets;
-    use std::sync::OnceLock;
 
-    static ANDROID_APP: OnceLock<crate::app::AndroidApp> = OnceLock::new();
-
-    pub(crate) fn register_android_app(app: crate::app::AndroidApp) {
-        let _ = ANDROID_APP.set(app);
-    }
-
-    pub(crate) fn android_app() -> Option<&'static crate::app::AndroidApp> {
-        ANDROID_APP.get()
-    }
-
-    pub(crate) fn content_rect_safe_area_insets() -> Option<EdgeInsets> {
-        let app = ANDROID_APP.get()?;
-        let window = app.native_window()?;
-        let rect = app.content_rect();
-        let win_w = window.width();
-        let win_h = window.height();
-        super::android_safe_area_from_content_rect(
-            rect.left,
-            rect.top,
-            rect.right,
-            rect.bottom,
-            win_w,
-            win_h,
-            app.config().density(),
-        )
-    }
-}
-
-#[cfg(target_os = "ios")]
-pub(crate) mod ios {
-    //! UIKit bridge helpers. The types come from the same objc2 crates winit
-    //! uses, so no second Objective-C runtime is introduced.
-
-    use crate::view::EdgeInsets;
-
-    /// Reads the key window's safe area insets in logical pixels. Returns
-    /// `None` before UIKit has a key window (for example during launch).
-    pub(crate) fn key_window_safe_area_insets() -> Option<EdgeInsets> {
-        use objc2_ui_kit::UIApplication;
-
-        use objc2_foundation::MainThreadMarker;
-
-        let Some(marker) = MainThreadMarker::new() else {
-            // Safe-area queries must run on the main thread; the event loop
-            // guarantees this for every redraw.
-            return None;
-        };
-        let application = UIApplication::sharedApplication(marker);
-        #[allow(deprecated)]
-        let windows = application.windows();
-        let window = windows
-            .iter()
-            .find(|window| window.isKeyWindow())
-            .or_else(|| windows.iter().next())?;
-        let insets = window.safeAreaInsets();
-        let scale = window.screen().scale();
-        Some(super::ios_safe_area_from_points(
-            insets.top,
-            insets.right,
-            insets.bottom,
-            insets.left,
-            scale,
-        ))
-    }
-}
 
 #[cfg(test)]
 mod tests {

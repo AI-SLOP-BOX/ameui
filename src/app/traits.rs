@@ -7,6 +7,15 @@ pub use canvas_dispatch::{
     CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,
 };
 
+/// Host-reported undo/redo history totals for the headless probe channel.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UndoHistoryState {
+    pub undo_len: usize,
+    pub redo_len: usize,
+    pub last_undo_label: Option<String>,
+    pub last_redo_label: Option<String>,
+}
+
 pub trait App {
     /// Receives the current logical-pixel bounds for an embedded native view
     /// slot (`NativeSurface("id")` in `.ame` or `View::native_surface`).
@@ -63,6 +72,21 @@ pub trait App {
     /// Serialize one named host-owned binding to JSON. Default `None` for
     /// backends without host state; `AmeRuntime` reports declared bindings.
     fn state_json(&self, _name: &str) -> Option<serde_json::Value> {
+        None
+    }
+
+    /// Current on-screen position of the gesture target (selected layer, drag
+    /// handle, scrub marker, ...) in logical pixels. Hosts that can report it
+    /// let `amec measure --app-bin --assert-no-jump` gate rendered-target
+    /// tracking instead of pointer interpolation. Defaults to `None`.
+    fn gesture_target_position(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Expose host undo/redo history totals and last action labels to the
+    /// headless probe (`--assert-undo-coalesced`/`--assert-undo-label`).
+    /// Defaults to `None`, which the probe reports as unsupported.
+    fn undo_history_state(&self) -> Option<UndoHistoryState> {
         None
     }
 

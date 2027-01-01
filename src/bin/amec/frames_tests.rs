@@ -485,3 +485,133 @@ fn raw_frame_size_mismatch_is_rejected() {
     assert_eq!(frame.rgba.len(), 16);
     let _ = fs::remove_dir_all(&dir);
 }
+
+fn frame_with_bright_block(width: u32, height: u32, x0: u32, y0: u32, block: u32) -> LoadedFrame {
+    let mut rgba = vec![0u8; (width * height * 4) as usize];
+    for y in y0..(y0 + block).min(height) {
+        for x in x0..(x0 + block).min(width) {
+            let idx = (y as usize * width as usize + x as usize) * 4;
+            rgba[idx] = 255;
+            rgba[idx + 1] = 255;
+            rgba[idx + 2] = 255;
+            rgba[idx + 3] = 255;
+        }
+    }
+    LoadedFrame {
+        file: "frame.png".to_owned(),
+        width,
+        height,
+        rgba,
+    }
+}
+
+#[test]
+fn region_centroid_gate_distinguishes_placement() {
+    let args = parse(&[
+        "--region",
+        "subject=0,0,64,64",
+        "--assert-region-centroid",
+        "subject=32,32±4",
+    ]);
+    let centered = frame_with_bright_block(64, 64, 28, 28, 8);
+    let records = analyze_sequence(&args, [Ok(centered)]).unwrap();
+    assert!(gate_failures(&args, &records).is_empty());
+    let report = build_report(&args, &records, &[]);
+    assert!(report["frames"][0]["regions"][0]["centroid"].is_array());
+    assert!(report["frames"][0]["regions"][0]["contrast"].is_number());
+    let shifted = frame_with_bright_block(64, 64, 4, 4, 8);
+    let records = analyze_sequence(&args, [Ok(shifted)]).unwrap();
+    let failures = gate_failures(&args, &records);
+    let joined = failures.join("\n");
+    assert!(joined.contains("--assert-region-centroid"), "{joined}");
+}
+
+#[test]
+fn region_contrast_gate_detects_washed_out_text() {
+    let mut text_frame = solid("text.png", 32, 32, [0, 0, 0]);
+    for y in 8..24 {
+        for x in 8..24 {
+            let idx = ((y * 32 + x) * 4) as usize;
+            text_frame.rgba[idx] = 255;
+            text_frame.rgba[idx + 1] = 255;
+            text_frame.rgba[idx + 2] = 255;
+        }
+    }
+    let args = parse(&[
+        "--region",
+        "text=4,4,24,24",
+        "--min-region-contrast",
+        "text=100",
+    ]);
+    let records = analyze_sequence(&args, [Ok(text_frame)]).unwrap();
+    assert!(gate_failures(&args, &records).is_empty());
+    let washed = solid("washed.png", 32, 32, [120, 120, 120]);
+    let records = analyze_sequence(&args, [Ok(washed)]).unwrap();
+    let failures = gate_failures(&args, &records);
+    assert!(
+        failures.join("\n").contains("--min-region-contrast"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn pixel_and_color_distance_gates_are_enforced() {
+    let frame = solid("px.png", 4, 4, [10, 20, 30]);
+    let args = parse(&[
+        "--region",
+        "all=0,0,4,4",
+        "--assert-pixel",
+        "2,2=10,20,30±0",
+        "--max-region-color-distance",
+        "all=10,20,30=2",
+    ]);
+    let records = analyze_sequence(&args, [Ok(frame.clone())]).unwrap();
+    assert!(gate_failures(&args, &records).is_empty());
+    let bad_pixel = parse(&["--assert-pixel", "2,2=255,0,0±0"]);
+    let records = analyze_sequence(&bad_pixel, [Ok(frame.clone())]).unwrap();
+    assert!(!gate_failures(&bad_pixel, &records).is_empty());
+    let bad_colour = parse(&[
+        "--region",
+        "all=0,0,4,4",
+        "--max-region-color-distance",
+        "all=255,255,255=10",
+    ]);
+    let records = analyze_sequence(&bad_colour, [Ok(frame)]).unwrap();
+    assert!(
+        gate_failures(&bad_colour, &records)
+            .join("\n")
+            .contains("--max-region-color-distance")
+    );
+}
+
+#[test]
+fn raw_stdin_reader_splits_frames_and_rejects_trailing_bytes() {
+    use crate::frames::RawFrameReader;
+    use std::io::Cursor;
+    let frame_a = vec![1u8; 4 * 4 * 4];
+    let frame_b = vec![2u8; 4 * 4 * 4];
+    let mut stream = frame_a.clone();
+    stream.extend_from_slice(&frame_b);
+    let reader = RawFrameReader::new(Cursor::new(stream), 4, 4).unwrap();
+    let frames: Vec<LoadedFrame> = reader.map(|item| item.unwrap()).collect();
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[0].width, 4);
+    assert_eq!(frames[1].rgba[0], 2);
+    let mut truncated = frame_a.clone();
+    truncated.push(9);
+    let reader = RawFrameReader::new(Cursor::new(truncated), 4, 4).unwrap();
+    let results: Vec<_> = reader.collect();
+    assert!(results[1].as_ref().is_err());
+    let err = results[1].as_ref().unwrap_err();
+    assert!(err.contains("truncated"), "{err}");
+}
+
+#[test]
+fn stdin_target_requires_raw_dimensions() {
+    let args = parse_frames_args(vec!["-".to_owned()]).unwrap();
+    assert!(frame_paths(&args).is_err());
+    let raw_args =
+        parse_frames_args(vec!["--raw".to_owned(), "4x4".to_owned(), "-".to_owned()]).unwrap();
+    let paths = frame_paths(&raw_args).unwrap();
+    assert_eq!(paths, vec![std::path::PathBuf::from("-")]);
+}

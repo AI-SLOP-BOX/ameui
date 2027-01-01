@@ -195,19 +195,47 @@ impl crate::view::DragValueView {
     }
 }
 
+/// Clamps a finite numeric edit to the declared range without snapping it to
+/// a step grid.
+fn clamp_scrub_value(value: f32, min: f32, max: f32) -> f32 {
+    if !min.is_finite() || !max.is_finite() {
+        return if min.is_finite() { min } else { 0.0 };
+    }
+    let (lo, hi) = (min.min(max), min.max(max));
+    if value.is_finite() {
+        value.clamp(lo, hi)
+    } else {
+        lo
+    }
+}
+
+/// Commits typed compact-box text: parses the number, snaps it to the
+/// declared step only when a step was configured, and clamps to the range.
+pub fn commit_scrub_text(
+    text: &str,
+    unit: Option<&str>,
+    min: f32,
+    max: f32,
+    step: Option<f32>,
+) -> Option<f32> {
+    let value = parse_scrub_text(text, unit)?;
+    Some(match step {
+        Some(step) => quantize_scrub(value, min, max, step),
+        None => clamp_scrub_value(value, min, max),
+    })
+}
+
 /// Lowers a compact `DragValueView` into one TextField that owns both the
 /// painted box and the scrub hit target (no Slider node is created).
 pub(crate) fn lower_compact(mut field: crate::view::DragValueView) -> crate::view::View {
     use crate::view::{DragValueScrub, TextFieldView, View};
     use std::{cell::RefCell, rc::Rc};
 
+    let declared_step = field.step.filter(|step| step.is_finite() && *step > 0.0);
     let spec = DragValueScrub {
         min: field.min,
         max: field.max,
-        step: field
-            .step
-            .filter(|step| step.is_finite() && *step > 0.0)
-            .unwrap_or(1.0),
+        step: declared_step.unwrap_or(1.0),
         fine_step: field
             .fine_step
             .filter(|step| step.is_finite() && *step > 0.0),
@@ -222,10 +250,10 @@ pub(crate) fn lower_compact(mut field: crate::view::DragValueView) -> crate::vie
     let mut view = TextFieldView::new(text, "")
         .scrub(spec)
         .on_change(move |text| {
-            let Some(value) = parse_scrub_text(&text, unit.as_deref()) else {
+            let Some(value) = commit_scrub_text(&text, unit.as_deref(), min, max, declared_step)
+            else {
                 return;
             };
-            let value = quantize_scrub(value, min, max, spec.step);
             if let Some(callback) = callback.borrow_mut().as_mut() {
                 callback(value);
             }
@@ -382,5 +410,29 @@ mod tests {
         assert_eq!(quantize_scrub(5.3, 10.0, 0.0, 0.5), 5.5);
         assert_eq!(quantize_scrub(f32::NAN, 10.0, 0.0, 0.5), 0.0);
         assert_eq!(quantize_scrub(5.0, f32::NAN, 10.0, 0.5), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod commit_step_tests {
+    use super::*;
+
+    #[test]
+    fn commit_without_declared_step_preserves_fractional_text() {
+        assert_eq!(commit_scrub_text("0.25", None, 0.0, 10.0, None), Some(0.25));
+        assert_eq!(
+            commit_scrub_text("0.25 px", Some("px"), 0.0, 10.0, None),
+            Some(0.25)
+        );
+        assert_eq!(
+            commit_scrub_text("99", None, 0.0, 10.0, None),
+            Some(10.0),
+            "out-of-range edits still clamp"
+        );
+        assert_eq!(
+            commit_scrub_text("0.25", None, 0.0, 10.0, Some(0.5)),
+            Some(0.5),
+            "a declared step still quantizes"
+        );
     }
 }

@@ -720,15 +720,7 @@ pub(crate) fn press_transform_progress(
     let Some(min_scale) = min_scale else {
         return Affine::IDENTITY;
     };
-    let state = if progress <= 0.0 {
-        crate::micro_interaction::PressState::idle()
-    } else {
-        crate::micro_interaction::PressState::pressing(progress)
-    };
-    let scale = crate::micro_interaction::press_transform_scale(
-        state,
-        &crate::micro_interaction::PressScale::new(min_scale),
-    );
+    let scale = crate::widgets::micro_interaction::press_scale(progress, min_scale);
     if (scale - 1.0).abs() < 1e-6 {
         return Affine::IDENTITY;
     }

@@ -84,10 +84,18 @@ Interactions and assertions:
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-region-diff X,Y,W,H=MIN_RATIO  require local region change vs pre-gesture frame
                              (host app probe: `measure --app-bin`)
-  --assert-no-jump MAX_PX    fail when any drag step moves more than MAX_PX
+  --assert-region-diff-during X,Y,W,H=MIN_RATIO  require the region change during a drag step
                              (host app probe)
+  --assert-no-jump MAX_PX    fail when any drag step moves more than MAX_PX
+                             (host app probe; prefers host-reported target position)
   --assert-snap-stable N     advance N frames after the gesture and require them to stay
                              pixel-identical (host app probe)
+  --assert-undo-coalesced N  require the gesture to add exactly N undo entries
+                             (host app probe)
+  --assert-undo-label PREFIX require the last undo action label to start with PREFIX
+                             (host app probe)
+  --assert-undo-unchanged    require the gesture to leave undo history unchanged
+                             (host app probe)
   --assert-focused LABEL     expect a labeled node to hold focus
   --probe-focus-order        probe forward Tab and reverse Shift+Tab focus order
   --expect-focus-order LIST  assert comma-separated Tab focus order (and reverse order)

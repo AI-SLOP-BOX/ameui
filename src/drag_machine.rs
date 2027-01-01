@@ -39,6 +39,7 @@ pub(crate) enum DragMachine {
         start_y: f64,
         current_x: f64,
         current_y: f64,
+        threshold: f64,
     },
     Active {
         source_id: ViewId,
@@ -49,6 +50,16 @@ pub(crate) enum DragMachine {
         current_x: f64,
         current_y: f64,
     },
+}
+
+/// Clamps a configured activation threshold to a finite, non-negative value;
+/// anything invalid falls back to the historical 5.0px mouse default (#3176).
+fn sanitize_activation_threshold(threshold: f64) -> f64 {
+    if threshold.is_finite() && threshold >= 0.0 {
+        threshold
+    } else {
+        DragMachine::ACTIVATION_THRESHOLD
+    }
 }
 
 pub(crate) struct DragStartSpec {
@@ -65,9 +76,48 @@ impl DragMachine {
     /// Historical activation threshold: pointer at 5.0px hypot from drag start.
     pub(crate) const ACTIVATION_THRESHOLD: f64 = 5.0;
 
+    /// Touch default activation threshold (Android `touchSlop` range, #3176).
+    pub(crate) const TOUCH_ACTIVATION_THRESHOLD: f64 = 10.0;
+
+    /// Stylus default activation threshold; smaller than the mouse because a
+    /// pen is held precisely against the surface (#3176).
+    pub(crate) const STYLUS_ACTIVATION_THRESHOLD: f64 = 3.0;
+
+    /// Validates and installs the configured activation threshold on `self`.
+    /// A non-finite or negative threshold falls back to the historical mouse
+    /// default so a bad configuration can never make dragging impossible or
+    /// immediate. Returns the effective threshold.
+    pub(crate) fn set_activation_threshold(&mut self, threshold: f64) -> f64 {
+        let effective = sanitize_activation_threshold(threshold);
+        if let DragMachine::Pending {
+            threshold: current, ..
+        } = self
+        {
+            *current = effective;
+        }
+        effective
+    }
+
+    /// Default activation threshold for a pointer kind (#3176).
+    pub(crate) fn default_threshold_for(kind: crate::app::CanvasPointerKind) -> f64 {
+        match kind {
+            crate::app::CanvasPointerKind::Mouse => Self::ACTIVATION_THRESHOLD,
+            crate::app::CanvasPointerKind::Touch => Self::TOUCH_ACTIVATION_THRESHOLD,
+            crate::app::CanvasPointerKind::Stylus => Self::STYLUS_ACTIVATION_THRESHOLD,
+        }
+    }
+
     /// Records pointer-down on the given DragSource and starts `Pending`.
     /// Mirrors the old `begin_pointer_drag` assignment.
     pub(crate) fn begin(&mut self, spec: DragStartSpec) {
+        self.begin_with_threshold(spec, Self::ACTIVATION_THRESHOLD);
+    }
+
+    /// Records pointer-down with an explicit activation threshold (#3176).
+    /// Invalid (non-finite / negative) thresholds fall back to the historical
+    /// 5.0px default.
+    pub(crate) fn begin_with_threshold(&mut self, spec: DragStartSpec, threshold: f64) {
+        let threshold = sanitize_activation_threshold(threshold);
         *self = DragMachine::Pending {
             source_id: spec.source_id,
             action_id: spec.action_id,
@@ -78,6 +128,7 @@ impl DragMachine {
             start_y: spec.y,
             current_x: spec.x,
             current_y: spec.y,
+            threshold,
         };
     }
 
@@ -108,13 +159,14 @@ impl DragMachine {
             source_height,
             start_x,
             start_y,
+            threshold,
             ..
         } = std::mem::replace(self, DragMachine::Idle)
         else {
             unreachable!("matched Pending above");
         };
         let distance = (x - start_x).hypot(y - start_y);
-        if !distance.is_finite() || distance < Self::ACTIVATION_THRESHOLD {
+        if !distance.is_finite() || distance < threshold {
             *self = DragMachine::Pending {
                 source_id,
                 action_id,
@@ -125,6 +177,7 @@ impl DragMachine {
                 start_y,
                 current_x: x,
                 current_y: y,
+                threshold,
             };
             return None;
         }
@@ -343,6 +396,68 @@ mod tests {
             m.end(),
             (false, Some((ViewId(3), "act".to_owned(), "pay".to_owned())))
         );
+    }
+
+    /// PIN (#3176): a touch-style 10px threshold keeps 5..9px jitter pending,
+    /// then activates once the pointer crosses 10px.
+    #[test]
+    fn custom_activation_threshold_controls_drag_start() {
+        let mut m = DragMachine::Idle;
+        m.begin_with_threshold(
+            DragStartSpec {
+                source_id: ViewId(1),
+                action_id: "act".to_owned(),
+                payload: "pay".to_owned(),
+                source_width: 10.0,
+                source_height: 5.0,
+                x: 0.0,
+                y: 0.0,
+            },
+            DragMachine::default_threshold_for(crate::app::CanvasPointerKind::Touch),
+        );
+        for distance in [5.0, 7.0, 9.0] {
+            assert_eq!(m.update(distance, 0.0), None);
+            assert!(!m.is_active(), "distance {distance} must stay pending");
+        }
+        assert_eq!(
+            m.update(10.0, 0.0),
+            Some((ViewId(1), "act".to_owned(), "pay".to_owned()))
+        );
+        assert!(m.is_active());
+    }
+
+    /// PIN (#3176): mouse keeps the historical 5px threshold; stylus is finer.
+    #[test]
+    fn pointer_kind_defaults_and_threshold_validation() {
+        use crate::app::CanvasPointerKind;
+        assert_eq!(
+            DragMachine::default_threshold_for(CanvasPointerKind::Mouse),
+            5.0
+        );
+        assert_eq!(
+            DragMachine::default_threshold_for(CanvasPointerKind::Touch),
+            10.0
+        );
+        assert_eq!(
+            DragMachine::default_threshold_for(CanvasPointerKind::Stylus),
+            3.0
+        );
+
+        let mut m = DragMachine::Idle;
+        m.begin(DragStartSpec {
+            source_id: ViewId(1),
+            action_id: "act".to_owned(),
+            payload: "pay".to_owned(),
+            source_width: 10.0,
+            source_height: 5.0,
+            x: 0.0,
+            y: 0.0,
+        });
+        assert_eq!(m.set_activation_threshold(f64::NAN), 5.0);
+        assert_eq!(m.set_activation_threshold(-4.0), 5.0);
+        assert_eq!(m.set_activation_threshold(12.0), 12.0);
+        assert_eq!(m.update(11.0, 0.0), None);
+        assert_eq!(m.update(12.0, 0.0).is_some(), true);
     }
 
     #[test]

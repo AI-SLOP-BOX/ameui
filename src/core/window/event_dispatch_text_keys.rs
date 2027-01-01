@@ -3,7 +3,7 @@ use super::*;
 impl<A: App> AmeApplication<A> {
     pub(crate) fn dispatch_text_and_overlay_key_event(
         &mut self,
-        event_loop: Option<&ActiveEventLoop>,
+        _event_loop: Option<&ActiveEventLoop>,
         event: &AmeEvent,
     ) {
         match event {

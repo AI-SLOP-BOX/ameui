@@ -56,6 +56,9 @@ pub(crate) struct RegionReport<'a> {
     mean_rgb: [f64; 3],
     dominant_color: [u8; 3],
     dominant_ratio: f64,
+    centroid: Option<[f64; 2]>,
+    contrast: f64,
+    color_distance: Option<f64>,
 }
 
 #[derive(serde::Serialize)]
@@ -98,6 +101,10 @@ pub(crate) struct ThresholdsReport {
     min_region_luma: Option<f64>,
     max_region_luma: Option<f64>,
     max_region_single_color_ratio: Option<f64>,
+    assert_pixel_count: usize,
+    region_centroid_assertions: Vec<serde_json::Value>,
+    min_region_contrast: Vec<serde_json::Value>,
+    max_region_color_distance: Vec<serde_json::Value>,
 }
 
 impl ThresholdsReport {
@@ -120,6 +127,40 @@ impl ThresholdsReport {
             min_region_luma: args.min_region_luma,
             max_region_luma: args.max_region_luma,
             max_region_single_color_ratio: args.max_region_single_color_ratio,
+            assert_pixel_count: args.assert_pixels.len(),
+            region_centroid_assertions: args
+                .region_centroids
+                .iter()
+                .map(|gate| {
+                    serde_json::json!({
+                        "name": gate.name,
+                        "x": gate.x,
+                        "y": gate.y,
+                        "radius": gate.radius,
+                    })
+                })
+                .collect(),
+            min_region_contrast: args
+                .min_region_contrasts
+                .iter()
+                .map(|gate| {
+                    serde_json::json!({
+                        "name": gate.name,
+                        "min_contrast": gate.min_contrast,
+                    })
+                })
+                .collect(),
+            max_region_color_distance: args
+                .max_region_color_distances
+                .iter()
+                .map(|gate| {
+                    serde_json::json!({
+                        "name": gate.name,
+                        "rgb": gate.rgb,
+                        "max_distance": gate.max_distance,
+                    })
+                })
+                .collect(),
         }
     }
 }
@@ -242,6 +283,9 @@ pub(super) fn build_report(
                     ],
                     dominant_color: region.dominant_color,
                     dominant_ratio: round4(region.dominant_ratio),
+                    centroid: region.centroid.map(|[x, y]| [round3(x), round3(y)]),
+                    contrast: round3(region.contrast),
+                    color_distance: region.color_distance.map(round3),
                 })
                 .collect();
             FrameReport {
@@ -401,7 +445,15 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         Err(error) => return Err(error),
     };
     let paths = frame_paths(&args)?;
-    let records = analyze_sequence(&args, paths.iter().map(|path| load_frame(&args, path)))?;
+    let records = if args.target == Path::new("-") {
+        let (width, height) = args
+            .raw_size
+            .ok_or("`-` reads raw RGBA8 frames from stdin and requires `--raw WxH`")?;
+        let reader = RawFrameReader::new(std::io::stdin().lock(), width, height)?;
+        analyze_sequence(&args, reader)?
+    } else {
+        analyze_sequence(&args, paths.iter().map(|path| load_frame(&args, path)))?
+    };
     let failures = gate_failures(&args, &records);
     let report = build_report(&args, &records, &failures);
     emit(&args, &report, &records, &failures)?;

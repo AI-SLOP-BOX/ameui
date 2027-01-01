@@ -9,6 +9,31 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 `theme.ame`); they intentionally have no
 `app` block and are skipped by the standalone checker.
 
+## Showcase apps & feature tours
+
+Run a `.ame` screen with `cargo run --bin amec -- run examples/<name>.ame`; run
+Rust examples with `cargo run --example <name>`.
+
+- `ameui_showcase.ame` — Daily-use AmeUI showcase: inspector scrubbing, two-way table selection, and the dark Linear-style theme.
+- `notebook_app.ame` — Pure-`.ame` notes app with save/load, filtering, undo/redo, and long-form IME input.
+- `nami_browser_mobile.ame` — Mobile-sized browser chrome and controls at 390×844.
+- `motion_catalog.ame` — Catalog of declarative motion modifiers and their static-shot behaviour.
+- `motion_adapters.ame` — Ten paint adapters (shimmer, liquid, pendulum, border tracer, reveal, haze, glow, float, radiate, typewriter).
+- `tactile_motion.ame` — Hover, press, and drag tactile motion modifiers.
+- `framework_reach.ame` — Knob DSL plus SDF/shader paint effects driven from `.ame`.
+- `zoom_lod.ame` — `ZoomLod` detail/simplified branch switching inside a declared scale band.
+- `slider_style.ame` — Per-slider track, active, and thumb colours, thickness, and height.
+- `table_selection_binding.ame` — Two-way `Table` `selection:` binding with Replace/Toggle/Extend semantics.
+- `paint_effect.ame` — Declarative liquid-glass and path-morph paint effects.
+- `media_effects.ame` — Lottie and LevelMeter requested straight from `.ame`.
+- `media_binding.ame` — Dynamic bindings for playhead, frame index, meter levels, and clock.
+- `file_drop_binding.ame` — Binds the last dropped file path into UI state.
+- `unsaved_changes.ame` — Window `modified:` state with a dirty flag and mark-clean action.
+- `insets_close_veto.ame` — Safe-area insets and `close_action:` vetoing window close while dirty.
+- `canvas_input.rs` — Host input-hook reference for canvas pointer, scroll, gesture, key, IME, and accessibility events.
+- `control_center_mac.rs` — Pixel-faithful macOS Control Center recreation with real action dispatch.
+- `filer.rs` — Ame Filer, a native file manager built only with AmeUI.
+
 ## Benchmarks
 
 - `studio_scale_bench.ame` — StudioBench
@@ -211,6 +236,9 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `lazy_if_lowering.ame` — REQ-379 repro: hidden `If` branches are never lowered
 - `surface_hover_static_repro.ame` — SurfaceHoverStaticRepro
 - `tree_sort_filter.ame` — REQ-303/Tree `where:` (ancestors kept) + sibling `sort_by:`/`sort_order:`
+- `canvas_modifiers_repro.ame` — REQ-543 repro: declarative named canvas cursor and locked-drag pointer lock.
+- `cjk_tracking.ame` — REQ-540 repro: CJK label tracking and width measurement.
+- `ime_focus_repro.ame` — REQ-547 repro: headless IME caret boundary and Escape focus-return.
 
 ## Selection & search
 
@@ -251,3 +279,9 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `toast_actions.ame` — ToastActionsExample
 - `task_loading_button.rs` — Demonstrates the REQ-258 host wiring end-to-end: a `.ame` Button whose
 - `task_search.rs` — Demonstrates screen-scoped, replaceable background work feeding an `.ame` UI.
+
+## Smoke checks & probes
+
+- `clipboard_smoke.rs` — Opt-in real OS clipboard smoke check (`AMEUI_PLATFORM_SMOKE=1 cargo run --example clipboard_smoke`).
+- `e2e_emulator_probe.rs` — Live X11/Wayland E2E probe running the real event loop and GPU renderer.
+- `resident_probe_demo.rs` — Canvas host-input probe demo exercising scrub and scroll updates without a GPU window.

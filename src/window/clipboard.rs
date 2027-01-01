@@ -73,6 +73,7 @@ impl Clipboard {
             let Some(_mtm) = MainThreadMarker::new() else {
                 return Err("iOS clipboard text reads must run on the main thread".to_owned());
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let Some(text) = (unsafe { pasteboard.string() }) else {
                 return Ok(None);
@@ -116,6 +117,7 @@ impl Clipboard {
             let Some(_mtm) = MainThreadMarker::new() else {
                 return Err("iOS clipboard text writes must run on the main thread".to_owned());
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let text = NSString::from_str(&text.into());
             unsafe { pasteboard.setString(Some(&text)) };
@@ -166,6 +168,7 @@ impl Clipboard {
             let Some(_mtm) = MainThreadMarker::new() else {
                 return Err("iOS clipboard HTML reads must run on the main thread".to_owned());
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let html_type = NSString::from_str("public.html");
             let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&html_type) }) else {
@@ -220,6 +223,7 @@ impl Clipboard {
             let Some(_mtm) = MainThreadMarker::new() else {
                 return Err("iOS clipboard HTML writes must run on the main thread".to_owned());
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             // Both representations must live in one pasteboard item: calling
             // setData:... and then setString: separately replaces the first.
@@ -229,11 +233,13 @@ impl Clipboard {
             let text = NSString::from_str(&fallback);
             let item = NSDictionary::from_vec(
                 &[&*html_key, &*text_key],
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 vec![unsafe { Retained::cast::<AnyObject>(html_data) }, unsafe {
                     Retained::cast::<AnyObject>(text)
                 }],
             );
             let items = NSArray::from_vec(vec![item]);
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             unsafe { pasteboard.setItems(&items) };
             Ok(())
         }
@@ -306,6 +312,7 @@ impl Clipboard {
             let Some(_mtm) = MainThreadMarker::new() else {
                 return Err("iOS clipboard image reads must run on the main thread".to_owned());
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let png_type = NSString::from_str("public.png");
             let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&png_type) }) else {
@@ -366,6 +373,7 @@ impl Clipboard {
                     &mut png,
                 )))
                 .map_err(|error| format!("clipboard image encode failed: {error}"))?;
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
             let data = NSData::from_vec(png);
             unsafe {
@@ -498,6 +506,7 @@ mod android_jni {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_owned());
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {
@@ -509,6 +518,7 @@ mod android_jni {
             let result = (|| -> Result<T, JniErr> {
                 // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
                 // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
+                // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                 let current_looper = env
                     .call_static_method(
@@ -538,7 +548,7 @@ mod android_jni {
             })();
             if result.is_err() {
                 // Leave no pending Java exception on the attached event-loop thread.
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })

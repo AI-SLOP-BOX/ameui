@@ -16,6 +16,11 @@ pub fn compare_snapshots(
         ));
     }
     let (width, height) = expected.dimensions();
+    if width == 0 || height == 0 {
+        return Err(format!(
+            "snapshot dimensions must be positive: {width}x{height}"
+        ));
+    }
     let mut changed_pixels = 0u64;
     let (mut min_x, mut min_y, mut max_x, mut max_y) = (width, height, 0, 0);
     let mut heat = image::RgbaImage::new(width, height);
@@ -123,6 +128,17 @@ fn trace_snap(msg: &str) {
     let _ = stderr.flush();
 }
 
+fn snapshot_row_layout(width: u32) -> Result<(u32, u32), UiTestError> {
+    use vello::wgpu;
+    let row_bytes = width
+        .checked_mul(4)
+        .ok_or_else(|| UiTestError::Render("GPU readback row size overflowed u32".into()))?;
+    let padded = row_bytes
+        .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        .ok_or_else(|| UiTestError::Render("GPU readback padded row size overflowed u32".into()))?;
+    Ok((row_bytes, padded))
+}
+
 pub(crate) fn read_snapshot_texture(
     device: &vello::wgpu::Device,
     queue: &vello::wgpu::Queue,
@@ -131,9 +147,7 @@ pub(crate) fn read_snapshot_texture(
     height: u32,
 ) -> Result<image::RgbaImage, UiTestError> {
     use vello::wgpu;
-    let row_bytes = width * 4;
-    let padded =
-        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let (row_bytes, padded) = snapshot_row_layout(width)?;
     trace_snap("before create_buffer");
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Ame UI snapshot readback"),
@@ -178,8 +192,8 @@ pub(crate) fn read_snapshot_texture(
         .poll(wgpu::PollType::wait_indefinitely())
         .map_err(|error| UiTestError::Render(error.to_string()))?;
     receiver
-        .recv()
-        .map_err(|error| UiTestError::Render(error.to_string()))?
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|error| UiTestError::Render(format!("GPU readback timed out: {error}")))?
         .map_err(|error| UiTestError::Render(error.to_string()))?;
     let mapped = slice
         .get_mapped_range()
@@ -211,6 +225,25 @@ pub(crate) fn read_snapshot_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compare_snapshots_rejects_empty_images() {
+        let empty = image::RgbaImage::new(0, 0);
+        let err =
+            compare_snapshots(&empty, &empty, 0).expect_err("empty snapshots cannot be compared");
+        assert!(err.contains("must be positive"), "{err}");
+        let zero_width = image::RgbaImage::new(0, 4);
+        assert!(compare_snapshots(&zero_width, &zero_width, 0).is_err());
+        let zero_height = image::RgbaImage::new(4, 0);
+        assert!(compare_snapshots(&zero_height, &zero_height, 0).is_err());
+    }
+
+    #[test]
+    fn snapshot_row_layout_rejects_overflowing_widths() {
+        assert_eq!(snapshot_row_layout(1).unwrap(), (4, 256));
+        assert!(snapshot_row_layout(u32::MAX).is_err());
+        assert!(snapshot_row_layout(u32::MAX / 2).is_err());
+    }
 
     #[test]
     fn save_snapshot_png_replaces_existing_file_without_leaving_temps() {

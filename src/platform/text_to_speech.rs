@@ -242,8 +242,9 @@ fn ios_stop_speaking() -> Result<(), String> {
 }
 
 #[cfg(target_os = "android")]
-static ANDROID_TTS: std::sync::OnceLock<std::sync::Mutex<Option<usize>>> =
-    std::sync::OnceLock::new();
+static ANDROID_TTS: std::sync::OnceLock<
+    std::sync::Mutex<Option<jni::refs::Global<jni::objects::JObject<'static>>>>,
+> = std::sync::OnceLock::new();
 
 #[cfg(target_os = "android")]
 fn android_with_text_to_speech<T>(
@@ -271,14 +272,11 @@ fn android_with_text_to_speech<T>(
         let result = (|| -> Result<T, JniErr> {
             let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
             let slot = ANDROID_TTS.get_or_init(|| std::sync::Mutex::new(None));
-            let existing = slot
+            let mut guard = slot
                 .lock()
-                .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))?
-                .clone();
-            if let Some(raw) = existing {
-                let tts =
-                    ManuallyDrop::new(unsafe { JObject::from_raw(env, raw as jni::sys::jobject) });
-                return f(env, &tts).map_err(JniErr);
+                .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))?;
+            if let Some(existing) = guard.as_ref() {
+                return f(env, existing.as_obj()).map_err(JniErr);
             }
             let tts = env
                 .new_object(
@@ -294,15 +292,11 @@ fn android_with_text_to_speech<T>(
             let global = env
                 .new_global_ref(&tts)
                 .map_err(|error| JniErr(error.to_string()))?;
-            let raw = global.as_obj().as_raw() as usize;
-            std::mem::forget(global);
-            *slot
-                .lock()
-                .map_err(|_| JniErr("TextToSpeech lock poisoned".to_string()))? = Some(raw);
+            *guard = Some(global);
             f(env, &tts).map_err(JniErr)
         })();
         if result.is_err() {
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         result
     })

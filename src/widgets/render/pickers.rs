@@ -323,12 +323,13 @@ impl WidgetRenderer {
                         f64::from(track_y + track_h + 5.0),
                         4.0,
                     );
-                    let rgb = crate::view::hex_to_rgb(&stop.color).unwrap_or([128, 128, 128]);
-                    let (r, g, b) = (rgb[0], rgb[1], rgb[2]);
+                    let rgba = crate::widgets::gradient_stop_rgba(&stop.color)
+                        .unwrap_or([128, 128, 128, 255]);
+                    let (r, g, b, a) = (rgba[0], rgba[1], rgba[2], rgba[3]);
                     scene.fill(
                         Fill::NonZero,
                         Affine::IDENTITY,
-                        Color::from_rgba8(r, g, b, 255),
+                        Color::from_rgba8(r, g, b, a),
                         None,
                         &handle,
                     );

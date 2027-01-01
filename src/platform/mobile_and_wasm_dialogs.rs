@@ -152,7 +152,7 @@ pub(crate) fn android_activity_result_bridge_enabled() -> bool {
 #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
 pub(crate) fn allocate_android_request_code() -> i32 {
     NEXT_ANDROID_REQUEST_CODE
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |code| {
             Some(
                 if (ANDROID_REQUEST_CODE_BASE..=ANDROID_REQUEST_CODE_MAX).contains(&code) {
                     code + 1
@@ -256,7 +256,7 @@ mod mobile_dialog_mime;
 pub(crate) use mobile_dialog_mime::*;
 
 #[cfg(target_os = "android")]
-pub(crate) mod android {
+pub(crate) mod android_backend {
     use super::{
         ANDROID_DIALOG_WAIT_TIMEOUT, AndroidDialogKind, DialogOutcome, PENDING_ANDROID_DIALOGS,
         allocate_android_request_code, android_activity_result_bridge_enabled,
@@ -377,7 +377,7 @@ pub(crate) mod android {
             })();
             if result.is_err() {
                 // Leave no pending Java exception on the attached event-loop thread.
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -424,7 +424,7 @@ pub(crate) mod android {
             })();
             if result.is_err() {
                 // Leave no pending Java exception on the attached event-loop thread.
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -752,16 +752,39 @@ pub(crate) mod wasm {
             JsOneShot::resolve(&state_cancel, Ok(Vec::new()));
         });
 
+        struct InputPickerGuard {
+            input: web_sys::HtmlInputElement,
+            _on_change: Closure<dyn FnMut(web_sys::Event)>,
+            _on_cancel: Closure<dyn FnMut(web_sys::Event)>,
+        }
+
+        impl Drop for InputPickerGuard {
+            fn drop(&mut self) {
+                let _ = self.input.remove_event_listener_with_callback(
+                    "change",
+                    self._on_change.as_ref().unchecked_ref(),
+                );
+                let _ = self.input.remove_event_listener_with_callback(
+                    "cancel",
+                    self._on_cancel.as_ref().unchecked_ref(),
+                );
+                self.input.remove();
+            }
+        }
+
         let _ =
             input.add_event_listener_with_callback("change", on_change.as_ref().unchecked_ref());
         let _ =
             input.add_event_listener_with_callback("cancel", on_cancel.as_ref().unchecked_ref());
+        let guard = InputPickerGuard {
+            input: input.clone(),
+            _on_change: on_change,
+            _on_cancel: on_cancel,
+        };
         input.click();
 
         let result = future.await;
-        input.remove();
-        drop(on_change);
-        drop(on_cancel);
+        drop(guard);
         result
     }
 

@@ -126,19 +126,23 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     use objc2::runtime::{AnyClass, AnyObject};
     let color_class = AnyClass::get("NSColor")?;
     let space_class = AnyClass::get("NSColorSpace")?;
+    // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let color: *mut AnyObject = unsafe { msg_send![color_class, controlAccentColor] };
     if color.is_null() {
         return None;
     }
+    // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let srgb_space: *mut AnyObject = unsafe { msg_send![space_class, sRGBColorSpace] };
     let converted: *mut AnyObject = if srgb_space.is_null() {
         color
     } else {
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe { msg_send![color, colorUsingColorSpace: srgb_space] }
     };
     if converted.is_null() {
         return None;
     }
+    // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let r: f64 = unsafe { msg_send![converted, redComponent] };
     let g: f64 = unsafe { msg_send![converted, greenComponent] };
     let b: f64 = unsafe { msg_send![converted, blueComponent] };
@@ -185,11 +189,13 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return None;
     }
+    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
     let raw = vm
         .attach_current_thread(
             |env: &mut jni::Env<'_>| -> Result<i32, jni::errors::Error> {
                 let outcome = (|| -> Result<i32, jni::errors::Error> {
+                    // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
                     let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                     let resources = env
                         .call_method(
@@ -228,7 +234,7 @@ fn native_accent_color() -> Option<AccentColorRgba> {
                     Ok(color)
                 })();
                 if outcome.is_err() {
-                    env.exception_clear();
+                    let _ = crate::platform::clear_and_describe_exception(env);
                 }
                 outcome
             },
