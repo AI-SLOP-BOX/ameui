@@ -294,3 +294,83 @@ fn virtual_list_skips_unmounted_responsive_children_when_finalizing_layout() {
     let mut renderer = WidgetRenderer::new();
     draw_tree(&mut renderer, &vlist.tree, 600, 300);
 }
+
+#[test]
+fn virtual_grid_window_tracks_a_width_change_while_scrolled() {
+    let items: Vec<(StableKey, View)> = (0..400)
+        .map(|i| (StableKey::from(i as u64), View::Text(format!("Item {i}"))))
+        .collect();
+    let vlist = View::VirtualList {
+        height: 200,
+        row_height: 40,
+        overscan: 0,
+        total_count: 400,
+        start_index: 0,
+        source_id: None,
+        grid: Some(crate::view::AdaptiveGridSpec {
+            min_item_width: 100,
+            max_item_width: None,
+            max_columns: 8,
+            spacing: 0,
+        }),
+        variable_height: false,
+        scrollbar: crate::view::ScrollbarVisibility::Auto,
+        children: items,
+    }
+    .build()
+    .unwrap();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let draw = |renderer: &mut WidgetRenderer,
+                states: &mut crate::state::ViewStateStore,
+                width: u32| {
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &vlist.tree,
+                crate::app::Viewport {
+                    width,
+                    height: 300,
+                },
+                states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws");
+    };
+    draw(&mut renderer, &mut states, 600);
+    renderer.scroll_bounds[0].motion.set(ScrollMotion {
+        offset: 120.0,
+        velocity: 0.0,
+        ..ScrollMotion::default()
+    });
+    draw(&mut renderer, &mut states, 400);
+    let identity = vlist.tree.root.identity.clone();
+    let range = renderer.virtual_ranges[&identity].clone();
+    // A 400px viewport leaves a 352px content shell, which fits 3 columns of
+    // 100px. At offset 120 (row 3) the window must start at item 9 and cover
+    // rows 3..8 (items 9..24).
+    assert_eq!(
+        range,
+        9..24,
+        "3-column grid at offset 120 (row 3) must mount items 9..24, got range {range:?}"
+    );
+    let leading = renderer.virtual_leading_nodes[&identity];
+    let leading_height = renderer.layout_tree.layout(leading).unwrap().size.height;
+    assert!(
+        (leading_height - 120.0).abs() < 0.5,
+        "row 3 needs a 3-row leading spacer (y=120), got {leading_height}"
+    );
+    let first = &vlist.tree.root.children[range.start];
+    let y = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&first.id])
+        .unwrap()
+        .location
+        .y;
+    assert!(
+        y.abs() < 0.5,
+        "the first mounted item (row 3) must be the grid's first cell, got y={y}"
+    );
+}
