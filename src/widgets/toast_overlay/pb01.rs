@@ -31,7 +31,6 @@ impl WidgetRenderer {
         self.notification_panel_focusables.clear();
         self.notification_dismiss_ids.clear();
         self.notification_cancel_bounds.clear();
-        self.notification_cancel_bounds.clear();
         if !has_context {
             self.notification_center_open = false;
             return;
@@ -82,17 +81,9 @@ impl WidgetRenderer {
         const PANEL_MAX_ROWS: usize = 8;
         let panel_width = PANEL_WIDTH.min(vw - MARGIN * 2.0).max(160.0);
         let panel_x = (vw - panel_width - MARGIN).max(MARGIN);
-        let rows = self.notification_history.len().min(PANEL_MAX_ROWS);
-        let panel_height = HEADER_HEIGHT
-            + CHIPS_HEIGHT
-            + rows as f32 * ROW_HEIGHT
-            + (self
-                .notification_history
-                .len()
-                .saturating_sub(PANEL_MAX_ROWS) as f32)
-                .min(1.0)
-                * 0.0
-            + 4.0;
+        let filtered_total = self.filtered_notification_count();
+        let rows = filtered_total.min(PANEL_MAX_ROWS).max(1);
+        let panel_height = HEADER_HEIGHT + CHIPS_HEIGHT + rows as f32 * ROW_HEIGHT + 4.0;
         let panel_y = pill_y + PILL_HEIGHT + 8.0;
         let panel = RoundedRect::new(
             f64::from(panel_x),
@@ -115,24 +106,26 @@ impl WidgetRenderer {
             None,
             &panel,
         );
+        // Label and removal scope both follow the active tone filter.
+        let clear_text = clear_label_for_tone_filter(self.notification_tone_filter);
+        let (clear_text_w, _) = self.measure_text(&clear_text, 11.0);
+        let clear_w = (clear_text_w + 16.0).max(58.0);
+        let clear_x = panel_x + panel_width - clear_w - 6.0;
+        let ack_x = clear_x - 64.0 - 6.0;
+        let title_right = if unread_count > 0 { ack_x } else { clear_x };
         // Header: title + clear all
         self.draw_text_with_scroll(
             scene,
             "Notifications",
             panel_x + 10.0,
             panel_y + 6.0,
-            panel_width - 100.0,
+            (title_right - (panel_x + 10.0) - 6.0).max(1.0),
             HEADER_HEIGHT,
             12.0,
             Color::from_rgb8(238, 242, 246),
             Wrap::None,
             Scroll::default(),
         );
-        // Label and removal scope both follow the active tone filter.
-        let clear_text = clear_label_for_tone_filter(self.notification_tone_filter);
-        let (clear_text_w, _) = self.measure_text(&clear_text, 11.0);
-        let clear_w = (clear_text_w + 16.0).max(58.0);
-        let clear_x = panel_x + panel_width - clear_w - 6.0;
         self.draw_text_with_scroll(
             scene,
             &clear_text,
@@ -150,13 +143,7 @@ impl WidgetRenderer {
             .push(NotificationFocusItem::ClearAll);
         // "Read all" only paints when there is unread inbox content; dismissed
         // all rows stay acknowledged so the button wouldn't do anything.
-        let unread_count = self
-            .notification_history
-            .iter()
-            .filter(|entry| !entry.acknowledged)
-            .count();
         if unread_count > 0 {
-            let ack_x = panel_x + panel_width - 140.0;
             self.notification_panel_focusables
                 .push(NotificationFocusItem::ReadAll);
             self.draw_text_with_scroll(
@@ -366,13 +353,14 @@ impl WidgetRenderer {
             self.draw_text_with_scroll(
                 scene,
                 &row_text,
-                panel_x + 20.0,
+                panel_x + 28.0,
                 y + 4.0,
                 panel_width
                     - match (entry.retry_action.is_some(), entry.cancel_action.is_some()) {
                         (true, true) => 170.0,
-                        (true, false) | (false, true) => 118.0,
-                        (false, false) => 80.0,
+                        (true, false) => 118.0,
+                        (false, true) => 150.0,
+                        (false, false) => 98.0,
                     },
                 ROW_HEIGHT - 8.0,
                 11.0,
@@ -380,18 +368,20 @@ impl WidgetRenderer {
                 Wrap::WordOrGlyph,
                 Scroll::default(),
             );
-            self.draw_text_with_scroll(
-                scene,
-                &age,
-                panel_x + panel_width - 66.0,
-                y + 10.0,
-                34.0,
-                ROW_HEIGHT - 12.0,
-                10.0,
-                Color::from_rgb8(150, 158, 168),
-                Wrap::None,
-                Scroll::default(),
-            );
+            if entry.retry_action.is_none() {
+                self.draw_text_with_scroll(
+                    scene,
+                    &age,
+                    panel_x + panel_width - 66.0,
+                    y + 10.0,
+                    34.0,
+                    ROW_HEIGHT - 12.0,
+                    10.0,
+                    Color::from_rgb8(150, 158, 168),
+                    Wrap::None,
+                    Scroll::default(),
+                );
+            }
             if entry.cancel_action.is_some() {
                 let cancel_x = panel_x + panel_width - 118.0;
                 let cancel_bounds = [cancel_x, y + 4.0, 46.0, ROW_HEIGHT - 8.0];
@@ -506,11 +496,8 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
-        if self.notification_history.len() > PANEL_MAX_ROWS {
-            let overflow = format!(
-                "+ {} more",
-                self.notification_history.len() - PANEL_MAX_ROWS
-            );
+        if filtered_total > PANEL_MAX_ROWS {
+            let overflow = format!("+ {} more", filtered_total - PANEL_MAX_ROWS);
             self.draw_text_with_scroll(
                 scene,
                 &overflow,

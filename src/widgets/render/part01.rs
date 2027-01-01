@@ -69,6 +69,7 @@ impl WidgetRenderer {
                 canvas,
             );
             if let Err(error) = &result {
+                self.paint_depth -= 1;
                 return Err(error.clone());
             }
             scene.push_layer(

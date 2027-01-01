@@ -75,7 +75,7 @@ impl WidgetRenderer {
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
                     self.active_clips.push(clip);
-                    self.paint_node(
+                    let result = self.paint_node(
                         scene,
                         layout,
                         child,
@@ -86,9 +86,10 @@ impl WidgetRenderer {
                         x,
                         y,
                         canvas,
-                    )?;
+                    );
                     self.active_clips.pop();
                     scene.pop_layer();
+                    result?;
                 }
                 let focused = self.focused_split_pane.as_ref() == Some(&node.identity);
                 let (divider, handle) = if *axis == StackAxis::Horizontal {
@@ -488,8 +489,9 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    let mut result = Ok(());
                     for child in &node.children {
-                        self.paint_node(
+                        if let Err(error) = self.paint_node(
                             scene,
                             layout,
                             child,
@@ -500,9 +502,13 @@ impl WidgetRenderer {
                             x,
                             y,
                             canvas,
-                        )?;
+                        ) {
+                            result = Err(error);
+                            break;
+                        }
                     }
                     scene.pop_layer();
+                    result?;
                     // Caret at the reveal edge.
                     let caret_height = bounds.size.height.min(24.0);
                     let caret = vello::kurbo::RoundedRect::new(

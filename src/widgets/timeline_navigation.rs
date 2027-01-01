@@ -95,16 +95,7 @@ impl WidgetRenderer {
         target: &TimelineBounds,
         x: f64,
     ) -> Option<f64> {
-        let navigation = self.timeline_navigation(
-            states,
-            &target.identity,
-            target.duration,
-            target.width - target.header_indent,
-            target.zoom,
-            target.offset,
-        );
-        let local = (x - f64::from(target.x + target.header_indent)).max(0.0);
-        let time = (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration);
+        let time = self.timeline_time_at(states, target, x);
         if let Some(bounds) = self
             .timeline_bounds
             .iter_mut()
@@ -255,12 +246,8 @@ impl WidgetRenderer {
         let next = if zoom_modifier {
             let anchor_local = (local_x - f64::from(target.x + target.header_indent)).max(0.0);
             let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
-            let factor = (1.0 - delta_y / 400.0) as f32;
-            let zoom = if factor.is_finite() {
-                (navigation.zoom * factor).clamp(0.1, 20_000.0)
-            } else {
-                navigation.zoom
-            };
+            let factor = (1.0 - delta_y / 400.0).clamp(0.1, 4.0) as f32;
+            let zoom = (navigation.zoom * factor).clamp(0.1, 20_000.0);
             let raw_offset = anchor_time - anchor_local / f64::from(zoom);
             let offset = if raw_offset.is_finite() {
                 raw_offset.clamp(0.0, max_offset_for(zoom))
