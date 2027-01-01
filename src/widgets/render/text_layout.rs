@@ -1,5 +1,6 @@
 use super::*;
 use std::borrow::Cow;
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
     if logical.is_finite() && scale_factor.is_finite() && scale_factor > 0.0 {
@@ -106,6 +107,27 @@ fn build_parley_layout_from_spans(
     layout
 }
 
+/// Byte offsets inside `text[..limit]` where ellipsis truncation may cut.
+///
+/// Truncation must never split a grapheme cluster (combining marks, emoji
+/// ZWJ sequences, regional-indicator pairs), so candidates are grapheme
+/// boundaries rather than scalar-value boundaries.
+fn ellipsize_candidate_boundaries(text: &str, limit: usize) -> Vec<usize> {
+    let limit = limit.min(text.len());
+    let snapped = text
+        .grapheme_indices(true)
+        .map(|(start, grapheme)| start + grapheme.len())
+        .take_while(|&end| end <= limit)
+        .last()
+        .unwrap_or(0);
+    let mut boundaries: Vec<usize> = text[..snapped]
+        .grapheme_indices(true)
+        .map(|(start, _)| start)
+        .collect();
+    boundaries.push(snapped);
+    boundaries
+}
+
 pub(super) fn build_parley_entry(
     font_cx: &mut parley::FontContext,
     layout_cx: &mut parley::LayoutContext<[u8; 4]>,
@@ -162,11 +184,7 @@ pub(super) fn build_parley_entry(
     for b in &bound {
         full_text.push_str(b);
     }
-    let boundaries: Vec<usize> = full_text[..limit_end]
-        .char_indices()
-        .map(|(i, _)| i)
-        .chain(std::iter::once(limit_end))
-        .collect();
+    let boundaries = ellipsize_candidate_boundaries(&full_text, limit_end);
     let slice_spans = |byte_end: usize| -> (Vec<TextSpan>, Vec<Cow<'_, str>>) {
         let mut out_spans = Vec::new();
         let mut out_bound = Vec::new();
@@ -228,5 +246,33 @@ pub(super) fn build_parley_entry(
     ParleyTextCacheEntry {
         layout: final_layout,
         max_lines: Some(visible_lines),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ellipsize_candidate_boundaries;
+
+    #[test]
+    fn ellipsize_boundaries_never_split_grapheme_clusters() {
+        let decomposed = "e\u{301}abcd";
+        let boundaries = ellipsize_candidate_boundaries(decomposed, decomposed.len());
+        assert!(!boundaries.contains(&1), "split a combining sequence: {boundaries:?}");
+        assert!(boundaries.contains(&3));
+        assert_eq!(boundaries.last().copied(), Some(decomposed.len()));
+
+        let cluster = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}";
+        let family = format!("{cluster}abcd");
+        let boundaries = ellipsize_candidate_boundaries(&family, family.len());
+        assert!(boundaries.contains(&cluster.len()));
+        for split in [4, 7, 11, 14, 18, 21] {
+            assert!(
+                !boundaries.contains(&split),
+                "split a ZWJ grapheme cluster at {split}: {boundaries:?}"
+            );
+        }
+
+        let snapped = ellipsize_candidate_boundaries(&family, 10);
+        assert_eq!(snapped, vec![0]);
     }
 }
