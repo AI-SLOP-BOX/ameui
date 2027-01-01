@@ -22,18 +22,26 @@ public final class AmeBackgroundTaskCoordinator {
     public func begin(name: String) -> Lease? {
         var lease: Lease?
         let work = {
-            var newId = 0
+            let newId = self.nextId
+            self.nextId += 1
+            var expiredEarly = false
             let handler = { [weak self] in
-                guard let self, newId != 0 else { return }
-                self.end(id: newId)
+                guard let self else { return }
+                if let created = self.leases.removeValue(forKey: newId) {
+                    UIApplication.shared.endBackgroundTask(created.identifier)
+                } else {
+                    expiredEarly = true
+                }
             }
             let identifier = UIApplication.shared.beginBackgroundTask(
                 withName: name,
                 expirationHandler: handler
             )
             guard identifier != .invalid else { return }
-            newId = self.nextId
-            self.nextId += 1
+            if expiredEarly {
+                UIApplication.shared.endBackgroundTask(identifier)
+                return
+            }
             let created = Lease(id: newId, name: name, identifier: identifier)
             self.leases[newId] = created
             lease = created

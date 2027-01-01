@@ -26,8 +26,6 @@ import androidx.window.layout.WindowLayoutInfo
  * Add `androidx.window:window` to the host app's dependencies.
  */
 class AmeFoldableObserver(private val activity: Activity) {
-    private val density = activity.resources.displayMetrics.density
-
     fun observe(info: WindowLayoutInfo) {
         val feature = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
         if (feature == null) {
@@ -41,12 +39,14 @@ class AmeFoldableObserver(private val activity: Activity) {
         }
         // Only separating hinges/occlusions block layout.
         val bounds = if (feature.isSeparating) feature.bounds else android.graphics.Rect()
+        val density = activity.resources.displayMetrics.density
+        val scale = if (density > 0f) density else 1f
         report(
             posture,
-            bounds.left / density,
-            bounds.top / density,
-            bounds.width() / density,
-            bounds.height() / density,
+            bounds.left / scale,
+            bounds.top / scale,
+            bounds.width() / scale,
+            bounds.height() / scale,
         )
     }
 
