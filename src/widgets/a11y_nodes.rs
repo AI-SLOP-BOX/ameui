@@ -30,10 +30,13 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
             ViewKind::Slider { .. }
+            | ViewKind::Knob { .. }
+            | ViewKind::Timeline { .. }
             | ViewKind::Stepper { .. }
             | ViewKind::GradientPicker { .. }
             | ViewKind::CurveEditor { .. }
             | ViewKind::ColorPicker { .. } => Role::Slider,
+            ViewKind::SplitPane { .. } => Role::Splitter,
             ViewKind::FontPicker { .. } => Role::ListBox,
             ViewKind::Pagination { .. } => Role::SpinButton,
             ViewKind::Select { .. } => Role::ComboBox,
