@@ -264,19 +264,36 @@ impl WidgetRenderer {
             .get(&focused)
             .copied()
             .unwrap_or(0);
-        let bounds = self
-            .gradient_picker_bounds
-            .iter_mut()
-            .find(|b| b.identity == focused)?;
-        if bounds.stops.is_empty() {
-            return None;
-        }
-        let idx = idx.min(bounds.stops.len() - 1);
-        let step = if fine { 1.0 } else { 5.0 };
-        bounds.stops[idx].position =
-            (bounds.stops[idx].position + delta as f32 * step).clamp(0.0, 100.0);
-        let css = crate::view::format_gradient_css(bounds.angle, &bounds.stops);
-        let id = bounds.id;
+        let (id, css, new_index) = {
+            let bounds = self
+                .gradient_picker_bounds
+                .iter_mut()
+                .find(|b| b.identity == focused)?;
+            if bounds.stops.is_empty() {
+                return None;
+            }
+            let idx = idx.min(bounds.stops.len() - 1);
+            let step = if fine { 1.0 } else { 5.0 };
+            bounds.stops[idx].position =
+                (bounds.stops[idx].position + delta as f32 * step).clamp(0.0, 100.0);
+            // Keep the same sorted stop order as pointer dragging so moving a
+            // stop past a neighbor emits a monotonic CSS gradient and the
+            // keyboard selection follows the stop it moved.
+            let mut indexed: Vec<(usize, crate::view::GradientStop)> =
+                bounds.stops.iter().cloned().enumerate().collect();
+            indexed.sort_by(|(_, a), (_, b)| a.position.total_cmp(&b.position));
+            let new_index = indexed
+                .iter()
+                .position(|(original, _)| *original == idx)
+                .unwrap_or(idx);
+            bounds.stops = indexed.into_iter().map(|(_, stop)| stop).collect();
+            (
+                bounds.id,
+                crate::view::format_gradient_css(bounds.angle, &bounds.stops),
+                new_index,
+            )
+        };
+        self.gradient_selected_stop.insert(focused, new_index);
         self.invalidate_paint_cache();
         Some((id, css))
     }
@@ -519,5 +536,65 @@ mod control_regression_tests {
         });
         assert!(renderer.select_focused_gradient_stop(i32::MAX));
         assert!(renderer.select_focused_gradient_stop(i32::MIN));
+    }
+
+    #[test]
+    fn gradient_keyboard_stop_edits_keep_order_and_selection() {
+        let mut renderer = WidgetRenderer::new();
+        let gp_id = NodePath {
+            segments: vec![crate::view::NodePathSegment::Slot(21)],
+        };
+        renderer.focused_button = Some(gp_id.clone());
+        renderer.gradient_selected_stop.insert(gp_id.clone(), 1);
+        renderer.gradient_picker_bounds.push(GradientPickerBounds {
+            id: ViewId(21),
+            identity: gp_id.clone(),
+            angle: 90,
+            stops: vec![
+                crate::view::GradientStop::new(0.0, "#111111"),
+                crate::view::GradientStop::new(25.0, "#222222"),
+                crate::view::GradientStop::new(50.0, "#333333"),
+                crate::view::GradientStop::new(100.0, "#444444"),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 56.0,
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+
+        // Moving the selected stop past its neighbor keeps the list sorted
+        // and re-points the keyboard selection at the moved stop.
+        let (_, css) = renderer
+            .adjust_focused_gradient_picker(10, false)
+            .expect("gradient edit");
+        let positions: Vec<f32> = renderer.gradient_picker_bounds[0]
+            .stops
+            .iter()
+            .map(|stop| stop.position)
+            .collect();
+        assert_eq!(positions, vec![0.0, 50.0, 75.0, 100.0]);
+        assert_eq!(
+            renderer.gradient_selected_stop.get(&gp_id).copied(),
+            Some(2)
+        );
+        assert_eq!(
+            css,
+            crate::view::format_gradient_css(90, &renderer.gradient_picker_bounds[0].stops)
+        );
+
+        // The next nudge moves the same stop (now at index 2), not the
+        // neighbor it swapped with.
+        let (_, css) = renderer
+            .adjust_focused_gradient_picker(1, false)
+            .expect("gradient edit");
+        assert!(css.contains("80%"), "expected 80% stop, got {css}");
+        let positions: Vec<f32> = renderer.gradient_picker_bounds[0]
+            .stops
+            .iter()
+            .map(|stop| stop.position)
+            .collect();
+        assert_eq!(positions, vec![0.0, 50.0, 80.0, 100.0]);
     }
 }
