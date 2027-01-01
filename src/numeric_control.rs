@@ -405,7 +405,10 @@ pub fn denormalize(t: f64, min: f64, max: f64, scale: ValueScale) -> f64 {
         }
         ValueScale::Curve { exponent } => {
             let exponent = valid_exponent(exponent);
-            min + (max - min) * t.powf(exponent)
+            let eased = t.powf(exponent);
+            // Weighted blend instead of `min + (max - min) * eased` so a
+            // finite but overflowing span (e.g. -1e308..1e308) stays finite.
+            min * (1.0 - eased) + max * eased
         }
     };
     if value.is_finite() {

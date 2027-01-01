@@ -51,11 +51,7 @@ impl WidgetRenderer {
                     * f64::from(numerator.max(1))
                     * (4.0 / f64::from(denominator.max(1)));
                 let px_per_measure = sec_per_measure * f64::from(navigation.zoom);
-                let measures_step = if px_per_measure >= min_major_px {
-                    1.0
-                } else {
-                    (min_major_px / px_per_measure.max(1.0)).ceil()
-                };
+                let measures_step = timeline_measure_groups(px_per_measure, min_major_px);
                 let major_step = sec_per_measure * measures_step;
                 let beat_step = if px_per_measure >= min_major_px * 2.0 {
                     sec_per_beat

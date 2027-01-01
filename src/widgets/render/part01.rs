@@ -27,6 +27,28 @@ impl WidgetRenderer {
         if *REENTRY_TRACE.get_or_init(|| std::env::var_os("AME_REENTRY_TRACE").is_some()) {
             eprintln!("paint_node trace {:?}", node.identity);
         }
+        if !self.preserve_interaction_metadata
+            && node.modifiers.as_deref().is_some_and(|modifiers| modifiers.inert)
+        {
+            // Inert subtrees (for example a navigation page that has faded
+            // out) paint for the transition but register no hit or focus
+            // targets, so clicks and Tab never reach an invisible page.
+            self.preserve_interaction_metadata = true;
+            let result = self.paint_node(
+                scene,
+                layout,
+                node,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x,
+                parent_y,
+                canvas,
+            );
+            self.preserve_interaction_metadata = false;
+            return result;
+        }
         self.paint_depth += 1;
         // REQ-363: only the outermost real paint drives the hero layer.
         // Presence ghosts paint with metadata preservation on and must not

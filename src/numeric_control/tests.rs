@@ -203,3 +203,15 @@ fn parse_display_handles_multibyte_utf8_before_ascii_unit_suffix() {
         Err(ParseError::SymbolMismatch)
     );
 }
+
+#[test]
+fn curve_scale_wide_finite_domain_does_not_overflow() {
+    let scale = ValueScale::Curve { exponent: 2.0 };
+    let (lo, hi) = (-1e308, 1e308);
+    let mid = denormalize(0.5, lo, hi, scale);
+    assert!(mid.is_finite(), "wide finite curve domain must stay finite");
+    assert!(
+        (normalize(mid, lo, hi, scale) - 0.5).abs() < 1e-12,
+        "curve normalize/denormalize must round-trip across a wide finite domain"
+    );
+}

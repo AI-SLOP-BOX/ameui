@@ -417,12 +417,12 @@ pub(super) fn measure_frame(
         }
         let mut image = image_result?;
         if !canvas_images.is_empty() {
-            let unresolved =
+            let missing =
                 canvas_images::composite_canvas_images(&mut image, harness, scale, canvas_images);
-            if !unresolved.is_empty() {
+            if !missing.is_empty() {
                 return Err(format!(
-                    "--canvas-image references unknown canvas id(s): {}",
-                    unresolved.join(", ")
+                    "--canvas-image canvas id(s) not found in the view tree: {}",
+                    missing.join(", ")
                 ));
             }
         }

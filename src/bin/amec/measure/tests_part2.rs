@@ -429,3 +429,79 @@ app CanvasPointerScenario {
     .expect("canvas pointer scenario should pass");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn scenario_rejects_unknown_inline_assertion_op() {
+    let source = r#"
+app ScenarioAssertTypo {
+  window { title: "Assert typo" size: 320, 200 min_size: 240, 160 }
+  action noop;
+  view { VStack(spacing: 8) { Button("Save", action: noop) } }
+}
+"#;
+    let dir =
+        std::env::temp_dir().join(format!("amec_scenario_assert_typo_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("scenario.json");
+    let scenario = serde_json::json!({
+        "steps": [
+            { "op": "action", "name": "noop", "assert": { "op": "assert_typo", "equals": "x" } }
+        ]
+    });
+    std::fs::write(&scenario_path, serde_json::to_string(&scenario).unwrap()).unwrap();
+    let err = run(
+        "scenario_assert_typo.ame".into(),
+        source.into(),
+        ame_ui::lang::compile("scenario_assert_typo.ame", source).unwrap(),
+        0.0,
+        vec![
+            "--output".into(),
+            "quiet".into(),
+            "--scenario".into(),
+            scenario_path.display().to_string(),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("unknown scenario assertion op `assert_typo`"),
+        "unexpected error: {err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn canvas_image_with_unknown_canvas_id_fails_instead_of_being_ignored() {
+    let source = r#"
+app CanvasImageMissingProbe {
+  window { title: "Canvas image missing probe" size: 320, 200 min_size: 240, 160 }
+  view { Grow(1) { Canvas("probe.canvas") } }
+}
+"#;
+    let dir =
+        std::env::temp_dir().join(format!("amec_canvas_image_missing_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let image_path = dir.join("tile.png");
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([255, 0, 0, 255]))
+        .save(&image_path)
+        .unwrap();
+    let snapshot_path = dir.join("shot.png");
+    let err = run(
+        "canvas_image_missing_probe.ame".into(),
+        source.into(),
+        ame_ui::lang::compile("canvas_image_missing_probe.ame", source).unwrap(),
+        0.0,
+        vec![
+            "--output".into(),
+            "quiet".into(),
+            "--canvas-image".into(),
+            format!("missing.canvas={}", image_path.display()),
+            "--snapshot".into(),
+            snapshot_path.display().to_string(),
+        ],
+    )
+    .unwrap_err();
+    assert!(err.contains("missing.canvas"), "unexpected error: {err}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -163,19 +163,23 @@ pub(crate) fn apply<A: ame_ui::app::App>(
             if let Some((label, center)) =
                 select_target_center(harness.tree(), report, spec.target_label.as_deref())
             {
-                let moved = harness
+                let applied = harness
                     .move_pointer(f64::from(center[0]), f64::from(center[1]))
                     .is_ok();
                 let _ = harness.advance_time_by(Duration::from_millis(HOVER_SETTLE_MS));
                 SavedSnapshotState {
                     saved_focus: None,
-                    moved_pointer: moved,
+                    moved_pointer: applied,
                     metadata: serde_json::json!({
                         "state": spec.state.as_str(),
-                        "applied": moved,
+                        "applied": applied,
                         "target": label,
                         "center": center,
-                        "note": if moved { None } else { Some("pointer move to hover target failed") },
+                        "note": if applied {
+                            None
+                        } else {
+                            Some("pointer move to hover target failed")
+                        },
                     }),
                 }
             } else {
@@ -195,17 +199,21 @@ pub(crate) fn apply<A: ame_ui::app::App>(
             if let Some((label, center)) =
                 select_target_center(harness.tree(), report, spec.target_label.as_deref())
             {
-                let focused = harness.focus_at(f64::from(center[0]), f64::from(center[1]));
+                let applied = harness.focus_at(f64::from(center[0]), f64::from(center[1]));
                 let _ = harness.advance_time_by(Duration::from_millis(FOCUS_SETTLE_MS));
                 SavedSnapshotState {
                     saved_focus: Some(saved_focus),
                     moved_pointer: false,
                     metadata: serde_json::json!({
                         "state": spec.state.as_str(),
-                        "applied": focused,
+                        "applied": applied,
                         "target": label,
                         "center": center,
-                        "note": if focused { None } else { Some("target did not accept focus") },
+                        "note": if applied {
+                            None
+                        } else {
+                            Some("target rejected keyboard focus")
+                        },
                     }),
                 }
             } else {

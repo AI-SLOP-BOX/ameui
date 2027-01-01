@@ -805,6 +805,49 @@ fn measure_theme_both_expands_imports_and_emits_one_json_document() {
     assert!(json["themes"]["dark"].is_object(), "{json}");
 }
 
+#[test]
+fn measure_snapshot_state_reports_metadata_in_output() {
+    let dir = TempDir::new("snapshot_state");
+    let app = dir.join("app.ame");
+    let source = "app SnapshotStateE2E {\n  window { title: \"Snapshot state\" size: 320, 200 min_size: 240, 160 }\n  action hover_me;\n  view { VStack(spacing: 8) { Button(\"Hover me\", action: hover_me) } }\n}\n";
+    std::fs::write(&app, source).expect("snapshot state app written");
+    let shot = dir.join("shot.png");
+    let output = amec(&[
+        "measure",
+        path_str(&app),
+        "--snapshot-state",
+        "hover",
+        "--snapshot",
+        path_str(&shot),
+        "--output",
+        "json",
+    ]);
+    assert_ok(&output, "measure --snapshot-state hover");
+    let json = json_stdout(&output, "snapshot state report");
+    assert_eq!(json["snapshot_state"]["state"], "hover", "{json}");
+    assert_eq!(json["snapshot_state"]["applied"], true, "{json}");
+    assert_eq!(json["snapshot_state"]["target"], "Hover me", "{json}");
+    assert!(shot.exists(), "snapshot PNG should be written");
+
+    let missing_shot = dir.join("missing.png");
+    let missing = amec(&[
+        "measure",
+        path_str(&app),
+        "--snapshot-state",
+        "focus:Missing",
+        "--snapshot",
+        path_str(&missing_shot),
+        "--output",
+        "json",
+    ]);
+    assert_ok(&missing, "measure --snapshot-state focus:Missing");
+    let missing_json = json_stdout(&missing, "snapshot state missing target report");
+    assert_eq!(
+        missing_json["snapshot_state"]["applied"], false,
+        "{missing_json}"
+    );
+}
+
 const FIXED_WIDTH_APP: &str = "app MinWidthE2E {\n  window { title: \"Min width E2E\" size: 640, 400 min_size: 100, 100 }\n  view {\n    VStack(spacing: 0) {\n      Text(\"fixed\").frame(width: 620, height: 40)\n    }\n  }\n}\n";
 
 #[test]
