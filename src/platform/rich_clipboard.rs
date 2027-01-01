@@ -412,9 +412,20 @@ fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
             return Ok(None);
         }
         use base64::Engine as _;
+        let encoded_limit = MAX_RICH_CLIPBOARD_BYTES.div_ceil(3) * 4;
+        if encoded.len() > encoded_limit {
+            return Err(format!(
+                "RTF clipboard payload exceeds {MAX_RICH_CLIPBOARD_BYTES} bytes"
+            ));
+        }
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(encoded)
             .map_err(|error| format!("RTF base64 decode failed: {error}"))?;
+        if bytes.len() > MAX_RICH_CLIPBOARD_BYTES {
+            return Err(format!(
+                "RTF clipboard payload exceeds {MAX_RICH_CLIPBOARD_BYTES} bytes"
+            ));
+        }
         Ok(Some(rtf_bytes_to_string(&bytes)))
     }
     #[cfg(target_os = "linux")]

@@ -167,14 +167,22 @@ pub(crate) fn rounded_rect_path_radii(
         // example `radius_top_left: full`, which is PILL_RADIUS) makes the
         // outline fold back over itself.
         let mut scale = 1.0_f64;
-        for (sum, side) in [
-            (radius[0] + radius[1], width),
-            (radius[3] + radius[2], width),
-            (radius[0] + radius[3], height),
-            (radius[1] + radius[2], height),
+        for (a, b, side) in [
+            (radius[0], radius[1], width),
+            (radius[3], radius[2], width),
+            (radius[0], radius[3], height),
+            (radius[1], radius[2], height),
         ] {
-            if sum > side && sum > 0.0 {
-                scale = scale.min(side / sum);
+            let largest = a.max(b);
+            if largest <= 0.0 {
+                continue;
+            }
+            // Compute side / (a + b) through the normalized form so two huge
+            // finite radii cannot overflow the sum to infinity and collapse
+            // the corners to zero instead of scaling them.
+            let ratio = (side / largest) / (a / largest + b / largest);
+            if ratio < 1.0 {
+                scale = scale.min(ratio);
             }
         }
         if scale < 1.0 {

@@ -176,9 +176,12 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             disabled,
             ..
         } => {
-            node.set_numeric_value(*value);
-            node.set_min_numeric_value(*min);
-            node.set_max_numeric_value(*max);
+            if value.is_finite() && min.is_finite() && max.is_finite() {
+                let (lo, hi) = ((*min).min(*max), (*min).max(*max));
+                node.set_numeric_value(value.clamp(lo, hi));
+                node.set_min_numeric_value(lo);
+                node.set_max_numeric_value(hi);
+            }
             if *disabled {
                 node.set_disabled();
             } else {
@@ -193,9 +196,19 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             disabled,
             ..
         } => {
-            node.set_numeric_value(*playhead);
+            let duration = if duration.is_finite() {
+                duration.max(0.0)
+            } else {
+                0.0
+            };
+            let playhead = if playhead.is_finite() {
+                playhead.clamp(0.0, duration)
+            } else {
+                0.0
+            };
+            node.set_numeric_value(playhead);
             node.set_min_numeric_value(0.0);
-            node.set_max_numeric_value(duration.max(0.0));
+            node.set_max_numeric_value(duration);
             if *disabled {
                 node.set_disabled();
             } else {
@@ -205,7 +218,12 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
             }
         }
         ViewKind::SplitPane { ratio, .. } => {
-            node.set_numeric_value(f64::from(*ratio));
+            let ratio = if ratio.is_finite() {
+                f64::from(*ratio).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            node.set_numeric_value(ratio);
             node.set_min_numeric_value(0.0);
             node.set_max_numeric_value(1.0);
             node.add_action(Action::Focus);
