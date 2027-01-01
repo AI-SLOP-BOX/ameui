@@ -46,7 +46,7 @@ pub(crate) fn normalize_dpr(dpr: f64) -> f64 {
 }
 
 /// Compute physical backing framebuffer dimensions from CSS logical size and DPR.
-pub(crate) const MAX_WEB_DIMENSION: u32 = 16_384;
+pub(crate) const MAX_WEB_DIMENSION: u32 = crate::web_host_bridge::MAX_WEB_VIEWPORT_DIMENSION;
 
 pub(crate) fn physical_size(logical_width: u32, logical_height: u32, dpr: f64) -> (u32, u32) {
     let dpr = normalize_dpr(dpr);
@@ -84,7 +84,10 @@ pub fn logical_canvas_size(canvas: &web_sys::HtmlCanvasElement, dpr: f64) -> (u3
     let w = rect.width();
     let h = rect.height();
     if w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 {
-        (w.round().max(1.0) as u32, h.round().max(1.0) as u32)
+        (
+            clamp_web_dimension(w.round().max(1.0)),
+            clamp_web_dimension(h.round().max(1.0)),
+        )
     } else {
         logical_from_physical(canvas.width(), canvas.height(), dpr)
     }
@@ -440,7 +443,10 @@ impl WebHost {
         dpr: f64,
     ) -> Vec<u32> {
         self.dpr = normalize_dpr(dpr);
-        self.logical_size = Some((logical_width.max(1), logical_height.max(1)));
+        self.logical_size = Some((
+            crate::web_host_bridge::clamp_viewport_dimension(logical_width),
+            crate::web_host_bridge::clamp_viewport_dimension(logical_height),
+        ));
         let (w, h) = resize_canvas(canvas, logical_width, logical_height, self.dpr);
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.resize(w, h);
@@ -907,8 +913,8 @@ pub fn resize_canvas(
     logical_height: u32,
     dpr: f64,
 ) -> (u32, u32) {
-    let logical_w = logical_width.max(1);
-    let logical_h = logical_height.max(1);
+    let logical_w = crate::web_host_bridge::clamp_viewport_dimension(logical_width);
+    let logical_h = crate::web_host_bridge::clamp_viewport_dimension(logical_height);
     let (physical_w, physical_h) = physical_size(logical_w, logical_h, dpr);
     // Keep explicit CSS logical dimensions decoupled from the physical backing
     // buffer so repeated resize calls never multiply intrinsic canvas size,
