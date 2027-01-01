@@ -914,8 +914,8 @@ app PruneProbe {
                 &mut Scene::new(),
                 tree,
                 crate::app::Viewport {
-                    width: 320.0,
-                    height: 200.0,
+                    width: 320,
+                    height: 200,
                 },
                 states,
                 &crate::theme::Theme::light(),
