@@ -107,6 +107,17 @@ pub(crate) fn suffix_path_for_theme(raw: &str, theme: &str) -> String {
     out.display().to_string()
 }
 
+const PER_THEME_OUTPUT_FLAGS: &[&str] = &[
+    "--snapshot",
+    "--diff",
+    "--report-html",
+    "--approve-baseline",
+    "--annotate",
+    "--frames-dir",
+    "--scenario-dir",
+    "--sweep-scroll-dir",
+];
+
 pub(crate) fn expand_args_for_theme(
     base_args: &[String],
     theme: &str,
@@ -118,10 +129,7 @@ pub(crate) fn expand_args_for_theme(
 
     let mut iter = base_args.iter();
     while let Some(arg) = iter.next() {
-        let is_output_path = matches!(
-            arg.as_str(),
-            "--snapshot" | "--diff" | "--report-html" | "--approve-baseline"
-        );
+        let is_output_path = PER_THEME_OUTPUT_FLAGS.contains(&arg.as_str());
         if suffix_paths && is_output_path {
             expanded.push(arg.clone());
             if let Some(value) = iter.next() {
@@ -131,10 +139,7 @@ pub(crate) fn expand_args_for_theme(
         }
         if suffix_paths
             && let Some((flag, value)) = arg.split_once('=')
-            && matches!(
-                flag,
-                "--snapshot" | "--diff" | "--report-html" | "--approve-baseline"
-            )
+            && PER_THEME_OUTPUT_FLAGS.contains(&flag)
         {
             expanded.push(format!("{flag}={}", suffix_path_for_theme(value, theme)));
             continue;
@@ -259,6 +264,31 @@ mod tests {
 
         assert!(extract_theme_override(s(&["--theme"])).is_err());
         assert!(extract_theme_override(s(&["--theme", "sepia"])).is_err());
+    }
+
+    #[test]
+    fn expand_args_suffixes_every_per_theme_output_path() {
+        let base = s(&[
+            "--annotate",
+            "out/annot.png",
+            "--frames-dir=out/frames",
+            "--scenario-dir",
+            "out/scenario",
+            "--sweep-scroll-dir",
+            "out/sweep",
+        ]);
+        let light = expand_args_for_theme(&base, "light", true);
+        let joined = light.join(" ");
+        assert!(joined.contains("out/annot-light.png"), "{joined}");
+        assert!(joined.contains("--frames-dir=out/frames-light"), "{joined}");
+        assert!(joined.contains("out/scenario-light"), "{joined}");
+        assert!(joined.contains("out/sweep-light"), "{joined}");
+        let dark = expand_args_for_theme(&base, "dark", true);
+        let joined = dark.join(" ");
+        assert!(joined.contains("out/annot-dark.png"), "{joined}");
+        assert!(joined.contains("--frames-dir=out/frames-dark"), "{joined}");
+        assert!(joined.contains("out/scenario-dark"), "{joined}");
+        assert!(joined.contains("out/sweep-dark"), "{joined}");
     }
 
     #[test]

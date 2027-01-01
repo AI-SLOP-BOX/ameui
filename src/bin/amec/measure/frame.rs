@@ -417,7 +417,14 @@ pub(super) fn measure_frame(
         }
         let mut image = image_result?;
         if !canvas_images.is_empty() {
-            canvas_images::composite_canvas_images(&mut image, harness, scale, canvas_images);
+            let unresolved =
+                canvas_images::composite_canvas_images(&mut image, harness, scale, canvas_images);
+            if !unresolved.is_empty() {
+                return Err(format!(
+                    "--canvas-image references unknown canvas id(s): {}",
+                    unresolved.join(", ")
+                ));
+            }
         }
         if let Some(path) = snapshot_path {
             let path = measurement_output_path(path, viewport, scale, sample_ms);

@@ -576,6 +576,7 @@ pub(super) fn run_inner(
                     "report": frame["report"],
                     "diagnostics_ms": frame["diagnostics_ms"],
                     "visual_regression": frame["visual_regression"],
+                    "snapshot_state": frame["snapshot_state"],
                     "center_assertions": frame["center_assertions"],
                     "bounds_assertions": frame["bounds_assertions"],
                     "region_color_assertions": frame["region_color_assertions"],

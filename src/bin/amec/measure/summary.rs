@@ -236,6 +236,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "motion_assertions": metadata["motion_assertions"].as_array().cloned().unwrap_or_default(),
             "settled_assertions": metadata["settled_assertions"].as_array().cloned().unwrap_or_default(),
             "visual_regression": metadata["visual_regression"],
+            "snapshot_state": metadata["snapshot_state"],
             "diagnostics_ms": metadata["diagnostics_ms"],
             "initial_build_layout_record_ms": metadata["initial_build_layout_record_ms"],
         });

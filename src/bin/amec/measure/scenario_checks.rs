@@ -317,6 +317,7 @@ pub(super) fn run_inline_assertion(
         .get("op")
         .or_else(|| spec.get("kind"))
         .and_then(Value::as_str);
+    validate_inline_assertion_kind(kind)?;
     match kind {
         Some("assert_state") => {
             let name = spec
@@ -365,5 +366,50 @@ pub(super) fn run_inline_assertion(
             check_target_condition(harness, source, target, enabled, visible, focusable)
         }
         _ => check_wait_condition(harness, source, spec),
+    }
+}
+
+const KNOWN_INLINE_ASSERTION_OPS: &[&str] = &[
+    "assert_state",
+    "assert_text",
+    "assert_target",
+    "assert_enabled",
+    "assert_visible",
+    "assert_focusable",
+];
+
+fn validate_inline_assertion_kind(kind: Option<&str>) -> Result<(), String> {
+    match kind {
+        Some(op) if !KNOWN_INLINE_ASSERTION_OPS.contains(&op) => {
+            Err(format!("unknown inline assertion op `{op}`"))
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unknown_inline_assertion_op_is_rejected() {
+        let typo = json!({ "op": "assert_typo", "equals": "x" });
+        let kind = typo
+            .get("op")
+            .or_else(|| typo.get("kind"))
+            .and_then(Value::as_str);
+        assert_eq!(
+            validate_inline_assertion_kind(kind).unwrap_err(),
+            "unknown inline assertion op `assert_typo`"
+        );
+        let kind_typo = json!({ "kind": "assert_bogus" });
+        let kind = kind_typo
+            .get("op")
+            .or_else(|| kind_typo.get("kind"))
+            .and_then(Value::as_str);
+        assert!(validate_inline_assertion_kind(kind).is_err());
+        assert!(validate_inline_assertion_kind(None).is_ok());
+        assert!(validate_inline_assertion_kind(Some("assert_text")).is_ok());
+        assert!(validate_inline_assertion_kind(Some("wait_for")).is_err());
     }
 }
