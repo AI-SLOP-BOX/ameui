@@ -575,6 +575,12 @@ pub fn stop_native_location_watch() -> Result<(), GeolocationError> {
     NativeGeolocationBackend.stop_watching()
 }
 
+/// Maps Android `Location.hasAccuracy()`/`getAccuracy()` into an optional accuracy.
+#[cfg(any(target_os = "android", test))]
+fn android_accuracy_m(has_accuracy: bool, accuracy: f32) -> Option<f32> {
+    (has_accuracy && accuracy.is_finite() && accuracy >= 0.0).then_some(accuracy)
+}
+
 #[cfg(target_os = "ios")]
 mod ios {
     use super::{
@@ -733,7 +739,7 @@ mod ios {
 #[cfg(target_os = "android")]
 mod android {
     use super::{
-        GeoPosition, GeolocationError, LocationAccuracy, PermissionStatus,
+        GeoPosition, GeolocationError, LocationAccuracy, PermissionStatus, android_accuracy_m,
         android_location_provider,
     };
     use jni::objects::{JObject, JValue};
@@ -839,13 +845,21 @@ mod android {
         let longitude: f64 = env
             .call_method(&location, jni_str!("getLongitude"), jni_sig!("()D"), &[])?
             .d()?;
-        let accuracy: f32 = env
-            .call_method(&location, jni_str!("getAccuracy"), jni_sig!("()F"), &[])?
-            .f()?;
+        let has_accuracy: bool = env
+            .call_method(&location, jni_str!("hasAccuracy"), jni_sig!("()Z"), &[])?
+            .z()?;
+        let accuracy = if has_accuracy {
+            let value: f32 = env
+                .call_method(&location, jni_str!("getAccuracy"), jni_sig!("()F"), &[])?
+                .f()?;
+            android_accuracy_m(true, value)
+        } else {
+            None
+        };
         let position = GeoPosition {
             latitude_deg: latitude,
             longitude_deg: longitude,
-            accuracy_m: Some(accuracy),
+            accuracy_m: accuracy,
         };
         Ok(position.is_valid().then_some(position))
     }
@@ -969,6 +983,15 @@ mod tests {
             Err(GeolocationError::Unsupported)
         );
         assert_eq!(backend.stop_watching(), Err(GeolocationError::Unsupported));
+    }
+
+    #[test]
+    fn android_accuracy_requires_has_accuracy_flag() {
+        assert_eq!(android_accuracy_m(true, 12.5), Some(12.5));
+        assert_eq!(android_accuracy_m(false, 0.0), None);
+        assert_eq!(android_accuracy_m(true, f32::NAN), None);
+        assert_eq!(android_accuracy_m(true, f32::INFINITY), None);
+        assert_eq!(android_accuracy_m(true, -1.0), None);
     }
 
     #[test]
@@ -1269,9 +1292,14 @@ mod timeout_regression_tests {
 
     #[test]
     fn mobile_geolocation_helpers_map_platform_values() {
-        use crate::platform::geolocation::{android_location_provider, ios_location_accuracy_value};
+        use crate::platform::geolocation::{
+            android_location_provider, ios_location_accuracy_value,
+        };
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::Low), 1000.0);
-        assert_eq!(ios_location_accuracy_value(LocationAccuracy::Balanced), 100.0);
+        assert_eq!(
+            ios_location_accuracy_value(LocationAccuracy::Balanced),
+            100.0
+        );
         assert_eq!(ios_location_accuracy_value(LocationAccuracy::High), -1.0);
         assert_eq!(android_location_provider(LocationAccuracy::High), "gps");
         assert_eq!(android_location_provider(LocationAccuracy::Low), "network");

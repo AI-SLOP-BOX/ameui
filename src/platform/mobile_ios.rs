@@ -335,7 +335,9 @@ pub(crate) mod speech {
 
     #[cfg(test)]
     mod tests {
-        use super::{RECORD_PERMISSION_DENIED, RECORD_PERMISSION_GRANTED, permission_status_from_raw};
+        use super::{
+            RECORD_PERMISSION_DENIED, RECORD_PERMISSION_GRANTED, permission_status_from_raw,
+        };
         use crate::platform::PermissionStatus;
 
         #[test]
@@ -358,23 +360,25 @@ pub(crate) mod speech {
     /// Requests speech-recognition and microphone permission, blocking briefly
     /// for the OS callbacks when called off the main thread.
     pub(crate) fn request_permission() -> PermissionStatus {
-        let (tx, rx) = mpsc::channel();
-        let tx = std::sync::Arc::new(Mutex::new(Some(tx)));
+        let (tx, rx) = mpsc::channel::<()>();
+        let tx = std::sync::Arc::new(Mutex::new(tx));
+        let mut pending = 0usize;
         if let Some(cls) = class("SFSpeechRecognizer") {
             let tx = std::sync::Arc::clone(&tx);
             let block = block2::RcBlock::new(move |_status: i64| {
-                if let Some(sender) = tx.lock().ok().and_then(|mut slot| slot.take()) {
+                if let Ok(sender) = tx.lock() {
                     let _ = sender.send(());
                 }
             });
             unsafe {
                 let _: () = msg_send![cls, requestAuthorization: &*block];
             }
+            pending += 1;
         }
         if let Some(cls) = class("AVAudioSession") {
             let tx = std::sync::Arc::clone(&tx);
             let block = block2::RcBlock::new(move |_granted: Bool| {
-                if let Some(sender) = tx.lock().ok().and_then(|mut slot| slot.take()) {
+                if let Ok(sender) = tx.lock() {
                     let _ = sender.send(());
                 }
             });
@@ -382,11 +386,22 @@ pub(crate) mod speech {
                 let session: *mut AnyObject = msg_send![cls, sharedInstance];
                 if !session.is_null() {
                     let _: () = msg_send![session, requestRecordPermission: &*block];
+                    pending += 1;
                 }
             }
         }
         if MainThreadMarker::new().is_none() {
-            let _ = rx.recv_timeout(Duration::from_secs(3));
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            while pending > 0 {
+                let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now())
+                else {
+                    break;
+                };
+                if rx.recv_timeout(remaining).is_err() {
+                    break;
+                }
+                pending -= 1;
+            }
         }
         permission_status()
     }

@@ -768,8 +768,7 @@ mod android {
                 let outcome = (|| -> Result<(), JniError> {
                     let mut file = std::fs::File::create(&destination)
                         .map_err(|error| JniError(error.to_string()))?;
-                    let buffer =
-                        env.new_byte_array(PICKER_COPY_BUFFER_BYTES as i32)?;
+                    let buffer = env.new_byte_array(PICKER_COPY_BUFFER_BYTES)?;
                     let mut written = 0usize;
                     loop {
                         let read = env
@@ -805,8 +804,7 @@ mod android {
                 if outcome.is_err() {
                     env.exception_clear();
                 }
-                let closed =
-                    env.call_method(&stream, jni_str!("close"), jni_sig!("()V"), &[]);
+                let closed = env.call_method(&stream, jni_str!("close"), jni_sig!("()V"), &[]);
                 if outcome.is_err() || closed.is_err() {
                     if closed.is_err() {
                         env.exception_clear();

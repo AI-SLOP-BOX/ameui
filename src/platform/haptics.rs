@@ -195,15 +195,20 @@ fn android_trigger(style: HapticStyle) -> bool {
                     jni_sig!("I"),
                 )?
                 .i()?;
-            let flags = env
+            let flags = match env
                 .get_static_field(
                     jni_str!("android/view/HapticFeedbackConstants"),
                     jni_str!("FLAG_IGNORE_VIEW_SETTING"),
                     jni_sig!("I"),
                 )
-                .ok()
-                .and_then(|value| value.i().ok())
-                .unwrap_or(2);
+                .and_then(|value| value.i())
+            {
+                Ok(value) => value,
+                Err(_) => {
+                    let _ = env.exception_clear();
+                    1
+                }
+            };
             let performed = env
                 .call_method(
                     &decor,

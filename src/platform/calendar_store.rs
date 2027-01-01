@@ -251,11 +251,17 @@ mod apple {
         if start.is_null() || end.is_null() {
             return Err("calendar event dates are unavailable".to_string());
         }
+        let default_calendar: *mut AnyObject =
+            unsafe { objc2::msg_send![&*store, defaultCalendarForNewEvents] };
+        if default_calendar.is_null() {
+            return Err("no default calendar is configured".to_string());
+        }
         unsafe {
             let _: () = objc2::msg_send![event, setTitle: &*title];
             let _: () = objc2::msg_send![event, setStartDate: start];
             let _: () = objc2::msg_send![event, setEndDate: end];
             let _: () = objc2::msg_send![event, setAllDay: Bool::from(draft.all_day)];
+            let _: () = objc2::msg_send![event, setCalendar: default_calendar];
         }
         let mut error: *mut AnyObject = std::ptr::null_mut();
         let saved: Bool = unsafe {
@@ -502,19 +508,13 @@ mod android {
                 &intent,
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;J)Landroid/content/Intent;"),
-                &[
-                    JValue::Object(&key_end),
-                    JValue::Long(draft.end_epoch_ms),
-                ],
+                &[JValue::Object(&key_end), JValue::Long(draft.end_epoch_ms)],
             )?;
             env.call_method(
                 &intent,
                 jni_str!("putExtra"),
                 jni_sig!("(Ljava/lang/String;Z)Landroid/content/Intent;"),
-                &[
-                    JValue::Object(&key_all_day),
-                    JValue::Bool(draft.all_day),
-                ],
+                &[JValue::Object(&key_all_day), JValue::Bool(draft.all_day)],
             )?;
             env.call_method(
                 &*activity,
@@ -604,8 +604,7 @@ mod android {
                         )?
                         .l()?;
                     if !title_obj.is_null() {
-                        let title_string =
-                            jni::objects::JString::cast_local(env, title_obj)?;
+                        let title_string = jni::objects::JString::cast_local(env, title_obj)?;
                         title = env.get_string(&title_string)?.into();
                     }
                     let start = env
