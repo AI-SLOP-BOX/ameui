@@ -318,6 +318,13 @@ impl AutostartBackend for NativeAutostartBackend {
         }
         #[cfg(target_os = "windows")]
         {
+            let exists = super::cli_runner::CliCommand::new("reg")
+                .args(["query", WINDOWS_RUN_KEY, "/v", app_id])
+                .run()
+                .map_err(|e| format!("reg query failed: {e}"))?;
+            if !exists.status.success() {
+                return Ok(());
+            }
             let output = super::cli_runner::CliCommand::new("reg")
                 .args(["delete", WINDOWS_RUN_KEY, "/v", app_id, "/f"])
                 .run()
