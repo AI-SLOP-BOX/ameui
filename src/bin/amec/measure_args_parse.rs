@@ -48,6 +48,9 @@ pub(crate) struct ParsedArgs {
     pub(crate) centering_requests: Vec<CenteringRequest>,
     pub(crate) bounds_requests: Vec<BoundsRequest>,
     pub(crate) region_color_requests: Vec<RegionColorRequest>,
+    pub(crate) region_diff_requests: Vec<RegionDiffRequest>,
+    pub(crate) no_jump_max_px: Option<f64>,
+    pub(crate) snap_stable_frames: Option<usize>,
     pub(crate) text_requests: Vec<TextRequest>,
     pub(crate) text_assertion_failed: bool,
     pub(crate) focus_requests: Vec<FocusRequest>,
@@ -145,6 +148,9 @@ impl Default for ParsedArgs {
             centering_requests: Vec::new(),
             bounds_requests: Vec::new(),
             region_color_requests: Vec::new(),
+            region_diff_requests: Vec::new(),
+            no_jump_max_px: None,
+            snap_stable_frames: None,
             text_requests: Vec::new(),
             text_assertion_failed: false,
             focus_requests: Vec::new(),
@@ -224,6 +230,8 @@ fn normalize_arguments(remaining: Vec<String>) -> Vec<String> {
                 | "--list-targets"
                 | "--probe-focus-order"
                 | "--assert-visual-changed"
+                | "--shift"
+                | "--alt"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
         {
             normalized.push(remaining[index].clone());
@@ -280,6 +288,26 @@ fn try_parse_assertion_flag(
                     },
                 );
             }
+        }
+        "--assert-no-jump" => {
+            let max_px = value
+                .parse::<f64>()
+                .map_err(|_| "--assert-no-jump requires a finite non-negative pixel distance")?;
+            if !max_px.is_finite() || max_px < 0.0 {
+                return Err(
+                    "--assert-no-jump requires a finite non-negative pixel distance".into(),
+                );
+            }
+            parsed.no_jump_max_px = Some(max_px);
+        }
+        "--assert-snap-stable" => {
+            let frames = value
+                .parse::<usize>()
+                .map_err(|_| "--assert-snap-stable requires a positive frame count")?;
+            if frames == 0 || frames > 600 {
+                return Err("--assert-snap-stable frames must be between 1 and 600".into());
+            }
+            parsed.snap_stable_frames = Some(frames);
         }
         "--assert-visual-changed" => {
             if value != "true" {
@@ -745,6 +773,7 @@ mod tests {
                 dx,
                 dy,
                 steps: Some(10),
+                ..
             } if canvas_id == "probe.timeline" && (*dx - 80.0).abs() < 1e-6 && dy.abs() < 1e-6
         ));
         assert!(matches!(
@@ -754,8 +783,74 @@ mod tests {
                 dx,
                 dy,
                 steps: None,
+                ..
             } if label == "Scrubber" && (*dx + 20.0).abs() < 1e-6 && (*dy - 5.0).abs() < 1e-6
         ));
+    }
+
+    #[test]
+    fn parses_drag_modifiers_and_tactile_assertions() {
+        let parsed = parse_arguments(vec![
+            "--drag".into(),
+            "0,0->100,0@10".into(),
+            "--drag-modifiers".into(),
+            "shift".into(),
+            "--drag-modifiers-at".into(),
+            "0.5=".into(),
+            "--drag-canvas".into(),
+            "kagari.viewport:40,0@5".into(),
+            "--shift".into(),
+            "--assert-region-diff".into(),
+            "10,10,20,20=0.05".into(),
+            "--assert-no-jump".into(),
+            "20".into(),
+            "--assert-snap-stable".into(),
+            "3".into(),
+        ])
+        .expect("parses drag modifiers and tactile assertions");
+        assert_eq!(parsed.region_diff_requests.len(), 1);
+        assert_eq!(parsed.region_diff_requests[0].min_ratio, 0.05);
+        assert_eq!(parsed.no_jump_max_px, Some(20.0));
+        assert_eq!(parsed.snap_stable_frames, Some(3));
+        match &parsed.interactions[0] {
+            MeasureInteraction::Drag {
+                modifiers,
+                modifiers_at,
+                ..
+            } => {
+                assert!(modifiers.shift);
+                assert_eq!(modifiers_at.len(), 1);
+                assert_eq!(modifiers_at[0].0, 0.5);
+                assert!(modifiers_at[0].1.is_empty());
+            }
+            _ => panic!("expected drag interaction"),
+        }
+        match &parsed.interactions[1] {
+            MeasureInteraction::DragCanvas { modifiers, .. } => assert!(modifiers.shift),
+            _ => panic!("expected drag-canvas interaction"),
+        }
+        assert!(
+            parse_arguments(vec!["--drag-modifiers".into(), "shift".into()]).is_err(),
+            "--drag-modifiers without a drag must fail"
+        );
+        assert!(
+            parse_arguments(vec![
+                "--drag".into(),
+                "0,0->10,10".into(),
+                "--drag-modifiers-at".into(),
+                "1.5=shift".into(),
+            ])
+            .is_err(),
+            "out-of-range modifier switch fraction must fail"
+        );
+        assert!(
+            parse_arguments(vec![
+                "--assert-region-diff".into(),
+                "10,10,20,20=2.0".into()
+            ])
+            .is_err(),
+            "region diff ratio above 1 must fail"
+        );
     }
 
     #[test]

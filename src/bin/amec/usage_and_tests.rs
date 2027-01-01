@@ -62,12 +62,18 @@ Interactions and assertions:
   --drag-steps N             default move steps for --drag without @N (1..=500)
   --drag-canvas TARGET:DX,DY[@N]  drag on a Canvas by a relative delta
   --drag-widget LABEL:DX,DY[@N]   drag a widget by a relative delta
+  --drag-modifiers LIST      hold modifiers (`shift,alt,ctrl,meta`) for the preceding drag
+  --drag-modifiers-at F=LIST switch modifiers at drag fraction F (0.0..=1.0, repeatable;
+                             for example `0.5=shift` or `0.75=`)
+  --shift / --alt            shorthand: hold Shift / Alt for the preceding --scrub or drag
   --pointer X,Y              move the pointer to coordinates
   --scroll X,Y,DX,DY         dispatch a wheel scroll event
   --tab next|previous        dispatch a Tab or Shift+Tab press
   --app-message TEXT         inject an app message
   --canvas-image NAME=PATH   bind an image file to a named Canvas slot
-  --scenario PATH            execute a JSON step scenario in order
+  --scenario PATH            execute a JSON step scenario in order (steps support
+                             `modifiers`/`modifiers_at` on drag and pointer, phase-level
+                             `canvas_pointer` steps, and `assert_snap_stable`)
   --scenario-dir DIR         save per-step PNGs and scenario_report.json
   --action NAME              dispatch a named action
   --type FIELD|SELECTOR=TEXT type into a field matched by placeholder or selector
@@ -76,6 +82,12 @@ Interactions and assertions:
                              match painted node label or accessibility name
   --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX / --assert-height-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
+  --assert-region-diff X,Y,W,H=MIN_RATIO  require local region change vs pre-gesture frame
+                             (host app probe: `measure --app-bin`)
+  --assert-no-jump MAX_PX    fail when any drag step moves more than MAX_PX
+                             (host app probe)
+  --assert-snap-stable N     advance N frames after the gesture and require them to stay
+                             pixel-identical (host app probe)
   --assert-focused LABEL     expect a labeled node to hold focus
   --probe-focus-order        probe forward Tab and reverse Shift+Tab focus order
   --expect-focus-order LIST  assert comma-separated Tab focus order (and reverse order)
