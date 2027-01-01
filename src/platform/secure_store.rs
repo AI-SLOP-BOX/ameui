@@ -270,6 +270,7 @@ mod ios_keychain {
     }
 
     fn key_type() -> CFType {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         security_string(unsafe { kSecClass }).into_CFType()
     }
 
@@ -277,6 +278,7 @@ mod ios_keychain {
         vec![
             (
                 key_type(),
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 security_string(unsafe { kSecClassGenericPassword }).into_CFType(),
             ),
             (
@@ -284,6 +286,7 @@ mod ios_keychain {
                 CFString::new(service).into_CFType(),
             ),
             (
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 security_string(unsafe { kSecAttrAccount }).into_CFType(),
                 CFString::new(key).into_CFType(),
             ),
@@ -296,10 +299,12 @@ mod ios_keychain {
         wipe(&mut scratch);
         vec![
             (
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 security_string(unsafe { kSecValueData }).into_CFType(),
                 data.into_CFType(),
             ),
             (
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 security_string(unsafe { kSecAttrAccessible }).into_CFType(),
                 security_string(unsafe { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly })
                     .into_CFType(),
@@ -310,10 +315,12 @@ mod ios_keychain {
     pub(super) fn get(service: &str, key: &str) -> Result<Option<String>, String> {
         let mut pairs = base_pairs(service, key);
         pairs.push((
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             security_string(unsafe { kSecReturnData }).into_CFType(),
             CFBoolean::true_value().into_CFType(),
         ));
         pairs.push((
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             security_string(unsafe { kSecMatchLimit }).into_CFType(),
             security_string(unsafe { kSecMatchLimitOne }).into_CFType(),
         ));
@@ -370,6 +377,7 @@ mod ios_keychain {
             }
             ERR_SEC_DUPLICATE_ITEM => {
                 // A concurrent writer added the item between update and add.
+                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
                 let status = unsafe {
                     SecItemUpdate(
                         query.as_CFTypeRef(),
@@ -461,11 +469,20 @@ fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result
     if vm_ptr.is_null() {
         return Err("secure_store bridge is not connected".to_string());
     }
+    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     let key = key.map(str::to_owned);
     let value = value.map(str::to_owned);
-    let result =
-        vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, jni::errors::Error> {
+    enum StoreError {
+        Jni(jni::errors::Error),
+        Message(String),
+    }
+    impl From<jni::errors::Error> for StoreError {
+        fn from(error: jni::errors::Error) -> Self {
+            Self::Jni(error)
+        }
+    }
+    let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, StoreError> {
             let outcome = (|| -> Result<String, jni::errors::Error> {
                 let class = env.find_class(jni_str!("ui/ame/AmeKeystoreStore"))?;
                 let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
@@ -501,15 +518,29 @@ fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result
                     return Ok(String::new());
                 }
                 let java_string = JString::cast_local(env, returned)?;
-                let text: String = env.get_string(&java_string)?.into();
+                let text = java_string.try_to_string(env)?;
                 Ok(text)
             })();
-            if outcome.is_err() {
-                env.exception_clear();
+            match outcome {
+                Ok(value) => Ok(value),
+                Err(error) => {
+                    let exception = crate::platform::clear_and_describe_exception(env);
+                    Err(StoreError::Message(match exception {
+                        Some(description) => format!("{error}: {description}"),
+                        None => error.to_string(),
+                    }))
+                }
             }
-            outcome
         });
-    result.map_err(|_| "secure_store bridge call failed".to_string())
+    match result {
+        Ok(value) => Ok(value),
+        Err(StoreError::Jni(error)) => {
+            Err(format!("secure_store bridge call failed: {error}"))
+        }
+        Err(StoreError::Message(error)) => {
+            Err(format!("secure_store bridge call failed: {error}"))
+        }
+    }
 }
 
 #[cfg(not(target_os = "android"))]

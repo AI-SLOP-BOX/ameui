@@ -185,11 +185,11 @@ impl NativeFileDialog {
         {
             #[cfg(target_os = "android")]
             {
-                let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
+                let outcome = super::mobile_and_wasm_dialogs::android_backend::run_file_dialog(
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFile,
                 )?;
-                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
+                super::mobile_and_wasm_dialogs::android_backend::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -332,11 +332,11 @@ impl NativeFileDialog {
         {
             #[cfg(target_os = "android")]
             {
-                let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
+                let outcome = super::mobile_and_wasm_dialogs::android_backend::run_file_dialog(
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFiles,
                 )?;
-                super::mobile_and_wasm_dialogs::android::outcome_to_multiple(outcome)
+                super::mobile_and_wasm_dialogs::android_backend::outcome_to_multiple(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -366,11 +366,11 @@ impl NativeFileDialog {
             }
             #[cfg(target_os = "android")]
             {
-                let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
+                let outcome = super::mobile_and_wasm_dialogs::android_backend::run_file_dialog(
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::PickFolder,
                 )?;
-                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
+                super::mobile_and_wasm_dialogs::android_backend::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {
@@ -404,11 +404,11 @@ impl NativeFileDialog {
             }
             #[cfg(target_os = "android")]
             {
-                let outcome = super::mobile_and_wasm_dialogs::android::run_file_dialog(
+                let outcome = super::mobile_and_wasm_dialogs::android_backend::run_file_dialog(
                     self,
                     super::mobile_and_wasm_dialogs::AndroidDialogKind::SaveFile,
                 )?;
-                super::mobile_and_wasm_dialogs::android::outcome_to_single(outcome)
+                super::mobile_and_wasm_dialogs::android_backend::outcome_to_single(outcome)
             }
             #[cfg(target_os = "ios")]
             {

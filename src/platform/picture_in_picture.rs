@@ -427,10 +427,10 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
                     .z()?,
                 _ => false,
             };
-            let _ = env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
             Ok(value)
         })();
-        let _ = env.exception_clear();
+        let _ = crate::platform::clear_and_describe_exception(env);
         result
     })
     .ok()
@@ -500,7 +500,7 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
                         &[JValue::Bool(auto_enter)],
                     );
                     if set_auto.is_err() {
-                        let _ = env.exception_clear();
+                        let _ = crate::platform::clear_and_describe_exception(env);
                     }
                 }
             }
@@ -522,7 +522,7 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
                 .z()?;
             Ok(entered)
         })();
-        let _ = env.exception_clear();
+        let _ = crate::platform::clear_and_describe_exception(env);
         result
     });
     match outcome {
@@ -605,7 +605,7 @@ fn android_set_auto_enter(enabled: bool) {
             )?;
             Ok(())
         })();
-        let _ = env.exception_clear();
+        let _ = crate::platform::clear_and_describe_exception(env);
         Ok(())
     });
 }

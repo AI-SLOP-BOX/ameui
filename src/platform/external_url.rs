@@ -376,7 +376,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
             Ok(())
         })();
         if parsed.is_err() {
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
             return Err(jni::errors::Error::JavaException);
         }
         Ok(())

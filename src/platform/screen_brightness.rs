@@ -165,7 +165,7 @@ fn with_android_window<T>(
             f(env, &window).map_err(JniErr)
         })();
         if result.is_err() {
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         result
     })
@@ -174,7 +174,6 @@ fn with_android_window<T>(
 
 #[cfg(target_os = "android")]
 fn android_get_brightness() -> Option<f32> {
-    use jni::objects::JObject;
     use jni::{jni_sig, jni_str};
     with_android_window(|env, window| {
         let lp = env

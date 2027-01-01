@@ -250,7 +250,7 @@ fn android_biometric_capability() -> BiometricCapability {
             Ok(android_biometric_capability_from_status(status))
         })();
         if result.is_err() {
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         result
     })

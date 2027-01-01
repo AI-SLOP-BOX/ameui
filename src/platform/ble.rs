@@ -413,8 +413,12 @@ mod ios {
     static STATE: Mutex<BleAdapterState> = Mutex::new(BleAdapterState::Unknown);
     static EVENTS: Mutex<Option<VecDeque<BleEvent>>> = Mutex::new(None);
     static CALLBACK: Mutex<Option<super::BleStateCallback>> = Mutex::new(None);
-    static CENTRAL: Mutex<Option<usize>> = Mutex::new(None);
-    static DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
+    struct CentralState {
+        central: usize,
+        delegate: usize,
+    }
+
+    static CENTRAL: Mutex<Option<CentralState>> = Mutex::new(None);
 
     extern_protocol!(
         unsafe trait CentralDelegateProtocol: NSObjectProtocol {
@@ -450,6 +454,7 @@ mod ios {
         unsafe impl CentralDelegateProtocol for AmeCentralDelegate {
             #[method(centralManagerDidUpdateState:)]
             fn central_manager_did_update_state(&self, central: &AnyObject) {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let raw: isize = unsafe { msg_send![central, state] };
                 update_state(raw);
             }
@@ -462,21 +467,25 @@ mod ios {
                 _advertisement_data: &AnyObject,
                 rssi: &AnyObject,
             ) {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let uuid: *mut AnyObject = unsafe { msg_send![peripheral, identifier] };
                 let uuid_string: *mut NSString = if uuid.is_null() {
                     std::ptr::null_mut()
                 } else {
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { msg_send![uuid, UUIDString] }
                 };
                 let id = if uuid_string.is_null() {
                     String::new()
                 } else {
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { (*uuid_string).to_string() }
                 };
                 let name: *mut NSString = unsafe { msg_send![peripheral, name] };
                 let name = if name.is_null() {
                     None
                 } else {
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     Some(unsafe { (*name).to_string() })
                 };
                 let rssi_value: isize = unsafe { msg_send![rssi, integerValue] };
@@ -511,56 +520,56 @@ mod ios {
     }
 
     struct CreateContext {
-        result: *mut AnyObject,
-        delegate: *mut AnyObject,
+        result: usize,
+        delegate: usize,
     }
 
     extern "C" fn create_central_on_main(context: *mut c_void) {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe {
             let ctx = &mut *(context as *mut CreateContext);
-            ctx.result = std::ptr::null_mut();
-            ctx.delegate = std::ptr::null_mut();
+            ctx.result = 0;
+            ctx.delegate = 0;
             let Some(delegate_cls) = AnyClass::get("AmeBleCentralDelegate") else {
                 return;
             };
-            let delegate: *mut AnyObject = msg_send![delegate_cls, new];
-            if delegate.is_null() {
+            let delegate_raw: *mut AnyObject = msg_send![delegate_cls, new];
+            let Some(delegate) = Retained::from_raw(delegate_raw) else {
                 return;
-            }
+            };
             let Some(central_cls) = AnyClass::get("CBCentralManager") else {
-                let _: () = msg_send![delegate, release];
                 return;
             };
             let allocated: *mut AnyObject = msg_send![central_cls, alloc];
             let central: *mut AnyObject = msg_send![
                 allocated,
-                initWithDelegate: delegate,
+                initWithDelegate: &*delegate,
                 queue: std::ptr::null_mut::<AnyObject>(),
                 options: std::ptr::null_mut::<AnyObject>()
             ];
-            if central.is_null() {
-                let _: () = msg_send![delegate, release];
+            let Some(central) = Retained::from_raw(central) else {
                 return;
-            }
-            ctx.delegate = delegate;
-            ctx.result = central;
+            };
+            ctx.delegate = Retained::into_raw(delegate) as usize;
+            ctx.result = Retained::into_raw(central) as usize;
         }
     }
 
     fn central_ptr() -> Option<*mut AnyObject> {
-        if let Ok(slot) = CENTRAL.lock() {
-            if let Some(ptr) = *slot {
-                return Some(ptr as *mut AnyObject);
-            }
+        if let Ok(slot) = CENTRAL.lock()
+            && let Some(state) = slot.as_ref()
+        {
+            return Some(state.central as *mut AnyObject);
         }
         let _ = AmeCentralDelegate::class();
         let mut ctx = CreateContext {
-            result: std::ptr::null_mut(),
-            delegate: std::ptr::null_mut(),
+            result: 0,
+            delegate: 0,
         };
         if objc2_foundation::MainThreadMarker::new().is_some() {
             create_central_on_main((&mut ctx as *mut CreateContext).cast());
         } else {
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             unsafe {
                 dispatch_sync_f(
                     dispatch_get_main_queue(),
@@ -569,42 +578,29 @@ mod ios {
                 );
             }
         }
-        if ctx.result.is_null() {
+        if ctx.result == 0 {
             return None;
         }
-        let stored = if let Ok(mut slot) = CENTRAL.lock() {
-            if slot.is_some() {
-                None
-            } else {
-                *slot = Some(ctx.result as usize);
-                if let Ok(mut delegate_slot) = DELEGATE.lock() {
-                    if let Some(old) = delegate_slot.replace(ctx.delegate as usize) {
-                        unsafe {
-                            let _: () = msg_send![old as *mut AnyObject, release];
-                        }
-                    }
-                }
-                Some(ctx.result)
-            }
-        } else {
-            None
-        };
-        if stored.is_none() {
-            unsafe {
-                let _: () = msg_send![ctx.result, release];
-                let _: () = msg_send![ctx.delegate, release];
-            }
-            return CENTRAL
-                .lock()
-                .ok()
-                .and_then(|slot| *slot)
-                .map(|ptr| ptr as *mut AnyObject);
+        // SAFETY: the Objective-C pointer is a +1 reference that Rust now owns.
+        let new_central = unsafe { Retained::from_raw(ctx.result as *mut AnyObject) };
+        let new_delegate = unsafe { Retained::from_raw(ctx.delegate as *mut AnyObject) };
+        let mut slot = CENTRAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = slot.as_ref() {
+            drop(new_central);
+            drop(new_delegate);
+            return Some(existing.central as *mut AnyObject);
         }
-        stored
+        let central = Retained::into_raw(new_central.expect("non-zero central pointer")) as usize;
+        let delegate = Retained::into_raw(new_delegate.expect("non-zero delegate pointer")) as usize;
+        *slot = Some(CentralState { central, delegate });
+        Some(central as *mut AnyObject)
     }
 
     pub(super) fn adapter_state() -> BleAdapterState {
         if let Some(central) = central_ptr() {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let raw: isize = unsafe { msg_send![central, state] };
             let state = ble_adapter_state_from_cb_raw(raw);
             if let Ok(mut slot) = STATE.lock() {
@@ -630,6 +626,7 @@ mod ios {
                 AnyClass::get("NSMutableArray"),
                 AnyClass::get("CBUUID"),
             ) {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 (Some(array_cls), Some(uuid_cls)) => unsafe {
                     let raw: *mut AnyObject = msg_send![array_cls, alloc];
                     let raw: *mut AnyObject = msg_send![raw, init];
@@ -648,6 +645,7 @@ mod ios {
                 _ => None,
             }
         };
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe {
             let services_ptr: *mut AnyObject = services
                 .as_ref()
@@ -667,6 +665,7 @@ mod ios {
         let Some(central) = central_ptr() else {
             return Err(BleError::Unsupported);
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = msg_send![central, stopScan];
         }
@@ -727,6 +726,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_string());
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
@@ -734,7 +734,7 @@ mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })

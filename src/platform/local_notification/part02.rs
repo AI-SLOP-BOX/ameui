@@ -1,5 +1,5 @@
 #[cfg(target_os = "ios")]
-pub(crate) mod ios {
+pub(crate) mod ios_backend {
     use super::super::{
         LocalNotification, LocalNotificationPermission, local_notification_status_from_raw,
     };
@@ -18,7 +18,7 @@ pub(crate) mod ios {
         (!center.is_null()).then_some(center)
     }
 
-    pub(super) fn permission() -> LocalNotificationPermission {
+    pub(crate) fn permission() -> LocalNotificationPermission {
         let Some(center) = center() else {
             return LocalNotificationPermission::NotDetermined;
         };
@@ -43,7 +43,7 @@ pub(crate) mod ios {
             .unwrap_or(LocalNotificationPermission::NotDetermined)
     }
 
-    pub(super) fn request_permission() -> LocalNotificationPermission {
+    pub(crate) fn request_permission() -> LocalNotificationPermission {
         let Some(center) = center() else {
             return LocalNotificationPermission::Denied;
         };
@@ -69,7 +69,7 @@ pub(crate) mod ios {
         }
     }
 
-    pub(super) fn send(notification: &LocalNotification) -> Result<(), String> {
+    pub(crate) fn send(notification: &LocalNotification) -> Result<(), String> {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
         let content_cls = AnyClass::get("UNMutableNotificationContent")
@@ -124,7 +124,7 @@ pub(crate) mod ios {
         }
     }
 
-    pub(super) fn cancel(id: &str) -> Result<(), String> {
+    pub(crate) fn cancel(id: &str) -> Result<(), String> {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
         let array_cls =

@@ -1,5 +1,5 @@
 #[cfg(target_os = "android")]
-pub(crate) mod android {
+pub(crate) mod android_backend {
     use super::super::{
         LocalNotification, LocalNotificationPermission, android_notification_channel_id,
     };
@@ -38,7 +38,7 @@ pub(crate) mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -55,10 +55,10 @@ pub(crate) mod android {
             .i()?)
     }
 
-    fn notification_manager(
-        env: &mut Env<'_>,
-        activity: &JObject,
-    ) -> Result<jni::sys::jobject, JniError> {
+    fn notification_manager<'local>(
+        env: &mut Env<'local>,
+        activity: &JObject<'_>,
+    ) -> Result<JObject<'local>, JniError> {
         let service = env.new_string("notification")?;
         let manager = env
             .call_method(
@@ -68,7 +68,7 @@ pub(crate) mod android {
                 &[JValue::Object(&service)],
             )?
             .l()?;
-        Ok(manager.as_raw())
+        Ok(manager)
     }
 
     fn has_post_notifications(env: &mut Env<'_>, activity: &JObject) -> Result<bool, JniError> {
@@ -88,7 +88,7 @@ pub(crate) mod android {
         Ok(result == 0)
     }
 
-    pub(super) fn permission() -> LocalNotificationPermission {
+    pub(crate) fn permission() -> LocalNotificationPermission {
         match attach(|env, activity| has_post_notifications(env, activity)) {
             Ok(true) => LocalNotificationPermission::Granted,
             Ok(false) => LocalNotificationPermission::Denied,
@@ -96,7 +96,7 @@ pub(crate) mod android {
         }
     }
 
-    pub(super) fn request_permission() -> LocalNotificationPermission {
+    pub(crate) fn request_permission() -> LocalNotificationPermission {
         let result = attach(|env, activity| {
             if has_post_notifications(env, activity)? {
                 return Ok(LocalNotificationPermission::Granted);
@@ -118,15 +118,14 @@ pub(crate) mod android {
         }
     }
 
-    pub(super) fn send(notification: &LocalNotification) -> Result<(), String> {
+    pub(crate) fn send(notification: &LocalNotification) -> Result<(), String> {
         let channel_id =
             android_notification_channel_id(notification.channel.as_deref()).to_string();
         attach(|env, activity| {
-            let manager_raw = notification_manager(env, activity)?;
-            if manager_raw.is_null() {
+            let manager = notification_manager(env, activity)?;
+            if manager.is_null() {
                 return Err(JniError("NotificationManager is unavailable".to_string()));
             }
-            let manager = ManuallyDrop::new(unsafe { JObject::from_raw(env, manager_raw) });
             let sdk = sdk_int(env)?;
             let channel = env.new_string(&channel_id)?;
             if sdk >= 26 {
@@ -150,7 +149,7 @@ pub(crate) mod android {
                     ],
                 )?;
                 env.call_method(
-                    &*manager,
+                    &manager,
                     jni_str!("createNotificationChannel"),
                     jni_sig!("(Landroid/app/NotificationChannel;)V"),
                     &[JValue::Object(&native_channel)],
@@ -228,7 +227,7 @@ pub(crate) mod android {
                 .l()?;
             let tag = env.new_string(&notification.id)?;
             env.call_method(
-                &*manager,
+                &manager,
                 jni_str!("notify"),
                 jni_sig!("(Ljava/lang/String;ILandroid/app/Notification;)V"),
                 &[JValue::Object(&tag), JValue::Int(0), JValue::Object(&built)],
@@ -238,16 +237,15 @@ pub(crate) mod android {
         .map_err(|error| error)
     }
 
-    pub(super) fn cancel(id: &str) -> Result<(), String> {
+    pub(crate) fn cancel(id: &str) -> Result<(), String> {
         attach(|env, activity| {
-            let manager_raw = notification_manager(env, activity)?;
-            if manager_raw.is_null() {
+            let manager = notification_manager(env, activity)?;
+            if manager.is_null() {
                 return Err(JniError("NotificationManager is unavailable".to_string()));
             }
-            let manager = ManuallyDrop::new(unsafe { JObject::from_raw(env, manager_raw) });
             let tag = env.new_string(id)?;
             env.call_method(
-                &*manager,
+                &manager,
                 jni_str!("cancel"),
                 jni_sig!("(Ljava/lang/String;I)V"),
                 &[JValue::Object(&tag), JValue::Int(0)],

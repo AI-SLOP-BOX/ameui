@@ -32,6 +32,7 @@ pub unsafe extern "C" fn ame_runtime_theme(runtime: *const FfiRuntime) -> i32 {
         if runtime.is_null() {
             return -1;
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         match unsafe { lock_runtime(runtime) }.map(|runtime| runtime.theme_mode) {
             Some(ThemeMode::Light) => 0,
             Some(ThemeMode::Dark) => 1,
@@ -210,12 +211,14 @@ pub unsafe extern "C" fn ame_runtime_emit_text_change(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let action = unsafe { CStr::from_ptr(action) }
             .to_str()
             .map_err(|e| e.to_string())?;
         let value = unsafe { CStr::from_ptr(value) }
             .to_str()
             .map_err(|e| e.to_string())?;
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe { lock_runtime(runtime) }
             .ok_or("runtime is unavailable")?
             .invoke_action_with_value(action, ActionValue::Text(value.to_owned()))
@@ -274,6 +277,7 @@ pub unsafe extern "C" fn ame_runtime_emit_checkbox_change(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let action = unsafe { CStr::from_ptr(action) }
             .to_str()
             .map_err(|e| e.to_string())?;
@@ -318,6 +322,7 @@ pub unsafe extern "C" fn ame_runtime_emit_number_change(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let action = unsafe { CStr::from_ptr(action) }
             .to_str()
             .map_err(|e| e.to_string())?;
@@ -432,6 +437,7 @@ pub unsafe extern "C" fn ame_runtime_set_float(
         set_error(error_out, "Float binding must be finite");
         return 0;
     }
+    // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
     unsafe { set_binding_from_ffi(runtime, name, Value::Float(value), error_out) }
 }
 

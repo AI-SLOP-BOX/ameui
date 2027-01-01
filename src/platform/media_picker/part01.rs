@@ -1,5 +1,5 @@
 #[cfg(target_os = "android")]
-pub(crate) mod android {
+pub(crate) mod android_backend {
     use super::super::{
         MAX_ANDROID_PICKER_TRANSFER_BYTES, MediaPickerRequest, android_picker_action,
         android_picker_chunk_len, android_picker_selection_limit,
@@ -83,7 +83,7 @@ pub(crate) mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -249,7 +249,10 @@ pub(crate) mod android {
                     &[],
                 )?
                 .l()?;
-            let java_string = unsafe { jni::objects::JString::from_raw(env, path.as_raw()) };
+            if path.is_null() {
+                return Err(JniError("cache directory path is unavailable".to_string()));
+            }
+            let java_string = jni::objects::JString::cast_local(env, path)?;
             let text = java_string
                 .try_to_string(env)
                 .map_err(|error| JniError(error.to_string()))?;
@@ -260,6 +263,7 @@ pub(crate) mod android {
 
     fn resolve_result_uris(request_code: i32, uris: &[String]) -> PickResult {
         let mut out = Vec::new();
+        let mut temp_paths: Vec<String> = Vec::new();
         let cache = cache_dir();
         for (idx, uri) in uris.iter().enumerate() {
             if !uri.starts_with("content://") {
@@ -269,7 +273,7 @@ pub(crate) mod android {
             }
             let destination =
                 std::path::Path::new(&cache).join(format!("ameui_picker_{request_code}_{idx}.bin"));
-            let resolved = attach(|env, activity| {
+            let resolved = match attach(|env, activity| {
                 let resolver = env
                     .call_method(
                         activity,
@@ -303,6 +307,7 @@ pub(crate) mod android {
                     let mut file = std::fs::File::create(&destination)
                         .map_err(|error| JniError(error.to_string()))?;
                     let buffer = env.new_byte_array(PICKER_COPY_BUFFER_BYTES)?;
+                    let mut chunk = vec![0i8; PICKER_COPY_BUFFER_BYTES];
                     let mut written = 0usize;
                     loop {
                         let read = env
@@ -327,34 +332,48 @@ pub(crate) mod android {
                                 "media picker file exceeds maximum size".to_string(),
                             ));
                         }
-                        let bytes = env.convert_byte_array(&buffer)?;
+                        buffer.get_region(env, 0, &mut chunk[..read])?;
+                        // SAFETY: `chunk` contains `read` initialized bytes and
+                        // the signed/unsigned reborrow has the same layout.
+                        let bytes = unsafe {
+                            std::slice::from_raw_parts(chunk.as_ptr().cast::<u8>(), read)
+                        };
                         use std::io::Write;
-                        file.write_all(&bytes[..read])
+                        file.write_all(bytes)
                             .map_err(|error| JniError(error.to_string()))?;
                         written += read;
                     }
                     Ok(())
                 })();
                 if outcome.is_err() {
-                    env.exception_clear();
+                    let _ = crate::platform::clear_and_describe_exception(env);
                 }
                 let closed = env.call_method(&stream, jni_str!("close"), jni_sig!("()V"), &[]);
                 if outcome.is_err() || closed.is_err() {
                     if closed.is_err() {
-                        env.exception_clear();
+                        let _ = crate::platform::clear_and_describe_exception(env);
                     }
                     let _ = std::fs::remove_file(&destination);
                 }
                 outcome?;
                 closed.map_err(|error| JniError(error.to_string()))?;
                 Ok(destination.to_string_lossy().into_owned())
-            })?;
+            }) {
+                Ok(resolved) => resolved,
+                Err(error) => {
+                    for temp in &temp_paths {
+                        let _ = std::fs::remove_file(temp);
+                    }
+                    return Err(error);
+                }
+            };
+            temp_paths.push(resolved.clone());
             out.push(resolved);
         }
         Ok(out)
     }
 
-    pub(super) fn pick(request: &MediaPickerRequest) -> Result<Vec<String>, String> {
+    pub(crate) fn pick(request: &MediaPickerRequest) -> Result<Vec<String>, String> {
         let request_code = next_request_code();
         let slot: WaitSlot = Arc::new((Mutex::new(None), Condvar::new()));
         if let Ok(mut map) = pending().lock() {

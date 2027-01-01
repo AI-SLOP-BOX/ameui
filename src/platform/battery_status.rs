@@ -215,7 +215,7 @@ fn android_battery_status() -> Option<BatteryStatus> {
                 ))
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         },

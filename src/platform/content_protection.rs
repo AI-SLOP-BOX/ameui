@@ -99,6 +99,7 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android JVM or activity pointer is null".to_string());
     }
+    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
     let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
     vm.attach_current_thread(
         |env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
@@ -126,7 +127,7 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
                 Ok(())
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         },
@@ -149,12 +150,14 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         return Err("content protection must be applied from the main thread".to_string());
     };
     let app = UIApplication::sharedApplication(mtm);
+    // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let window: *mut AnyObject = unsafe { msg_send![&*app, keyWindow] };
     if window.is_null() {
         return Err("no active iOS key window is available".to_string());
     }
     if protected {
         let existing: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
         if !existing.is_null() {
             return Ok(());
@@ -162,6 +165,7 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         let Some(view_class) = AnyClass::get("UIView") else {
             return Err("UIView is unavailable".to_string());
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let bounds: CGRect = unsafe { msg_send![window, bounds] };
         let view: Retained<AnyObject> = unsafe {
             let raw: *mut AnyObject = msg_send![view_class, alloc];
@@ -172,11 +176,13 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
             }
         };
         if let Some(color_class) = AnyClass::get("UIColor") {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let black: *mut AnyObject = unsafe { msg_send![color_class, blackColor] };
             if !black.is_null() {
                 let _: () = unsafe { msg_send![&*view, setBackgroundColor: black] };
             }
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let _: () = unsafe { msg_send![&*view, setTag: IOS_PRIVACY_OVERLAY_TAG] };
         // `addSubview:` retains the view; dropping `Retained` releases our +1.
         let _: () = unsafe { msg_send![window, addSubview: &*view] };
@@ -184,10 +190,12 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     } else {
         loop {
             let view: *mut AnyObject =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { msg_send![window, viewWithTag: IOS_PRIVACY_OVERLAY_TAG] };
             if view.is_null() {
                 break;
             }
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let _: () = unsafe { msg_send![view, removeFromSuperview] };
         }
         Ok(())

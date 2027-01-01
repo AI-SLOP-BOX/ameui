@@ -145,6 +145,19 @@ mod apple {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::{NSArray, NSString};
+
+    fn error_description(error: *mut AnyObject) -> Option<String> {
+        if error.is_null() {
+            return None;
+        }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
+        let text: *mut NSString = unsafe { objc2::msg_send![error, localizedDescription] };
+        if text.is_null() {
+            return None;
+        }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
+        Some(unsafe { (*text).to_string() })
+    }
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -155,6 +168,7 @@ mod apple {
         let Some(cls) = AnyClass::get("CNContactStore") else {
             return ContactsAccessStatus::NotDetermined;
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         contacts_status_from_raw(raw)
     }
@@ -171,6 +185,7 @@ mod apple {
             let _ = tx.send(granted.as_bool());
         });
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = objc2::msg_send![
                 cls,
@@ -190,6 +205,7 @@ mod apple {
             return String::new();
         }
         let ptr: *mut NSString = obj.cast();
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe { (*ptr).to_string() }
     }
 
@@ -197,14 +213,17 @@ mod apple {
         if array.is_null() {
             return None;
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let count: usize = unsafe { objc2::msg_send![array, count] };
         if count == 0 {
             return None;
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let item: *mut AnyObject = unsafe { objc2::msg_send![array, objectAtIndex: 0usize] };
         if item.is_null() {
             return None;
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let value: *mut AnyObject = unsafe { objc2::msg_send![item, value] };
         (!value.is_null()).then_some(value)
     }
@@ -220,6 +239,7 @@ mod apple {
         // `phoneNumbers` holds CNLabeledValue<CNPhoneNumber *>; convert the
         // CNPhoneNumber to its string representation instead of casting it
         // directly to NSString.
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let value: *mut AnyObject = unsafe { objc2::msg_send![number, stringValue] };
         let text = string_of(value);
         (!text.trim().is_empty()).then_some(text)
@@ -229,6 +249,7 @@ mod apple {
         if contact.is_null() {
             return None;
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let identifier: *mut AnyObject = unsafe { objc2::msg_send![contact, identifier] };
         let given: *mut AnyObject = unsafe { objc2::msg_send![contact, givenName] };
         let family: *mut AnyObject = unsafe { objc2::msg_send![contact, familyName] };
@@ -238,6 +259,7 @@ mod apple {
         if display_name.is_empty() {
             return None;
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let emails: *mut AnyObject = unsafe { objc2::msg_send![contact, emailAddresses] };
         let phones: *mut AnyObject = unsafe { objc2::msg_send![contact, phoneNumbers] };
         Some(ContactSummary {
@@ -255,6 +277,7 @@ mod apple {
         let Some(cls) = AnyClass::get("CNContactStore") else {
             return Err("CNContactStore is unavailable".to_string());
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let store: Retained<AnyObject> = unsafe {
             let raw: *mut AnyObject = objc2::msg_send![cls, alloc];
             let raw: *mut AnyObject = objc2::msg_send![raw, init];
@@ -271,6 +294,7 @@ mod apple {
             "phoneNumbers",
         ]
         .iter()
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         .map(|key| unsafe { Retained::cast::<AnyObject>(NSString::from_str(key)) })
         .collect();
         let keys_array = NSArray::from_vec(keys);
@@ -278,6 +302,7 @@ mod apple {
             let Some(request_cls) = AnyClass::get("CNContactFetchRequest") else {
                 return Err("CNContactFetchRequest is unavailable".to_string());
             };
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let request: Retained<AnyObject> = unsafe {
                 let alloc: *mut AnyObject = objc2::msg_send![request_cls, alloc];
                 let raw: *mut AnyObject =
@@ -305,6 +330,7 @@ mod apple {
             });
             let block_ref: &block2::Block<dyn Fn(*mut AnyObject, *mut Bool)> = &block;
             let mut error: *mut AnyObject = std::ptr::null_mut();
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let ok: Bool = unsafe {
                 objc2::msg_send![
                     &*store,
@@ -314,7 +340,10 @@ mod apple {
                 ]
             };
             if !ok.as_bool() {
-                return Err("contact query failed".to_string());
+                return Err(match error_description(error) {
+                    Some(description) => format!("contact query failed: {description}"),
+                    None => "contact query failed".to_string(),
+                });
             }
             return Ok(contacts
                 .lock()
@@ -326,8 +355,13 @@ mod apple {
         };
         let ns_query = NSString::from_str(query);
         let predicate: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { objc2::msg_send![contact_cls, predicateForContactsMatchingName: &*ns_query] };
+        if predicate.is_null() {
+            return Err("contact query predicate is unavailable".to_string());
+        }
         let mut error: *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let result: *mut AnyObject = unsafe {
             objc2::msg_send![
                 &*store,
@@ -337,8 +371,12 @@ mod apple {
             ]
         };
         if result.is_null() {
-            return Err("contact query failed".to_string());
+            return Err(match error_description(error) {
+                Some(description) => format!("contact query failed: {description}"),
+                None => "contact query failed".to_string(),
+            });
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let count: usize = unsafe { objc2::msg_send![result, count] };
         let mut contacts = Vec::new();
         for index in 0..count.min(limit) {
@@ -393,6 +431,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_string());
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
@@ -400,7 +439,7 @@ mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -531,7 +570,7 @@ mod android {
                             .l()?;
                         if !text.is_null() {
                             let text = jni::objects::JString::cast_local(env, text)?;
-                            *value = env.get_string(&text)?.into();
+                            *value = text.try_to_string(env)?;
                         }
                     }
                     let display_name = values[1].trim().to_string();

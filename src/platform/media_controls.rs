@@ -461,19 +461,27 @@ fn android_media_session(
     if session.is_null() {
         return None;
     }
-    let _ = env.call_method(
+    let activated = env.call_method(
         &session,
         jni_str!("setActive"),
         jni_sig!("(Z)V"),
         &[JValue::Bool(true)],
     );
-    let global = env.new_global_ref(&session).ok()?;
-    if let Ok(mut guard) = slot.lock()
-        && let Ok(cached) = env.new_global_ref(&session)
-    {
-        *guard = Some(cached);
+    if activated.is_err() || env.exception_check() {
+        let _ = crate::platform::clear_and_describe_exception(env);
+        let _ = env.call_method(&session, jni_str!("release"), jni_sig!("()V"), &[]);
+        return None;
     }
-    Some(global)
+    let mut guard = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(existing) = guard.as_ref() {
+        let _ = env.call_method(&session, jni_str!("release"), jni_sig!("()V"), &[]);
+        return env.new_global_ref(existing.as_obj()).ok();
+    }
+    let cached = env.new_global_ref(&session).ok()?;
+    *guard = Some(cached);
+    env.new_global_ref(&session).ok()
 }
 
 #[cfg(target_os = "android")]
@@ -570,7 +578,7 @@ fn android_publish_metadata(metadata: &MediaMetadata) {
             )?;
             Ok(())
         })();
-        let _ = env.exception_clear();
+        let _ = crate::platform::clear_and_describe_exception(env);
         result
     });
 }
@@ -638,7 +646,7 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
             )?;
             Ok(())
         })();
-        let _ = env.exception_clear();
+        let _ = crate::platform::clear_and_describe_exception(env);
         result
     });
 }

@@ -5,11 +5,11 @@ use super::*;
 pub(crate) fn native_permission() -> LocalNotificationPermission {
     #[cfg(target_os = "ios")]
     {
-        return ios::permission();
+        return ios_backend::permission();
     }
     #[cfg(target_os = "android")]
     {
-        return android::permission();
+        return android_backend::permission();
     }
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
@@ -31,11 +31,11 @@ pub(crate) fn native_permission() -> LocalNotificationPermission {
 pub(crate) fn native_request_permission() -> LocalNotificationPermission {
     #[cfg(target_os = "ios")]
     {
-        return ios::request_permission();
+        return ios_backend::request_permission();
     }
     #[cfg(target_os = "android")]
     {
-        return android::request_permission();
+        return android_backend::request_permission();
     }
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
@@ -169,11 +169,11 @@ pub(crate) fn send_native(notification: &LocalNotification) -> Result<(), String
     }
     #[cfg(target_os = "ios")]
     {
-        return ios::send(notification);
+        return ios_backend::send(notification);
     }
     #[cfg(target_os = "android")]
     {
-        return android::send(notification);
+        return android_backend::send(notification);
     }
     #[cfg(not(any(
         target_os = "ios",
@@ -227,11 +227,11 @@ pub(crate) fn cancel_native(id: &str) -> Result<(), String> {
     }
     #[cfg(target_os = "ios")]
     {
-        return ios::cancel(id);
+        return ios_backend::cancel(id);
     }
     #[cfg(target_os = "android")]
     {
-        return android::cancel(id);
+        return android_backend::cancel(id);
     }
     #[cfg(not(any(
         target_os = "ios",

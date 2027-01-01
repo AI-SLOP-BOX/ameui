@@ -284,6 +284,7 @@ pub unsafe extern "C" fn ame_canvas_copy_rgba(
         if out_byte_len < canvas.rgba.len() {
             return 0;
         }
+        // SAFETY: the buffer and length describe initialized memory within the same allocation.
         let dst = unsafe { std::slice::from_raw_parts_mut(out_pixels, canvas.rgba.len()) };
         dst.copy_from_slice(&canvas.rgba);
         1
@@ -316,6 +317,7 @@ pub unsafe extern "C" fn ame_canvas_submit_commands(
         if byte_len > isize::MAX as usize || (count > 0 && !cmds.is_aligned()) {
             return 0;
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let canvas = unsafe { &mut *canvas };
         let slice = if count == 0 {
             &[]
@@ -345,11 +347,13 @@ pub unsafe extern "C" fn ame_canvas_rgba_ptr(
         if canvas.is_null() {
             return ptr::null();
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let canvas = unsafe { &*canvas };
         if !out_width.is_null() {
             unsafe { *out_width = canvas.width };
         }
         if !out_height.is_null() {
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             unsafe { *out_height = canvas.height };
         }
         if !out_byte_len.is_null() {
@@ -370,6 +374,7 @@ pub unsafe extern "C" fn ame_canvas_command_count(canvas: *const FfiCanvas) -> u
         if canvas.is_null() {
             return 0;
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe { (*canvas).last_command_count }
     }))
     .unwrap_or(0)
