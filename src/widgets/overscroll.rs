@@ -21,10 +21,10 @@
 //!
 //! The renderer's scroll physics consults these helpers directly: touch drags
 //! call [`rubber_band_offset`] at the edge, release captures the displacement
-//! for [`restore_offset`], and a configured snap point is chosen with
+//! for [`restore_offset`], and a snap point is chosen with
 //! [`nearest_snap_point`] before the scroll settles. The `.ame`
-//! `snap_to_children` modifier is still pending; snapping is currently
-//! configured through the renderer's headless/tooling entry point.
+//! `snap_to_children(threshold, alignment)` modifier derives child-boundary
+//! snap points during paint and feeds them into the same settle path.
 
 /// Diminishing-resistance constant used by live scroll edge handling.
 pub(crate) const RUBBER_BAND_RESISTANCE: f32 = 0.55;

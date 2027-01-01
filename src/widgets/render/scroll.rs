@@ -74,6 +74,28 @@ impl WidgetRenderer {
             height,
             paint_transform: self.paint_transform,
         };
+        if let Some((threshold, alignment)) = self.pending_scroll_snap.pop()
+            && !self.preserve_interaction_metadata
+        {
+            let mut extents = Vec::new();
+            for child in children {
+                if let Some(layout_node) = self.layout_nodes.get(&child.id)
+                    && let Ok(boxes) = layout.layout(*layout_node)
+                {
+                    extents.push(if horizontal {
+                        (boxes.location.x, boxes.size.width)
+                    } else {
+                        (boxes.location.y, boxes.size.height)
+                    });
+                }
+            }
+            let spec = super::feel::ScrollSnapSpec {
+                threshold,
+                points: super::feel::child_snap_points(&extents, alignment),
+                horizontal,
+            };
+            self.scroll_snap_specs.insert(node.identity.clone(), spec);
+        }
         if !self.preserve_interaction_metadata {
             self.scroll_bounds.push(ScrollBounds {
                 identity: node.identity.clone(),

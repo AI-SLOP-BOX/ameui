@@ -267,6 +267,12 @@ pub(super) const MODIFIERS: &[&str] = &[
     "preserve_aspect",
     "letter_spacing",
     "line_height",
+    "snap_to_children",
+    "snap_to_others",
+    "marquee",
+    "nudge",
+    "scroll_driven",
+    "caret_motion_duration",
 ];
 
 /// Keys accepted inside a `theme { ... }` declaration.
@@ -363,6 +369,23 @@ mod tests {
             for arg in *args {
                 assert!(!arg.is_empty(), "empty arg name in signature for `{name}`");
             }
+        }
+    }
+
+    #[test]
+    fn catalog_publishes_feel_modifiers() {
+        for modifier in [
+            "snap_to_children",
+            "snap_to_others",
+            "marquee",
+            "nudge",
+            "scroll_driven",
+            "caret_motion_duration",
+        ] {
+            assert!(
+                MODIFIERS.contains(&modifier),
+                "missing feel modifier `{modifier}`"
+            );
         }
     }
 

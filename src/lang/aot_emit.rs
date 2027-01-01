@@ -354,6 +354,7 @@ impl StaticViewEmitter {
             | crate::view::ViewKind::ZoomLod { .. }
             | crate::view::ViewKind::Pendulum { .. }
             | crate::view::ViewKind::PressScale { .. }
+            | crate::view::ViewKind::Feel { .. }
             | crate::view::ViewKind::Ripple { .. }
             | crate::view::ViewKind::DragInertia { .. }
             | crate::view::ViewKind::MotionBlur { .. }

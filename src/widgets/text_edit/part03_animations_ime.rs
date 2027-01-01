@@ -93,15 +93,17 @@ impl WidgetRenderer {
                 }
                 motion_changed = true;
             }
-            if !motion.overscroll_held
-                && motion.overscroll == 0.0
-                && motion.velocity == 0.0
-                && let Some(target) = motion.snap_target.take()
-            {
-                let snapped = finite_scroll_offset(target, bounds.max_offset);
-                if snapped != motion.offset {
-                    motion.offset = snapped;
-                    motion_changed = true;
+            if !motion.overscroll_held && motion.overscroll == 0.0 && motion.velocity == 0.0 {
+                let configured = self
+                    .scroll_snap_specs
+                    .get(&bounds.identity)
+                    .and_then(|spec| spec.nearest(motion.offset));
+                if let Some(target) = motion.snap_target.take().or(configured) {
+                    let snapped = finite_scroll_offset(target, bounds.max_offset);
+                    if snapped != motion.offset {
+                        motion.offset = snapped;
+                        motion_changed = true;
+                    }
                 }
             }
             if motion_changed {

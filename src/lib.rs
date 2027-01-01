@@ -30,8 +30,8 @@ pub mod animated_text;
 pub mod app;
 pub mod asset;
 pub(crate) use infra::async_guard;
-pub use window::auto_hide;
 pub use infra::backup;
+pub use window::auto_hide;
 // REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
@@ -170,6 +170,7 @@ pub mod fluid_reflow;
 // REQ-561 pure frame-sampling bridge: a caller-supplied millisecond clock turns
 // NumberRoll / PressScale / ScrollProgress specs into concrete painted values.
 // Renderer/Vello paint wiring is pending; the measurement pin consumes it today.
+pub mod feel_modifiers;
 pub mod font;
 pub mod form;
 pub mod form_validation;
@@ -230,10 +231,10 @@ pub mod inspect_hud;
 // the method are pinned here; no host file-watch path calls the method yet.
 pub mod devtools_protocol;
 pub mod hot_reload;
-pub mod web_host_bridge;
 pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;
+pub mod web_host_bridge;
 // REQ-511 pure Web-wasm32 × desktop IME bridge: compositionstart/update/end ->
 // committed text + caret, finite-safe candidate rect from caret geometry.
 // DOM/JS and desktop host wiring is still pending; the pure core + its pins
@@ -344,15 +345,15 @@ pub use render::offscreen_cache;
 // REQ-556 pure OS feature-support matrix: per-OS capability table (Linux menu
 // gap, dynamic tray, deep links), named gap diagnostics and state-preserving
 // fallbacks. No real menu/tray/URL-scheme OS wiring here.
-pub use infra::os_feature_matrix;
-pub use window::outbound_drag;
-pub use window::overlay_passthrough;
-pub use window::overlay_transition;
 pub use ameui_color::{color_quantize, color_wheel, hdr, oklch};
 pub use ameui_motion::{
     easing_curves, motion, physics_2d, spring_retarget, spring_solver, tactile,
 };
 pub use ameui_resident as resident_bridge;
+pub use infra::os_feature_matrix;
+pub use window::outbound_drag;
+pub use window::overlay_passthrough;
+pub use window::overlay_transition;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
 // widget/DSL and event wiring are pending. Registered here so only lib.rs needs
@@ -533,9 +534,9 @@ pub use window::workspace;
 // parent/child reparenting + focus/close cleanup, notification-action -> typed
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
-pub use render::atlas_packer;
 pub use audio::audio_dsp;
 pub use audio::audio_viz;
+pub use render::atlas_packer;
 pub use render::bezier_path;
 pub use render::camera_2d;
 pub use render::compute_fx;
@@ -566,9 +567,9 @@ pub mod state_snapshot;
 pub mod styled_text;
 #[doc(hidden)]
 pub mod syntax_highlight;
-pub use window::tear_off;
 pub use infra::telemetry;
 pub use render::tile_cache;
+pub use window::tear_off;
 #[doc(hidden)]
 pub mod timeline_tracks;
 #[doc(hidden)]

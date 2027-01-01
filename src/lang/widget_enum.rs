@@ -66,6 +66,12 @@ pub(crate) enum Widget {
         min_scale: f64,
         child: Box<Widget>,
     },
+    /// Transparent wrapper carrying one declarative feel modifier (#3172,
+    /// #3179, #3180, #3177, #3184, #3182).
+    Feel {
+        spec: crate::feel_modifiers::FeelModifier,
+        child: Box<Widget>,
+    },
     Ripple {
         duration_ms: u32,
         child: Box<Widget>,

@@ -141,6 +141,8 @@ pub(crate) mod baseline;
 pub(crate) mod caret_motion;
 #[path = "widgets/eyedropper.rs"]
 pub(crate) mod eyedropper;
+#[path = "widgets/feel.rs"]
+pub(crate) mod feel;
 #[path = "widgets/hero_driver.rs"]
 pub(crate) mod hero_driver;
 #[path = "widgets/inspector_helpers.rs"]
@@ -363,7 +365,10 @@ pub struct WidgetRenderer {
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
     knob_specs: HashMap<crate::view::NodePath, crate::widgets::knob_interaction::KnobSpec>,
-    active_knob: Option<(crate::view::NodePath, crate::widgets::knob_interaction::KnobInteraction)>,
+    active_knob: Option<(
+        crate::view::NodePath,
+        crate::widgets::knob_interaction::KnobInteraction,
+    )>,
     /// Persistent `.transformable(...)` state, keyed by marker identity.
     transform_markers: HashMap<crate::view::NodePath, transform_drag::TransformMarkerState>,
     /// Pointer gesture currently captured by a transform handle (if any).
@@ -518,6 +523,24 @@ pub struct WidgetRenderer {
     autofocused_fields: HashSet<crate::view::NodePath>,
     autofocused_palettes: HashSet<crate::view::NodePath>,
     focus_order: Vec<FocusTarget>,
+    /// Pending `.snap_to_children` spec while painting the wrapped scroll view (#3172).
+    pending_scroll_snap: Vec<(f32, crate::feel_modifiers::SnapAlignment)>,
+    /// Resolved scroll-snap point sets keyed by scroll node identity (#3172).
+    scroll_snap_specs: HashMap<crate::view::NodePath, feel::ScrollSnapSpec>,
+    /// Threshold configured by `.snap_to_others` (#3179).
+    magnetic_snap_threshold: Option<f32>,
+    /// Whether a `.marquee` surface has been painted (#3180).
+    marquee_enabled: bool,
+    /// Nudge specs keyed by wrapper identity (#3177).
+    nudge_specs: HashMap<crate::view::NodePath, crate::nudge::NudgeSpec>,
+    /// `.caret_motion_duration` stack while painting (#3182).
+    caret_motion_duration_stack: Vec<u64>,
+    /// Last evaluated `.scroll_driven` value per wrapper identity (#3184).
+    driven_scroll_values: HashMap<crate::view::NodePath, f32>,
+    /// Alignment guides from the last magnetic snap (#3179).
+    active_snap_guides: Vec<(f32, f32, f32, f32)>,
+    /// Active marquee drag rectangle in window coordinates (#3180).
+    marquee_drag: Option<((f64, f64), (f64, f64))>,
     scroll_bounds: Vec<ScrollBounds>,
     /// Captured inner-to-outer scroll identities for the active touch drag.
     active_touch_scroll_text_area: Option<crate::view::NodePath>,

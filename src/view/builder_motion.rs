@@ -303,6 +303,15 @@ pub(crate) fn build_motion_node(
                 )?],
             )
         }
+        View::Feel { spec, child } => (
+            ViewKind::Feel { spec: spec.clone() },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::PressScale { min_scale, child } => {
             if !min_scale.is_finite() || !(0.1..=2.0).contains(&min_scale) {
                 return Err(ViewBuildError::InvalidTree(

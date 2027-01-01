@@ -12,11 +12,11 @@
 //! Rectangles use the crate-wide `[x, y, width, height]` convention. Guide
 //! segments are `[x1, y1, x2, y2]` in the same coordinate space.
 //!
-//! This is the geometry-only slice: the drag-time coordinate override, the
-//! snap-target collection pass, and the paint path that draws the guides are
-//! all pending. Nothing in the renderer consults these helpers yet — only the
-//! unit tests below do.
-#![allow(dead_code)] // drag/paint/target-collection wiring pending; tests consume this today
+//! The renderer wraps these helpers in `WidgetRenderer::snap_drag_point` /
+//! `apply_magnetic_snap`: `.snap_to_others(threshold)` sets the threshold,
+//! the drag-time override snaps the point, and the returned guide segments
+//! are painted as thin alignment lines (`active_snap_guides`).
+#![allow(dead_code)] // pure helpers consumed by renderer/tests
 
 /// Snap `value` to the nearest entry of `targets` within `threshold`.
 ///

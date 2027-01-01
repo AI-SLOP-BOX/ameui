@@ -174,6 +174,12 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".ripple" ["(" ["duration_ms:" integer] ")"] // expanding tap ripple ring
                 | ".drag_inertia" ["(" ["stiffness:" number] ["," "damping:" number] ["," "max_offset:" number] ")"] // rubber-band drag + spring-back
                 | ".spring_back" ["(" ["stiffness:" number] ["," "damping:" number] ["," "max_offset:" number] ")"] // alias for .drag_inertia
+                | ".snap_to_children" ["(" ["true" | "false"] ["," "threshold:" number] ["," "alignment:" "start" | "center" | "end"] ")"] // scroll-snap to child boundaries
+                | ".snap_to_others" ["(" ["true" | "false"] ["," "threshold:" number] ")"] // magnetic snap + alignment guides
+                | ".marquee" ["(" ["true" | "false"] ")"] // rubber-band multi-select surface
+                | ".nudge" ["(" ["step:" number] ["," "fine_step:" number] ["," "shift_multiplier:" number] ")"] // arrow-key nudge
+                | ".scroll_driven" "(" "start:" number "," "end:" number "," "property:" "opacity" | "translate_x" | "translate_y" | "scale" "," "from:" number "," "to:" number ")" // scroll-linked property
+                | ".caret_motion_duration" "(" integer ")" // caret glide duration in ms
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
                 | ".reveal" ["(" ["duration_ms:" integer] ")"] // left-to-right wipe
                 | ".haze" "(" ")" // heat-haze displacement
@@ -1762,6 +1768,18 @@ ramp as the `.ame` theme block without replacing the whole palette.
   `.drag_inertia(stiffness: 180, damping: 14, max_offset: 96)`;
   `.spring_back()` is an alias. See
   [`examples/tactile_motion.ame`](../examples/tactile_motion.ame).
+- `.snap_to_children(threshold: 20, alignment: "start")` snaps a wrapped
+  `ScrollView` to its child boundaries after release.
+- `.snap_to_others(threshold: 8)` enables design-tool magnetic snapping and
+  paints alignment guides for the wrapped surface.
+- `.marquee()` turns a selectable surface into a rubber-band multi-select area;
+  Shift adds, Escape cancels.
+- `.nudge(step: 1, fine_step: 0.1, shift_multiplier: 10)` moves the focused item
+  on arrow keys (Shift multiplies, Alt/Option uses the fine step).
+- `.scroll_driven(start: 0, end: 120, property: opacity, from: 1, to: 0)` maps
+  the enclosing `ScrollView` offset to opacity, translation, or scale.
+- `.caret_motion_duration(120)` overrides the caret glide duration for text
+  fields inside the subtree (0 jumps immediately).
 - `.pendulum()` swings the subtree around its top edge like a hanging
   ornament: damped sinusoidal rotation that settles at rest. Defaults
   (1.1 Hz, 0.28 rad, 2.4 s damping). Tune with

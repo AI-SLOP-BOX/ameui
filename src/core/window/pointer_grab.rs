@@ -266,6 +266,8 @@ impl<A: App> AmeApplication<A> {
         self.release_pointer_after_drag();
         self.cancel_outbound_capture_on_focus_loss();
         self.cancel_canvas_pointer_capture();
+        self.key_sequences.reset();
+        self.shortcut_sequences.reset();
         // One call cancels the whole gesture: no stale drag origin, slider
         // click suppression or touch state survives into the next focus.
         self.text_selection.cancel();

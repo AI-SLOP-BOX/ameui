@@ -2,8 +2,9 @@
 //!
 //! A chord such as `Cmd+K` followed by `Cmd+S` is modelled as a registered
 //! pair of *strokes* plus an action. This module holds only the pure,
-//! deterministic matcher: it knows nothing about key events, focus scope, or
-//! timers, so it is fully headless-testable.
+//! deterministic matcher: it knows nothing about key events or focus scope,
+//! and its half-entered timeout is measured against caller-supplied instants,
+//! so it is fully headless-testable.
 //!
 //! Behaviour of [`SequenceMatcher::feed`]:
 //! - While idle, a stroke that is the `first` of some registered sequence
@@ -27,11 +28,15 @@
 //! by [`SHORTCUT_SEQUENCE_TARGET`]. Bindings are installed with
 //! `AmeApplication::register_shortcut_sequence`.
 #![allow(dead_code)] // some introspection helpers are host-facing API only
+//! The pending first stroke expires after [`DEFAULT_SEQUENCE_TIMEOUT`] (or the
+//! host-configured timeout via `AmeApplication::set_shortcut_sequence_timeout`)
+//! measured against caller-supplied instants; focus loss calls `reset()`.
 
 use crate::wasm_time::Instant;
 use std::time::Duration;
 
-const DEFAULT_SEQUENCE_TIMEOUT: Duration = Duration::from_millis(800);
+/// Default window in which the second stroke must arrive (#3185).
+pub(crate) const DEFAULT_SEQUENCE_TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// Reserved `ActionInvoked` target for two-stroke shortcut-sequence actions.
 ///
@@ -76,6 +81,13 @@ impl<S, A> SequenceMatcher<S, A> {
         Self::default()
     }
 
+    /// Creates an empty matcher with a custom half-entered timeout.
+    pub(crate) fn with_timeout(timeout: Duration) -> Self {
+        let mut matcher = Self::default();
+        matcher.set_timeout(timeout);
+        matcher
+    }
+
     /// The stroke currently awaiting its second half, if any.
     pub(crate) fn pending(&self) -> Option<&S> {
         self.pending.as_ref().map(|(stroke, _)| stroke)
@@ -86,10 +98,35 @@ impl<S, A> SequenceMatcher<S, A> {
         self.rules.len()
     }
 
-    /// Drops the pending stroke without firing anything. Callers use this when
-    /// a sequence times out or focus is lost; the matcher itself owns no timer.
+    /// Drops the pending stroke without firing anything (focus loss, scope
+    /// change, or an explicit timeout sweep).
     pub(crate) fn reset(&mut self) {
         self.pending = None;
+    }
+
+    /// The half-entered window a pending first stroke may wait before it is
+    /// discarded. Defaults to [`DEFAULT_SEQUENCE_TIMEOUT`].
+    pub(crate) fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    /// Sets the half-entered timeout (#3185). Non-zero values are clamped to
+    /// at least 1ms so a misconfigured host cannot make sequences impossible.
+    pub(crate) fn set_timeout(&mut self, timeout: Duration) {
+        self.timeout = timeout.max(Duration::from_millis(1));
+    }
+
+    /// Drops a pending stroke that has exceeded `timeout` by `now`.
+    pub(crate) fn expire_at(&mut self, now: Instant) -> bool {
+        if self.pending.as_ref().is_some_and(|(_, started)| {
+            now.checked_duration_since(*started)
+                .is_some_and(|elapsed| elapsed > self.timeout)
+        }) {
+            self.pending = None;
+            true
+        } else {
+            false
+        }
     }
 
     /// True when `stroke` is the first half of at least one registered
@@ -135,12 +172,7 @@ impl<S: PartialEq, A: Clone> SequenceMatcher<S, A> {
     }
 
     pub(crate) fn feed_at(&mut self, stroke: S, now: Instant) -> Option<A> {
-        if self.pending.as_ref().is_some_and(|(_, started)| {
-            now.checked_duration_since(*started)
-                .is_some_and(|elapsed| elapsed > self.timeout)
-        }) {
-            self.pending = None;
-        }
+        self.expire_at(now);
         match self.pending.take() {
             None => {
                 if self.rules.iter().any(|r| r.first == stroke) {
@@ -215,8 +247,8 @@ mod tests {
         assert_eq!(m.feed(cmd_s()), None, "stale second no longer fires");
     }
 
-    /// PIN (REQ-461): an explicit `reset` (standing in for a timeout/focus
-    /// loss) cancels a half-entered sequence; the matcher can be reused after.
+    /// PIN (REQ-461): an explicit `reset` (focus loss/scope change) cancels a
+    /// half-entered sequence; the matcher can be reused after.
     #[test]
     fn reset_cancels_pending_then_rearms() {
         let mut m = SequenceMatcher::new();
@@ -289,6 +321,27 @@ mod tests {
         assert!(!m.begins_sequence(&sc("Cmd+Q")));
     }
     #[test]
+    fn custom_timeout_is_honoured_and_clamped() {
+        let mut m = SequenceMatcher::with_timeout(Duration::from_millis(50));
+        m.register(cmd_k(), cmd_s(), "save");
+        assert_eq!(m.timeout(), Duration::from_millis(50));
+        let start = Instant::now();
+        assert_eq!(m.feed_at(cmd_k(), start), None);
+        assert_eq!(
+            m.feed_at(cmd_s(), start + Duration::from_millis(40)),
+            Some("save")
+        );
+
+        assert_eq!(m.feed_at(cmd_k(), start), None);
+        assert_eq!(m.feed_at(cmd_s(), start + Duration::from_millis(51)), None);
+        assert_eq!(m.pending(), None);
+
+        let mut clamped = SequenceMatcher::<Shortcut, &str>::new();
+        clamped.set_timeout(Duration::ZERO);
+        assert_eq!(clamped.timeout(), Duration::from_millis(1));
+    }
+
+    #[test]
     fn expired_pending_stroke_cannot_fire_late() {
         use crate::wasm_time::Instant;
         use std::time::Duration;
@@ -296,7 +349,10 @@ mod tests {
         m.register(cmd_k(), cmd_s(), "save");
         let start = Instant::now();
         assert_eq!(m.feed_at(cmd_k(), start), None);
-        assert_eq!(m.feed_at(cmd_s(), start + Duration::from_millis(801)), None);
+        assert_eq!(
+            m.feed_at(cmd_s(), start + Duration::from_millis(1001)),
+            None
+        );
         assert_eq!(m.pending(), None);
     }
 }

@@ -36,6 +36,9 @@ pub(super) fn validate_containers_effects_tail(
         Widget::Shadow { child, .. } => {
             validate_widget(child, ctx)?;
         }
+        Widget::Feel { child, .. } => {
+            validate_widget(child, ctx)?;
+        }
         Widget::PressScale { min_scale, child } => {
             if !min_scale.is_finite() || !(0.1..=2.0).contains(min_scale) {
                 return Err("Press scale must be finite and in [0.1, 2.0]".to_owned());

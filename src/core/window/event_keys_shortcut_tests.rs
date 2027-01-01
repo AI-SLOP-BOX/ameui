@@ -254,3 +254,40 @@ fn focus_loss_cancels_the_whole_interaction_state() {
     assert!(!app.pointer_gestures.native_pointer_confined);
     assert_eq!(app.modifiers, KeyModifiers::default());
 }
+
+/// PIN (#3185): a half-entered sequence expires after the configured timeout,
+/// so a stale `Ctrl+K` never turns a later `Ctrl+C` into the chord. The live
+/// `feed_key_sequences` path is exercised through real key events.
+#[test]
+fn expired_first_stroke_does_not_complete_after_timeout() {
+    let mut app = shortcut_seq_app();
+    app.set_shortcut_sequence_timeout(std::time::Duration::from_millis(20));
+    assert_eq!(
+        app.shortcut_sequence_timeout(),
+        std::time::Duration::from_millis(20)
+    );
+
+    assert!(app.feed_key_sequences(&key_press("k", ctrl_modifiers())));
+    std::thread::sleep(std::time::Duration::from_millis(40));
+    assert!(!app.app.actions.contains(&"ame.shortcut.copy".to_owned()));
+    app.feed_key_sequences(&key_press("c", ctrl_modifiers()));
+    assert!(
+        app.app.actions.is_empty(),
+        "an expired first stroke must not combine with a late second stroke"
+    );
+
+    // Inside a fresh window the sequence still fires normally.
+    assert!(app.feed_key_sequences(&key_press("k", ctrl_modifiers())));
+    assert!(app.feed_key_sequences(&key_press("c", ctrl_modifiers())));
+    assert_eq!(app.app.actions, ["ame.shortcut.copy"]);
+}
+
+/// PIN (#3185): focus loss still cancels a pending first stroke.
+#[test]
+fn focus_loss_cancels_pending_shortcut_sequence() {
+    let mut app = shortcut_seq_app();
+    app.feed_key_sequences(&key_press("k", ctrl_modifiers()));
+    app.handle_focus_lost();
+    app.feed_key_sequences(&key_press("c", ctrl_modifiers()));
+    assert!(app.app.actions.is_empty());
+}

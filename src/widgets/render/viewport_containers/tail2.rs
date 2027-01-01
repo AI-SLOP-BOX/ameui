@@ -446,6 +446,22 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::Feel { spec } => {
+                return self.paint_feel(
+                    scene,
+                    layout,
+                    node,
+                    bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                    spec,
+                );
+            }
             ViewKind::PressScale { min_scale } => {
                 let pressed = self.tactile_pointer_down
                     && self.pointer_position.is_some_and(|(px, py)| {

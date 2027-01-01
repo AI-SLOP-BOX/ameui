@@ -38,6 +38,19 @@ impl<A: App> AmeApplication<A> {
         Ok(())
     }
 
+    /// Sets how long a half-entered two-stroke shortcut may stay pending
+    /// before it expires (#3185). Defaults to `shortcut_sequence::DEFAULT_SEQUENCE_TIMEOUT`.
+    #[allow(dead_code)] // host configuration API
+    pub(crate) fn set_shortcut_sequence_timeout(&mut self, timeout: std::time::Duration) {
+        self.shortcut_sequences.set_timeout(timeout);
+    }
+
+    /// The current half-entered timeout for two-stroke shortcuts (#3185).
+    #[allow(dead_code)] // host introspection API
+    pub(crate) fn shortcut_sequence_timeout(&self) -> std::time::Duration {
+        self.shortcut_sequences.timeout()
+    }
+
     /// The focus scope a key sequence should be matched against right now.
     /// More specific scopes take precedence over `Global`.
     pub(crate) fn current_sequence_scope(&self) -> crate::key_sequence::SequenceScope {
@@ -417,6 +430,18 @@ impl<A: App> AmeApplication<A> {
                         if let Some(window) = &self.window {
                             window.request_redraw();
                         }
+                    }
+                } else if let Some((target, action_id, value)) =
+                    self.widgets
+                        .nudge_focused_item(key, modifiers.shift, modifiers.alt)
+                {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(value),
+                    });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
                     }
                 } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
                     && let Some((target, page)) = self.widgets.adjust_focused_pagination(

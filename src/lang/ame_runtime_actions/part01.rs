@@ -207,7 +207,9 @@ impl AmeRuntime {
                     ActionValue::Number(value) if value.is_finite() => AmeType::Float,
                     // Drop targets are declared as string-payload actions, but
                     // carry insertion position alongside that payload.
-                    ActionValue::Drop { .. } | ActionValue::Selection { .. } => AmeType::String,
+                    ActionValue::Drop { .. }
+                    | ActionValue::Selection { .. }
+                    | ActionValue::Nudge { .. } => AmeType::String,
                     ActionValue::Number(_) => {
                         return Err(self.diagnostic(
                             1,
@@ -465,14 +467,10 @@ impl AmeRuntime {
                         Err(err) => {
                             // Do not send `content: None` on failure so the previous editor
                             // binding stays intact and no oversized completion is serialized.
-                            let message =
-                                format!("file_read `{path}` rejected: {}", err.message());
+                            let message = format!("file_read `{path}` rejected: {}", err.message());
                             eprintln!("ame: {message}");
-                            if let Ok(payload) =
-                                serde_json::to_string(&FileReadError { message })
-                            {
-                                let _ = sender
-                                    .send(format!("{FILE_READ_ERROR_PREFIX}{payload}"));
+                            if let Ok(payload) = serde_json::to_string(&FileReadError { message }) {
+                                let _ = sender.send(format!("{FILE_READ_ERROR_PREFIX}{payload}"));
                             }
                         }
                     }
