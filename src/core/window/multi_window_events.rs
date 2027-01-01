@@ -543,6 +543,7 @@ impl MultiWindowHost {
                     let scale = valid_scale_factor(state.window.scale_factor());
                     let logical = to_logical_event(&physical, &event, scale);
                     super::secondary_canvas::dispatch_gesture(state, app, &logical);
+                    state.window.request_redraw();
                 }
                 return true;
             }

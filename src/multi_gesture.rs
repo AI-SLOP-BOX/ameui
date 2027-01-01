@@ -148,6 +148,9 @@ impl MultiGestureRecognizer {
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32, now_ms: u64) {
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
         if !matches!(self.state, ActiveState::Idle | ActiveState::Rejected) {
             return;
         }
@@ -237,7 +240,7 @@ impl MultiGestureRecognizer {
 
     pub fn pointer_up(&mut self, x: f32, y: f32, now_ms: u64) -> Option<MultiGestureEvent> {
         if !x.is_finite() || !y.is_finite() {
-            return None;
+            return self.cancel();
         }
         let prev = self.state;
         self.state = ActiveState::Idle;
@@ -463,6 +466,31 @@ mod tests {
                 MultiGestureEvent::Tap { x: 6.0, y: 5.0 },
             ]
         );
+    }
+
+    #[test]
+    fn non_finite_down_is_ignored_and_non_finite_up_cancels_active_gesture() {
+        let mut r = MultiGestureRecognizer::default();
+        r.pointer_down(f32::NAN, 10.0, 0);
+        assert_eq!(r.tick(1_000), None);
+        assert_eq!(r.pointer_up(f32::NAN, 10.0, 1_001), None);
+
+        r.pointer_down(0.0, 0.0, 2_000);
+        assert_eq!(
+            r.pointer_move(20.0, 0.0),
+            Some(MultiGestureEvent::DragStart {
+                axis: GestureAxis::Horizontal,
+                x: 0.0,
+                y: 0.0,
+            })
+        );
+        assert_eq!(
+            r.pointer_up(f32::INFINITY, 0.0, 2_100),
+            Some(MultiGestureEvent::DragCancel {
+                axis: GestureAxis::Horizontal,
+            })
+        );
+        assert_eq!(r.pointer_up(20.0, 0.0, 2_200), None);
     }
 
     #[test]

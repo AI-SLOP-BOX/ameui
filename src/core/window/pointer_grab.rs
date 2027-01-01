@@ -62,22 +62,8 @@ impl<A: App> AmeApplication<A> {
     /// 2 logical px between presses).
     pub(crate) fn track_canvas_click(&mut self, canvas_id: &str, x: f64, y: f64) -> u32 {
         let now = Instant::now();
-        let count = self.last_canvas_click.as_ref().map_or(1, |previous| {
-            let within_time =
-                now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
-            let dx = x - previous.x;
-            let dy = y - previous.y;
-            let within_distance = dx * dx + dy * dy <= 4.0;
-            if previous.canvas_id == canvas_id && within_time && within_distance {
-                if previous.count >= 3 {
-                    1
-                } else {
-                    previous.count + 1
-                }
-            } else {
-                1
-            }
-        });
+        let count =
+            super::next_canvas_click_count(self.last_canvas_click.as_ref(), canvas_id, x, y, now);
         self.last_canvas_click = Some(CanvasClickState {
             canvas_id: canvas_id.to_owned(),
             at: now,
