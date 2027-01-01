@@ -8,10 +8,6 @@ use std::path::{Path, PathBuf};
 
 /// Maximum size of `.ame` source and text documents consumed by the CLI.
 pub(crate) const MAX_TEXT_BYTES: usize = 8 * 1024 * 1024;
-/// Largest accepted decoded image dimension on either axis.
-pub(crate) const MAX_IMAGE_DIMENSION: u32 = 8192;
-/// Largest accepted decoded image pixel count.
-pub(crate) const MAX_IMAGE_PIXELS: u64 = 16 * 1024 * 1024;
 
 /// Removes its directory when dropped.
 pub(crate) struct TempDirGuard(Option<PathBuf>);
@@ -46,9 +42,9 @@ pub(crate) fn read_text_bounded(path: &Path, limit: usize) -> Result<String, Str
 /// Opens and decodes an image with dimension and allocation limits applied.
 pub(crate) fn open_image_bounded(path: &Path) -> Result<image::DynamicImage, String> {
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
-    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
-    limits.max_alloc = Some(MAX_IMAGE_PIXELS.saturating_mul(8));
+    limits.max_image_width = Some(crate::visual::MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(crate::visual::MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(crate::visual::MAX_IMAGE_PIXELS.saturating_mul(8));
     let mut reader = image::ImageReader::open(path)
         .map_err(|error| format!("{}: {error}", path.display()))?
         .with_guessed_format()

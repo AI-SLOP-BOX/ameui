@@ -555,6 +555,8 @@ pub(crate) fn evaluate_frame(
             reverse: &probe_json["reverse"],
             forward_wraps: &probe_json["forward_wraps"],
             reverse_wraps: &probe_json["reverse_wraps"],
+            wraps: probe_json["forward_wraps"].as_bool() == Some(true)
+                && probe_json["reverse_wraps"].as_bool() == Some(true),
             disabled_or_hidden_included: &probe_json["disabled_or_hidden_included"],
             dead_stops,
             focus_ring_visual_changes,
@@ -842,6 +844,7 @@ struct FocusSweepAudit<'a> {
     reverse: &'a serde_json::Value,
     forward_wraps: &'a serde_json::Value,
     reverse_wraps: &'a serde_json::Value,
+    wraps: bool,
     disabled_or_hidden_included: &'a serde_json::Value,
     dead_stops: usize,
     focus_ring_visual_changes: Vec<f64>,

@@ -144,7 +144,7 @@ impl DevSession {
         source: String,
         compiled: Result<AmeRuntime, String>,
     ) -> DevReloadEvent {
-        match compiled {
+        let event = match compiled {
             Ok(new_runtime) => {
                 let diff = summarize_source_diff(&diff_ame_sources(&self.last_source, &source));
                 let old = self.runtime.take();
@@ -156,9 +156,6 @@ impl DevSession {
                 self.last_source = source;
                 self.revision += 1;
                 self.overlay = None;
-                let (watched_paths, watched_mtimes) = watch_snapshot(&self.path);
-                self.watched_paths = watched_paths;
-                self.watched_mtimes = watched_mtimes;
                 DevReloadEvent::Reloaded {
                     revision: self.revision,
                     diff,
@@ -172,7 +169,11 @@ impl DevSession {
                 ));
                 DevReloadEvent::CompileError { message }
             }
-        }
+        };
+        let (watched_paths, watched_mtimes) = watch_snapshot(&self.path);
+        self.watched_paths = watched_paths;
+        self.watched_mtimes = watched_mtimes;
+        event
     }
 }
 
@@ -378,6 +379,33 @@ mod tests {
         let mut session = DevSession::new(path.to_str().unwrap()).unwrap();
         std::thread::sleep(Duration::from_millis(10));
         fs::write(&shared, "const LABEL: String = \"world\";\n").unwrap();
+        assert_eq!(session.poll(1000, 200), DevReloadEvent::Unchanged);
+        assert_eq!(session.poll(1100, 200), DevReloadEvent::Unchanged);
+        let event = session.poll(1300, 200);
+        assert!(
+            matches!(event, DevReloadEvent::Reloaded { revision: 2, .. }),
+            "{event:?}"
+        );
+    }
+
+    #[test]
+    fn compile_error_refreshes_watched_imports_for_recovery() {
+        let path = temp_source("import-error-watch", IMPORT_OLD);
+        let shared = path.parent().unwrap().join("shared.ame");
+        fs::write(&shared, "const LABEL: String = \"hello\";\n").unwrap();
+        let mut session = DevSession::new(path.to_str().unwrap()).unwrap();
+
+        // Add a new import whose target fails to parse; the compile error still
+        // has to refresh the watched paths so fixing the import triggers a reload.
+        let broken_main = "import \"new_mod.ame\";\n\napp DevImport {\n  window { title: \"Dev\" size: 640, 480 min_size: 400, 300 }\n  view { Text(VALUE) }\n}\n";
+        let new_mod = path.parent().unwrap().join("new_mod.ame");
+        fs::write(&new_mod, "const VALUE: String = ;\n").unwrap();
+        fs::write(&path, broken_main).unwrap();
+        let failed = session.reload_source(broken_main);
+        assert!(matches!(failed, DevReloadEvent::CompileError { .. }), "{failed:?}");
+
+        std::thread::sleep(Duration::from_millis(10));
+        fs::write(&new_mod, "const VALUE: String = \"fixed\";\n").unwrap();
         assert_eq!(session.poll(1000, 200), DevReloadEvent::Unchanged);
         assert_eq!(session.poll(1100, 200), DevReloadEvent::Unchanged);
         let event = session.poll(1300, 200);

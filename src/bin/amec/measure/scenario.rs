@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+const MAX_SCENARIO_BYTES: usize = 16 * 1024 * 1024;
+
 fn resolve_target(
     harness: &ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
     source: &str,
@@ -389,7 +391,10 @@ pub(super) fn run_scenario(
     scenario_path: &Path,
     scenario_dir: Option<&Path>,
 ) -> Result<Value, String> {
-    let raw = crate::io_guard::read_text_bounded(scenario_path, crate::io_guard::MAX_TEXT_BYTES)?;
+    let bytes = ame_ui::atomic_file::read_file_bounded(scenario_path, MAX_SCENARIO_BYTES)
+        .map_err(|e| format!("{}: {e}", scenario_path.display()))?;
+    let raw = String::from_utf8(bytes)
+        .map_err(|e| format!("{}: scenario is not valid UTF-8: {e}", scenario_path.display()))?;
     let parsed: Value = serde_json::from_str(&raw)
         .map_err(|e| format!("{}: invalid scenario JSON: {e}", scenario_path.display()))?;
     let steps: Vec<Value> = match &parsed {
