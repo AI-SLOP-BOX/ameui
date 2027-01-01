@@ -492,6 +492,9 @@ pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
             | crate::lang::WidgetMisc::Avatar { label, .. } => {
                 templates.push(label.as_str());
             }
+            crate::lang::WidgetMisc::AccessibilityLabel { name, .. } => {
+                templates.push(name.as_str());
+            }
             _ => {}
         },
         Widget::TextField { placeholder, .. } | Widget::TextArea { placeholder, .. } => {
