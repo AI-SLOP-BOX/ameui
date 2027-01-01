@@ -382,3 +382,50 @@ app WaitForProbe {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn scenario_canvas_pointer_modifier_drag_and_snap_stability_succeed() {
+    use super::run;
+    let source = r#"
+app CanvasPointerScenario {
+  window { title: "Canvas Pointer" size: 480, 320 min_size: 320, 200 }
+  view {
+    Grow(1) { Canvas("kagari.viewport") }
+  }
+}
+"#;
+    let dir = std::env::temp_dir().join(format!(
+        "amec_canvas_pointer_scenario_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("scenario.json");
+    let scenario = serde_json::json!({
+        "steps": [
+            { "op": "canvas_pointer", "canvas_id": "kagari.viewport", "phase": "down", "x": 20, "y": 20, "button": "primary", "click_count": 1, "modifiers": ["shift"] },
+            { "op": "canvas_pointer", "canvas_id": "kagari.viewport", "phase": "move", "x": 40, "y": 20, "modifiers": [], "pressure": 0.5, "coalesced_samples": [[30, 20, 0.4]] },
+            { "op": "canvas_pointer", "canvas_id": "kagari.viewport", "phase": "up", "x": 40, "y": 20, "modifiers": [] },
+            { "op": "pointer", "x": 100, "y": 100, "modifiers": ["shift"] },
+            { "op": "drag", "from": [10, 10], "to": [60, 10], "steps": 5, "modifiers": ["shift"], "modifiers_at": {"0.5": []}, "assert_no_jump": 20 },
+            { "op": "assert_snap_stable", "frames": 2 }
+        ]
+    });
+    std::fs::write(&scenario_path, serde_json::to_string(&scenario).unwrap()).unwrap();
+    run(
+        "canvas_pointer_scenario.ame".into(),
+        source.into(),
+        ame_ui::lang::compile("canvas_pointer_scenario.ame", source).unwrap(),
+        0.0,
+        vec![
+            "--output".into(),
+            "quiet".into(),
+            "--scenario".into(),
+            scenario_path.display().to_string(),
+        ],
+    )
+    .expect("canvas pointer scenario should pass");
+    let _ = std::fs::remove_dir_all(&dir);
+}

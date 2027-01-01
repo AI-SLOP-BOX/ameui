@@ -17,6 +17,10 @@ pub struct DragStepTrace {
     pub timing_scope: Option<&'static str>,
     /// Per-step event+layout+paint timings in dispatch order, for benchmark aggregation.
     pub samples_ms: Vec<f64>,
+    /// Pointer displacement (logical px) between consecutive move steps.
+    pub per_step_delta_px: Vec<f64>,
+    /// Largest entry in [`Self::per_step_delta_px`]; a continuity gate.
+    pub max_step_delta_px: f64,
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
@@ -62,8 +66,47 @@ impl<A: App> UiTestHarness<A> {
         measure_gpu: bool,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<DragStepTrace, UiTestError> {
+        self.drag_pointer_timed_with_modifier_schedule(
+            start_x,
+            start_y,
+            end_x,
+            end_y,
+            steps,
+            measure_gpu,
+            modifiers,
+            &[],
+        )
+    }
+
+    /// Like [`Self::drag_pointer_timed_with_modifiers`], but lets modifier
+    /// keys change mid-drag. Each schedule entry `(fraction, modifiers)` sets
+    /// the full modifier state once the drag reaches `fraction` (0.0..=1.0).
+    /// Apps receive `on_modifiers_changed` at the switch so they can
+    /// re-anchor without the target jumping.
+    #[allow(clippy::too_many_arguments)]
+    pub fn drag_pointer_timed_with_modifier_schedule(
+        &mut self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+        steps: usize,
+        measure_gpu: bool,
+        modifiers: crate::event::KeyModifiers,
+        modifier_schedule: &[(f64, crate::event::KeyModifiers)],
+    ) -> Result<DragStepTrace, UiTestError> {
+        for (at, _) in modifier_schedule {
+            if !at.is_finite() || !(0.0..=1.0).contains(at) {
+                return Err(UiTestError::Layout(
+                    "drag modifier switch fraction must be between 0.0 and 1.0".into(),
+                ));
+            }
+        }
+        let mut schedule: Vec<(f64, crate::event::KeyModifiers)> = modifier_schedule.to_vec();
+        schedule.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let initial = modifiers_at_fraction(modifiers, &schedule, 0.0);
         self.renderer
-            .set_drag_value_modifiers(modifiers.shift, modifiers.alt);
+            .set_drag_value_modifiers(initial.shift, initial.alt);
         let result = self.run_drag_pointer_timed(
             start_x,
             start_y,
@@ -72,6 +115,7 @@ impl<A: App> UiTestHarness<A> {
             steps,
             measure_gpu,
             modifiers,
+            &schedule,
         );
         self.renderer.set_drag_value_modifiers(false, false);
         result
@@ -85,7 +129,8 @@ impl<A: App> UiTestHarness<A> {
         end_y: f64,
         steps: usize,
         measure_gpu: bool,
-        mods: crate::event::KeyModifiers,
+        base_mods: crate::event::KeyModifiers,
+        modifier_schedule: &[(f64, crate::event::KeyModifiers)],
     ) -> Result<DragStepTrace, UiTestError> {
         if ![start_x, start_y, end_x, end_y]
             .into_iter()
@@ -97,6 +142,7 @@ impl<A: App> UiTestHarness<A> {
         }
         let steps = steps.max(1);
         let button = crate::event::PointerButton::Primary;
+        let mut mods = modifiers_at_fraction(base_mods, modifier_schedule, 0.0);
         let mut captured_canvas = self
             .renderer
             .canvas_at(start_x, start_y)
@@ -150,11 +196,24 @@ impl<A: App> UiTestHarness<A> {
         let mut gpu_times = Vec::with_capacity(if measure_gpu { steps } else { 0 });
         let mut jitter_count = 0usize;
         let mut overflow_steps = 0usize;
+        let mut per_step_delta_px = Vec::with_capacity(steps);
+        let mut prev_x = start_x;
+        let mut prev_y = start_y;
 
         for step in 1..=steps {
             let t = step as f64 / steps as f64;
             let xi = start_x + (end_x - start_x) * t;
             let yi = start_y + (end_y - start_y) * t;
+            per_step_delta_px.push((xi - prev_x).hypot(yi - prev_y));
+            prev_x = xi;
+            prev_y = yi;
+            let step_mods = modifiers_at_fraction(base_mods, modifier_schedule, t);
+            if step_mods != mods {
+                mods = step_mods;
+                self.renderer.set_drag_value_modifiers(mods.shift, mods.alt);
+                self.app.on_modifiers_changed(mods);
+                self.renderer.invalidate_paint_cache();
+            }
 
             let started = Instant::now();
             if let Some((ref canvas_id, bounds)) = captured_canvas {
@@ -260,8 +319,24 @@ impl<A: App> UiTestHarness<A> {
             timing_scope: measure_gpu
                 .then_some("wgpu + Vello offscreen render (persistent pipeline, no readback)"),
             samples_ms,
+            max_step_delta_px: per_step_delta_px.iter().copied().fold(0.0f64, f64::max),
+            per_step_delta_px,
         })
     }
+}
+
+fn modifiers_at_fraction(
+    base: crate::event::KeyModifiers,
+    schedule: &[(f64, crate::event::KeyModifiers)],
+    fraction: f64,
+) -> crate::event::KeyModifiers {
+    let mut modifiers = base;
+    for (at, step_mods) in schedule {
+        if *at <= fraction + 1e-9 {
+            modifiers = *step_mods;
+        }
+    }
+    modifiers
 }
 
 #[cfg(test)]
@@ -350,6 +425,94 @@ app CanvasDrag {
             phases[4].2
         );
         assert_eq!(phases[5].1, CanvasPointerPhase::Up);
+    }
+
+    #[test]
+    fn drag_modifier_schedule_switches_mid_drag_and_reports_step_deltas() {
+        struct ModifierRecordingApp {
+            inner: AmeRuntime,
+            events: Vec<(CanvasPointerPhase, crate::event::KeyModifiers)>,
+            switches: Vec<crate::event::KeyModifiers>,
+        }
+        impl App for ModifierRecordingApp {
+            fn view(&mut self) -> crate::view::View {
+                App::view(&mut self.inner)
+            }
+            fn on_canvas_pointer_event(
+                &mut self,
+                _canvas_id: &str,
+                event: crate::app::CanvasPointerEvent,
+            ) -> bool {
+                self.events.push((event.phase, event.modifiers));
+                true
+            }
+            fn on_modifiers_changed(&mut self, modifiers: crate::event::KeyModifiers) -> bool {
+                self.switches.push(modifiers);
+                false
+            }
+            fn theme(&self) -> crate::theme::Theme {
+                self.inner.theme()
+            }
+            fn asset_store(&self) -> crate::asset::AssetStore {
+                self.inner.asset_store()
+            }
+            fn try_shared_view_tree_arc(
+                &mut self,
+            ) -> Result<Option<std::sync::Arc<crate::view::ViewTree>>, String> {
+                self.inner.try_shared_view_tree_arc()
+            }
+        }
+        let src = r#"
+app ModifierSchedule {
+  window { title: "Canvas" size: 200, 200 min_size: 100, 100 }
+  view {
+    Grow(1) { Canvas("draw") }
+  }
+}
+"#;
+        let runtime = compile("modifier_schedule.ame", src).unwrap();
+        let mut harness = UiTestHarness::new(
+            ModifierRecordingApp {
+                inner: runtime,
+                events: Vec::new(),
+                switches: Vec::new(),
+            },
+            Viewport {
+                width: 100,
+                height: 100,
+            },
+        )
+        .unwrap();
+        harness.draw_current().unwrap();
+        let bounds = harness.renderer().canvas_bounds("draw").unwrap();
+        let start_x = f64::from(bounds.x + bounds.width * 0.5);
+        let start_y = f64::from(bounds.y + bounds.height * 0.5);
+        let schedule = [(0.5, crate::event::KeyModifiers::shift())];
+        let trace = harness
+            .drag_pointer_timed_with_modifier_schedule(
+                start_x,
+                start_y,
+                start_x + 40.0,
+                start_y,
+                4,
+                false,
+                crate::event::KeyModifiers::default(),
+                &schedule,
+            )
+            .unwrap();
+        assert_eq!(trace.per_step_delta_px, vec![10.0; 4]);
+        assert!((trace.max_step_delta_px - 10.0).abs() < 1e-9);
+        let events = &harness.app().events;
+        assert_eq!(events.len(), 6);
+        assert_eq!(events[0].1, crate::event::KeyModifiers::default());
+        assert_eq!(events[1].1, crate::event::KeyModifiers::default());
+        assert_eq!(events[2].1, crate::event::KeyModifiers::shift());
+        assert_eq!(events[4].1, crate::event::KeyModifiers::shift());
+        assert_eq!(events[5].1, crate::event::KeyModifiers::shift());
+        assert_eq!(
+            harness.app().switches,
+            vec![crate::event::KeyModifiers::shift()]
+        );
     }
 
     #[test]

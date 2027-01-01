@@ -49,6 +49,41 @@ pub(super) fn try_parse_layout_assertion(
                 expected: [*x, *y, *width, *height],
             });
         }
+        "--assert-region-diff" => {
+            let (rect_raw, ratio_raw) = value
+                .split_once('=')
+                .ok_or("region diff assertion must be written `X,Y,W,H=MIN_RATIO`")?;
+            let rect_vals = rect_raw
+                .split(',')
+                .map(|v| v.trim().parse::<f32>())
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| "region diff rect must contain four finite logical-pixel numbers")?;
+            let [x, y, width, height] = rect_vals.as_slice() else {
+                return Err("region diff rect must be written `X,Y,W,H`".into());
+            };
+            if [*x, *y, *width, *height]
+                .iter()
+                .any(|v| !v.is_finite() || v.abs() > 32768.0)
+                || *width <= 0.0
+                || *height <= 0.0
+            {
+                return Err(
+                    "region diff rect must be finite, within +/-32768, with positive width and height"
+                        .into(),
+                );
+            }
+            let min_ratio = ratio_raw
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| "region diff min_ratio must be a number in 0.0..=1.0")?;
+            if !min_ratio.is_finite() || !(0.0..=1.0).contains(&min_ratio) {
+                return Err("region diff min_ratio must be between 0.0 and 1.0".into());
+            }
+            parsed.region_diff_requests.push(RegionDiffRequest {
+                rect: [*x, *y, *width, *height],
+                min_ratio,
+            });
+        }
         "--assert-region-color" => {
             let (rect_raw, spec_raw) = value.split_once('=').ok_or(
                 "region color assertion must be written `X,Y,W,H=#RRGGBB[,TOLERANCE[,MIN_RATIO]]`",
