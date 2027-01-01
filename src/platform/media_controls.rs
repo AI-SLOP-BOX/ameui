@@ -594,14 +594,7 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
             Self
         }
     }
-    // android.media.session.PlaybackState constants:
-    // STATE_PLAYING = 3, STATE_PAUSED = 2, STATE_STOPPED = 1.
-    let jni_state: i64 = match state {
-        MediaPlaybackState::Playing => 3,
-        MediaPlaybackState::Paused => 2,
-        MediaPlaybackState::Stopped => 1,
-    };
-    let position = position_ms.map(|v| v as i64).unwrap_or(-1);
+    let (jni_state, position, playback_speed) = android_playback_state_args(state, position_ms);
     let actions: i64 = 0x0000_0001 | 0x0000_0002 | 0x0000_0010 | 0x0000_0020 | 0x0000_0100;
     let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let result = (|| -> Result<(), JniErr> {
@@ -616,11 +609,11 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
             env.call_method(
                 &builder,
                 jni_str!("setState"),
-                jni_sig!("(IJJF)Landroid/media/session/PlaybackState$Builder;"),
+                jni_sig!("(IJF)Landroid/media/session/PlaybackState$Builder;"),
                 &[
-                    JValue::Long(jni_state),
-                    JValue::Long(position.max(0)),
-                    JValue::Float(if state.is_playing() { 1.0 } else { 0.0 }),
+                    JValue::Int(jni_state),
+                    JValue::Long(position),
+                    JValue::Float(playback_speed),
                 ],
             )?;
             env.call_method(
@@ -650,6 +643,23 @@ fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>)
     });
 }
 
+#[cfg(any(target_os = "android", test))]
+fn android_playback_state_args(
+    state: MediaPlaybackState,
+    position_ms: Option<u64>,
+) -> (i32, i64, f32) {
+    // android.media.session.PlaybackState constants:
+    // STATE_PLAYING = 3, STATE_PAUSED = 2, STATE_STOPPED = 1.
+    let jni_state = match state {
+        MediaPlaybackState::Playing => 3,
+        MediaPlaybackState::Paused => 2,
+        MediaPlaybackState::Stopped => 1,
+    };
+    let position = position_ms.map(|v| v as i64).unwrap_or(-1).max(0);
+    let playback_speed = if state.is_playing() { 1.0 } else { 0.0 };
+    (jni_state, position, playback_speed)
+}
+
 /// C-ABI bridge used by native adapters to queue a remote transport command.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_media_controls_push_command(code: i32, seek_ms: i64) {
@@ -670,6 +680,21 @@ pub extern "C" fn ame_media_controls_poll_command() -> i32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn android_playback_state_args_match_the_jni_set_state_overload() {
+        assert_eq!(
+            android_playback_state_args(MediaPlaybackState::Playing, Some(1_500)),
+            (3, 1_500, 1.0)
+        );
+        assert_eq!(
+            android_playback_state_args(MediaPlaybackState::Paused, None),
+            (2, 0, 0.0)
+        );
+        assert_eq!(
+            android_playback_state_args(MediaPlaybackState::Stopped, Some(0)),
+            (1, 0, 0.0)
+        );
+    }
     #[test]
     fn noop_media_controls_handles_metadata_and_returns_no_commands() {
         let backend = NoopMediaControlsBackend;
