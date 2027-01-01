@@ -278,13 +278,15 @@ mod apple {
             let Some(request_cls) = AnyClass::get("CNContactFetchRequest") else {
                 return Err("CNContactFetchRequest is unavailable".to_string());
             };
-            let request: *mut AnyObject = unsafe {
+            let request: Retained<AnyObject> = unsafe {
                 let alloc: *mut AnyObject = objc2::msg_send![request_cls, alloc];
-                objc2::msg_send![alloc, initWithKeysToFetch: &*keys_array]
+                let raw: *mut AnyObject =
+                    objc2::msg_send![alloc, initWithKeysToFetch: &*keys_array];
+                match Retained::from_raw(raw) {
+                    Some(request) => request,
+                    None => return Err("could not create CNContactFetchRequest".to_string()),
+                }
             };
-            if request.is_null() {
-                return Err("could not create CNContactFetchRequest".to_string());
-            }
             let contacts: std::sync::Arc<std::sync::Mutex<Vec<ContactSummary>>> =
                 std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
             let collected = std::sync::Arc::clone(&contacts);
@@ -306,7 +308,7 @@ mod apple {
             let ok: Bool = unsafe {
                 objc2::msg_send![
                     &*store,
-                    enumerateContactsWithFetchRequest: request,
+                    enumerateContactsWithFetchRequest: &*request,
                     error: &mut error,
                     usingBlock: block_ref
                 ]
