@@ -184,7 +184,7 @@ fn platform_clipboard_change_count() -> Option<u64> {
                     return Ok(String::new());
                 }
                 let java_string = jni::objects::JString::cast_local(env, text)?;
-                Ok(env.get_string(&java_string)?.into())
+                Ok(java_string.try_to_string(env)?)
             },
         )
         .ok()?;

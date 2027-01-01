@@ -229,7 +229,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
             Ok(())
         })();
         if result.is_err() {
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
             return Err(jni::errors::Error::JavaException);
         }
         Ok(())

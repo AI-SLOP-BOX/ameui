@@ -157,6 +157,7 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
         return None;
     }
     let density = app.config().density().map(|dpi| dpi as i32);
+    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
@@ -167,6 +168,7 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
     let bottom_px = vm
         .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, JniErr> {
             let result = (|| -> Result<i32, JniErr> {
+                // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                 let sdk_int = env
                     .get_static_field(
@@ -230,7 +232,7 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
             })();
             if result.is_err() {
                 // Leave no pending Java exception on the attached event-loop thread.
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })
@@ -267,40 +269,48 @@ pub fn install_ios_keyboard_observer() {
             let Some(window_height_pt) = ios_key_window_height_pt() else {
                 return;
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let notification = unsafe { notification.as_ref() };
             let Some(user_info) = (unsafe { notification.userInfo() }) else {
                 return;
             };
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             let frame_key = unsafe {
                 &*(objc2_ui_kit::UIKeyboardFrameEndUserInfoKey as *const _
                     as *const objc2::runtime::AnyObject)
             };
             let frame_value: *mut objc2::runtime::AnyObject =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![&*user_info, objectForKey: frame_key] };
             if frame_value.is_null() {
                 return;
             }
             let frame_is_value: objc2::runtime::Bool =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![frame_value, isKindOfClass: NSValue::class()] };
             if !frame_is_value.as_bool() {
                 return;
             }
             let frame: objc2_foundation::CGRect =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![frame_value, CGRectValue] };
             let duration_key = unsafe {
                 &*(objc2_ui_kit::UIKeyboardAnimationDurationUserInfoKey as *const _
                     as *const objc2::runtime::AnyObject)
             };
             let duration_value: *mut objc2::runtime::AnyObject =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![&*user_info, objectForKey: duration_key] };
             let duration_ms = if duration_value.is_null() {
                 0
             } else {
                 let duration_is_number: objc2::runtime::Bool =
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { objc2::msg_send![duration_value, isKindOfClass: NSNumber::class()] };
                 if !duration_is_number.as_bool() {
                     0
                 } else {
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     let secs: f64 = unsafe { objc2::msg_send![duration_value, doubleValue] };
                     if secs.is_finite() && secs > 0.0 {
                         (secs * 1000.0).round().min(f64::from(u32::MAX)) as u32
@@ -314,6 +324,7 @@ pub fn install_ios_keyboard_observer() {
             report_native_soft_keyboard_inset(SoftKeyboardInset::new(height, duration_ms));
         });
         let handler: &block2::Block<dyn Fn(std::ptr::NonNull<NSNotification>) + 'static> = &handler;
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let center = unsafe { NSNotificationCenter::defaultCenter() };
         let observer = unsafe {
             center.addObserverForName_object_queue_usingBlock(

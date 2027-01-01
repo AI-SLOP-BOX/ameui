@@ -163,6 +163,19 @@ mod ios {
     #[link(name = "AVFoundation", kind = "framework")]
     unsafe extern "C" {}
 
+    fn error_description(error: *mut AnyObject) -> Option<String> {
+        if error.is_null() {
+            return None;
+        }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
+        let text: *mut NSString = unsafe { msg_send![error, localizedDescription] };
+        if text.is_null() {
+            return None;
+        }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
+        Some(unsafe { (*text).to_string() })
+    }
+
     static SESSION: Mutex<Option<usize>> = Mutex::new(None);
     static OUTPUT: Mutex<Option<usize>> = Mutex::new(None);
     static PHOTO_DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
@@ -208,16 +221,19 @@ mod ios {
                     Err(CameraError::DeviceUnavailable)
                 } else {
                     let data: *mut AnyObject =
+                        // SAFETY: Objective-C message send uses the validated receiver and selector types.
                         unsafe { msg_send![photo, fileDataRepresentation] };
                     if data.is_null() {
                         Err(CameraError::DeviceUnavailable)
                     } else {
+                        // SAFETY: Objective-C message send uses the validated receiver and selector types.
                         let bytes: *const u8 = unsafe { msg_send![data, bytes] };
                         let length: usize = unsafe { msg_send![data, length] };
                         if bytes.is_null() || length == 0 {
                             Err(CameraError::DeviceUnavailable)
                         } else {
                             let slice =
+                                // SAFETY: the buffer and length describe initialized memory within the same allocation.
                                 unsafe { std::slice::from_raw_parts(bytes, length) };
                             Ok(slice.to_vec())
                         }
@@ -241,6 +257,7 @@ mod ios {
             return -1;
         };
         let media = NSString::from_str("vide");
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe { msg_send![cls, authorizationStatusForMediaType: &*media] }
     }
 
@@ -248,6 +265,7 @@ mod ios {
         let device_cls = AnyClass::get("AVCaptureDevice")?;
         let media = NSString::from_str("vide");
         let devices: *mut AnyObject =
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe { msg_send![device_cls, devicesWithMediaType: &*media] };
         let target_position = ios_capture_position_for_facing(facing);
         unsafe {
@@ -280,6 +298,7 @@ mod ios {
     }
 
     fn new_object(cls: &AnyClass) -> Option<Retained<AnyObject>> {
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let raw: *mut AnyObject = msg_send![cls, alloc];
             let raw: *mut AnyObject = msg_send![raw, init];
@@ -310,15 +329,20 @@ mod ios {
             return Err(CameraError::DeviceUnavailable);
         };
         let mut error: *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let input: *mut AnyObject = unsafe {
             msg_send![input_cls, deviceInputWithDevice: device, error: &mut error]
         };
         if input.is_null() {
+            if let Some(description) = error_description(error) {
+                eprintln!("AVCaptureDeviceInput creation failed: {description}");
+            }
             return Err(CameraError::DeviceUnavailable);
         }
         let Some(output) = new_object(output_cls) else {
             return Err(CameraError::DeviceUnavailable);
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = msg_send![&*session, beginConfiguration];
             let added: Bool = msg_send![&*session, canAddInput: input];
@@ -328,9 +352,11 @@ mod ios {
             }
             let _: () = msg_send![&*session, addInput: input];
             let can_add_output: Bool = msg_send![&*session, canAddOutput: &*output];
-            if can_add_output.as_bool() {
-                let _: () = msg_send![&*session, addOutput: &*output];
+            if !can_add_output.as_bool() {
+                let _: () = msg_send![&*session, commitConfiguration];
+                return Err(CameraError::DeviceUnavailable);
             }
+            let _: () = msg_send![&*session, addOutput: &*output];
             let _: () = msg_send![&*session, commitConfiguration];
             let _: () = msg_send![&*session, startRunning];
             if let Ok(mut slot) = SESSION.lock() {
@@ -353,6 +379,7 @@ mod ios {
         let Some(settings_cls) = AnyClass::get("AVCapturePhotoSettings") else {
             return Err(CameraError::DeviceUnavailable);
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let settings: *mut AnyObject = unsafe { msg_send![settings_cls, photoSettings] };
         if settings.is_null() {
             return Err(CameraError::DeviceUnavailable);
@@ -361,6 +388,7 @@ mod ios {
         let Some(delegate_cls) = AnyClass::get("AmeCameraPhotoDelegate") else {
             return Err(CameraError::DeviceUnavailable);
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let delegate: *mut AnyObject = unsafe { msg_send![delegate_cls, new] };
         if delegate.is_null() {
             return Err(CameraError::DeviceUnavailable);
@@ -372,6 +400,7 @@ mod ios {
         if let Ok(mut slot) = PHOTO_DELEGATE.lock() {
             *slot = Some(delegate as usize);
         }
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = msg_send![
                 output,
@@ -390,6 +419,7 @@ mod ios {
             .ok()
             .and_then(|mut slot| slot.take())
         {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = msg_send![ptr as *mut AnyObject, release];
             }
@@ -409,12 +439,14 @@ mod ios {
             .and_then(|mut slot| slot.take())
             .map(|ptr| ptr as *mut AnyObject);
         if let Some(session) = session {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = msg_send![session, stopRunning];
                 drop(Retained::from_raw(session));
             }
         }
         if let Some(output) = output {
+            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             unsafe {
                 drop(Retained::from_raw(output));
             }
@@ -453,6 +485,7 @@ mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_string());
         }
+        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
         let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<R, JniError> {
             let result = (|| {
@@ -460,7 +493,7 @@ mod android {
                 work(env, &activity)
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         })

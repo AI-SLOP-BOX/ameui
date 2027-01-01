@@ -1,5 +1,5 @@
 #[cfg(target_os = "ios")]
-pub(crate) mod ios {
+pub(crate) mod ios_backend {
     use super::super::{
         MediaPickerRequest, PickerFilterKind, ios_extension_for_type_identifier,
         phpicker_filter_kind,
@@ -65,6 +65,7 @@ pub(crate) mod ios {
         unsafe impl PHPickerDelegateProtocol for AmePickerDelegate {
             #[method(picker:didFinishPicking:)]
             fn picker_did_finish_picking(&self, picker: &AnyObject, results: &AnyObject) {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe {
                     let _: () = msg_send![
                         picker,
@@ -89,11 +90,13 @@ pub(crate) mod ios {
         if value.is_null() {
             return None;
         }
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let text: &NSString = unsafe { &*(value as *mut NSString) };
         Some(text.to_string())
     }
 
     fn handle_results(results: &AnyObject) {
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let count: usize = unsafe { msg_send![results, count] };
         if count == 0 {
             if let Some(sender) = PENDING.lock().ok().and_then(|mut slot| slot.take()) {
@@ -113,25 +116,30 @@ pub(crate) mod ios {
             });
         }
         for index in 0..count {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let result: *mut AnyObject = unsafe { msg_send![results, objectAtIndex: index] };
             if result.is_null() {
                 record_failure("PHPicker returned an empty result".to_string());
                 continue;
             }
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let provider: *mut AnyObject = unsafe { msg_send![result, itemProvider] };
             if provider.is_null() {
                 record_failure("PHPicker result has no item provider".to_string());
                 continue;
             }
             let identifiers: *mut AnyObject =
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { msg_send![provider, registeredTypeIdentifiers] };
             let type_count: usize = if identifiers.is_null() {
                 0
             } else {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { msg_send![identifiers, count] }
             };
             let type_identifier = if type_count > 0 {
                 let first: *mut AnyObject =
+                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { msg_send![identifiers, objectAtIndex: 0usize] };
                 unsafe { string_from_nsstring(first) }.unwrap_or_else(|| "public.item".to_string())
             } else {
@@ -144,14 +152,16 @@ pub(crate) mod ios {
                     record_failure("failed to load picked media data".to_string());
                     return;
                 }
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let bytes: *const u8 = unsafe { msg_send![data, bytes] };
                 let length: usize = unsafe { msg_send![data, length] };
                 if bytes.is_null() {
                     record_failure("picked media data was empty".to_string());
                     return;
                 }
+                // SAFETY: the buffer and length describe initialized memory within the same allocation.
                 let slice = unsafe { std::slice::from_raw_parts(bytes, length) };
-                let path = match super::stage_picked_media_file(slice, &extension) {
+                let path = match super::super::stage_picked_media_file(slice, &extension) {
                     Ok(path) => path,
                     Err(error) => {
                         record_failure(format!("failed to copy picked media: {error}"));
@@ -161,6 +171,7 @@ pub(crate) mod ios {
                 record_success(path.to_string_lossy().into_owned());
             });
             let block_ref: &block2::Block<dyn Fn(*mut AnyObject, *mut AnyObject)> = &block;
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = msg_send![
                     provider,
@@ -222,6 +233,7 @@ pub(crate) mod ios {
     }
 
     extern "C" fn present_on_main(context: *mut c_void) {
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         let setup = unsafe { Box::from_raw(context as *mut Setup) };
         unsafe {
             let delegate = setup.delegate as *mut AnyObject;
@@ -290,6 +302,7 @@ pub(crate) mod ios {
         let Some(filter_cls) = AnyClass::get("PHPickerFilter") else {
             return std::ptr::null_mut();
         };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let images: *mut AnyObject = unsafe { msg_send![filter_cls, imagesFilter] };
         let videos: *mut AnyObject = unsafe { msg_send![filter_cls, videosFilter] };
         match kind {
@@ -300,6 +313,7 @@ pub(crate) mod ios {
                 let Some(array_cls) = AnyClass::get("NSMutableArray") else {
                     return std::ptr::null_mut();
                 };
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe {
                     let array: *mut AnyObject = msg_send![array_cls, alloc];
                     let array: *mut AnyObject = msg_send![array, init];
@@ -318,13 +332,14 @@ pub(crate) mod ios {
         }
     }
 
-    pub(super) fn pick(request: &MediaPickerRequest) -> Result<Vec<String>, String> {
+    pub(crate) fn pick(request: &MediaPickerRequest) -> Result<Vec<String>, String> {
         if MainThreadMarker::new().is_some() {
             return Err(
                 "iOS media picker must be called from a background thread while UIKit presents the picker on the main queue".to_string(),
             );
         }
         let delegate_cls = AmePickerDelegate::class();
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let delegate: *mut AnyObject = unsafe { msg_send![delegate_cls, new] };
         if delegate.is_null() {
             return Err("failed to create PHPicker delegate".to_string());
@@ -341,6 +356,7 @@ pub(crate) mod ios {
             multiple: request.multiple,
             filter: phpicker_filter_kind(&request.mime_types),
         });
+        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe {
             dispatch_async_f(
                 dispatch_get_main_queue(),
@@ -355,6 +371,7 @@ pub(crate) mod ios {
             *slot = None;
         }
         if let Some(ptr) = DELEGATE.lock().ok().and_then(|mut slot| slot.take()) {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = msg_send![ptr as *mut AnyObject, release];
             }

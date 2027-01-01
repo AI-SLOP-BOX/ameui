@@ -345,12 +345,83 @@ mod linux {
         );
         let destination =
             allocate_trash_destination(&files_dir, &info_dir, file_name, &info)?;
-        if std::fs::rename(path, &destination).is_err() {
-            if let Some(dest_name) = destination.file_name() {
-                let info_path = info_dir.join(format!("{}.trashinfo", dest_name.to_string_lossy()));
-                let _ = std::fs::remove_file(&info_path);
+        if let Err(error) = std::fs::rename(path, &destination) {
+            if error.raw_os_error() != Some(EXDEV) {
+                remove_trash_info(&info_dir, &destination);
+                return Err(format!("cannot move path to trash: {error}"));
             }
-            return Err("cannot move path to trash".to_string());
+            // Cross-device rename: copy the tree into the trash and remove the
+            // original only after the copy succeeds.
+            match copy_across_devices(path, &destination) {
+                Ok(()) => {
+                    if let Err(remove_error) = remove_source(path) {
+                        remove_trash_info(&info_dir, &destination);
+                        let _ = remove_destination(&destination);
+                        return Err(format!(
+                            "cannot remove original path after copying to trash: {remove_error}"
+                        ));
+                    }
+                }
+                Err(copy_error) => {
+                    remove_trash_info(&info_dir, &destination);
+                    let _ = remove_destination(&destination);
+                    return Err(format!(
+                        "cannot move path to trash across filesystems: {copy_error}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    const EXDEV: i32 = 18;
+
+    fn remove_trash_info(info_dir: &Path, destination: &Path) {
+        if let Some(dest_name) = destination.file_name() {
+            let info_path = info_dir.join(format!("{}.trashinfo", dest_name.to_string_lossy()));
+            let _ = std::fs::remove_file(&info_path);
+        }
+    }
+
+    fn remove_destination(destination: &Path) -> std::io::Result<()> {
+        match std::fs::symlink_metadata(destination) {
+            Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(destination),
+            Ok(_) => std::fs::remove_file(destination),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn remove_source(source: &Path) -> std::io::Result<()> {
+        match std::fs::symlink_metadata(source) {
+            Ok(metadata) if metadata.is_dir() => std::fs::remove_dir_all(source),
+            Ok(_) => std::fs::remove_file(source),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) fn copy_across_devices(source: &Path, destination: &Path) -> std::io::Result<()> {
+        let metadata = std::fs::symlink_metadata(source)?;
+        if metadata.is_dir() {
+            std::fs::create_dir_all(destination)?;
+            for entry in std::fs::read_dir(source)? {
+                let entry = entry?;
+                let target = destination.join(entry.file_name());
+                let file_type = entry.file_type()?;
+                if file_type.is_dir() {
+                    copy_across_devices(&entry.path(), &target)?;
+                } else if file_type.is_symlink() {
+                    #[cfg(unix)]
+                    {
+                        let link = std::fs::read_link(entry.path())?;
+                        std::os::unix::fs::symlink(link, &target)?;
+                    }
+                } else {
+                    std::fs::copy(entry.path(), &target)?;
+                }
+            }
+        } else {
+            std::fs::copy(source, destination)?;
         }
         Ok(())
     }
@@ -525,6 +596,48 @@ mod tests {
         let err =
             crate::platform::trash::linux::move_to_trash_in(&trash_root, &missing).unwrap_err();
         assert!(!err.contains("missing.txt"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_trash_preserves_rename_error_context() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("ameui-trash-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let trash_root = base.join("Trash");
+        let source_dir = base.join("src");
+        std::fs::create_dir_all(trash_root.join("files")).unwrap();
+        std::fs::create_dir_all(trash_root.join("info")).unwrap();
+        std::fs::create_dir_all(&source_dir).unwrap();
+        let source = source_dir.join("doc.txt");
+        std::fs::write(&source, b"payload").unwrap();
+        let files_dir = trash_root.join("files");
+        std::fs::set_permissions(&files_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let err = crate::platform::trash::linux::move_to_trash_in(&trash_root, &source)
+            .unwrap_err();
+        let _ = std::fs::set_permissions(&files_dir, std::fs::Permissions::from_mode(0o755));
+        assert!(err.starts_with("cannot move path to trash: "), "{err}");
+        assert!(source.exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_trash_cross_device_copy_preserves_tree() {
+        let base = std::env::temp_dir().join(format!("ameui-trash-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let source = base.join("src_tree");
+        std::fs::create_dir_all(source.join("nested")).unwrap();
+        std::fs::write(source.join("top.txt"), b"top").unwrap();
+        std::fs::write(source.join("nested").join("inner.txt"), b"inner").unwrap();
+        let destination = base.join("dest_tree");
+        crate::platform::trash::linux::copy_across_devices(&source, &destination).unwrap();
+        assert_eq!(std::fs::read(destination.join("top.txt")).unwrap(), b"top");
+        assert_eq!(
+            std::fs::read(destination.join("nested").join("inner.txt")).unwrap(),
+            b"inner"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

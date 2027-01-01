@@ -566,6 +566,13 @@ mod video_player;
 pub use video_player::*;
 mod audio_media;
 pub use audio_media::*;
+#[cfg(target_os = "android")]
+pub(crate) mod android;
+#[cfg(target_os = "ios")]
+pub(crate) mod ios;
+#[cfg(target_os = "android")]
+pub(crate) use android::clear_and_describe_exception;
+
 mod android_talkback;
 pub use android_talkback::*;
 mod android_ime;

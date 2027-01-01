@@ -21,7 +21,7 @@ fn platform_sources(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// Pre-existing manual retain/release implementation tracked separately; new
 /// files must not add raw `alloc` ownership without `Retained::from_raw`.
-const MANUAL_OWNERSHIP_EXCEPTIONS: &[&str] = &["src/platform/mobile_ios.rs"];
+const MANUAL_OWNERSHIP_EXCEPTIONS: &[&str] = &[];
 
 #[test]
 fn apple_alloc_sites_transfer_ownership_to_retained() {

@@ -228,11 +228,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::current_position(accuracy);
+            return ios_backend::current_position(accuracy);
         }
         #[cfg(target_os = "android")]
         {
-            return android::current_position(accuracy);
+            return android_backend::current_position(accuracy);
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
@@ -252,11 +252,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::start_watching(accuracy);
+            return ios_backend::start_watching(accuracy);
         }
         #[cfg(target_os = "android")]
         {
-            return android::start_watching(accuracy);
+            return android_backend::start_watching(accuracy);
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
@@ -276,11 +276,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::stop_watching();
+            return ios_backend::stop_watching();
         }
         #[cfg(target_os = "android")]
         {
-            return android::stop_watching();
+            return android_backend::stop_watching();
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
@@ -300,11 +300,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::permission_status();
+            return ios_backend::permission_status();
         }
         #[cfg(target_os = "android")]
         {
-            return android::permission_status();
+            return android_backend::permission_status();
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
@@ -318,11 +318,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::request_permission();
+            return ios_backend::request_permission();
         }
         #[cfg(target_os = "android")]
         {
-            return android::request_permission();
+            return android_backend::request_permission();
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {
@@ -336,11 +336,11 @@ impl GeolocationBackend for NativeGeolocationBackend {
         }
         #[cfg(target_os = "ios")]
         {
-            return ios::poll_position();
+            return ios_backend::poll_position();
         }
         #[cfg(target_os = "android")]
         {
-            return android::poll_position();
+            return android_backend::poll_position();
         }
         #[cfg(not(any(target_os = "ios", target_os = "android")))]
         {

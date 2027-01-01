@@ -167,7 +167,7 @@ fn android_screen_reader_state() -> Option<ScreenReaderState> {
                 Ok(Some(android_accessibility_state(enabled, touch)))
             })();
             if result.is_err() {
-                env.exception_clear();
+                let _ = crate::platform::clear_and_describe_exception(env);
             }
             result
         },

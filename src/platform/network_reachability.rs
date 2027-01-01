@@ -203,7 +203,7 @@ fn android_current_state() -> NetworkState {
         })();
         if outcome.is_err() {
             // Leave no pending Java exception on the attached event-loop thread.
-            env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
         }
         outcome
     });

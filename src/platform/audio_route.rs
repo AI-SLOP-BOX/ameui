@@ -283,12 +283,9 @@ fn android_current_route() -> Option<AudioOutputRoute> {
                 if devices.is_null() {
                     return Ok(None);
                 }
-                let array = unsafe {
-                    jni::objects::JObjectArray::<jni::objects::JObject>::from_raw(
-                        env,
-                        devices.as_raw().cast(),
-                    )
-                };
+                let array = env.cast_local::<jni::objects::JObjectArray<
+                    jni::objects::JObject,
+                >>(devices)?;
                 let len = array.len(env)?;
                 for index in 0..len {
                     let device = array.get_element(env, index)?;
@@ -305,7 +302,7 @@ fn android_current_route() -> Option<AudioOutputRoute> {
                 }
                 Ok(Some(AudioOutputRoute::Speaker))
             })();
-            let _ = env.exception_clear();
+            let _ = crate::platform::clear_and_describe_exception(env);
             result
         },
     )
