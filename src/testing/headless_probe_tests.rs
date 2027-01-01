@@ -278,3 +278,26 @@ fn headless_probe_drives_canvas_pointer_phases_and_modifier_drag() {
     assert_eq!(drag["max_step_delta_px"], 5.0);
     assert!(drag["pointer_to_paint_p95_ms"].is_number());
 }
+
+#[test]
+fn coalesced_samples_pressure_must_be_within_unit_range() {
+    for bad in [
+        vec![90.0, 100.0, 5.0],
+        vec![95.0, 100.0, -2.0],
+        vec![90.0, 100.0, 1e40],
+    ] {
+        let err = parse_coalesced_samples(Some(&vec![bad.clone()])).unwrap_err();
+        assert_eq!(
+            err,
+            "coalesced_samples pressure must be between 0.0 and 1.0"
+        );
+    }
+    let err = parse_coalesced_samples(Some(&vec![vec![f64::NAN, 0.0]])).unwrap_err();
+    assert_eq!(err, "coalesced_samples values must be finite");
+    for ok in [0.0, 0.5, 1.0] {
+        let parsed = parse_coalesced_samples(Some(&vec![vec![10.0, 20.0, ok]])).unwrap();
+        assert_eq!(parsed[0].pressure, Some(ok as f32));
+    }
+    let parsed = parse_coalesced_samples(Some(&vec![vec![10.0, 20.0]])).unwrap();
+    assert_eq!(parsed[0].pressure, None);
+}

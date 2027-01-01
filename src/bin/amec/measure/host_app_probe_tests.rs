@@ -350,3 +350,232 @@ fn snap_stability_requires_identical_frames() {
     let _ = std::fs::remove_file(wobble_script);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn no_jump_prefers_target_channel_with_source_reporting() {
+    let jump = vec![json!({
+        "max_step_delta_px": 2.5,
+        "max_target_step_delta_px": 200.0,
+    })];
+    let (report, failed) = evaluate_no_jump(&jump, 12.0).unwrap();
+    assert!(failed);
+    assert_eq!(report["source"], "target_position");
+    assert_eq!(report["max_step_delta_px"], 200.0);
+    let smooth = vec![json!({
+        "max_step_delta_px": 200.0,
+        "max_target_step_delta_px": 1.0,
+    })];
+    let (report, failed) = evaluate_no_jump(&smooth, 12.0).unwrap();
+    assert!(!failed);
+    assert_eq!(report["source"], "target_position");
+    let fallback = vec![json!({ "max_step_delta_px": 2.5 })];
+    let (report, failed) = evaluate_no_jump(&fallback, 12.0).unwrap();
+    assert!(!failed);
+    assert_eq!(report["source"], "pointer_interpolation");
+}
+
+#[test]
+fn no_jump_fails_when_target_jumps_even_if_pointer_is_smooth() {
+    let script = write_probe_script(
+        "target_jump",
+        r#"while read line; do
+  case "$line" in
+*'"op":"drag_canvas"'*) echo '{"ok":true,"data":{"steps":4,"per_step_delta_px":[2.5,2.5,2.5,2.5],"max_step_delta_px":2.5,"max_target_step_delta_px":200.0}}' ;;
+*) echo '{"ok":true,"data":{}}' ;;
+  esac
+done"#,
+    );
+    let args = vec![
+        "--drag-canvas".to_owned(),
+        "probe.canvas:10,0@4".to_owned(),
+        "--assert-no-jump".to_owned(),
+        "12".to_owned(),
+    ];
+    let err = run_host_app_probe(script.clone(), args).unwrap_err();
+    assert!(err.contains("--assert-no-jump failed"), "unexpected: {err}");
+    let _ = std::fs::remove_file(script);
+}
+
+fn write_during_snapshot_script(
+    name: &str,
+    before: &Path,
+    during: &Path,
+    after: &Path,
+) -> PathBuf {
+    let body = format!(
+        r#"while read line; do
+  case "$line" in
+*'"op":"snapshot"'*)
+  path=$(printf '%s' "$line" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')
+  case "$path" in
+    *during*) cp '{during}' "$path" ;;
+    *before.png*) cp '{before}' "$path" ;;
+    *) cp '{after}' "$path" ;;
+  esac
+  echo '{{"ok":true,"data":{{}}}}'
+  ;;
+*'"op":"drag_canvas"'*)
+  paths=$(printf '%s' "$line" | grep -o '"/[^"]*during-[^"]*"' | tr -d '"')
+  for p in $paths; do cp '{during}' "$p"; done
+  echo '{{"ok":true,"data":{{"steps":4,"max_step_delta_px":2.5,"max_target_step_delta_px":1.0}}}}'
+  ;;
+*) echo '{{"ok":true,"data":{{}}}}' ;;
+  esac
+done"#,
+        before = before.display(),
+        during = during.display(),
+        after = after.display(),
+    );
+    write_probe_script(name, &body)
+}
+
+#[test]
+fn region_diff_during_detects_transient_drag_visual() {
+    let _guard = PROBE_TEMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (dir, before_path, after_path) = write_test_snapshots();
+    let during_path = dir.join("fixture-during.png");
+    let mut during = image::RgbaImage::from_pixel(64, 64, image::Rgba([0, 0, 0, 255]));
+    for y in 10..30 {
+        for x in 10..30 {
+            during.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+        }
+    }
+    ame_ui::testing::save_snapshot_png(&during, &during_path).unwrap();
+    let script =
+        write_during_snapshot_script("during_ok", &before_path, &during_path, &after_path);
+    let args = vec![
+        "--drag-canvas".to_owned(),
+        "probe.canvas:10,0@4".to_owned(),
+        "--assert-region-diff-during".to_owned(),
+        "10,10,20,20=0.9".to_owned(),
+    ];
+    run_host_app_probe(script.clone(), args).expect("during snapshot diff should pass");
+    let _ = std::fs::remove_file(script);
+    let script_flat =
+        write_during_snapshot_script("during_flat", &before_path, &before_path, &after_path);
+    let fail_args = vec![
+        "--drag-canvas".to_owned(),
+        "probe.canvas:10,0@4".to_owned(),
+        "--assert-region-diff-during".to_owned(),
+        "10,10,20,20=0.9".to_owned(),
+    ];
+    let err = run_host_app_probe(script_flat.clone(), fail_args).unwrap_err();
+    assert!(
+        err.contains("region diff during-gesture assertion failed"),
+        "unexpected: {err}"
+    );
+    let _ = std::fs::remove_file(script_flat);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn undo_coalesced_and_label_assertions_use_probe_history_channel() {
+    let log =
+        std::env::temp_dir().join(format!("amec-host-probe-undo-{}.log", std::process::id()));
+    let script = write_probe_script(
+        "undo",
+        r#"while read line; do
+  case "$line" in
+*'"op":"init"'*) echo '{"ok":true,"data":{"history":{"undo_len":0,"redo_len":0,"last_undo_label":null,"last_redo_label":null}}}' ;;
+*'"op":"state"'*) echo '{"ok":true,"data":{"history":{"undo_len":1,"redo_len":0,"last_undo_label":"自動キーフレーム: 位置","last_redo_label":null}}}' ;;
+*) echo '{"ok":true,"data":{}}' ;;
+  esac
+done"#,
+    );
+    run_host_app_probe(
+        script.clone(),
+        vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@4".to_owned(),
+            "--assert-undo-coalesced".to_owned(),
+            "1".to_owned(),
+            "--assert-undo-label".to_owned(),
+            "自動キーフレーム".to_owned(),
+        ],
+    )
+    .expect("undo assertions should pass");
+    let err = run_host_app_probe(
+        script.clone(),
+        vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@4".to_owned(),
+            "--assert-undo-coalesced".to_owned(),
+            "2".to_owned(),
+        ],
+    )
+    .unwrap_err();
+    assert!(err.contains("undo assertion failed"), "unexpected: {err}");
+    let _ = std::fs::remove_file(script);
+    let _ = std::fs::remove_file(log);
+    let no_history = write_probe_script(
+        "undo_unsupported",
+        "while read line; do echo '{\"ok\":true,\"data\":{}}'; done",
+    );
+    let err = run_host_app_probe(
+        no_history.clone(),
+        vec![
+            "--drag-canvas".to_owned(),
+            "probe.canvas:10,0@4".to_owned(),
+            "--assert-undo-coalesced".to_owned(),
+            "1".to_owned(),
+        ],
+    )
+    .unwrap_err();
+    assert!(err.contains("unsupported"), "unexpected: {err}");
+    let _ = std::fs::remove_file(no_history);
+}
+
+#[test]
+fn scenario_runs_over_app_bin_and_rejects_unsupported_steps() {
+    let _guard = PROBE_TEMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (dir, before_path, _after_path) = write_test_snapshots();
+    let script = write_probe_script(
+        "scenario",
+        &format!(
+            r#"while read line; do
+  case "$line" in
+*'"op":"snapshot"'*)
+  path=$(printf '%s' "$line" | sed -n 's/.*"path":"\([^"]*\)".*/\1/p')
+  cp '{}' "$path"
+  echo '{{"ok":true,"data":{{}}}}'
+  ;;
+*'"op":"drag"'*) echo '{{"ok":true,"data":{{"steps":4,"max_step_delta_px":2.5,"max_target_step_delta_px":1.0}}}}' ;;
+*) echo '{{"ok":true,"data":{{}}}}' ;;
+  esac
+done"#,
+            before_path.display()
+        ),
+    );
+    let scenario_path = dir.join("tactile.json");
+    let scenario = serde_json::json!([
+        {"op": "canvas_pointer", "canvas_id": "probe.canvas", "phase": "move", "x": 10, "y": 10},
+        {"op": "drag", "from": [10, 10], "to": [60, 10], "steps": 4, "modifiers": ["shift"], "assert_no_jump": 5},
+        {"op": "assert_snap_stable", "frames": 3, "interval_ms": 0}
+    ]);
+    std::fs::write(&scenario_path, serde_json::to_string(&scenario).unwrap()).unwrap();
+    run_host_app_probe(
+        script.clone(),
+        vec!["--scenario".to_owned(), scenario_path.display().to_string()],
+    )
+    .expect("scenario should run over app-bin probe");
+    let unsupported_path = dir.join("unsupported.json");
+    std::fs::write(
+        &unsupported_path,
+        serde_json::to_string(&serde_json::json!([{"op": "action", "name": "x"}])).unwrap(),
+    )
+    .unwrap();
+    let err = run_host_app_probe(
+        script.clone(),
+        vec![
+            "--scenario".to_owned(),
+            unsupported_path.display().to_string(),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("unsupported step 'action' for --app-bin"),
+        "unexpected: {err}"
+    );
+    let _ = std::fs::remove_file(script);
+    let _ = std::fs::remove_dir_all(dir);
+}
