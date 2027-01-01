@@ -544,7 +544,7 @@ BiDi handling is live but incremental. What ships today:
 
 - Mixed-direction single-line `TextField` and multiline `TextArea` move the caret in
   **visual glyph order** for ArrowLeft/ArrowRight (mixed Latin/Hebrew/Arabic), preserving
-  cosmic-text `Affinity` (`Before`/`After`) across undo/redo and snapshots.
+  Parley `Affinity` (`Before`/`After`) across undo/redo and snapshots.
 - Word-wise movement (`Ctrl`/`Option+Arrow`) follows the visual boundary list for
   RTL-containing text instead of logical byte offsets.
 - Single-line fields scroll horizontally in the direction of their paragraph:
@@ -552,7 +552,7 @@ BiDi handling is live but incremental. What ships today:
   scroll into negative offsets and paint the right-edge-anchored window;
   LTR-headed lines keep the existing positive scroll range.
 - Paragraph-level direction is detected from the first strong character. Pure RTL lines
-  paint right-aligned by the cosmic-text default (`BufferLine::set_align(None)`), verified
+  paint right-aligned by the Parley default (`BufferLine::set_align(None)`), verified
   pixel-level by `tests/rtl_text.rs`.
 - Selection paint: the single-line and multiline selection highlight are computed from
   `LayoutRun::highlight` spans — logically adjacent selections over an RTL run split into
@@ -567,12 +567,12 @@ What is NOT implemented yet:
   no built-in widget mirroring, no RTL-aware alignment control, no RTL-aware line-breaking
   configuration, no RTL-aware word segmentation inside IME composition, no RTL-aware
   canvas/drag-drop mirroring, no RTL-aware collection direction.
-- Wrapped mixed-direction rows: cosmic-text 0.19 resolves the boundary cursor into the
+- Wrapped mixed-direction rows: Parley 0.19 resolves the boundary cursor into the
   preceding visual row (its `LayoutRun::cursor_glyph` fallback claims `cursor.index ==
   glyph.end` for the row containing the glyph), so row-monotone caret claims hold only
   for one-visual-row-per-logical-line paragraphs. Text direction semantics for wrapped
   mixed lines should be verified on a native host; this environment pins non-monotonic
-  behaviour honestly rather than asserting cosmic-text claims it never makes.
+  behaviour honestly rather than asserting Parley claims it never makes.
 - OS-level RTL locale detection, locale negotiation, translation of bidi punctuation
   handling, and full accessibility high-contrast mirroring are all host/platform work
   outside this repo's current scope.

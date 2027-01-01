@@ -1,7 +1,7 @@
 # Shipped and example assets
 
 Ame UI does not bundle third-party fonts. Text uses the platform font fallback
-provided by `cosmic-text` and the host operating system.
+provided by `Parley` and the host operating system.
 
 The built-in icon artwork is authored as Rust drawing code in this repository;
 it is not copied from a third-party icon pack. No external icon font is bundled.

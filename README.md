@@ -53,7 +53,7 @@ search/settings panel while Rust receives typed events and owns its values.
 
 A cross-platform desktop UI framework foundation written in Rust. Its Todo,
 Control Center, and Notes examples are ordinary consumers of the same `winit`, `Vello`,
-`wgpu`, Taffy, and cosmic-text runtime.
+`wgpu`, Taffy, and Parley runtime.
 
 The single product acceptance target is [Ame UI 1.0](docs/mvp-1.0.md): a
 practical GUI language and shared native runtime for desktop applications.
@@ -308,7 +308,7 @@ now expands to the available desktop width up to a readable maximum.
 The runtime builds a versioned, serializable `ViewTree` from `view()` on each
 redraw, lays out `VStack`, `HStack`, padded `Card`, and clipped `ScrollView` containers with Taffy,
 and draws semantic `Title`, `Text`, inline `Markdown`, `Caption`, validation-aware `TextField`, multiline `TextArea`, `Checkbox`, `Slider`, and `Button` nodes
-using cosmic-text and Vello. Rust callbacks live in a separate
+using Parley and Vello. Rust callbacks live in a separate
 runtime-local action registry and are replaced when the next view is built. Clicking a button invokes
 its callback and sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. Text
 changes send `AmeEvent::TextFieldChanged(ViewId, String)`. These
