@@ -232,7 +232,7 @@ Text input supports Japanese IME preedit/commit, cursor movement, and selection.
 Focused single-line fields also support the system text clipboard: Command+C/X/V
 on macOS and Control+C/X/V on Windows/Linux. Clipboard failures are reported to
 the application as `AmeEvent::ClipboardFailed`.
-Rust hosts can also use [`ame_ui::clipboard::Clipboard`](src/clipboard.rs) to
+Rust hosts can also use [`ame_ui::clipboard::Clipboard`](src/window/clipboard.rs) to
 read or write app-owned text payloads. `.ame` does not yet declare clipboard
 commands; foreign-language hosts can use their platform clipboard API.
 

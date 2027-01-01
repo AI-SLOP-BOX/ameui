@@ -416,7 +416,7 @@ mod tests {
 
     // Compile-time include keeps the pin offline and independent of the cwd.
     #[cfg(feature = "compiler")]
-    const MANIFEST: &str = include_str!("../Cargo.toml");
+    const MANIFEST: &str = include_str!("../../Cargo.toml");
 
     #[cfg(feature = "compiler")]
     fn declared_features() -> std::collections::BTreeMap<String, Vec<String>> {

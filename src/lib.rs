@@ -1,5 +1,10 @@
 //! Ame UI's platform and rendering foundation.
 
+pub mod audio;
+pub mod infra;
+pub mod render;
+pub mod window;
+
 // REQ-567 pure OS screen-reader bridge: role/name/value nodes plus a live
 // policy and a coalescing `announce` decision that stops identical repeats
 // from being re-announced. No native a11y/OS wiring here.
@@ -13,7 +18,7 @@ pub(crate) mod text_decoration;
 pub(crate) mod text_style;
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
-pub mod alpha_mask;
+pub use render::alpha_mask;
 // REQ-538 unified animation foundation: one duration/easing config shared by
 // hover/press/select/focus, reduced-motion policy that jumps to target while
 // keeping state distinguishable, and velocity-preserving retarget continuity.
@@ -24,15 +29,13 @@ pub mod anim_foundation;
 pub mod animated_text;
 pub mod app;
 pub mod asset;
-pub(crate) mod async_guard;
-pub mod auto_hide;
-#[doc(hidden)]
-pub mod backup;
+pub(crate) use infra::async_guard;
+pub use window::auto_hide;
+pub use infra::backup;
 // REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
-#[doc(hidden)]
-pub mod blue_noise;
+pub use render::blue_noise;
 pub mod bottom_sheet;
 // REQ-055/REQ-049〜057 residual: pure logical<->visual BiDi caret boundary map
 // and selection fold/caret positions for mixed-direction runs. No widget/paint
@@ -70,30 +73,28 @@ pub mod dsl_runtime_parity;
 // REQ-570 pure dynamic-tray model: declarative TraySpec/TrayItem, an exact
 // TrayDiff (added/removed/changed + icon/tooltip/visibility), and an idempotent
 // sync. No .ame parser or real OS tray wiring here; hosts apply the diff.
-pub mod dynamic_tray;
+pub use window::dynamic_tray;
 // REQ-545: generic typed-port graph model with connect validation.
 #[doc(hidden)]
 pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
-#[doc(hidden)]
-pub mod cap_policy;
-pub mod clipboard;
+pub use infra::cap_policy;
+pub use window::clipboard;
 // REQ-515 pure crash recovery screen model: actions + diagnostic log + backup
 // restore reference. `select_restore_target` is currently exercised by this
 // module's own pins; it is not yet called from `backup.rs` / app startup.
-#[doc(hidden)]
-pub mod crash_recovery;
+pub use infra::crash_recovery;
 // REQ-569 pure cross-window Ame-to-Ame drag-and-drop core: typed payload,
 // drag ghost, target switching and one cancel/commit path that restores the
 // source snapshot on every non-delivery. No OS/winit/paint wiring; hosts drive
 // the pure API and its discriminating pins today.
-pub mod cross_window_dnd;
+pub use window::cross_window_dnd;
 // REQ-529 pure CSD window model: drag-area hit regions whose left press yields a
 // DragIntent (window drag / control / none), plus a validated
 // corner-radius/shadow spec with the rounded-corner cutout folded into hit
 // testing. No winit / Wayland / Vello paint or `.ame` DSL wiring here.
-pub mod csd_window;
+pub use window::csd_window;
 // REQ-361 algorithm slice lives under src/core/color.rs; registered here so
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
@@ -107,7 +108,7 @@ pub mod core;
 // parsing and a mock first/second-launch broker that forwards the URL event to
 // the primary handler without starting a second process. Real OS IPC and
 // window-fronting wiring are pending.
-pub mod deep_link;
+pub use window::deep_link;
 // Raycast-grade visual theme presets: one declarative `DesignTheme` folds a
 // dark translucent palette, radii, shadow, glass blur and density into a fully
 // sanitized, serializable token set. Pure slice: no paint/View/DSL wiring.
@@ -121,7 +122,7 @@ pub mod design_tokens;
 // REQ-565 pure dirty-region partial-presentation policy: coalesced rectangles of
 // pixels changed between frames, so only touched areas are resubmitted. No GPU /
 // surface / texture wiring here; the pure API and its pins are consumed today.
-pub mod dirty_region;
+pub use render::dirty_region;
 // REQ-231/232 pure dependency-aware invalidation, search debounce and stable-key
 // list diff primitives. Hosts feed in dependency maps / key sequences; no
 // ViewTree, lowering or timer wiring here (see module docs).
@@ -145,7 +146,7 @@ pub mod input_shortcut;
 // REQ-505 pure modular Cargo feature/preset resolver + dependency-delta estimate.
 // The Cargo.toml features are declared with empty activation today (no module
 // is gated yet); the resolver pins the intended feature/dependency partition.
-pub mod feature_presets;
+pub use infra::feature_presets;
 // REQ-532 pure filer interactions: right-click context menu placed at pointer
 // coords with edge flip/clamp, a semi-transparent drag ghost with a count badge,
 // and a scroll-driven sticky backdrop-blur header policy. No View/event/paint or
@@ -189,18 +190,18 @@ pub mod press_and_hold;
 // REQ-518 pure global-hotkey matcher + minimal-build budget guard. No real OS
 // hotkey registration or measurement is performed here; hosts feed OS callbacks
 // and CI measurements into the pure APIs (only tests exercise them today).
-pub mod global_hotkey;
+pub use window::global_hotkey;
 // REQ-568 pure GPU timestamp profiling: raw per-pass timings in a frame-metrics
 // aggregate (total/worst/over-budget) with a budget guard and pins. No real
 // wgpu query pool or renderer wiring here; hosts feed raw ticks in.
-pub mod gpu_profile;
+pub use render::gpu_profile;
 // REQ-563 pure named-grid placement: named row/col tracks build named areas
 // that may span several cells, widgets are assigned to areas by name, and
 // `resolve_bounds` recomputes pixel rects for any viewport so the assignment
 // survives a resize. No `.ame` parser / View / paint wiring here; only the pure
 // API and its pins are consumed today.
 pub mod grid_named;
-pub mod haptics;
+pub use window::haptics;
 // REQ-363 pure hero/matched-element transition: shared-id source/destination
 // matching, one lift of the subtree into a flight layer, continuous rect/radius/
 // colour interpolation across clip/z-order and atomic ownership handoff with
@@ -215,11 +216,11 @@ pub mod hero_transition;
 // HdrSupport + semantic palette mode into `resolve_palette` (wide-range on HDR,
 // valid tone-mapped SDR fallback otherwise) and `composite_frame` delegates the
 // composite path to hdr.rs. No GPU/widget/DSL wiring here.
-pub mod hdr_integration;
+pub use render::hdr_integration;
 // REQ-219〜230 pure host-contract model: version-window negotiation plus
 // capability flags (baseline v3 -> docking v10) with explicit rejection
 // reasons. No JSON Lines / OS wiring here; live host verification remains.
-pub mod host_contract;
+pub use infra::host_contract;
 // REQ-448 pure spacing/frame-timing HUD metadata builder. Inspector/CLI wiring
 // consumes this module; metadata is absent unless inspect mode is enabled.
 pub mod inspect_hud;
@@ -279,11 +280,11 @@ pub mod layout_quality;
 // REQ-543 pure generic level meter: multi-channel state (level/peak/hold/
 // overload), scale ticks, orientation and a layout-invariant `geometry()` so a
 // value update is paint-only. No Vello paint, `View` variant or `.ame` DSL.
-pub mod level_meter;
+pub use audio::level_meter;
 // REQ-364 pure SDF liquid glass: normal-driven backdrop refraction with
 // chromatic aberration and a bezel/roughness profile. GPU texture sampling,
 // the refraction pass and DSL/Vello wiring remain pending in the renderer.
-pub mod liquid_glass;
+pub use render::liquid_glass;
 // REQ-439 opt-in lightweight vector-animation core: minimal Lottie JSON parse
 // + linear keyframe interpolation for position/opacity/scale/colour, with frame
 // clamping. No Vello paint, `View` variant or `.ame` DSL wiring yet.
@@ -304,12 +305,11 @@ pub mod lsp_server;
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
 pub mod micro_interaction;
 // REQ-507 pure byte-budget LRU shared by the raster/SVG caches.
-#[doc(hidden)]
-pub mod memory_budget;
+pub use infra::memory_budget;
 // REQ-455 opt-in rubber/morphing metaball container: inverse-square scalar
 // field + iso-contour grid classification + 4-connected region counting. Pure
 // algorithm slice; widget/renderer/DSL wiring and GPU smooth union pending.
-pub mod metaball;
+pub use render::metaball;
 // REQ-516 opt-in network-image loader: pure mock-fetch + two-tier LRU cache
 // with placeholder/ready state and request cancellation. No real network.
 // REQ-566 pure multi-window graph: stable ids, Normal/Modal/Popup kinds and
@@ -318,7 +318,7 @@ pub mod metaball;
 // only the pure graph and its discriminating pins are consumed today.
 pub mod motion_tokens;
 pub mod multi_gesture;
-pub mod multi_window;
+pub use window::multi_window;
 pub mod navigation;
 #[doc(hidden)]
 pub mod net_image;
@@ -331,22 +331,22 @@ pub mod net_image_view;
 // REQ-544 pure shared numeric value model (linear/log/curve scales, units,
 // precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
 // only the pure API and its pins are consumed today.
-pub mod notification;
+pub use window::notification;
 pub mod numeric_control;
 // REQ-386 pure GPU offscreen-cache composition policy for immutable subtrees:
 // stable SubtreeKey fingerprints, a byte-capped LRU OffscreenCache with
 // frame-based recency and hit/miss stats, and prefix invalidation. No wgpu /
 // render-to-texture wiring here; only this pure policy and its pins exist today.
-pub mod offscreen_cache;
+pub use render::offscreen_cache;
 // REQ-504 pure outbound native file drag: file-path -> `text/uri-list` drag
 // plan builder + host-facing backend trait with a recording mock. No OS calls.
 // REQ-556 pure OS feature-support matrix: per-OS capability table (Linux menu
 // gap, dynamic tray, deep links), named gap diagnostics and state-preserving
 // fallbacks. No real menu/tray/URL-scheme OS wiring here.
-pub mod os_feature_matrix;
-pub mod outbound_drag;
-pub mod overlay_passthrough;
-pub mod overlay_transition;
+pub use infra::os_feature_matrix;
+pub use window::outbound_drag;
+pub use window::overlay_passthrough;
+pub use window::overlay_transition;
 pub use ameui_color::{color_quantize, color_wheel, hdr, oklch};
 pub use ameui_motion::{
     easing_curves, motion, physics_2d, spring_retarget, spring_solver, tactile,
@@ -356,7 +356,7 @@ pub use ameui_resident as resident_bridge;
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
 // widget/DSL and event wiring are pending. Registered here so only lib.rs needs
 // touching for module wiring (tests consume the API today).
-pub mod perspective;
+pub use render::perspective;
 // REQ-431 pure context-preserving page/modal transition state machine. Both the
 // outgoing and incoming pages stay active while progress is below 1.0; on
 // completion only the target remains. View/render/DSL wiring is pending.
@@ -364,15 +364,14 @@ pub mod page_transition;
 // REQ-432 pure vector-path morphing & TrimPath profile: arc-length resampling,
 // point-wise linear interpolation and trim-window length computation. Vello
 // path/paint and `.ame` DSL wiring is pending; tests consume the pure slice.
-pub mod path_morph;
+pub use render::path_morph;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
-#[doc(hidden)]
-pub mod persist;
+pub use infra::persist;
 // REQ-434 pure two-slot ping-pong buffer state machine + finite-safe feedback
 // accumulation. No GPU texture / `prev_frame` uniform / DSL wiring here; the
 // index alternation and cross-frame feedback are pinned by the module's tests.
-pub mod ping_pong;
+pub use render::ping_pong;
 pub mod platform;
 // REQ-559: pure, deterministic recording scenario model.
 pub mod record_scenario;
@@ -394,12 +393,12 @@ pub(crate) mod press_machine;
 // invoked here; hosts feed numbers in. See docs/quality-gate.md for CI wiring.
 pub mod quality_gate;
 // REQ-507 renderer host API: inactive notification drops offscreen buffers.
-pub mod render_memory;
+pub use render::render_memory;
 // REQ-517 pure tray-resident lifecycle: Active/Standby state machine + mock
 // surface/texture/ViewTree-cache registry that really drops handles on standby
 // and rebuilds an equivalent scene on show. No real winit/wgpu wiring yet.
 pub mod reorderable_list;
-pub mod resident_lifecycle;
+pub use window::resident_lifecycle;
 pub mod retained_tree;
 pub mod rich_text_html;
 // REQ-549 pure direction-adaptive layout: logical->physical edge resolution,
@@ -410,12 +409,12 @@ pub mod rtl_layout;
 // union/subtract/intersect + polynomial smooth union, normals and AA coverage,
 // and transform/clip composition. No GPU texture / WGSL paint / widget / DSL
 // wiring; the CPU reference field and its discriminating pins are consumed here.
-pub mod sdf;
+pub use render::sdf;
 pub mod search;
 // REQ-019 pure shaping-cache slice: hashed `ShapeKey`, bounded LRU with
 // hit/miss stats and a deterministic prewarm order. No renderer/GPU/async
 // wiring here; hosts feed it their own shaped values.
-pub mod shaping_cache;
+pub use render::shaping_cache;
 // REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
 // progress (ScrollProgress) + eased/clamped derived value (DrivenValue).
 // The `.ame`/View modifier, ScrollView offset plumbing and paint binding are
@@ -431,7 +430,7 @@ pub mod semantic_export;
 // a renderer-facing node with source/uniform names preserved. Pure slice: the
 // `.ame` shader declaration, `View::ShaderEffect` variant and GPU paint pass
 // are still pending (see module docs).
-pub mod shader_effect;
+pub use render::shader_effect;
 // REQ-461 two-stroke shortcut sequence matcher; registered here so only lib.rs
 // needs touching for module wiring (key-dispatch / event_dispatch wiring and
 // focus-scope gating pending; tests consume the pure matcher today).
@@ -450,13 +449,13 @@ pub mod slotted_component;
 // digests over scene parameters, digest diff helpers and a serializable
 // frame-time/cache-hit record with budget checks. No real GPU capture or OS
 // measurement here; hosts feed scene params and their own timings in.
-pub mod snapshot_policy;
+pub use infra::snapshot_policy;
 // REQ-426 velocity-preserving interruption for physical springs: a pure
 // damped-spring state whose `retarget(target, stiffness, damping)` keeps the
 // current velocity across an interruption. No view/layout wiring yet.
 pub mod state;
 pub mod svg;
-pub mod system_appearance;
+pub use window::system_appearance;
 pub mod table_reorder;
 // REQ-531 pure tabular-figures + cap-height vertical-centering slice: digit-width
 // normalization / column format (`TabularText`) and metric-derived cap band +
@@ -469,7 +468,7 @@ pub mod testing;
 // REQ-506 pure single-backend text-shaping selection + deterministic mixed
 // CJK/Latin runs/positions. Real dependency removal and renderer rewiring are
 // still pending; only this pure profile and its pins are consumed today.
-pub(crate) mod parley_raster;
+pub(crate) use render::parley_raster;
 pub mod text_engine;
 pub(crate) mod text_measure_gate;
 pub mod theme;
@@ -484,8 +483,7 @@ pub mod transition;
 // selection keyboard dispatch by `widgets::focus::type_ahead`.
 pub(crate) mod type_ahead;
 // Atomic file replacement shared by state persistence and CLI tooling.
-#[doc(hidden)]
-pub mod atomic_file;
+pub use infra::atomic_file;
 pub mod undo;
 pub mod unsaved_changes_guard;
 // REQ-462 drag/scrub undo coalescing policy slice; registered here so only
@@ -510,18 +508,18 @@ pub mod visual_regression;
 #[path = "wasm_runner.rs"]
 pub mod wasm_runner;
 pub mod wasm_time;
-#[path = "web_host_test.rs"]
+#[path = "testing/web_host_test.rs"]
 #[cfg(test)]
 mod web_host_test;
 // REQ-427 check-time diagnostic slice: pure WGSL source validation for `.ame`
 // shader declarations. Registered here so only lib.rs needs touching for module
 // wiring (DSL declaration / `amec check` diagnostic wiring pending; the pure
 // validator is consumed by the tests today).
-pub mod wgsl_check;
+pub use render::wgsl_check;
 // REQ-453 opt-in WGSL procedural noise library: catalog + source emitter + CPU
 // reference math. Pure slice; shader-declaration / feature-gate / GPU wiring is
 // pending. Registered here so only lib.rs needs touching for module wiring.
-pub mod wgsl_noise;
+pub use render::wgsl_noise;
 // REQ-546 pure named-workspace save/restore: placements clamped into a new
 // viewport after resolution/monitor changes, optional narrow-screen tabification
 // and hidden-tab state preservation. No DockSpace/View/event/persistence wiring
@@ -529,38 +527,34 @@ pub mod wgsl_noise;
 pub mod widget_markers;
 pub mod widget_motion;
 pub mod widgets;
-pub mod workspace;
+pub use window::workspace;
 // REQ-548 pure OS window/notification lifecycle: stable window ids with
 // parent/child reparenting + focus/close cleanup, notification-action -> typed
 // event mapping, a permission-denied in-app fallback that keeps the action, and
 // declarative tray-state sync. No real OS window/notification/tray calls here.
-pub mod atlas_packer;
-#[doc(hidden)]
-pub mod audio_dsp;
-#[doc(hidden)]
-pub mod audio_viz;
-pub mod bezier_path;
-pub mod camera_2d;
-pub mod compute_fx;
+pub use render::atlas_packer;
+pub use audio::audio_dsp;
+pub use audio::audio_viz;
+pub use render::bezier_path;
+pub use render::camera_2d;
+pub use render::compute_fx;
 #[doc(hidden)]
 pub mod crdt_text;
 #[doc(hidden)]
 pub mod delta_patch;
 #[doc(hidden)]
 pub mod expression_eval;
-pub mod external_texture;
+pub use render::external_texture;
 #[doc(hidden)]
 pub mod fuzzy_palette;
 #[doc(hidden)]
 pub mod graph_layout;
 #[doc(hidden)]
 pub mod markdown_lite;
-#[doc(hidden)]
-pub mod midi_clock;
+pub use audio::midi_clock;
 pub mod mobile_ui;
 pub mod native_embed;
-#[doc(hidden)]
-pub mod pkg_manager;
+pub use infra::pkg_manager;
 #[doc(hidden)]
 pub mod rle_codec;
 #[doc(hidden)]
@@ -571,16 +565,16 @@ pub mod state_snapshot;
 pub mod styled_text;
 #[doc(hidden)]
 pub mod syntax_highlight;
-pub mod tear_off;
-pub mod telemetry;
-pub mod tile_cache;
+pub use window::tear_off;
+pub use infra::telemetry;
+pub use render::tile_cache;
 #[doc(hidden)]
 pub mod timeline_tracks;
 #[doc(hidden)]
 pub mod timer_wheel;
-pub mod vector_pdf;
+pub use render::vector_pdf;
 pub mod virtual_grid;
-pub mod window_lifecycle;
+pub use window::window_lifecycle;
 
 pub use ::image::RgbaImage;
 pub use app::{
