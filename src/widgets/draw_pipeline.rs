@@ -633,6 +633,37 @@ impl WidgetRenderer {
         {
             layout.compute(root, viewport.width as f32, viewport.height as f32)?;
         }
+        if (!reuse_layout || viewport_changed) && self.tree_has_virtual_lists {
+            // Virtual windows were resolved from the previous frame's layout
+            // widths (grid columns, wrapped row heights). Re-resolve them
+            // against this frame's resolved layout and remount the slice when
+            // the window moved so a width change never paints a stale range.
+            for _ in 0..2 {
+                self.layout_tree = layout;
+                let ranges_changed =
+                    self.prepare_virtual_ranges(&tree.root, states, viewport.width as f32)?;
+                layout = std::mem::take(&mut self.layout_tree);
+                if !ranges_changed {
+                    break;
+                }
+                self.layout_nodes.clear();
+                self.layout_walk_generation += 1;
+                self.baseline_offsets.clear();
+                let _ = self.create_layout_node(&mut layout, &tree.root)?;
+                layout.compute(root, viewport.width as f32, viewport.height as f32)?;
+                for _ in 0..3 {
+                    if !self.finalize_responsive_branches(&tree.root, &mut layout)? {
+                        break;
+                    }
+                    layout.compute(root, viewport.width as f32, viewport.height as f32)?;
+                }
+                if self.remeasure_constrained_text(&mut layout, &tree.root)? {
+                    layout.compute(root, viewport.width as f32, viewport.height as f32)?;
+                }
+                self.refresh_baseline_offsets(&layout, &tree.root);
+                self.invalidate_paint_cache();
+            }
+        }
         self.refresh_baseline_offsets(&layout, &tree.root);
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
