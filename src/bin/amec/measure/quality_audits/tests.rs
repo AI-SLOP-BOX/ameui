@@ -659,3 +659,44 @@ fn focus_sweep_fails_when_focus_rings_are_invisible() {
     assert!(visible);
     assert!(passed);
 }
+
+#[test]
+fn focus_sweep_reports_wrap_keys_instead_of_null() {
+    let source = r#"
+app FocusSweepProbe {
+  window { title: "Focus sweep" size: 320, 200 min_size: 240, 160 }
+  bind name: String = "";
+  action submit;
+  view {
+    VStack(spacing: 8) {
+      TextField(name, "Name")
+      Button("Continue", action: submit)
+    }
+  }
+}
+"#;
+    let runtime = ame_ui::lang::compile("focus_sweep_test.ame", source).unwrap();
+    let viewport = ame_ui::app::Viewport {
+        width: 320,
+        height: 200,
+    };
+    let mut harness =
+        ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0).unwrap();
+    let report = harness.measurement_report().unwrap();
+    let opts = QualityAuditOptions {
+        sweep_focus: true,
+        ..Default::default()
+    };
+    let (json, _passed, _) =
+        evaluate_frame(&mut harness, &report, None, &opts, viewport, 1.0, None).unwrap();
+    let sweep = json["quality_assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["kind"] == "focus_sweep")
+        .expect("focus_sweep assertion");
+    assert_eq!(sweep["forward_wraps"], serde_json::json!(true));
+    assert_eq!(sweep["reverse_wraps"], serde_json::json!(true));
+    assert_eq!(sweep["wraps"], serde_json::json!(true));
+    assert!(sweep.get("dialog_restore_passed").is_none());
+}

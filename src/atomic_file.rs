@@ -170,7 +170,7 @@ fn create_private_dir(path: &Path) -> std::io::Result<()> {
     std::fs::DirBuilder::new().create(path)
 }
 
-pub(crate) fn create_private_temp_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
+pub fn create_private_temp_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
     let mut collision = None;
     for _ in 0..MAX_TEMP_ATTEMPTS {
         let candidate = parent.join(format!("{prefix}{}", random_temp_token()?));

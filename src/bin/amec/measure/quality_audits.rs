@@ -553,9 +553,11 @@ pub(crate) fn evaluate_frame(
             "kind": "focus_sweep",
             "forward": probe_json["forward"],
             "reverse": probe_json["reverse"],
-            "wraps": probe_json["wraps"],
+            "forward_wraps": probe_json["forward_wraps"],
+            "reverse_wraps": probe_json["reverse_wraps"],
+            "wraps": probe_json["forward_wraps"].as_bool() == Some(true)
+                && probe_json["reverse_wraps"].as_bool() == Some(true),
             "disabled_or_hidden_included": probe_json["disabled_or_hidden_included"],
-            "dialog_restore_passed": probe_json["dialog_restore_passed"],
             "dead_stops": dead_stops,
             "focus_ring_visual_changes": focus_ring_visual_changes,
             "all_focus_rings_visible": all_focus_rings_visible,
