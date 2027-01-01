@@ -759,6 +759,26 @@ impl WidgetRenderer {
             // just left the tree still resolves its own widget state for its
             // exit frame; afterwards only mounted nodes keep their state.
             states.retain_paths(&collect_view_state_paths(&tree.root));
+            let sheet_paths = collect_view_paths_matching(&tree.root, |kind| {
+                matches!(kind, ViewKind::BottomSheetPanel { .. })
+            });
+            self.bottom_sheet_states
+                .retain(|path, _| sheet_paths.contains(path));
+            self.bottom_sheet_ticks
+                .retain(|path, _| sheet_paths.contains(path));
+            if self
+                .active_bottom_sheet
+                .as_ref()
+                .is_some_and(|(path, _, _)| !sheet_paths.contains(path))
+            {
+                self.active_bottom_sheet = None;
+                self.bottom_sheet_pointer_samples.clear();
+            }
+            let overlay_paths = collect_view_paths_matching(&tree.root, |kind| {
+                matches!(kind, ViewKind::Overlay { .. })
+            });
+            self.overlay_transition_states
+                .retain(|path, _| overlay_paths.contains(path));
         }
         self.draw_toast_overlay(scene, viewport, theme);
         self.draw_notification_center(scene, viewport, theme);

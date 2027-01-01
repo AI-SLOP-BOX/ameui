@@ -209,4 +209,93 @@ mod tests {
         assert!(release.dismissed);
         assert_eq!(release.dismiss_action.as_deref(), Some("close_sheet"));
     }
+
+    #[test]
+    fn remounted_sheet_after_dismissal_opens_fresh() {
+        let sheet = |mounted: bool| {
+            View::If {
+                condition: mounted,
+                then_view: Box::new(View::BottomSheetPanel {
+                    dismiss_action: Some("close_sheet".to_owned()),
+                    child: Box::new(View::Text("Sheet".to_owned())),
+                }),
+                else_view: None,
+            }
+            .build()
+            .expect("builds")
+            .tree
+        };
+        let viewport = Viewport {
+            width: 360,
+            height: 640,
+        };
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::default();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &sheet(true),
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws sheet");
+        let bounds = renderer
+            .bottom_sheet_bounds
+            .first()
+            .cloned()
+            .expect("sheet bounds recorded");
+        let x = f64::from(bounds.x + bounds.width * 0.5);
+        let y = f64::from(bounds.y + bounds.height * 0.5);
+        assert!(renderer.begin_bottom_sheet_drag(x, y).is_some());
+        assert!(renderer.update_bottom_sheet_drag(x, y + 140.0));
+        assert!(
+            renderer
+                .end_bottom_sheet_drag(x, y + 140.0)
+                .is_some_and(|release| release.dismissed)
+        );
+
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &sheet(false),
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws without the sheet");
+        assert!(
+            renderer.bottom_sheet_states.is_empty(),
+            "unmounted sheet state must be pruned"
+        );
+
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &sheet(true),
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("draws remounted sheet");
+        let identity = renderer
+            .bottom_sheet_bounds
+            .first()
+            .expect("sheet bounds recorded")
+            .identity
+            .clone();
+        let state = renderer
+            .bottom_sheet_states
+            .get(&identity)
+            .expect("sheet state exists");
+        assert!(
+            state.progress > 0.0,
+            "re-mounted sheet must animate open, got progress {}",
+            state.progress
+        );
+    }
 }

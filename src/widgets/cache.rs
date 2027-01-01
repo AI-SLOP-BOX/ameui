@@ -189,6 +189,28 @@ pub(crate) fn collect_view_state_paths(root: &ViewNode) -> HashSet<crate::view::
     paths
 }
 
+/// Paths of every node in `tree` whose kind matches `matches`.
+pub(crate) fn collect_view_paths_matching(
+    root: &ViewNode,
+    matches: impl Fn(&ViewKind) -> bool,
+) -> HashSet<crate::view::NodePath> {
+    fn walk(
+        node: &ViewNode,
+        matches: &impl Fn(&ViewKind) -> bool,
+        paths: &mut HashSet<crate::view::NodePath>,
+    ) {
+        if matches(&node.kind) {
+            paths.insert(node.identity.clone());
+        }
+        for child in &node.children {
+            walk(child, matches, paths);
+        }
+    }
+    let mut paths = HashSet::new();
+    walk(root, &matches, &mut paths);
+    paths
+}
+
 pub(crate) fn collect_cacheable_scene_paths(
     node: &ViewNode,
     virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
