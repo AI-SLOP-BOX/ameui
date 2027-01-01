@@ -17,6 +17,30 @@ pub use macos::MacOsResidentBackend;
 #[cfg(target_os = "windows")]
 pub use windows::WindowsResidentBackend;
 
+/// COM vtable slot indices for the UI Automation interfaces used by the
+/// Windows resident backend. Kept together so the raw vtable arithmetic is
+/// documented and testable on any host.
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) mod com_slots {
+    /// `IUnknown::QueryInterface`
+    pub(crate) const IUNKNOWN_QUERY_INTERFACE: usize = 0;
+    /// `IUnknown::Release`
+    pub(crate) const IUNKNOWN_RELEASE: usize = 2;
+    /// `IUIAutomation::GetFocusedElement`
+    pub(crate) const IUIAUTOMATION_GET_FOCUSED_ELEMENT: usize = 8;
+    /// `IUIAutomationElement::GetCurrentPattern`
+    pub(crate) const IUIAUTOMATION_ELEMENT_GET_CURRENT_PATTERN: usize = 16;
+    /// `IUIAutomationTextPattern` declares six methods after `IUnknown`.
+    pub(crate) const IUIAUTOMATION_TEXT_PATTERN_METHODS: usize = 6;
+    /// `IUIAutomationTextPattern2::GetCaretRange` is the first method added
+    /// on top of `IUIAutomationTextPattern`.
+    pub(crate) const IUIAUTOMATION_TEXT_PATTERN2_GET_CARET_RANGE: usize =
+        3 + IUIAUTOMATION_TEXT_PATTERN_METHODS;
+    /// `IUIAutomationTextRange::GetBoundingRectangles`
+    pub(crate) const IUIAUTOMATION_TEXT_RANGE_GET_BOUNDING_RECTANGLES: usize = 10;
+}
+
 /// Deep-linkable OS settings pane for resident permission/onboarding flows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SystemSettingsPane {
@@ -532,6 +556,16 @@ mod tests {
         let backend = default_resident_backend();
         let _ = backend.cursor_screen_position();
         let _ = backend.find_window("System Settings");
+    }
+
+    #[test]
+    fn ui_automation_vtable_slots_match_the_documented_interfaces() {
+        use crate::com_slots::*;
+        // IUIAutomationTextPattern2 inherits the six IUIAutomationTextPattern
+        // methods after IUnknown, so GetCaretRange lives at slot 9 (not 10,
+        // which is RangeFromAnnotation).
+        assert_eq!(IUIAUTOMATION_TEXT_PATTERN2_GET_CARET_RANGE, 9);
+        assert_eq!(IUIAUTOMATION_TEXT_PATTERN2_GET_CARET_RANGE, 3 + 6);
     }
 
     #[cfg(target_os = "linux")]
