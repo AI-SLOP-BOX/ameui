@@ -1,6 +1,108 @@
 use super::multi_window_host::SecondaryWindowState;
 use super::*;
 
+pub(super) fn secondary_slider_change<A: App + ?Sized>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    value: f32,
+) {
+    let key = format!("slider:{}", id.0);
+    if !state.slider_undo_coalescer.is_dragging(&key) {
+        state.slider_undo_coalescer.begin_drag(key.clone());
+    }
+    state.slider_undo_coalescer.update(&key, value);
+    state.actions.invoke_slider_change(id, value);
+    app.on_event(&AmeEvent::SliderChanged { target: id, value });
+    emit_action(
+        state,
+        app,
+        id,
+        event::ActionKind::SliderChange,
+        Some(event::ActionValue::Number(f64::from(value))),
+    );
+}
+
+pub(super) fn secondary_slider_release(state: &mut SecondaryWindowState, id: crate::view::ViewId, value: f32) {
+    let key = format!("slider:{}", id.0);
+    state.slider_undo_coalescer.update(&key, value);
+    if state.slider_undo_coalescer.is_dragging(&key) {
+        let _ = state.slider_undo_coalescer.end_drag(&key);
+        let _ = state.slider_undo_coalescer.take_entries();
+    }
+    state.actions.invoke_slider_release(id, value);
+}
+
+pub(super) fn secondary_split_pane_change<A: App + ?Sized>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    ratio: f32,
+) {
+    state.widgets.invalidate_paint_cache();
+    state.actions.invoke_split_pane_change(id, ratio);
+    app.on_event(&AmeEvent::SplitPaneChanged { target: id, ratio });
+    emit_action(
+        state,
+        app,
+        id,
+        event::ActionKind::SplitPaneChange,
+        Some(event::ActionValue::Number(f64::from(ratio))),
+    );
+    state.window.request_redraw();
+}
+
+pub(super) fn secondary_table_column_width_change<A: App + ?Sized>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    column: u32,
+    width: f32,
+) {
+    state.widgets.invalidate_paint_cache();
+    app.on_event(&AmeEvent::TableColumnWidthChanged { target: id, column, width });
+}
+
+pub(super) fn secondary_color_change<A: App + ?Sized>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    id: crate::view::ViewId,
+    color: String,
+) {
+    let key = format!("color:{}", id.0);
+    if !state.color_undo_coalescer.is_dragging(&key) {
+        state.color_undo_coalescer.begin_drag(key.clone());
+    }
+    state.color_undo_coalescer.update(&key, color.clone());
+    state.actions.invoke_color_change(id, color.clone());
+    emit_action(
+        state,
+        app,
+        id,
+        event::ActionKind::ColorChange,
+        Some(event::ActionValue::Text(color)),
+    );
+    state.window.request_redraw();
+}
+
+pub(super) fn secondary_color_release(state: &mut SecondaryWindowState, id: crate::view::ViewId, color: String) {
+    let key = format!("color:{}", id.0);
+    state.color_undo_coalescer.update(&key, color.clone());
+    if state.color_undo_coalescer.is_dragging(&key) {
+        let _ = state.color_undo_coalescer.end_drag(&key);
+        let _ = state.color_undo_coalescer.take_entries();
+    }
+    state.actions.invoke_color_release(id, color);
+}
+
+pub(super) fn cancel_secondary_color_coalescer(state: &mut SecondaryWindowState) {
+    if let Some((id, _)) = state.widgets.active_color_picker() {
+        let key = format!("color:{}", id.0);
+        state.color_undo_coalescer.cancel_drag(&key);
+        let _ = state.color_undo_coalescer.take_entries();
+    }
+}
+
 pub(super) fn emit_action<A: App + ?Sized>(
     state: &SecondaryWindowState,
     app: &mut A,
@@ -235,11 +337,8 @@ pub(crate) fn handle_secondary_press<A: App>(
             .widgets
             .begin_slider_drag(lx, ly)
             .inspect(|(id, val)| {
-                state.actions.invoke_slider_change(*id, *val);
-                app.on_event(&AmeEvent::SliderChanged {
-                    target: *id,
-                    value: *val,
-                });
+                let (id, val) = (*id, *val);
+                secondary_slider_change(state, app, id, val);
             })
             .is_some();
     let split_started = !timeline_started
@@ -248,11 +347,8 @@ pub(crate) fn handle_secondary_press<A: App>(
             .widgets
             .begin_split_pane_drag(lx, ly)
             .inspect(|(id, ratio)| {
-                state.actions.invoke_split_pane_change(*id, *ratio);
-                app.on_event(&AmeEvent::SplitPaneChanged {
-                    target: *id,
-                    ratio: *ratio,
-                });
+                let (id, ratio) = (*id, *ratio);
+                secondary_split_pane_change(state, app, id, ratio);
             })
             .is_some();
     let col_started = !timeline_started
@@ -264,14 +360,7 @@ pub(crate) fn handle_secondary_press<A: App>(
         && !split_started
         && !col_started
         && if let Some((id, color)) = state.widgets.begin_color_picker_drag(lx, ly) {
-            state.actions.invoke_color_change(id, color.clone());
-            emit_action(
-                state,
-                app,
-                id,
-                event::ActionKind::ColorChange,
-                Some(event::ActionValue::Text(color)),
-            );
+            secondary_color_change(state, app, id, color);
             true
         } else {
             false

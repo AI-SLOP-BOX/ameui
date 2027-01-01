@@ -252,7 +252,17 @@ impl<A: App> AmeApplication<A> {
         self.widgets.end_split_pane_drag();
         self.widgets.end_table_column_drag();
         self.widgets.end_scrollbar_drag();
+        let active_color = self.widgets.active_color_picker();
         self.widgets.cancel_color_picker_drag();
+        if let Some((id, color)) = active_color {
+            if emit_slider_release {
+                self.notify_color_release(id, color);
+            } else {
+                let key = format!("color:{}", id.0);
+                self.color_undo_coalescer.cancel_drag(&key);
+                let _ = self.color_undo_coalescer.take_entries();
+            }
+        }
         self.widgets.end_curve_drag();
         self.widgets.end_gradient_drag();
         self.widgets.end_rating_drag();
