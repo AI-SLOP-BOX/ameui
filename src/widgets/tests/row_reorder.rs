@@ -158,3 +158,42 @@ fn row_reorder_rejects_non_finite_x() {
     });
     assert!(!renderer.begin_row_reorder(f32::NAN, 5.0));
 }
+
+#[test]
+fn row_reorder_uses_paint_transform_for_hit_testing_and_indicator() {
+    use vello::kurbo::{Affine, Point};
+
+    let mut renderer = WidgetRenderer::new();
+    // Two 100x20 rows painted inside a parent scaled 2x and shifted by (10, 5).
+    let transform = Affine::translate((10.0, 5.0)) * Affine::scale(2.0);
+    for (slot, y) in [(1_u32, 0.0_f32), (2, 20.0)] {
+        renderer.selection_bounds.push(SelectionBounds {
+            id: ViewId(slot as u64),
+            identity: crate::view::NodePath {
+                segments: vec![crate::view::NodePathSegment::Slot(slot)],
+            },
+            group: "rows".to_owned(),
+            key: slot.to_string(),
+            x: 0.0,
+            y,
+            width: 100.0,
+            height: 20.0,
+            clips: Vec::new(),
+            paint_transform: transform,
+        });
+    }
+    let press = transform * Point::new(60.0, 5.0);
+    assert!(
+        renderer.begin_row_reorder(press.x as f32, press.y as f32),
+        "a row inside a scaled parent must start the drag"
+    );
+    let drop = transform * Point::new(60.0, 39.0);
+    assert_eq!(
+        renderer.update_row_reorder(drop.x as f32, drop.y as f32),
+        Some(2)
+    );
+    let (left, y, right) = renderer
+        .row_reorder_indicator()
+        .expect("indicator while dragging");
+    assert_eq!((left, y, right), (10.0, 85.0, 210.0));
+}

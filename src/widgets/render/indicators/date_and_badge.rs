@@ -19,6 +19,18 @@ impl WidgetRenderer {
                 let displayed_state = states
                     .state_for(&node.identity, DisplayedMonth::new(year, month))
                     .map_err(|error| error.to_string())?;
+                // Node-scoped navigation must not freeze the picker on an old
+                // month when the bound date changes externally (for example a
+                // "Today" action or a host reset). Follow the new bound month,
+                // while keeping user navigation for an unchanged bound date.
+                let bound_month = (year, month);
+                let bound_changed = self
+                    .date_picker_bound_months
+                    .insert(node.identity.clone(), bound_month)
+                    .is_some_and(|previous| previous != bound_month);
+                if bound_changed {
+                    displayed_state.update(|displayed| *displayed = DisplayedMonth::new(year, month));
+                }
                 let displayed = displayed_state.get();
                 let origin_x = x + 4.0;
                 let header_y = y + 4.0;
@@ -257,5 +269,68 @@ impl WidgetRenderer {
             }
             _ => Ok(false),
         }
+    }
+}
+
+#[cfg(test)]
+mod date_picker_displayed_month_tests {
+    use super::*;
+
+    fn draw_picker(
+        renderer: &mut WidgetRenderer,
+        states: &mut ViewStateStore,
+        date: &str,
+    ) -> crate::view::ViewTree {
+        let tree = crate::view::View::DatePicker(crate::view::DatePickerView::new(date))
+            .build()
+            .expect("date picker builds")
+            .tree;
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 320,
+                },
+                states,
+                &crate::theme::Theme::light(),
+                1.0,
+            )
+            .expect("date picker draws");
+        tree
+    }
+
+    #[test]
+    fn displayed_month_follows_an_externally_changed_bound_date() {
+        let context = crate::state::StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        let _ = draw_picker(&mut renderer, &mut states, "2026-01-15");
+        let identity = renderer.date_picker_bounds[0].identity.clone();
+        // User navigates to February without picking a day yet.
+        renderer.shift_displayed_month(&identity, 1);
+        assert_eq!(
+            renderer.date_picker_bounds[0].displayed.get(),
+            DisplayedMonth::new(2026, 2)
+        );
+
+        // The host then pushes a new bound date in March ("Today" button, reset,
+        // restore, ...). The picker must show March instead of staying on Feb.
+        let _ = draw_picker(&mut renderer, &mut states, "2026-03-10");
+        assert_eq!(
+            renderer.date_picker_bounds[0].displayed.get(),
+            DisplayedMonth::new(2026, 3),
+            "a changed bound date must re-sync the displayed month"
+        );
+
+        // Navigating away again while the bound date is stable still works.
+        renderer.shift_displayed_month(&identity, -1);
+        let _ = draw_picker(&mut renderer, &mut states, "2026-03-10");
+        assert_eq!(
+            renderer.date_picker_bounds[0].displayed.get(),
+            DisplayedMonth::new(2026, 2),
+            "user navigation must survive a repaint with the same bound date"
+        );
     }
 }

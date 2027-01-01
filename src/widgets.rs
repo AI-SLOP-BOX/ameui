@@ -391,6 +391,7 @@ pub struct WidgetRenderer {
     deck_pointer_samples: Vec<(Instant, f64, f64)>,
     last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
+    date_picker_bound_months: HashMap<crate::view::NodePath, (i32, u32)>,
     accordion_bounds: Vec<AccordionBounds>,
     pagination_bounds: Vec<PaginationBounds>,
     select_bounds: Vec<SelectBounds>,

@@ -544,6 +544,14 @@ impl<A: App> AmeApplication<A> {
                     self.notify_slider_release(id, next);
                 }
             }
+            crate::view::ViewKind::ColorPicker { color, .. } => {
+                if let Some(next) =
+                    crate::widgets::WidgetRenderer::step_color_picker_color(&color, increment)
+                {
+                    self.notify_color_change(id, next.clone());
+                    self.notify_color_release(id, next);
+                }
+            }
             crate::view::ViewKind::Stepper {
                 value,
                 step,

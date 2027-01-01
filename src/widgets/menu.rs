@@ -333,12 +333,26 @@ impl WidgetRenderer {
         let count = filtered.len();
         let raw_selected = state.get().selected;
         let current = raw_selected.min(count - 1);
-        let next = if direction < 0 {
-            current.checked_sub(1).unwrap_or(count - 1)
-        } else {
-            (current + 1) % count
+        let enabled = |row: usize| {
+            filtered
+                .get(row)
+                .and_then(|&command_index| bounds.commands.get(command_index))
+                .is_some_and(|command| !command.disabled)
         };
-        if next == current {
+        let mut next = current;
+        let mut found = false;
+        for _ in 0..count {
+            next = if direction < 0 {
+                next.checked_sub(1).unwrap_or(count - 1)
+            } else {
+                (next + 1) % count
+            };
+            if enabled(next) {
+                found = true;
+                break;
+            }
+        }
+        if !found || next == current {
             if raw_selected != current {
                 let mut clamped = state.get();
                 clamped.selected = current;
@@ -470,5 +484,71 @@ impl WidgetRenderer {
             (p1.x - p0.x).abs().max(1.0) as f32,
             (p1.y - p0.y).abs().max(1.0) as f32,
         ))
+    }
+}
+
+#[cfg(test)]
+mod palette_disabled_navigation_tests {
+    use super::*;
+    use crate::view::{CommandEntry, NodePath, ViewId};
+
+    fn renderer_with_disabled_palette() -> (WidgetRenderer, StateContext, NodePath) {
+        let identity = NodePath {
+            segments: Vec::new(),
+        };
+        let mut renderer = WidgetRenderer::new();
+        renderer.palette_bounds.push(CommandPaletteBounds {
+            id: ViewId(7),
+            identity: identity.clone(),
+            commands: vec![
+                CommandEntry::new("a", "Alpha"),
+                CommandEntry::new("b", "Beta").with_disabled(true),
+                CommandEntry::new("c", "Gamma"),
+            ],
+            autofocus: false,
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 300.0,
+            clips: Vec::new(),
+            ime_cursor_rect: None,
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        renderer.active_palette = Some(identity.clone());
+        (renderer, StateContext::default(), identity)
+    }
+
+    #[test]
+    fn palette_keyboard_navigation_skips_disabled_commands() {
+        let (mut renderer, context, identity) = renderer_with_disabled_palette();
+        let mut states = context.view_state_store();
+        let state = renderer
+            .palette_state(&mut states, &identity)
+            .expect("palette state");
+        let mut value = state.get();
+        value.selected = 0;
+        state.set(value);
+
+        // Down from Alpha must land on Gamma, not the disabled Beta row that
+        // paints no highlight and can never commit.
+        assert!(renderer.palette_move_selection(&mut states, 1));
+        assert_eq!(state.get().selected, 2);
+        // Wrapping down skips Beta again.
+        assert!(renderer.palette_move_selection(&mut states, 1));
+        assert_eq!(state.get().selected, 0);
+        // Up wraps back to the last enabled row, skipping Beta.
+        assert!(renderer.palette_move_selection(&mut states, -1));
+        assert_eq!(state.get().selected, 2);
+
+        // A stale selection that rests on the disabled row still moves to the
+        // next enabled command.
+        let mut value = state.get();
+        value.selected = 1;
+        state.set(value);
+        assert!(renderer.palette_move_selection(&mut states, 1));
+        assert_eq!(state.get().selected, 2);
+        // From Gamma, Up skips Beta and returns to Alpha.
+        assert!(renderer.palette_move_selection(&mut states, -1));
+        assert_eq!(state.get().selected, 0);
     }
 }
