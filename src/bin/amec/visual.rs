@@ -228,18 +228,7 @@ pub(super) fn decide(diff: &VisualDiff, policy: &Tolerance) -> Verdict {
 }
 
 fn open_image_limited(path: &Path) -> Result<image::DynamicImage, String> {
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
-    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
-    limits.max_alloc = Some(MAX_IMAGE_PIXELS.saturating_mul(8));
-    let mut reader = image::ImageReader::open(path)
-        .map_err(|error| format!("{}: {error}", path.display()))?
-        .with_guessed_format()
-        .map_err(|error| format!("{}: {error}", path.display()))?;
-    reader.limits(limits);
-    reader
-        .decode()
-        .map_err(|error| format!("{}: {error}", path.display()))
+    crate::io_guard::open_image_bounded(path)
 }
 
 /// Decode a PNG (or any format enabled in the `image` crate) into tightly

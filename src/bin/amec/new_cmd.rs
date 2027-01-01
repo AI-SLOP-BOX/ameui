@@ -380,7 +380,10 @@ pub(super) fn valid_version_name(version: &str) -> bool {
 }
 
 pub(super) fn format_file(path: &str, check_only: bool) -> Result<(), String> {
-    let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let source = crate::io_guard::read_text_bounded(
+        std::path::Path::new(path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )?;
     let formatted = ame_ui::lang::format_source(&source);
     if check_only {
         if formatted == source {
