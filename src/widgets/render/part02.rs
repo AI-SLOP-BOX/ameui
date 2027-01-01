@@ -156,6 +156,9 @@ impl WidgetRenderer {
                     theme,
                 })?;
             }
+            ViewKind::PieMenu { .. } => {
+                self.paint_pie_menu(scene, node, &bounds, x, y, theme)?;
+            }
             ViewKind::Canvas { .. }
             | ViewKind::NativeSurface { .. }
             | ViewKind::Overlay { .. } => {

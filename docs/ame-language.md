@@ -1776,6 +1776,7 @@ ramp as the `.ame` theme block without replacing the whole palette.
   Shift adds, Escape cancels.
 - `.nudge(step: 1, fine_step: 0.1, shift_multiplier: 10)` moves the focused item
   on arrow keys (Shift multiplies, Alt/Option uses the fine step).
+- `.scroll_fling(decay_seconds: 0.38, max_velocity: 5000)` tunes a scroll view's release inertia: smaller `decay_seconds` stops faster and `max_velocity` caps flick speed (px/s).
 - `.scroll_driven(start: 0, end: 120, property: opacity, from: 1, to: 0)` maps
   the enclosing `ScrollView` offset to opacity, translation, or scale.
 - `.caret_motion_duration(120)` overrides the caret glide duration for text

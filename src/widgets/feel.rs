@@ -3,6 +3,13 @@
 
 use crate::feel_modifiers::SnapAlignment;
 
+/// Resolved per-scroll-view fling tuning from `.scroll_fling(...)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ScrollFlingSpec {
+    pub(crate) decay_seconds: f32,
+    pub(crate) max_velocity: f32,
+}
+
 /// Resolved scroll-snap target set for one painted scroll view.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ScrollSnapSpec {

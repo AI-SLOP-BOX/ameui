@@ -33,6 +33,9 @@ pub(super) fn resolve_accessibility_label(
         }
         ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => Some(label.clone()),
         ViewKind::Knob { name, .. } => Some(name.clone()),
+        ViewKind::PieMenu { items, .. } => {
+            items.first().map(|first| format!("Pie menu: {first}"))
+        }
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
             Some(placeholder.clone())
         }

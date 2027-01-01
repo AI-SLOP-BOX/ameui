@@ -66,6 +66,25 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::TextWeighted {{ text: {text:?}.to_owned(), size: {size}, role: ame_ui::view::TextRole::{role:?}, weight: ame_ui::view::TextWeight::{weight:?}, line_height: {lh}, decoration: {dec}, text_overflow: {ov}, max_lines: {ml}, color: {color} }}"
                 ));
             }
+            crate::view::ViewKind::PieMenu {
+                items,
+                radius,
+                cancel_threshold,
+                action_id,
+            } => {
+                let list = items
+                    .iter()
+                    .map(|item| format!("{item:?}.to_owned()"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let action = match action_id {
+                    Some(action) => format!(".action_id({action:?}.to_owned())"),
+                    None => String::new(),
+                };
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::PieMenu(ame_ui::view::PieMenuView::new([{list}]).radius({radius:?}f32).cancel_threshold({cancel_threshold:?}f32){action})"
+                ));
+            }
             crate::view::ViewKind::ProgressBar { value } => {
                 self.output
                     .push_str(&format!("ame_ui::view::View::ProgressBar({value})"));

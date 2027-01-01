@@ -237,16 +237,17 @@ impl WidgetRenderer {
                     .unwrap_or(1.0 / 60.0);
                 let blend = self.scroll_physics.velocity_blend;
                 let retained = 1.0 - blend;
+                let max_velocity = self
+                    .scroll_fling_specs
+                    .get(&bounds.identity)
+                    .map_or(self.scroll_physics.max_velocity, |spec| spec.max_velocity);
                 ((if previous.velocity.is_finite() {
                     previous.velocity
                 } else {
                     0.0
                 }) * retained
                     + actual_delta / elapsed * blend)
-                    .clamp(
-                        -self.scroll_physics.max_velocity,
-                        self.scroll_physics.max_velocity,
-                    )
+                    .clamp(-max_velocity, max_velocity)
             } else {
                 0.0
             };
@@ -796,3 +797,7 @@ mod touch_scroll_capture_tests {
         renderer.end_touch_scroll();
     }
 }
+
+#[cfg(test)]
+#[path = "part03_scroll_fling_tests.rs"]
+mod scroll_fling_regression_tests;

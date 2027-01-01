@@ -35,6 +35,7 @@ impl WidgetRenderer {
                     | ViewKind::Slider { .. }
                     | ViewKind::Select { .. }
                     | ViewKind::Knob { .. }
+                    | ViewKind::PieMenu { .. }
                     | ViewKind::Button {
                         swatch_color: Some(_),
                         ..

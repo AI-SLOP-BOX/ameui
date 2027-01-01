@@ -203,6 +203,46 @@ impl Parser {
                 self.expect_symbol(')')?;
                 FeelModifier::scroll_driven(start, end, property, from, to)
             }
+            "scroll_fling" => {
+                self.expect_symbol('(')?;
+                let mut decay_seconds = FeelModifier::DEFAULT_FLING_DECAY_SECONDS;
+                let mut max_velocity = FeelModifier::DEFAULT_FLING_MAX_VELOCITY;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("scroll_fling option")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_f64("scroll_fling value")? as f32;
+                    match key.as_str() {
+                        "decay_seconds" => {
+                            if !value.is_finite() || !(0.05..=2.0).contains(&value) {
+                                return Err(self.error_here(
+                                    "scroll_fling decay_seconds must be in [0.05, 2.0]",
+                                ));
+                            }
+                            decay_seconds = value;
+                        }
+                        "max_velocity" => {
+                            if !value.is_finite() || !(100.0..=20_000.0).contains(&value) {
+                                return Err(self.error_here(
+                                    "scroll_fling max_velocity must be in [100, 20000]",
+                                ));
+                            }
+                            max_velocity = value;
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown scroll_fling option `{other}` (expected decay_seconds, max_velocity)"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                FeelModifier::scroll_fling(decay_seconds, max_velocity)
+            }
             "caret_motion_duration" => {
                 self.expect_symbol('(')?;
                 let duration_ms = if matches!(&self.current().kind, TokenKind::Ident(name) if name == "duration")

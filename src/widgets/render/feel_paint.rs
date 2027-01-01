@@ -73,6 +73,27 @@ impl WidgetRenderer {
                 self.pending_scroll_snap.pop();
                 result?;
             }
+            FeelModifier::ScrollFling {
+                decay_seconds,
+                max_velocity,
+            } => {
+                self.pending_scroll_fling
+                    .push((*decay_seconds, *max_velocity));
+                let result = self.paint_feel_children(
+                    scene,
+                    layout,
+                    node,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    x,
+                    y,
+                    canvas,
+                );
+                self.pending_scroll_fling.pop();
+                result?;
+            }
             FeelModifier::SnapToOthers { threshold } => {
                 self.magnetic_snap_threshold = Some(*threshold);
                 self.paint_feel_children(

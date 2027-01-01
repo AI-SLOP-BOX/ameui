@@ -16,11 +16,14 @@ impl WidgetRenderer {
             return false;
         }
         let mut magnify_changed = self.advance_magnify(Duration::from_secs_f32(elapsed));
-        let decay_seconds = self.scroll_physics.decay_seconds;
         let elapsed_ms = (elapsed * 1000.0).round() as u64;
         let mut changed = false;
         let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         for bounds in &self.scroll_bounds {
+            let decay_seconds = self
+                .scroll_fling_specs
+                .get(&bounds.identity)
+                .map_or(self.scroll_physics.decay_seconds, |spec| spec.decay_seconds);
             let mut motion = bounds.motion.get();
             let previous_offset = motion.offset;
             let velocity = if motion.velocity.is_finite() {

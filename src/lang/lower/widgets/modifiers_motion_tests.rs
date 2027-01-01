@@ -353,3 +353,22 @@ fn disabled_snap_and_marquee_are_transparent() {
         ViewKind::Feel { .. }
     )));
 }
+
+#[test]
+fn scroll_fling_modifier_lowers_decay_and_max_velocity() {
+    let tree = lower_probe(".scroll_fling(decay_seconds: 0.6, max_velocity: 3200)");
+    assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::ScrollFling {
+                decay_seconds,
+                max_velocity,
+            }
+        } if (*decay_seconds - 0.6).abs() < 1e-4 && (*max_velocity - 3200.0).abs() < 1e-3
+    )));
+    let bad = crate::lang::compile(
+        "bad.ame",
+        "app Bad { window { title: \"bad\" size: 100, 100 min_size: 100, 100 } view { Card { Text(\"x\") }.scroll_fling(decay_seconds: 9.0) } }",
+    );
+    assert!(bad.is_err(), "out-of-range decay must be rejected");
+}

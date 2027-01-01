@@ -221,6 +221,42 @@ pub(super) fn validate_pickers(
             ctx.bindings,
             ctx.component_stack,
         )?,
+        Widget::PieMenu {
+            items,
+            action,
+            radius,
+            cancel_threshold,
+        } => {
+            if items.is_empty() || items.len() > 16 {
+                return Err("PieMenu requires between 1 and 16 items".to_owned());
+            }
+            if items
+                .iter()
+                .any(|item| item.trim().is_empty() || item.chars().count() > 64)
+            {
+                return Err("PieMenu item labels must contain 1-64 characters".to_owned());
+            }
+            if !radius.is_finite() || *radius <= 0.0 || *radius > 1024.0 {
+                return Err("PieMenu radius must be finite and in (0, 1024]".to_owned());
+            }
+            if !cancel_threshold.is_finite()
+                || *cancel_threshold < 0.0
+                || *cancel_threshold > *radius
+            {
+                return Err("PieMenu cancel_threshold must be finite, >= 0 and <= radius".to_owned());
+            }
+            if !known_action(action, ctx.actions, ctx.host_actions, ctx.state_types) {
+                return Err(format!("PieMenu requires a declared action `{action}`"));
+            }
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "PieMenu",
+                ctx.host_action_types,
+                ctx.state_types,
+                ctx.component_stack,
+            )?;
+        }
         Widget::NodeGraph {
             nodes,
             on_move,

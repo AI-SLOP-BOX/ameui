@@ -644,6 +644,8 @@ pub enum View {
     Slider(SliderView),
     /// REQ-578: rotary knob; `KnobView` carries min/max/step/value.
     Knob(KnobView),
+    /// REQ-459: radial pie menu with flick selection.
+    PieMenu(PieMenuView),
     ColorPicker(ColorPickerView),
     DatePicker(DatePickerView),
     Stepper(StepperView),

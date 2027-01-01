@@ -122,6 +122,11 @@ fn alloc_guard_checks_each_alloc_site_individually() {
     ";
     assert!(alloc_violations("src/platform/init.rs", alloc_init).is_empty());
 
-    let exception = "let raw: *mut AnyObject = msg_send![cls, alloc];";
-    assert!(alloc_violations("src/platform/mobile_ios.rs", exception).is_empty());
+    // mobile_ios.rs was migrated off manual retain/release (#3157), so a raw
+    // unpaired alloc there must now be flagged like any other platform file.
+    let migrated = "let raw: *mut AnyObject = msg_send![cls, alloc];";
+    assert_eq!(
+        alloc_violations("src/platform/mobile_ios.rs", migrated).len(),
+        1
+    );
 }

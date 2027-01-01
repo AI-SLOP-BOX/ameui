@@ -19,6 +19,11 @@ impl<A: App> AmeApplication<A> {
                 {
                     window.request_redraw();
                 }
+                if self.widgets.update_pie_menu_drag(*x, *y)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
                 let _ = self.dispatch_canvas_pointer(ame_event);
                 self.widgets
                     .sync_canvas_tooltip_for_point(*x, *y, |canvas_id, lx, ly| {
