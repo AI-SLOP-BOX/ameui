@@ -49,7 +49,7 @@ pub(super) fn try_parse_layout_assertion(
                 expected: [*x, *y, *width, *height],
             });
         }
-        "--assert-region-diff" => {
+        "--assert-region-diff" | "--assert-region-diff-during" => {
             let (rect_raw, ratio_raw) = value
                 .split_once('=')
                 .ok_or("region diff assertion must be written `X,Y,W,H=MIN_RATIO`")?;
@@ -79,10 +79,15 @@ pub(super) fn try_parse_layout_assertion(
             if !min_ratio.is_finite() || !(0.0..=1.0).contains(&min_ratio) {
                 return Err("region diff min_ratio must be between 0.0 and 1.0".into());
             }
-            parsed.region_diff_requests.push(RegionDiffRequest {
+            let request = RegionDiffRequest {
                 rect: [*x, *y, *width, *height],
                 min_ratio,
-            });
+            };
+            if flag == "--assert-region-diff-during" {
+                parsed.region_diff_during_requests.push(request);
+            } else {
+                parsed.region_diff_requests.push(request);
+            }
         }
         "--assert-region-color" => {
             let (rect_raw, spec_raw) = value.split_once('=').ok_or(

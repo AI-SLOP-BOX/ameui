@@ -457,36 +457,15 @@ impl<A: App> UiTestHarness<A> {
     ) -> Result<bool, UiTestError> {
         let [x, y] = pos;
         let [delta_x, delta_y] = delta;
-        let button = match phase {
-            crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
-                Some(crate::event::PointerButton::Primary)
-            }
-            _ => None,
-        };
-        let event = crate::app::CanvasPointerEvent {
-            phase,
-            kind: crate::app::CanvasPointerKind::Mouse,
-            pointer_id: None,
-            x,
-            y,
-            button,
-            modifiers,
-            pressure: None,
-            tilt: None,
-            coalesced_samples: Vec::new(),
-            click_count: 1,
-            space_pressed: false,
-            delta_x,
-            delta_y,
-            locked: false,
-        };
-        self.dispatch_canvas_pointer_event(canvas_id, event)
+        let mut input = CanvasPointerInput::mouse(phase, x, y, modifiers);
+        input.delta_x = delta_x;
+        input.delta_y = delta_y;
+        self.canvas_pointer_with(canvas_id, input)
     }
 
-    /// Inject one fully specified canvas pointer event (phase, button, click
-    /// count, modifiers, pressure, coalesced samples). Down/Up default to the
-    /// primary button when `button` is omitted.
-    pub fn canvas_pointer_full(
+    /// Inject one fully specified canvas pointer event using the same input
+    /// struct as scenario/headless-probe callers.
+    pub fn canvas_pointer_with(
         &mut self,
         canvas_id: &str,
         input: CanvasPointerInput,
@@ -503,35 +482,60 @@ impl<A: App> UiTestHarness<A> {
                 "canvas pointer pressure must be between 0.0 and 1.0".into(),
             ));
         }
+        if let Some(tilt) = input.tilt
+            && tilt
+                .iter()
+                .any(|axis| !axis.is_finite() || !(-1.0..=1.0).contains(axis))
+        {
+            return Err(UiTestError::Layout(
+                "canvas pointer tilt must be finite and between -1.0 and 1.0".into(),
+            ));
+        }
+        if !input.delta_x.is_finite() || !input.delta_y.is_finite() {
+            return Err(UiTestError::Layout(
+                "canvas pointer delta must be finite".into(),
+            ));
+        }
         let button = input.button.or(match input.phase {
             crate::app::CanvasPointerPhase::Down | crate::app::CanvasPointerPhase::Up => {
                 Some(crate::event::PointerButton::Primary)
             }
             _ => None,
         });
-        let kind = if input.pressure.is_some() {
+        let kind = input.kind.unwrap_or(if input.pressure.is_some() {
             crate::app::CanvasPointerKind::Stylus
         } else {
             crate::app::CanvasPointerKind::Mouse
-        };
+        });
         let event = crate::app::CanvasPointerEvent {
             phase: input.phase,
             kind,
-            pointer_id: None,
+            pointer_id: input.pointer_id,
             x: input.x,
             y: input.y,
             button,
             modifiers: input.modifiers,
             pressure: input.pressure,
-            tilt: None,
+            tilt: input.tilt,
             coalesced_samples: input.coalesced_samples,
             click_count: input.click_count.max(1),
-            space_pressed: false,
-            delta_x: 0.0,
-            delta_y: 0.0,
-            locked: false,
+            space_pressed: input.space_pressed,
+            delta_x: input.delta_x,
+            delta_y: input.delta_y,
+            locked: input.locked,
         };
         self.dispatch_canvas_pointer_event(canvas_id, event)
+    }
+
+    /// Inject one fully specified canvas pointer event (phase, button, click
+    /// count, modifiers, pressure, tilt, pointer id, coalesced samples).
+    /// Down/Up default to the primary button when `button` is omitted.
+    pub fn canvas_pointer_full(
+        &mut self,
+        canvas_id: &str,
+        input: CanvasPointerInput,
+    ) -> Result<bool, UiTestError> {
+        self.canvas_pointer_with(canvas_id, input)
     }
 
     fn dispatch_canvas_pointer_event(

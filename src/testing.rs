@@ -117,6 +117,43 @@ pub struct CanvasPointerInput {
     pub modifiers: crate::event::KeyModifiers,
     pub pressure: Option<f32>,
     pub coalesced_samples: Vec<crate::app::CanvasPointerSample>,
+    pub pointer_id: Option<u64>,
+    pub tilt: Option<[f32; 2]>,
+    /// Explicit pointer kind; `None` infers `Stylus` from a pressure report and
+    /// `Mouse` otherwise for backwards compatibility.
+    pub kind: Option<crate::app::CanvasPointerKind>,
+    pub delta_x: f64,
+    pub delta_y: f64,
+    pub space_pressed: bool,
+    pub locked: bool,
+}
+
+impl CanvasPointerInput {
+    /// Mouse input with no extra sensor fields (the historical event shape).
+    pub fn mouse(
+        phase: crate::app::CanvasPointerPhase,
+        x: f64,
+        y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Self {
+        Self {
+            phase,
+            x,
+            y,
+            button: None,
+            click_count: 1,
+            modifiers,
+            pressure: None,
+            coalesced_samples: Vec::new(),
+            pointer_id: None,
+            tilt: None,
+            kind: None,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            space_pressed: false,
+            locked: false,
+        }
+    }
 }
 
 /// Per-frame timing breakdown from [`UiTestHarness::render_frame_no_readback`].
@@ -588,7 +625,8 @@ pub use contrast::{
 pub use gpu_probe::{GpuProbeReport, probe_headless_wgpu};
 pub use headless_probe::{
     headless_probe_requested, parse_coalesced_samples, parse_modifier_schedule_json,
-    parse_modifiers_json, parse_pointer_button_name, parse_pointer_phase_name,
+    parse_modifiers_json, parse_pointer_button_name, parse_pointer_kind_name,
+    parse_pointer_phase_name, parse_pointer_tilt, parse_snapshot_schedule_json,
     resolve_canvas_bounds_any, resolve_widget_bounds_any, serve_headless_probe_io,
     serve_headless_probe_stdio,
 };

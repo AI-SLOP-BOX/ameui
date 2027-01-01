@@ -179,6 +179,12 @@ fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
                 .into(),
         );
     }
+    if !parsed.region_diff_during_requests.is_empty() {
+        return Err(
+            "--assert-region-diff-during is only supported by the host app probe (`measure --app-bin`)"
+                .into(),
+        );
+    }
     if parsed.no_jump_max_px.is_some() {
         return Err(
             "--assert-no-jump is only supported by the host app probe (`measure --app-bin`)".into(),
@@ -187,6 +193,15 @@ fn validate_flag_combinations(parsed: &ParsedArgs) -> Result<(), String> {
     if parsed.snap_stable_frames.is_some() {
         return Err(
             "--assert-snap-stable is only supported by the host app probe (`measure --app-bin`)"
+                .into(),
+        );
+    }
+    if parsed.undo_coalesced_steps.is_some()
+        || parsed.undo_label_prefix.is_some()
+        || parsed.undo_unchanged
+    {
+        return Err(
+            "--assert-undo-* flags are only supported by the host app probe (`measure --app-bin`)"
                 .into(),
         );
     }

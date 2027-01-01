@@ -10,7 +10,98 @@ pub(crate) fn is_hidden_entry(path: &Path) -> bool {
         .is_some_and(|name| name.starts_with('.'))
 }
 
+const MAX_STDIN_FRAMES: usize = 10_000;
+
+/// Lazily split an RGBA8 byte stream into fixed-size raw frames.
+pub(crate) struct RawFrameReader<R: std::io::Read> {
+    reader: R,
+    width: u32,
+    height: u32,
+    frame_bytes: usize,
+    index: usize,
+    finished: bool,
+}
+
+impl<R: std::io::Read> RawFrameReader<R> {
+    pub(crate) fn new(reader: R, width: u32, height: u32) -> Result<Self, String> {
+        let frame_bytes = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| format!("--raw dimensions {width}x{height} overflow usize"))?;
+        Ok(Self {
+            reader,
+            width,
+            height,
+            frame_bytes,
+            index: 0,
+            finished: false,
+        })
+    }
+
+    fn next_frame_io(&mut self) -> Result<Option<Result<LoadedFrame, String>>, String> {
+        if self.finished {
+            return Ok(None);
+        }
+        if self.index >= MAX_STDIN_FRAMES {
+            return Err(format!(
+                "stdin raw stream exceeded the {MAX_STDIN_FRAMES}-frame limit"
+            ));
+        }
+        let mut buffer = vec![0u8; self.frame_bytes];
+        let mut filled = 0usize;
+        while filled < self.frame_bytes {
+            match self.reader.read(&mut buffer[filled..]) {
+                Ok(0) => break,
+                Ok(read) => filled += read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(format!("stdin: {error}")),
+            }
+        }
+        if filled == 0 {
+            self.finished = true;
+            return Ok(None);
+        }
+        if filled < self.frame_bytes {
+            self.finished = true;
+            return Ok(Some(Err(format!(
+                "stdin: truncated raw frame at index {}: {} bytes, expected {} for {}x{}",
+                self.index, filled, self.frame_bytes, self.width, self.height
+            ))));
+        }
+        buffer.truncate(filled);
+        let frame = LoadedFrame {
+            file: format!("stdin[{:04}]", self.index),
+            width: self.width,
+            height: self.height,
+            rgba: buffer,
+        };
+        self.index += 1;
+        Ok(Some(Ok(frame)))
+    }
+}
+
+impl<R: std::io::Read> Iterator for RawFrameReader<R> {
+    type Item = Result<LoadedFrame, String>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self.next_frame_io() {
+            Ok(Some(frame)) => Some(frame),
+            Ok(None) => None,
+            Err(error) => {
+                self.finished = true;
+                Some(Err(error))
+            }
+        }
+    }
+}
+
 pub(crate) fn frame_paths(args: &FramesArgs) -> Result<Vec<PathBuf>, String> {
+    if args.target == Path::new("-") {
+        if args.raw_size.is_none() {
+            return Err("`-` reads raw RGBA8 frames from stdin and requires `--raw WxH`".into());
+        }
+        return Ok(vec![PathBuf::from("-")]);
+    }
     let mut paths: Vec<PathBuf> = Vec::new();
     let metadata = fs::metadata(&args.target)
         .map_err(|error| format!("{}: {error}", args.target.display()))?;
@@ -102,7 +193,7 @@ pub(crate) fn load_frame(args: &FramesArgs, path: &Path) -> Result<LoadedFrame, 
 }
 
 /// A loaded frame buffer plus its file label and dimensions.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub(crate) struct LoadedFrame {
     pub(crate) file: String,
     pub(crate) width: u32,
@@ -266,6 +357,62 @@ pub(crate) fn gate_failures(args: &FramesArgs, records: &[FrameRecord]) -> Vec<S
                     "{}: region `{}` single_color_ratio {:.4} > --max-region-single-color-ratio {max}",
                     record.file, spec.name, region.dominant_ratio
                 ));
+            }
+            if let Some(gate) = args
+                .min_region_contrasts
+                .iter()
+                .find(|gate| gate.name == spec.name)
+                && region.contrast < gate.min_contrast
+            {
+                failures.push(format!(
+                    "{}: region `{}` contrast {:.3} < --min-region-contrast {:.3}",
+                    record.file, spec.name, region.contrast, gate.min_contrast
+                ));
+            }
+            if let Some(gate) = args
+                .max_region_color_distances
+                .iter()
+                .find(|gate| gate.name == spec.name)
+                && let Some(distance) = region.color_distance
+                && distance > gate.max_distance
+            {
+                failures.push(format!(
+                    "{}: region `{}` color_distance {:.3} > --max-region-color-distance {:.3}",
+                    record.file, spec.name, distance, gate.max_distance
+                ));
+            }
+        }
+        for (spec, actual) in args.assert_pixels.iter().zip(&metrics.pixel_values) {
+            let within = (0..3).all(|lane| actual[lane].abs_diff(spec.rgb[lane]) <= spec.tolerance);
+            if !within {
+                failures.push(format!(
+                    "{}: pixel ({},{}) = {:?}, expected {:?} ±{}",
+                    record.file, spec.x, spec.y, actual, spec.rgb, spec.tolerance
+                ));
+            }
+        }
+        for gate in &args.region_centroids {
+            let Some(index) = args.regions.iter().position(|spec| spec.name == gate.name) else {
+                failures.push(format!(
+                    "{}: --assert-region-centroid references unknown region `{}`",
+                    record.file, gate.name
+                ));
+                continue;
+            };
+            match metrics.regions[index].centroid {
+                None => failures.push(format!(
+                    "{}: region `{}` has no bright pixels for --assert-region-centroid",
+                    record.file, gate.name
+                )),
+                Some([cx, cy]) => {
+                    let distance = (cx - gate.x).hypot(cy - gate.y);
+                    if distance > gate.radius {
+                        failures.push(format!(
+                            "{}: region `{}` centroid ({cx:.2},{cy:.2}) is {distance:.2}px from ({:.2},{:.2}) > ±{:.2} (--assert-region-centroid)",
+                            record.file, gate.name, gate.x, gate.y, gate.radius
+                        ));
+                    }
+                }
             }
         }
     }

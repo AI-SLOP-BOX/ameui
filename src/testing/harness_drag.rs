@@ -21,6 +21,28 @@ pub struct DragStepTrace {
     pub per_step_delta_px: Vec<f64>,
     /// Largest entry in [`Self::per_step_delta_px`]; a continuity gate.
     pub max_step_delta_px: f64,
+    /// Host-reported gesture target position (logical px) at the down event
+    /// and after each move step; `None` when the host exposes no target channel.
+    pub target_positions: Vec<Option<[f64; 2]>>,
+    /// Largest step delta across the host-reported target positions, or `None`
+    /// when the host reported no positions.
+    pub max_target_step_delta_px: Option<f64>,
+}
+
+fn max_consecutive_target_delta(positions: &[Option<[f64; 2]>]) -> Option<f64> {
+    let mut previous: Option<[f64; 2]> = None;
+    let mut max_delta: Option<f64> = None;
+    for position in positions {
+        let Some(position) = position else {
+            continue;
+        };
+        if let Some(prev) = previous {
+            let delta = (position[0] - prev[0]).hypot(position[1] - prev[1]);
+            max_delta = Some(max_delta.map_or(delta, |existing: f64| existing.max(delta)));
+        }
+        previous = Some(*position);
+    }
+    max_delta
 }
 
 fn percentile_ms(sorted: &[f64], quantile: f64) -> f64 {
@@ -95,10 +117,49 @@ impl<A: App> UiTestHarness<A> {
         modifiers: crate::event::KeyModifiers,
         modifier_schedule: &[(f64, crate::event::KeyModifiers)],
     ) -> Result<DragStepTrace, UiTestError> {
+        self.drag_pointer_timed_with_modifier_schedule_snapshots(
+            start_x,
+            start_y,
+            end_x,
+            end_y,
+            steps,
+            measure_gpu,
+            modifiers,
+            modifier_schedule,
+            &[],
+            false,
+        )
+    }
+
+    /// Like [`Self::drag_pointer_timed_with_modifier_schedule`] but also saves
+    /// a snapshot whenever the drag reaches one of `snapshot_schedule`'s
+    /// fractions (`(fraction, output_path)`), so transient drag-only visuals
+    /// can be QC'd.
+    #[allow(clippy::too_many_arguments)]
+    pub fn drag_pointer_timed_with_modifier_schedule_snapshots(
+        &mut self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+        steps: usize,
+        measure_gpu: bool,
+        modifiers: crate::event::KeyModifiers,
+        modifier_schedule: &[(f64, crate::event::KeyModifiers)],
+        snapshot_schedule: &[(f64, std::path::PathBuf)],
+        full_page: bool,
+    ) -> Result<DragStepTrace, UiTestError> {
         for (at, _) in modifier_schedule {
             if !at.is_finite() || !(0.0..=1.0).contains(at) {
                 return Err(UiTestError::Layout(
                     "drag modifier switch fraction must be between 0.0 and 1.0".into(),
+                ));
+            }
+        }
+        for (at, _) in snapshot_schedule {
+            if !at.is_finite() || !(0.0..=1.0).contains(at) {
+                return Err(UiTestError::Layout(
+                    "drag snapshot fraction must be between 0.0 and 1.0".into(),
                 ));
             }
         }
@@ -116,11 +177,14 @@ impl<A: App> UiTestHarness<A> {
             measure_gpu,
             modifiers,
             &schedule,
+            snapshot_schedule,
+            full_page,
         );
         self.renderer.set_drag_value_modifiers(false, false);
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_drag_pointer_timed(
         &mut self,
         start_x: f64,
@@ -131,6 +195,8 @@ impl<A: App> UiTestHarness<A> {
         measure_gpu: bool,
         base_mods: crate::event::KeyModifiers,
         modifier_schedule: &[(f64, crate::event::KeyModifiers)],
+        snapshot_schedule: &[(f64, std::path::PathBuf)],
+        full_page: bool,
     ) -> Result<DragStepTrace, UiTestError> {
         if ![start_x, start_y, end_x, end_y]
             .into_iter()
@@ -199,6 +265,9 @@ impl<A: App> UiTestHarness<A> {
         let mut per_step_delta_px = Vec::with_capacity(steps);
         let mut prev_x = start_x;
         let mut prev_y = start_y;
+        let mut target_positions = Vec::with_capacity(steps + 1);
+        target_positions.push(self.app.gesture_target_position());
+        let mut captured_snapshots = vec![false; snapshot_schedule.len()];
 
         for step in 1..=steps {
             let t = step as f64 / steps as f64;
@@ -239,6 +308,18 @@ impl<A: App> UiTestHarness<A> {
                 }
                 let _ = self.renderer.update_hover(xi, yi);
                 self.rebuild()?;
+            }
+            target_positions.push(self.app.gesture_target_position());
+            for (index, (at, path)) in snapshot_schedule.iter().enumerate() {
+                if !captured_snapshots[index] && t + 1e-9 >= *at {
+                    let image = if full_page {
+                        self.capture_full_page_snapshot()?
+                    } else {
+                        self.capture_snapshot()?
+                    };
+                    crate::testing::save_snapshot_png(&image, path).map_err(UiTestError::Render)?;
+                    captured_snapshots[index] = true;
+                }
             }
             step_times.push(started.elapsed().as_secs_f64() * 1000.0);
 
@@ -321,6 +402,8 @@ impl<A: App> UiTestHarness<A> {
             samples_ms,
             max_step_delta_px: per_step_delta_px.iter().copied().fold(0.0f64, f64::max),
             per_step_delta_px,
+            max_target_step_delta_px: max_consecutive_target_delta(&target_positions),
+            target_positions,
         })
     }
 }

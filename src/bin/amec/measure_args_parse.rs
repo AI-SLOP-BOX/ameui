@@ -49,8 +49,12 @@ pub(crate) struct ParsedArgs {
     pub(crate) bounds_requests: Vec<BoundsRequest>,
     pub(crate) region_color_requests: Vec<RegionColorRequest>,
     pub(crate) region_diff_requests: Vec<RegionDiffRequest>,
+    pub(crate) region_diff_during_requests: Vec<RegionDiffRequest>,
     pub(crate) no_jump_max_px: Option<f64>,
     pub(crate) snap_stable_frames: Option<usize>,
+    pub(crate) undo_coalesced_steps: Option<usize>,
+    pub(crate) undo_label_prefix: Option<String>,
+    pub(crate) undo_unchanged: bool,
     pub(crate) text_requests: Vec<TextRequest>,
     pub(crate) text_assertion_failed: bool,
     pub(crate) focus_requests: Vec<FocusRequest>,
@@ -149,8 +153,12 @@ impl Default for ParsedArgs {
             bounds_requests: Vec::new(),
             region_color_requests: Vec::new(),
             region_diff_requests: Vec::new(),
+            region_diff_during_requests: Vec::new(),
             no_jump_max_px: None,
             snap_stable_frames: None,
+            undo_coalesced_steps: None,
+            undo_label_prefix: None,
+            undo_unchanged: false,
             text_requests: Vec::new(),
             text_assertion_failed: false,
             focus_requests: Vec::new(),
@@ -230,6 +238,7 @@ fn normalize_arguments(remaining: Vec<String>) -> Vec<String> {
                 | "--list-targets"
                 | "--probe-focus-order"
                 | "--assert-visual-changed"
+                | "--assert-undo-unchanged"
                 | "--shift"
                 | "--alt"
         ) || super::super::quality_audits::is_boolean_flag(remaining[index].as_str())
@@ -308,6 +317,27 @@ fn try_parse_assertion_flag(
                 return Err("--assert-snap-stable frames must be between 1 and 600".into());
             }
             parsed.snap_stable_frames = Some(frames);
+        }
+        "--assert-undo-coalesced" => {
+            let steps = value
+                .parse::<usize>()
+                .map_err(|_| "--assert-undo-coalesced requires a non-negative integer")?;
+            if steps > 1000 {
+                return Err("--assert-undo-coalesced steps must be 1000 or fewer".into());
+            }
+            parsed.undo_coalesced_steps = Some(steps);
+        }
+        "--assert-undo-label" => {
+            if value.trim().is_empty() {
+                return Err("--assert-undo-label prefix cannot be empty".into());
+            }
+            parsed.undo_label_prefix = Some(value.to_owned());
+        }
+        "--assert-undo-unchanged" => {
+            if value != "true" {
+                return Err("--assert-undo-unchanged expects `true`".into());
+            }
+            parsed.undo_unchanged = true;
         }
         "--assert-visual-changed" => {
             if value != "true" {
