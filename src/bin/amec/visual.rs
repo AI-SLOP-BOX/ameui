@@ -11,6 +11,9 @@
 
 use std::{path::Path, path::PathBuf};
 
+pub(crate) const MAX_IMAGE_DIMENSION: u32 = 8192;
+pub(crate) const MAX_IMAGE_PIXELS: u64 = 16 * 1024 * 1024;
+
 use ame_ui::visual_regression::{
     ImageSize, SnapshotCase, Tolerance, VisualDiff, case_digest, compare_snapshots_cpu,
 };
