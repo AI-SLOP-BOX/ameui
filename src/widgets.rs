@@ -536,6 +536,12 @@ pub struct WidgetRenderer {
     last_frame_stages: FrameStages,
     /// Last logical pointer position (None when outside the window).
     pointer_position: Option<(f64, f64)>,
+    /// Last hover update sample `(x, y, instant)` used to derive pointer
+    /// velocity for directional hover intent (#3175).
+    hover_pointer_sample: Option<(f64, f64, Instant)>,
+    /// Distance in px the pointer must travel before a pending drag
+    /// activates (#3176). Defaults to the historical 5.0px mouse threshold.
+    drag_activation_threshold: f64,
     inspector_hovered: Option<crate::view::NodePath>,
     inspector_selected: Option<crate::view::NodePath>,
     inspector_scroll: usize,

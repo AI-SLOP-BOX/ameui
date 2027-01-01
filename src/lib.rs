@@ -332,6 +332,7 @@ pub mod net_image_view;
 // precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
 // only the pure API and its pins are consumed today.
 pub use window::notification;
+pub mod nudge;
 pub mod numeric_control;
 // REQ-386 pure GPU offscreen-cache composition policy for immutable subtrees:
 // stable SubtreeKey fingerprints, a byte-capped LRU OffscreenCache with

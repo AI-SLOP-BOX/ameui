@@ -60,6 +60,23 @@ impl WidgetRenderer {
             .cloned()
     }
 
+    /// Sets the drag activation threshold in pixels (#3176). Non-finite or
+    /// negative values fall back to the historical 5.0px mouse default.
+    pub fn set_drag_activation_threshold(&mut self, threshold: f64) {
+        self.drag_activation_threshold = if threshold.is_finite() && threshold >= 0.0 {
+            threshold
+        } else {
+            crate::drag_machine::DragMachine::ACTIVATION_THRESHOLD
+        };
+    }
+
+    /// Sets the activation threshold from a pointer kind's default table
+    /// (#3176): mouse 5px, touch 10px, stylus 3px.
+    pub fn set_drag_pointer_kind(&mut self, kind: crate::app::CanvasPointerKind) {
+        self.drag_activation_threshold =
+            crate::drag_machine::DragMachine::default_threshold_for(kind);
+    }
+
     pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
         // A fresh press supersedes any stretch still decaying from the last
@@ -96,9 +113,8 @@ impl WidgetRenderer {
         if let Some(source) = source {
             self.drag_release_source = Some(source.identity.clone());
             self.drag_release_samples.push((Instant::now(), (x, y)));
-            self.machines
-                .drag
-                .begin(crate::drag_machine::DragStartSpec {
+            self.machines.drag.begin_with_threshold(
+                crate::drag_machine::DragStartSpec {
                     source_id: source.id,
                     action_id: source.action_id.clone(),
                     payload: source.payload.clone(),
@@ -106,7 +122,9 @@ impl WidgetRenderer {
                     source_height: source.height,
                     x,
                     y,
-                });
+                },
+                self.drag_activation_threshold,
+            );
         }
         self.last_drag_autoscroll_tick = None;
         self.machines.drag.has_pending()

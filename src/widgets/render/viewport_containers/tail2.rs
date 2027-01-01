@@ -415,10 +415,23 @@ impl WidgetRenderer {
                     {
                         let radius =
                             (bounds.size.width.max(bounds.size.height) * 0.45).clamp(80.0, 260.0);
+                        // REQ-430 / #3181: the pure radial-falloff math decides
+                        // how bright the glow is for a pointer at this distance
+                        // from the surface centre; beyond the radius it is zero.
+                        let cx = x + bounds.size.width * 0.5;
+                        let cy = y + bounds.size.height * 0.5;
+                        let distance = (px - cx).hypot(py - cy);
+                        let glow = crate::widgets::micro_interaction::pointer_glow_alpha(
+                            distance, radius, 1.0,
+                        );
+                        if glow <= 0.0 {
+                            return Ok(true);
+                        }
+                        let a = |base: u8| ((f32::from(base) * glow).round()) as u8;
                         let gradient = vello::peniko::Gradient::new_radial((px, py), radius)
                             .with_stops([
-                                (0.0, Color::from_rgba8(255, 244, 214, 92)),
-                                (0.45, Color::from_rgba8(255, 240, 205, 34)),
+                                (0.0, Color::from_rgba8(255, 244, 214, a(92))),
+                                (0.45, Color::from_rgba8(255, 240, 205, a(34))),
                                 (1.0, Color::from_rgba8(255, 240, 205, 0)),
                             ]);
                         let panel = RoundedRect::new(

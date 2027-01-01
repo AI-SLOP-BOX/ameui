@@ -131,4 +131,15 @@ mod word_selection_tests {
         assert_eq!(word_selection_range(text, "e\u{301}".len()), 0..end);
         assert_eq!(word_selection_range(text, end), 0..end);
     }
+
+    /// PIN (#3174): triple-click selects the whole current line, including
+    /// the trailing newline, and works on any cursor position within the line.
+    #[test]
+    fn line_selection_covers_the_whole_line() {
+        let text = "first line\nsecond line\nthird";
+        assert_eq!(line_selection_range(text, 0), 0..11);
+        assert_eq!(line_selection_range(text, 5), 0..11);
+        assert_eq!(line_selection_range(text, 13), 11..23);
+        assert_eq!(line_selection_range(text, 26), 23..28);
+    }
 }
