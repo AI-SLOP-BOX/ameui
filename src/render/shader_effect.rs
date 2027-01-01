@@ -20,7 +20,6 @@
 //!   `view.rs` / `view/builder.rs` and the renderer, which are outside this
 //!   module's ownership; [`ShaderEffectNode`] is the payload that variant will
 //!   carry, so the lowering contract is pinned here today.
-#![allow(dead_code)] // declaration/lowering slice; the DSL + renderer consume it later
 
 use std::collections::HashMap;
 
