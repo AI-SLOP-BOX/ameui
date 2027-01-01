@@ -36,6 +36,14 @@ pub struct ModifierBag {
     pub tooltip: Option<crate::widget_markers::TooltipMarkerSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shared_element: Option<crate::widget_markers::SharedElementMarker>,
+    /// Marks a subtree as non-interactive: it still paints (for exit/entry
+    /// transitions) but registers no pointer hit targets or focus targets.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub inert: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl ModifierBag {
@@ -53,6 +61,7 @@ impl ModifierBag {
         if other.shared_element.is_some() {
             self.shared_element = other.shared_element;
         }
+        self.inert |= other.inert;
     }
 }
 

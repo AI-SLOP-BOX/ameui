@@ -635,6 +635,7 @@ mod modifier_bag_tests {
             shared_element: Some(SharedElementMarker {
                 key: "hero".to_owned(),
             }),
+            ..Default::default()
         }));
 
         let caps = query_all(&tree);
