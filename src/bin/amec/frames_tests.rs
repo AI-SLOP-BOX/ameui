@@ -2,10 +2,16 @@
 //! parser, pixel metrics, diff, gate evaluation and JSON report on synthetic
 //! in-memory RGBA8 frames, with no filesystem or GUI dependency.
 
+use std::fs;
+
 use crate::frames::{
     FramesArgs, LoadedFrame, analyze_frame, analyze_sequence, build_report, compare_frames,
-    gate_failures, parse_frames_args,
+    frame_paths, gate_failures, load_frame, parse_frames_args,
 };
+
+fn sequence(frames: &[LoadedFrame]) -> impl Iterator<Item = Result<LoadedFrame, String>> + '_ {
+    frames.iter().cloned().map(Ok)
+}
 
 fn parse(extra: &[&str]) -> FramesArgs {
     let mut arguments = vec!["frames-dir".to_owned()];
@@ -237,7 +243,7 @@ fn static_sequence_is_detected_and_gated() {
         solid("f002.png", 2, 2, [90, 90, 90]),
     ];
     let args = parse(&["--min-motion", "0.1"]);
-    let records = analyze_sequence(&args, &frames).unwrap();
+    let records = analyze_sequence(&args, sequence(&frames)).unwrap();
     assert!(records[0].diff_prev.is_none());
     assert!(!records[0].static_pair);
     assert!(records[1].static_pair && records[2].static_pair);
@@ -256,7 +262,7 @@ fn static_sequence_is_detected_and_gated() {
         solid("f000.png", 2, 2, [0, 0, 0]),
         solid("f001.png", 2, 2, [100, 100, 100]),
     ];
-    let records = analyze_sequence(&moving, &moving_frames).unwrap();
+    let records = analyze_sequence(&moving, sequence(&moving_frames)).unwrap();
     assert!(gate_failures(&moving, &records).is_empty());
     let report = build_report(&moving, &records, &[]);
     assert_eq!(report["status"], "PASS");
@@ -264,7 +270,7 @@ fn static_sequence_is_detected_and_gated() {
     assert_eq!(report["aggregate"]["flicker"]["max"], 100.0);
 
     let static_gate = parse(&["--max-static-frames", "1"]);
-    let records = analyze_sequence(&static_gate, &frames).unwrap();
+    let records = analyze_sequence(&static_gate, sequence(&frames)).unwrap();
     let failures = gate_failures(&static_gate, &records);
     assert!(
         failures
@@ -281,7 +287,7 @@ fn black_frames_are_detected_and_gated() {
         solid("f001.png", 2, 2, [80, 80, 80]),
     ];
     let args = parse(&["--max-black-frames", "0"]);
-    let records = analyze_sequence(&args, &frames).unwrap();
+    let records = analyze_sequence(&args, sequence(&frames)).unwrap();
     assert!(records[0].black);
     assert!(!records[1].black);
     let failures = gate_failures(&args, &records);
@@ -294,7 +300,7 @@ fn black_frames_are_detected_and_gated() {
     assert_eq!(report["frames"][0]["black"], true);
 
     let allowed = parse(&["--max-black-frames", "1"]);
-    let records = analyze_sequence(&allowed, &frames).unwrap();
+    let records = analyze_sequence(&allowed, sequence(&frames)).unwrap();
     assert!(gate_failures(&allowed, &records).is_empty());
 }
 
@@ -320,7 +326,7 @@ fn luma_and_single_colour_gates_report_failures() {
         "--max-flicker",
         "10",
     ]);
-    let records = analyze_sequence(&args, &frames).unwrap();
+    let records = analyze_sequence(&args, sequence(&frames)).unwrap();
     let failures = gate_failures(&args, &records);
     let joined = failures.join("\n");
     assert!(joined.contains("dark.png: mean_luma"), "{joined}");
@@ -366,7 +372,7 @@ fn regions_report_luma_colour_and_gate_breakdowns() {
         "--max-region-single-color-ratio",
         "0.9",
     ]);
-    let records = analyze_sequence(&args, &[frame]).unwrap();
+    let records = analyze_sequence(&args, [Ok(frame)]).unwrap();
     let regions = &records[0].metrics.regions;
     assert_eq!(regions.len(), 2);
     assert!((regions[0].mean_luma - 255.0).abs() < 1e-9);
@@ -394,7 +400,7 @@ fn regions_report_luma_colour_and_gate_breakdowns() {
 fn region_outside_the_frame_is_an_error() {
     let frame = solid("small.png", 2, 2, [10, 10, 10]);
     let args = parse(&["--region", "wide=0,0,4,2"]);
-    let err = analyze_sequence(&args, &[frame]).err().expect("error");
+    let err = analyze_sequence(&args, [Ok(frame)]).err().expect("error");
     assert!(err.contains("outside the 2x2 frame"), "{err}");
 }
 
@@ -404,7 +410,78 @@ fn mismatched_frame_sizes_are_rejected() {
         solid("a.png", 2, 2, [0, 0, 0]),
         solid("b.png", 3, 2, [0, 0, 0]),
     ];
-    let err = analyze_sequence(&parse(&[]), &frames).err().expect("error");
+    let err = analyze_sequence(&parse(&[]), sequence(&frames))
+        .err()
+        .expect("error");
     assert!(err.contains("b.png"), "{err}");
     assert!(err.contains("2x2"), "{err}");
+}
+
+#[test]
+fn zero_sized_frames_are_rejected() {
+    let args = parse(&[]);
+    for (width, height) in [(0, 4), (4, 0)] {
+        let err = analyze_frame(&[], width, height, &args).unwrap_err();
+        assert!(err.contains("non-zero"), "{err}");
+    }
+}
+
+#[test]
+fn compare_frames_ignores_alpha() {
+    let before = solid("a", 2, 2, [40, 50, 60]);
+    let mut after = before.rgba.clone();
+    for px in after.chunks_exact_mut(4) {
+        px[3] = 0;
+    }
+    let diff = compare_frames(&before.rgba, &after, 2, 2);
+    assert_eq!(diff.mean_abs_diff, 0.0);
+    assert_eq!(diff.max_channel_diff, 0);
+    assert_eq!(diff.changed_pixels, 0);
+}
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("ameui_frames_{name}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn raw_dir_mode_skips_dotfiles_and_metadata() {
+    let dir = temp_dir("raw_dir");
+    for name in [
+        "f000.rgba",
+        "f001.raw",
+        ".DS_Store",
+        "report.json",
+        "README.md",
+    ] {
+        fs::write(dir.join(name), vec![0u8; 16]).unwrap();
+    }
+    let mut args = parse(&["--raw", "2x2"]);
+    args.target = dir.clone();
+    let paths = frame_paths(&args).unwrap();
+    let names: Vec<String> = paths
+        .iter()
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec!["f000.rgba", "f001.raw"]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn raw_frame_size_mismatch_is_rejected() {
+    let dir = temp_dir("raw_size");
+    let path = dir.join("f000.raw");
+    fs::write(&path, vec![0u8; 17]).unwrap();
+    let mut args = parse(&["--raw", "2x2"]);
+    args.target = dir.clone();
+    let err = load_frame(&args, &path).err().expect("size mismatch");
+    assert!(err.contains("17 bytes"), "{err}");
+    assert!(err.contains("expected 16"), "{err}");
+    fs::write(&path, vec![0u8; 16]).unwrap();
+    let frame = load_frame(&args, &path).unwrap();
+    assert_eq!((frame.width, frame.height), (2, 2));
+    assert_eq!(frame.rgba.len(), 16);
+    let _ = fs::remove_dir_all(&dir);
 }
