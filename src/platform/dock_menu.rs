@@ -88,7 +88,7 @@ pub fn validate_dock_menu(menu: &AppSubmenu) -> Result<(), DockMenuError> {
 }
 
 static DOCK_MENU: OnceLock<Mutex<Option<AppSubmenu>>> = OnceLock::new();
-type ActionHandler = Box<dyn Fn(&str) + Send + 'static>;
+type ActionHandler = std::sync::Arc<dyn Fn(&str) + Send + Sync + 'static>;
 static ACTION_HANDLER: OnceLock<Mutex<Option<ActionHandler>>> = OnceLock::new();
 
 /// Stores the active Dock menu model used by native delegates.
@@ -120,9 +120,9 @@ pub fn clear_dock_menu() {
 }
 
 /// Installs the action callback invoked when a Dock menu item is chosen.
-pub fn set_dock_menu_action_handler(handler: impl Fn(&str) + Send + 'static) {
+pub fn set_dock_menu_action_handler(handler: impl Fn(&str) + Send + Sync + 'static) {
     if let Ok(mut guard) = ACTION_HANDLER.get_or_init(|| Mutex::new(None)).lock() {
-        *guard = Some(Box::new(handler));
+        *guard = Some(std::sync::Arc::new(handler));
     }
 }
 
@@ -131,10 +131,8 @@ pub fn dispatch_dock_menu_action(action_id: &str) -> bool {
     let Some(lock) = ACTION_HANDLER.get() else {
         return false;
     };
-    let Ok(guard) = lock.lock() else {
-        return false;
-    };
-    if let Some(handler) = guard.as_ref() {
+    let handler = lock.lock().ok().and_then(|guard| guard.clone());
+    if let Some(handler) = handler {
         handler(action_id);
         true
     } else {
@@ -248,6 +246,8 @@ impl DockMenuBackend for NativeDockMenuBackend {
 mod tests {
     use super::*;
 
+    static HANDLER_TEST_LOCK: Mutex<()> = Mutex::new(());
+
     fn sample_menu() -> AppSubmenu {
         AppSubmenu {
             title: "Dock".into(),
@@ -330,6 +330,9 @@ mod tests {
 
     #[test]
     fn builds_script_and_dispatches_actions() {
+        let _guard = HANDLER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let script = macos_dock_menu_jxa_script(&sample_menu()).unwrap();
         assert!(script.contains("isMainThread"));
         assert!(script.contains("New Window"));
@@ -342,6 +345,22 @@ mod tests {
         assert!(dispatch_dock_menu_action("new_window"));
         assert_eq!(ACTIONS.lock().unwrap().as_slice(), &["new_window"]);
         assert!(NoopDockMenuBackend.set_menu(&sample_menu()).is_err());
+    }
+
+    #[test]
+    fn host_handler_can_re_register_during_dispatch_without_deadlock() {
+        let _guard = HANDLER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        SEEN.store(false, std::sync::atomic::Ordering::SeqCst);
+        set_dock_menu_action_handler(|id| {
+            SEEN.store(id == "new_window", std::sync::atomic::Ordering::SeqCst);
+            set_dock_menu_action_handler(|_| {});
+        });
+        assert!(dispatch_dock_menu_action("new_window"));
+        assert!(SEEN.load(std::sync::atomic::Ordering::SeqCst));
+        set_dock_menu_action_handler(|_| {});
     }
 
     #[test]
