@@ -877,7 +877,7 @@ app PruneProbe {
   window { title: "Prune" size: 320, 200 min_size: 200, 120 }
   bind show: Bool = true;
   view {
-    VStack {
+    VStack(spacing: 12) {
       If(show) { Text("branch body") }
     }
   }
