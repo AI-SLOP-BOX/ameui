@@ -231,8 +231,9 @@ impl WidgetRenderer {
                         f64::from(y + bounds.size.height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    let mut result = Ok(());
                     for child in &node.children {
-                        self.paint_node(
+                        if let Err(error) = self.paint_node(
                             scene,
                             layout,
                             child,
@@ -243,9 +244,13 @@ impl WidgetRenderer {
                             x,
                             y,
                             canvas,
-                        )?;
+                        ) {
+                            result = Err(error);
+                            break;
+                        }
                     }
                     scene.pop_layer();
+                    result?;
                     let caret = vello::kurbo::RoundedRect::new(
                         f64::from(x) + f64::from(width * progress) - 1.0,
                         f64::from(y + bounds.size.height * 0.5) - 8.0,

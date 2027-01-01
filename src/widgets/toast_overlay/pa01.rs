@@ -179,8 +179,8 @@ impl WidgetRenderer {
             );
             // Text one wrapped line.
             let primary = Color::from_rgb8(238, 242, 246);
-            let text_x = x + 14.0;
-            let text_width = (panel_width - 22.0).max(1.0);
+            let text_x = x + 30.0;
+            let text_width = (panel_width - 38.0).max(1.0);
             self.draw_text_with_scroll(
                 scene,
                 &message,
