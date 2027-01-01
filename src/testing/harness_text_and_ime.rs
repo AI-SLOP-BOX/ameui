@@ -216,8 +216,9 @@ impl<A: App> UiTestHarness<A> {
                     self.actions.invoke_palette_query(id, query);
                 }
                 self.rebuild()?;
+                return Ok(true);
             }
-            return Ok(true);
+            return Ok(false);
         }
         let Some((id, value)) = self.renderer.insert_text(text) else {
             return Ok(false);
