@@ -10,7 +10,11 @@
 //! Like `amec visual`, every number comes from decoded pixels or caller flags;
 //! nothing here does GPU capture, timing, or image synthesis.
 
-use std::{collections::HashMap, fs, path::PathBuf};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 const MAX_IMAGE_DIMENSION: u32 = 8192;
 const MAX_IMAGE_PIXELS: u64 = 16 * 1024 * 1024;
@@ -446,7 +450,7 @@ fn dominant_color(rgba: &[u8], frame_width: u32, rect: Rect, tolerance: u8) -> (
     let mut total = 0u64;
     for y in rect.y..rect.y + rect.height {
         for x in rect.x..rect.x + rect.width {
-            let idx = ((y * frame_width + x) * 4) as usize;
+            let idx = (y as usize * frame_width as usize + x as usize) * 4;
             let key = ((u32::from(rgba[idx]) / step) << 16)
                 | ((u32::from(rgba[idx + 1]) / step) << 8)
                 | (u32::from(rgba[idx + 2]) / step);
@@ -463,7 +467,7 @@ fn dominant_color(rgba: &[u8], frame_width: u32, rect: Rect, tolerance: u8) -> (
     let mut sums = [0u64; 3];
     for y in rect.y..rect.y + rect.height {
         for x in rect.x..rect.x + rect.width {
-            let idx = ((y * frame_width + x) * 4) as usize;
+            let idx = (y as usize * frame_width as usize + x as usize) * 4;
             let key = ((u32::from(rgba[idx]) / step) << 16)
                 | ((u32::from(rgba[idx + 1]) / step) << 8)
                 | (u32::from(rgba[idx + 2]) / step);
@@ -494,6 +498,11 @@ pub(super) fn analyze_frame(
     height: u32,
     args: &FramesArgs,
 ) -> Result<FrameMetrics, String> {
+    if width == 0 || height == 0 {
+        return Err(format!(
+            "frame dimensions must be non-zero, got {width}x{height}"
+        ));
+    }
     let expected = (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(4))
@@ -570,7 +579,7 @@ pub(super) fn analyze_frame(
         let mut region_pixels = 0u64;
         for y in rect.y..rect.y + rect.height {
             for x in rect.x..rect.x + rect.width {
-                let idx = ((y * width + x) * 4) as usize;
+                let idx = (y as usize * width as usize + x as usize) * 4;
                 let (r, g, b) = (rgba[idx], rgba[idx + 1], rgba[idx + 2]);
                 let luma = pixel_luma(r, g, b);
                 region_luma_sum += luma;
@@ -629,7 +638,7 @@ pub(super) fn compare_frames(prev: &[u8], curr: &[u8], width: u32, height: u32) 
             - pixel_luma(after[0], after[1], after[2]))
         .abs();
         luma_diff_sum += delta;
-        let channel_max = (0..4)
+        let channel_max = (0..3)
             .map(|lane| before[lane].abs_diff(after[lane]))
             .max()
             .unwrap_or(0);
@@ -649,7 +658,17 @@ pub(super) fn compare_frames(prev: &[u8], curr: &[u8], width: u32, height: u32) 
     }
 }
 
-fn load_frames(args: &FramesArgs) -> Result<Vec<LoadedFrame>, String> {
+const NON_RAW_EXTENSIONS: &[&str] = &[
+    "json", "md", "txt", "toml", "yaml", "yml", "log", "csv", "png", "jpg", "jpeg", "gif", "webp",
+];
+
+fn is_hidden_entry(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with('.'))
+}
+
+pub(super) fn frame_paths(args: &FramesArgs) -> Result<Vec<PathBuf>, String> {
     let mut paths: Vec<PathBuf> = Vec::new();
     let metadata = fs::metadata(&args.target)
         .map_err(|error| format!("{}: {error}", args.target.display()))?;
@@ -669,11 +688,20 @@ fn load_frames(args: &FramesArgs) -> Result<Vec<LoadedFrame>, String> {
             {
                 continue;
             }
-            let is_png = path
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"));
-            if args.raw_size.is_some() || is_png {
+            if is_hidden_entry(&path) {
+                continue;
+            }
+            let extension = path.extension().and_then(|ext| ext.to_str());
+            if args.raw_size.is_some() {
+                let is_non_raw = extension.is_some_and(|ext| {
+                    NON_RAW_EXTENSIONS
+                        .iter()
+                        .any(|known| ext.eq_ignore_ascii_case(known))
+                });
+                if !is_non_raw {
+                    entries.push(path);
+                }
+            } else if extension.is_some_and(|ext| ext.eq_ignore_ascii_case("png")) {
                 entries.push(path);
             }
         }
@@ -688,40 +716,51 @@ fn load_frames(args: &FramesArgs) -> Result<Vec<LoadedFrame>, String> {
     if paths.is_empty() {
         return Err(format!("no frame files found in {}", args.target.display()));
     }
-    let mut frames = Vec::with_capacity(paths.len());
-    for path in paths {
-        let file = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
-        let (width, height, rgba) = if let Some((width, height)) = args.raw_size {
-            let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
-            let expected = (width as usize)
-                .checked_mul(height as usize)
-                .and_then(|pixels| pixels.checked_mul(4))
-                .ok_or_else(|| format!("--raw dimensions {width}x{height} overflow usize"))?;
-            if bytes.len() != expected {
-                return Err(format!(
-                    "{}: raw RGBA8 buffer is {} bytes, expected {expected} for {width}x{height}",
-                    path.display(),
-                    bytes.len()
-                ));
-            }
-            (width, height, bytes)
-        } else {
-            crate::visual::decode_rgba_sized(&path)?
-        };
-        frames.push(LoadedFrame {
-            file,
-            width,
-            height,
-            rgba,
-        });
-    }
-    Ok(frames)
+    Ok(paths)
+}
+
+pub(super) fn load_frame(args: &FramesArgs, path: &Path) -> Result<LoadedFrame, String> {
+    let file = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+    let (width, height, rgba) = if let Some((width, height)) = args.raw_size {
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| format!("--raw dimensions {width}x{height} overflow usize"))?;
+        let metadata =
+            fs::metadata(path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if metadata.len() != expected as u64 {
+            return Err(format!(
+                "{}: raw RGBA8 buffer is {} bytes, expected {expected} for {width}x{height}",
+                path.display(),
+                metadata.len()
+            ));
+        }
+        let bytes = ame_ui::atomic_file::read_file_bounded(path, expected)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        if bytes.len() != expected {
+            return Err(format!(
+                "{}: raw RGBA8 buffer is {} bytes, expected {expected} for {width}x{height}",
+                path.display(),
+                bytes.len()
+            ));
+        }
+        (width, height, bytes)
+    } else {
+        crate::visual::decode_rgba_sized(path)?
+    };
+    Ok(LoadedFrame {
+        file,
+        width,
+        height,
+        rgba,
+    })
 }
 
 /// A loaded frame buffer plus its file label and dimensions.
+#[derive(Clone)]
 pub(super) struct LoadedFrame {
     pub(super) file: String,
     pub(super) width: u32,
@@ -740,36 +779,33 @@ pub(super) struct FrameRecord {
     pub(super) black: bool,
 }
 
-/// Analyze every frame and the consecutive-frame diffs.
-pub(super) fn analyze_sequence(
-    args: &FramesArgs,
-    loaded: &[LoadedFrame],
-) -> Result<Vec<FrameRecord>, String> {
-    if loaded.is_empty() {
-        return Err("no frames to analyze".to_owned());
-    }
-    let first_width = loaded[0].width;
-    let first_height = loaded[0].height;
-    let mut records = Vec::with_capacity(loaded.len());
-    for (index, frame) in loaded.iter().enumerate() {
-        if frame.width != first_width || frame.height != first_height {
-            return Err(format!(
-                "{}: frame is {}x{}, but {} is {first_width}x{first_height}",
-                frame.file, frame.width, frame.height, loaded[0].file
-            ));
+/// Analyze every frame and the consecutive-frame diffs, streaming frames one
+/// at a time so only the previous frame's buffer stays resident.
+pub(super) fn analyze_sequence<I>(args: &FramesArgs, frames: I) -> Result<Vec<FrameRecord>, String>
+where
+    I: IntoIterator<Item = Result<LoadedFrame, String>>,
+{
+    let mut records = Vec::new();
+    let mut prev: Option<LoadedFrame> = None;
+    let mut first: Option<(String, u32, u32)> = None;
+    for loaded in frames {
+        let frame = loaded?;
+        match &first {
+            None => first = Some((frame.file.clone(), frame.width, frame.height)),
+            Some((first_file, first_width, first_height)) => {
+                if frame.width != *first_width || frame.height != *first_height {
+                    return Err(format!(
+                        "{}: frame is {}x{}, but {first_file} is {first_width}x{first_height}",
+                        frame.file, frame.width, frame.height
+                    ));
+                }
+            }
         }
         let metrics = analyze_frame(&frame.rgba, frame.width, frame.height, args)
             .map_err(|error| format!("{}: {error}", frame.file))?;
-        let diff_prev = if index == 0 {
-            None
-        } else {
-            Some(compare_frames(
-                &loaded[index - 1].rgba,
-                &frame.rgba,
-                frame.width,
-                frame.height,
-            ))
-        };
+        let diff_prev = prev
+            .as_ref()
+            .map(|previous| compare_frames(&previous.rgba, &frame.rgba, frame.width, frame.height));
         let static_pair = diff_prev
             .as_ref()
             .is_some_and(|diff| diff.changed_pixels == 0);
@@ -783,6 +819,10 @@ pub(super) fn analyze_sequence(
             static_pair,
             black,
         });
+        prev = Some(frame);
+    }
+    if records.is_empty() {
+        return Err("no frames to analyze".to_owned());
     }
     Ok(records)
 }
@@ -1184,8 +1224,8 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         }
         Err(error) => return Err(error),
     };
-    let loaded = load_frames(&args)?;
-    let records = analyze_sequence(&args, &loaded)?;
+    let paths = frame_paths(&args)?;
+    let records = analyze_sequence(&args, paths.iter().map(|path| load_frame(&args, path)))?;
     let failures = gate_failures(&args, &records);
     let report = build_report(&args, &records, &failures);
     emit(&args, &report, &records, &failures)?;
