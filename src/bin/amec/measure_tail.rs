@@ -60,6 +60,34 @@ pub(crate) fn viewport_within_minimum_size(
 
 pub(super) use assertions::*;
 
+/// Reads at most `max_bytes` from `path`, returning `None` for empty or
+/// oversized files so a hostile asset directory cannot force an unbounded read.
+fn read_asset_file_bounded(
+    path: &std::path::Path,
+    max_bytes: usize,
+) -> Result<Option<Vec<u8>>, String> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path).map_err(|error| {
+        format!(
+            "--assets `{}`: could not open file: {error}",
+            path.display()
+        )
+    })?;
+    let mut bytes = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|error| {
+            format!(
+                "--assets `{}`: could not read file: {error}",
+                path.display()
+            )
+        })?;
+    if bytes.is_empty() || bytes.len() > max_bytes {
+        return Ok(None);
+    }
+    Ok(Some(bytes))
+}
+
 /// REQ-390: load every supported image in `dir` (png/jpg/jpeg/webp/gif/svg)
 /// and register it under its file stem with revision 1 so `.ame` apps with
 /// `AssetImage` widgets render real images in offscreen snapshots.
@@ -97,15 +125,9 @@ pub(crate) fn register_assets_dir(
             "svg" => ame_ui::asset::AssetMime::Svg,
             _ => continue,
         };
-        let bytes = std::fs::read(&path).map_err(|error| {
-            format!(
-                "--assets `{}`: could not read file: {error}",
-                path.display()
-            )
-        })?;
-        if bytes.is_empty() {
+        let Some(bytes) = read_asset_file_bounded(&path, ame_ui::asset::MAX_ASSET_BYTES)? else {
             continue;
-        }
+        };
         runtime
             .register_asset(
                 stem,
@@ -123,4 +145,42 @@ pub(crate) fn register_assets_dir(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod asset_file_tests {
+    use super::read_asset_file_bounded;
+
+    #[test]
+    fn bounded_reader_accepts_small_files_and_skips_empty_or_oversized() {
+        let dir = std::env::temp_dir().join(format!(
+            "amec-assets-bounded-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let small = dir.join("small.png");
+        let exact = dir.join("exact.png");
+        let empty = dir.join("empty.png");
+        let large = dir.join("large.png");
+        std::fs::write(&small, b"abc").unwrap();
+        std::fs::write(&exact, b"12345678").unwrap();
+        std::fs::write(&empty, b"").unwrap();
+        std::fs::write(&large, b"123456789").unwrap();
+
+        assert_eq!(
+            read_asset_file_bounded(&small, 8).unwrap(),
+            Some(b"abc".to_vec())
+        );
+        assert_eq!(
+            read_asset_file_bounded(&exact, 8).unwrap(),
+            Some(b"12345678".to_vec())
+        );
+        assert_eq!(read_asset_file_bounded(&empty, 8).unwrap(), None);
+        assert_eq!(read_asset_file_bounded(&large, 8).unwrap(), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
