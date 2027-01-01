@@ -529,14 +529,12 @@ mod undo_history_tests {
         });
         assert_eq!(todos.get().len(), 4);
 
-        let mut undone_once = history.get();
-        assert_eq!(undone_once.undo(), Some("追加"));
+        let mut undone = history.get();
+        assert_eq!(undone.undo(), Some("追加"));
         let expected_after_one_undo = vec![todo(1, "a"), todo(2, "b"), todo(3, "c")];
-        assert_eq!(undone_once.current(), &expected_after_one_undo);
-
-        let mut undone_twice = history.get();
-        assert_eq!(undone_twice.undo(), Some("追加"));
-        assert_eq!(undone_twice.current(), &loaded);
+        assert_eq!(undone.current(), &expected_after_one_undo);
+        assert_eq!(undone.undo(), Some("追加"));
+        assert_eq!(undone.current(), &loaded);
     }
 
     #[test]
