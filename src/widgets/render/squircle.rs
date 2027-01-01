@@ -156,17 +156,31 @@ pub(crate) fn rounded_rect_path_radii(
         path.close_path();
         return path;
     }
-    let max_radius = (x1 - x0).min(y1 - y0).max(0.0);
-    let radius: Vec<f64> = radii
-        .into_iter()
-        .map(|r| {
-            if r.is_finite() {
-                r.clamp(0.0, max_radius)
-            } else {
-                0.0
+    let (width, height) = ((x1 - x0).max(0.0), (y1 - y0).max(0.0));
+    let mut radius: [f64; 4] = radii.map(|r| if r.is_finite() { r.max(0.0) } else { 0.0 });
+    if width <= 0.0 || height <= 0.0 {
+        radius = [0.0; 4];
+    } else {
+        // Adjacent corners that overlap shrink together, the rule CSS uses for
+        // `border-radius`: scale every radius by the smallest ratio needed so
+        // each side's pair fits its edge. Without it an oversized radius (for
+        // example `radius_top_left: full`, which is PILL_RADIUS) makes the
+        // outline fold back over itself.
+        let mut scale = 1.0_f64;
+        for (sum, side) in [
+            (radius[0] + radius[1], width),
+            (radius[3] + radius[2], width),
+            (radius[0] + radius[3], height),
+            (radius[1] + radius[2], height),
+        ] {
+            if sum > side && sum > 0.0 {
+                scale = scale.min(side / sum);
             }
-        })
-        .collect();
+        }
+        if scale < 1.0 {
+            radius = radius.map(|r| r * scale);
+        }
+    }
     if radius.iter().all(|r| *r <= 0.0) {
         let mut path = BezPath::new();
         path.move_to(Point::new(x0, y0));
@@ -428,5 +442,25 @@ mod tests {
         // Without smoothing the path is still a well-formed closed rounded rect.
         assert!(matches!(path.elements().first(), Some(PathEl::MoveTo(_))));
         assert!(matches!(path.elements().last(), Some(PathEl::ClosePath)));
+    }
+
+    /// Regression: per-corner radii that exceed the box must shrink like CSS
+    /// `border-radius` does. `radius_*: full` produces `PILL_RADIUS`, and a
+    /// 200x40 pill card used to keep a 40px corner on every corner, folding the
+    /// outline back over itself instead of painting a pill.
+    #[test]
+    fn rounded_rect_path_radii_clamps_oversized_pill_radii() {
+        let pill = rounded_rect_path_radii(0.0, 0.0, 200.0, 40.0, [65_535.0; 4], 0.0);
+        let expected = rounded_rect_path_radii(0.0, 0.0, 200.0, 40.0, [20.0; 4], 0.0);
+        assert_eq!(pill, expected);
+    }
+
+    /// Regression: only the overlapping pair shrinks, by a single common
+    /// factor across every corner.
+    #[test]
+    fn rounded_rect_path_radii_shrinks_overlapping_pairs_together() {
+        let path = rounded_rect_path_radii(0.0, 0.0, 200.0, 40.0, [40.0, 0.0, 0.0, 40.0], 0.0);
+        let clamped = rounded_rect_path_radii(0.0, 0.0, 200.0, 40.0, [20.0, 0.0, 0.0, 20.0], 0.0);
+        assert_eq!(path, clamped);
     }
 }
