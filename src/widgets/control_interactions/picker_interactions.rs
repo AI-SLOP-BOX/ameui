@@ -229,4 +229,17 @@ impl WidgetRenderer {
         let next_rgb = render::hsv_to_rgb(hue, sat, val);
         Some((bounds.id, crate::view::rgb_to_hex(next_rgb)))
     }
+
+    /// Accessibility Increment/Decrement step for a color picker: raises or
+    /// lowers the value channel by one keyboard step, keeping hue/saturation.
+    pub(crate) fn step_color_picker_color(color: &str, increment: bool) -> Option<String> {
+        let rgb = crate::view::hex_to_rgb(color)?;
+        let (hue, saturation, value) = render::rgb_to_hsv(rgb);
+        let next_value = (value + if increment { 0.06 } else { -0.06 }).clamp(0.0, 1.0);
+        if next_value == value {
+            return None;
+        }
+        let next_rgb = render::hsv_to_rgb(hue, saturation, next_value);
+        Some(crate::view::rgb_to_hex(next_rgb))
+    }
 }

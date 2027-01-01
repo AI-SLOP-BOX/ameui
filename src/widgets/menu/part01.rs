@@ -479,12 +479,22 @@ impl WidgetRenderer {
             self.invalidate_paint_cache();
             return None;
         }
+        let len = bounds.options.len();
+        if len == 0 {
+            return None;
+        }
         let current = bounds
             .options
             .iter()
-            .position(|option| option.id == bounds.selected)?;
-        let len = bounds.options.len();
-        let mut next = current;
+            .position(|option| option.id == bounds.selected);
+        // An empty or unknown selection (for example a placeholder Select or a
+        // value whose option was removed) must still be keyboard-navigable:
+        // Down starts at the first option, Up at the last.
+        let mut next = match current {
+            Some(index) => index,
+            None if direction < 0 => len,
+            None => len - 1,
+        };
         let mut found = false;
         for _ in 0..len {
             next = if direction < 0 {
@@ -517,5 +527,70 @@ impl WidgetRenderer {
             self.invalidate_paint_cache();
         }
         closed
+    }
+}
+
+#[cfg(test)]
+mod select_empty_selection_keyboard_tests {
+    use super::*;
+    use crate::view::{NodePath, SelectOption, ViewId};
+
+    fn renderer_with_placeholder_select() -> WidgetRenderer {
+        let identity = NodePath::default();
+        let mut renderer = WidgetRenderer::new();
+        renderer.focused_button = Some(identity.clone());
+        renderer.select_bounds.push(SelectBounds {
+            id: ViewId(5),
+            identity,
+            selected: String::new(),
+            options: vec![
+                SelectOption::new("a", "Alpha"),
+                SelectOption::new("b", "Beta").disabled(true),
+                SelectOption::new("c", "Gamma"),
+            ],
+            disabled: false,
+            searchable: false,
+            x: 0.0,
+            y: 0.0,
+            width: 180.0,
+            height: 32.0,
+            menu_x: 0.0,
+            menu_y: 36.0,
+            menu_width: 180.0,
+            menu_scale: 1.0,
+            menu_start: 0,
+            visible_count: 3,
+            menu_filtered: vec![0, 1, 2],
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+            clips: Vec::new(),
+            search_ime_cursor_rect: None,
+        });
+        renderer
+    }
+
+    #[test]
+    fn arrow_keys_navigate_a_select_with_no_current_selection() {
+        // Placeholder Select (`selected: ""`) has no matching option; arrows
+        // must still open the popup and pick the first/last enabled option.
+        let mut renderer = renderer_with_placeholder_select();
+        assert_eq!(
+            renderer.move_focused_select(1),
+            Some((ViewId(5), "a".to_owned()))
+        );
+        assert!(renderer.open_select.is_some());
+
+        let mut renderer = renderer_with_placeholder_select();
+        assert_eq!(
+            renderer.move_focused_select(-1),
+            Some((ViewId(5), "c".to_owned()))
+        );
+
+        // An unknown selected id (option removed from the list) behaves the same.
+        let mut renderer = renderer_with_placeholder_select();
+        renderer.select_bounds[0].selected = "gone".to_owned();
+        assert_eq!(
+            renderer.move_focused_select(1),
+            Some((ViewId(5), "a".to_owned()))
+        );
     }
 }
