@@ -428,8 +428,10 @@ fn native_move_to_trash(path: &Path) -> Result<(), String> {
     };
     // SAFETY: `wide` is double-NUL terminated and outlives the call.
     let result = unsafe { SHFileOperationW(&mut operation) };
-    if result == 0 {
+    if result == 0 && operation.f_any_operations_aborted == 0 {
         Ok(())
+    } else if operation.f_any_operations_aborted != 0 {
+        Err("trash operation was aborted".to_string())
     } else {
         Err("cannot move path to trash".to_string())
     }
