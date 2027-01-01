@@ -152,6 +152,7 @@ pub(super) fn spec_from_arguments(
         if let Some(center) = argument(arguments, "center").and_then(literal_string) {
             vectors.insert("u_center".to_owned(), number_list(&center, "center")?);
         }
+        crate::shader_effect::ShaderSpec::new(wgsl.clone(), entrypoint.clone()).validate()?;
         crate::core::shader_effect_gpu::validate_wgsl_fragment_entrypoint(&wgsl, &entrypoint)?;
         let mut builtins: BTreeMap<String, BuiltinUniform> = BTreeMap::new();
         builtins.insert("time".to_owned(), BuiltinUniform::Time);
@@ -530,5 +531,17 @@ app AliasProbe {
         let bad_wgsl =
             probe(r##"    PaintEffect(kind: shader, wgsl: "not valid wgsl {{{") { Text("Bad") }"##);
         assert!(bad_wgsl.is_err());
+
+        // #3194: the shared structural `ShaderSpec` validator runs during
+        // lowering, so a shader without a stage entry point is rejected with
+        // the `wgsl_check` diagnostic even though the WGSL parses.
+        let missing_stage = probe(
+            r##"    PaintEffect(kind: shader, wgsl: "fn helper() {}") { Text("Bad") }"##,
+        );
+        let message = missing_stage.expect_err("shader without entry point must be rejected");
+        assert!(
+            message.contains("entry point"),
+            "unexpected shader diagnostic: {message}"
+        );
     }
 }

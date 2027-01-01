@@ -23,7 +23,6 @@
 //! 5. there is an entry function — `fn main` or some zero-arg `fn <name>()`.
 //!
 //! Every failure returns a human-readable `String` suitable for a diagnostic.
-#![allow(dead_code)] // .ame shader-declaration / amec check wiring pending; tests consume this today
 
 /// Whether `token` occurs at byte offset `i` as a whole word (identifier
 /// boundary on the right, so `fn` does not match `fnonce`).
@@ -65,23 +64,6 @@ fn skip_ws(source: &str, i: &mut usize) {
             break;
         }
     }
-}
-
-/// Read an identifier (`[A-Za-z_][A-Za-z0-9_]*`) starting at `i`.
-fn ident_at(source: &str, i: usize) -> Option<(&str, usize)> {
-    let first = source[i..].chars().next()?;
-    if !(first.is_ascii_alphabetic() || first == '_') {
-        return None;
-    }
-    let mut end = i + first.len_utf8();
-    while let Some(c) = source[end..].chars().next() {
-        if c.is_ascii_alphanumeric() || c == '_' {
-            end += c.len_utf8();
-        } else {
-            break;
-        }
-    }
-    Some((&source[i..end], end))
 }
 
 /// From just after an entry-point attribute, skip whitespace and any further
@@ -140,29 +122,6 @@ fn has_entry_point(source: &str) -> bool {
             }
             search = after;
         }
-    }
-    false
-}
-
-/// Whether a function named `main` or a zero-argument `fn <name>()` exists.
-fn has_entry_function(source: &str) -> bool {
-    let mut i = 0;
-    while i < source.len() {
-        if is_token_at(source, i, "fn") {
-            let mut j = i + 2;
-            skip_ws(source, &mut j);
-            if let Some((name, end)) = ident_at(source, j) {
-                if name == "main" {
-                    return true;
-                }
-                let mut k = end;
-                skip_ws(source, &mut k);
-                if source[k..].starts_with("()") {
-                    return true;
-                }
-            }
-        }
-        step(source, &mut i);
     }
     false
 }
