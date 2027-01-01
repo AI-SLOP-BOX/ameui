@@ -549,20 +549,25 @@ pub(crate) fn evaluate_frame(
             &focus_ring_visual_changes,
         );
         all_passed &= passed;
-        assertions.push(serde_json::json!({
-            "kind": "focus_sweep",
-            "forward": probe_json["forward"],
-            "reverse": probe_json["reverse"],
-            "wraps": probe_json["wraps"],
-            "disabled_or_hidden_included": probe_json["disabled_or_hidden_included"],
-            "dialog_restore_passed": probe_json["dialog_restore_passed"],
-            "dead_stops": dead_stops,
-            "focus_ring_visual_changes": focus_ring_visual_changes,
-            "all_focus_rings_visible": all_focus_rings_visible,
-            "skipped": skipped,
-            "skip_reason": if skipped { Some("no focusable controls in view") } else { None },
-            "passed": passed,
-        }));
+        let audit = FocusSweepAudit {
+            kind: "focus_sweep",
+            forward: &probe_json["forward"],
+            reverse: &probe_json["reverse"],
+            forward_wraps: &probe_json["forward_wraps"],
+            reverse_wraps: &probe_json["reverse_wraps"],
+            disabled_or_hidden_included: &probe_json["disabled_or_hidden_included"],
+            dead_stops,
+            focus_ring_visual_changes,
+            all_focus_rings_visible,
+            skipped,
+            skip_reason: if skipped {
+                Some("no focusable controls in view")
+            } else {
+                None
+            },
+            passed,
+        };
+        assertions.push(serde_json::to_value(&audit).map_err(|error| error.to_string())?);
     }
 
     if opts.assert_pixel_snapped {
@@ -828,6 +833,22 @@ pub(crate) fn evaluate_frame(
         all_passed,
         failed_kinds,
     ))
+}
+
+#[derive(serde::Serialize)]
+struct FocusSweepAudit<'a> {
+    kind: &'static str,
+    forward: &'a serde_json::Value,
+    reverse: &'a serde_json::Value,
+    forward_wraps: &'a serde_json::Value,
+    reverse_wraps: &'a serde_json::Value,
+    disabled_or_hidden_included: &'a serde_json::Value,
+    dead_stops: usize,
+    focus_ring_visual_changes: Vec<f64>,
+    all_focus_rings_visible: bool,
+    skipped: bool,
+    skip_reason: Option<&'static str>,
+    passed: bool,
 }
 
 fn focus_sweep_verdict(

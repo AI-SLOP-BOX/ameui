@@ -659,3 +659,33 @@ fn focus_sweep_fails_when_focus_rings_are_invisible() {
     assert!(visible);
     assert!(passed);
 }
+
+#[test]
+fn focus_sweep_audit_serializes_actual_probe_keys() {
+    let probe = serde_json::json!({
+        "forward": [],
+        "reverse": [],
+        "forward_wraps": true,
+        "reverse_wraps": false,
+        "disabled_or_hidden_included": false,
+    });
+    let audit = FocusSweepAudit {
+        kind: "focus_sweep",
+        forward: &probe["forward"],
+        reverse: &probe["reverse"],
+        forward_wraps: &probe["forward_wraps"],
+        reverse_wraps: &probe["reverse_wraps"],
+        disabled_or_hidden_included: &probe["disabled_or_hidden_included"],
+        dead_stops: 0,
+        focus_ring_visual_changes: vec![0.1],
+        all_focus_rings_visible: true,
+        skipped: false,
+        skip_reason: None,
+        passed: true,
+    };
+    let value = serde_json::to_value(&audit).unwrap();
+    assert_eq!(value["forward_wraps"], true);
+    assert_eq!(value["reverse_wraps"], false);
+    assert!(value.get("wraps").is_none());
+    assert!(value.get("dialog_restore_passed").is_none());
+}

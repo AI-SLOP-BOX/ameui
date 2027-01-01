@@ -1,5 +1,6 @@
 //! Screen brightness contract (`UIScreen.brightness` / `screenBrightness`) (#889).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 /// Host backend contract for reading and temporarily adjusting screen brightness.
 pub trait ScreenBrightnessBackend {
     /// Returns the current normalized brightness in `0.0..=1.0`, or `None` if unavailable.
@@ -69,6 +70,7 @@ impl ScreenBrightnessBackend for NativeScreenBrightnessBackend {
             use objc2_ui_kit::UIScreen;
             let marker = MainThreadMarker::new()?;
             let screen = UIScreen::mainScreen(marker);
+            // SAFETY: UIScreen.brightness is a main-thread UIKit property.
             let brightness = unsafe { screen.brightness() };
             Some(clamp_brightness(brightness as f32))
         }
@@ -137,6 +139,7 @@ fn with_android_window<T>(
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android JVM or activity pointer is null".to_string());
     }
+    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr(String);
     impl From<jni::errors::Error> for JniErr {
@@ -146,6 +149,7 @@ fn with_android_window<T>(
     }
     vm.attach_current_thread(|env| -> Result<T, JniErr> {
         let result = (|| -> Result<T, JniErr> {
+            // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
             let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
             let window = env
                 .call_method(

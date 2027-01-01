@@ -281,7 +281,7 @@ fn parse_args(args: &[String]) -> Result<SuiteOptions, String> {
 }
 
 fn load_manifest(path: &Path) -> Result<Vec<SuiteCaseInput>, String> {
-    let raw = fs::read_to_string(path)
+    let raw = crate::io_guard::read_text_bounded(path, crate::io_guard::MAX_TEXT_BYTES)
         .map_err(|error| format!("failed to read `{}`: {error}", path.display()))?;
     let parsed: SuiteManifest = serde_json::from_str(&raw)
         .map_err(|error| format!("invalid suite JSON `{}`: {error}", path.display()))?;

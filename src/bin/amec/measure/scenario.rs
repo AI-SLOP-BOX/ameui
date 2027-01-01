@@ -389,8 +389,7 @@ pub(super) fn run_scenario(
     scenario_path: &Path,
     scenario_dir: Option<&Path>,
 ) -> Result<Value, String> {
-    let raw = std::fs::read_to_string(scenario_path)
-        .map_err(|e| format!("{}: {e}", scenario_path.display()))?;
+    let raw = crate::io_guard::read_text_bounded(scenario_path, crate::io_guard::MAX_TEXT_BYTES)?;
     let parsed: Value = serde_json::from_str(&raw)
         .map_err(|e| format!("{}: invalid scenario JSON: {e}", scenario_path.display()))?;
     let steps: Vec<Value> = match &parsed {

@@ -1,5 +1,6 @@
 //! OS preferred locale discovery and live change contract (`LocaleChanged`) (#874).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 /// Host backend contract for querying OS preferred BCP-47 locales.
 pub trait LocaleBackend {
     fn preferred_locales(&self) -> Vec<String>;
@@ -160,6 +161,7 @@ fn windows_preferred_locale_candidates() -> Vec<String> {
     unsafe {
         let mut count = 0u32;
         let mut size = 0u32;
+        // SAFETY: GetUserPreferredUILanguages only writes into the caller-provided buffer and length.
         if GetUserPreferredUILanguages(
             MUI_LANGUAGE_NAME,
             &mut count,

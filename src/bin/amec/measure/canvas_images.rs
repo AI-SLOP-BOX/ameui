@@ -24,9 +24,8 @@ pub(crate) fn load_canvas_images(
 ) -> Result<Vec<(String, image::RgbaImage)>, String> {
     let mut loaded = Vec::with_capacity(specs.len());
     for (id, path) in specs {
-        let img = image::open(path)
-            .map_err(|error| format!("--canvas-image `{id}` ({}): {error}", path.display()))?
-            .to_rgba8();
+        let img = crate::io_guard::decode_rgba_bounded(path)
+            .map_err(|error| format!("--canvas-image `{id}` ({error})"))?;
         loaded.push((id.clone(), img));
     }
     Ok(loaded)

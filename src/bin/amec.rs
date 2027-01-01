@@ -30,6 +30,8 @@ mod frames;
 mod frames_tests;
 #[path = "amec/html_report.rs"]
 mod html_report;
+#[path = "amec/io_guard.rs"]
+mod io_guard;
 #[path = "amec/lsp.rs"]
 mod lsp;
 #[path = "amec/measure.rs"]
