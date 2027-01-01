@@ -84,8 +84,7 @@ pub(crate) fn watch_source(
     }
 }
 
-#[cfg(feature = "watch")]
-pub(crate) fn collect_import_dependencies(root: &std::path::Path) -> Vec<PathBuf> {
+pub fn collect_import_dependencies(root: &std::path::Path) -> Vec<PathBuf> {
     fn visit(
         path: &std::path::Path,
         depth: usize,

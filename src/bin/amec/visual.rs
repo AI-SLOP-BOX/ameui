@@ -461,7 +461,7 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
                 .map(str::to_owned)
         })
         .unwrap_or_else(|| "baseline".to_owned());
-    let size = ImageSize::new(baseline_width, diff.actual_size.height);
+    let size = ImageSize::new(baseline_width, diff.expected_size.height);
     let digest = case_digest(&SnapshotCase::new(name.clone(), size, args.theme.clone())).to_hex();
     let report = build_report(VisualReportArgs {
         args: &args,

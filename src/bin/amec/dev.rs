@@ -8,9 +8,9 @@
 //! the overlay and resumes the reload on the next poll.
 
 use ame_ui::hot_reload::{SourceDiffSummary, diff_ame_sources, summarize_source_diff};
-use ame_ui::lang::{AmeRuntime, compile_file, compile_file_with_source};
+use ame_ui::lang::{AmeRuntime, collect_import_dependencies, compile_file, compile_file_with_source};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Result of one reload attempt in the dev loop.
@@ -35,9 +35,20 @@ pub struct DevSession {
     last_source: String,
     revision: u64,
     errors: u64,
-    last_modified: Option<SystemTime>,
+    watched_paths: Vec<PathBuf>,
+    watched_mtimes: Vec<Option<SystemTime>>,
     pending_change_ms: Option<u64>,
     overlay: Option<String>,
+}
+
+fn file_mtime(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+fn watch_snapshot(path: &str) -> (Vec<PathBuf>, Vec<Option<SystemTime>>) {
+    let paths = collect_import_dependencies(Path::new(path));
+    let mtimes = paths.iter().map(|path| file_mtime(path)).collect();
+    (paths, mtimes)
 }
 
 impl DevSession {
@@ -45,14 +56,15 @@ impl DevSession {
     pub fn new(path: &str) -> Result<Self, String> {
         let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
         let runtime = compile_file(path).map_err(|error| error.to_string())?;
-        let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok();
+        let (watched_paths, watched_mtimes) = watch_snapshot(path);
         Ok(Self {
             path: path.to_string(),
             runtime: Some(runtime),
             last_source: source,
             revision: 1,
             errors: 0,
-            last_modified: modified,
+            watched_paths,
+            watched_mtimes,
             pending_change_ms: None,
             overlay: None,
         })
@@ -85,11 +97,13 @@ impl DevSession {
     /// Polls the filesystem for a changed source and reloads when the debounce
     /// window has elapsed. `now_ms` is a monotonic millisecond clock.
     pub fn poll(&mut self, now_ms: u64, debounce_ms: u64) -> DevReloadEvent {
-        let Ok(modified) = fs::metadata(&self.path).and_then(|meta| meta.modified()) else {
-            return DevReloadEvent::Unchanged;
-        };
-        if self.last_modified != Some(modified) {
-            self.last_modified = Some(modified);
+        let current: Vec<Option<SystemTime>> = self
+            .watched_paths
+            .iter()
+            .map(|path| file_mtime(path))
+            .collect();
+        if current != self.watched_mtimes {
+            self.watched_mtimes = current;
             self.pending_change_ms = Some(now_ms);
             return DevReloadEvent::Unchanged;
         }
@@ -103,7 +117,8 @@ impl DevSession {
         let Ok(source) = fs::read_to_string(&self.path) else {
             return DevReloadEvent::Unchanged;
         };
-        self.reload_source(&source)
+        let compiled = compile_file(&self.path).map_err(|error| error.to_string());
+        self.finish_reload(source, compiled)
     }
 
     /// Forces a reload attempt against an explicit source string.
@@ -111,26 +126,38 @@ impl DevSession {
         if source == self.last_source {
             return DevReloadEvent::Unchanged;
         }
-        match compile_file_with_source(self.path.clone(), source) {
+        let compiled = compile_file_with_source(self.path.clone(), source)
+            .map_err(|error| error.to_string());
+        self.finish_reload(source.to_string(), compiled)
+    }
+
+    fn finish_reload(
+        &mut self,
+        source: String,
+        compiled: Result<AmeRuntime, String>,
+    ) -> DevReloadEvent {
+        match compiled {
             Ok(new_runtime) => {
-                let diff = summarize_source_diff(&diff_ame_sources(&self.last_source, source));
+                let diff = summarize_source_diff(&diff_ame_sources(&self.last_source, &source));
                 let old = self.runtime.take();
                 let runtime = match old {
                     Some(old) => old.reload_preserving_state(new_runtime),
                     None => new_runtime,
                 };
                 self.runtime = Some(runtime);
-                self.last_source = source.to_string();
+                self.last_source = source;
                 self.revision += 1;
                 self.overlay = None;
+                let (watched_paths, watched_mtimes) = watch_snapshot(&self.path);
+                self.watched_paths = watched_paths;
+                self.watched_mtimes = watched_mtimes;
                 DevReloadEvent::Reloaded {
                     revision: self.revision,
                     diff,
                 }
             }
-            Err(error) => {
+            Err(message) => {
                 self.errors += 1;
-                let message = error.to_string();
                 self.overlay = Some(format!(
                     "compile failed (revision {} kept): {message}",
                     self.revision
@@ -334,6 +361,23 @@ mod tests {
 
     const IMPORT_OLD: &str = "import \"shared.ame\";\n\napp DevImport {\n  window { title: \"Dev\" size: 640, 480 min_size: 400, 300 }\n  view { Text(LABEL) }\n}\n";
     const IMPORT_NEW: &str = "import \"shared.ame\";\n\napp DevImport {\n  window { title: \"Dev\" size: 640, 480 min_size: 400, 300 }\n  view { VStack(spacing: 4) { Text(LABEL) } }\n}\n";
+
+    #[test]
+    fn poll_reloads_when_imported_module_changes() {
+        let path = temp_source("import-poll", IMPORT_OLD);
+        let shared = path.parent().unwrap().join("shared.ame");
+        fs::write(&shared, "const LABEL: String = \"hello\";\n").unwrap();
+        let mut session = DevSession::new(path.to_str().unwrap()).unwrap();
+        std::thread::sleep(Duration::from_millis(10));
+        fs::write(&shared, "const LABEL: String = \"world\";\n").unwrap();
+        assert_eq!(session.poll(1000, 200), DevReloadEvent::Unchanged);
+        assert_eq!(session.poll(1100, 200), DevReloadEvent::Unchanged);
+        let event = session.poll(1300, 200);
+        assert!(
+            matches!(event, DevReloadEvent::Reloaded { revision: 2, .. }),
+            "{event:?}"
+        );
+    }
 
     #[test]
     fn reload_source_resolves_relative_imports() {

@@ -427,7 +427,7 @@ pub fn merge_manifests(
                 .plugins
                 .push((manifest.name.clone(), manifest.version.clone()));
         }
-        merge_list(
+        merge_keyed_list(
             &format!("{}.ios.permissions", manifest.name),
             &manifest.ios.permissions,
             &mut merged.ios.permissions,
@@ -660,5 +660,20 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
             ]),
             Err(PluginManifestError::Conflict(_))
         ));
+    }
+
+    #[test]
+    fn conflicting_ios_permission_descriptions_are_rejected() {
+        let a = parse_manifest(
+            "[plugin]\nname = \"cam\"\nversion = \"1.0\"\n[ios]\npermissions = [\"NSCameraUsageDescription: Take photos\"]\n",
+        )
+        .unwrap();
+        let b = parse_manifest(
+            "[plugin]\nname = \"vid\"\nversion = \"1.0\"\n[ios]\npermissions = [\"NSCameraUsageDescription: Record video\"]\n",
+        )
+        .unwrap();
+        let err = merge_manifests(&[a, b]).unwrap_err();
+        assert!(matches!(err, PluginManifestError::Conflict(_)));
+        assert!(err.to_string().contains("NSCameraUsageDescription"), "{err}");
     }
 }

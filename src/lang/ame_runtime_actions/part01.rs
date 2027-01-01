@@ -296,6 +296,9 @@ impl AmeRuntime {
             self.invalidate_view_tree_for_bindings(&changed_bindings);
         }
         self.states.extend(updates);
+        for binding in &changed_bindings {
+            self.refresh_binding_arena_paths(binding);
+        }
         if any_undoable_changed {
             // Snapshot AFTER the update is committed so each action becomes one atomic step.
             let undoable_now = self.snapshot_undoable_bindings();
