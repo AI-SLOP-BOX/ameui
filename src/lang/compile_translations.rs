@@ -341,6 +341,7 @@ pub(crate) fn add_previous_declaration_location(
 pub(crate) fn expand_ame_file(
     path: &std::path::Path,
     is_root: bool,
+    root_source: Option<&str>,
     visited: &mut HashSet<PathBuf>,
     active: &mut HashSet<PathBuf>,
     total_bytes: &mut usize,
@@ -373,13 +374,37 @@ pub(crate) fn expand_ame_file(
     }
     active.insert(canonical.clone());
     let remaining_bytes = MAX_IMPORT_BYTES.saturating_sub(*total_bytes);
-    let mut bytes = Vec::with_capacity(remaining_bytes.min(8 * 1024));
-    std::fs::File::open(&canonical)
-        .map_err(|error| import_diagnostic(&canonical, 1, &format!("cannot read file: {error}")))?
-        .take((remaining_bytes as u64).saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|error| import_diagnostic(&canonical, 1, &format!("cannot read file: {error}")))?;
-    if bytes.len() > remaining_bytes {
+    let source = match (is_root, root_source) {
+        (true, Some(source)) => source.to_owned(),
+        _ => {
+            let mut bytes = Vec::with_capacity(remaining_bytes.min(8 * 1024));
+            std::fs::File::open(&canonical)
+                .map_err(|error| {
+                    import_diagnostic(&canonical, 1, &format!("cannot read file: {error}"))
+                })?
+                .take((remaining_bytes as u64).saturating_add(1))
+                .read_to_end(&mut bytes)
+                .map_err(|error| {
+                    import_diagnostic(&canonical, 1, &format!("cannot read file: {error}"))
+                })?;
+            if bytes.len() > remaining_bytes {
+                active.remove(&canonical);
+                return Err(import_diagnostic(
+                    &canonical,
+                    1,
+                    "combined imported source exceeds 8 MiB",
+                ));
+            }
+            String::from_utf8(bytes).map_err(|error| {
+                import_diagnostic(
+                    &canonical,
+                    1,
+                    &format!("source file is not valid UTF-8: {error}"),
+                )
+            })?
+        }
+    };
+    if source.len() > remaining_bytes {
         active.remove(&canonical);
         return Err(import_diagnostic(
             &canonical,
@@ -387,14 +412,7 @@ pub(crate) fn expand_ame_file(
             "combined imported source exceeds 8 MiB",
         ));
     }
-    *total_bytes += bytes.len();
-    let source = String::from_utf8(bytes).map_err(|error| {
-        import_diagnostic(
-            &canonical,
-            1,
-            &format!("source file is not valid UTF-8: {error}"),
-        )
-    })?;
+    *total_bytes += source.len();
 
     let mut own_lines = Vec::new();
     let mut imported_lines = Vec::new();
@@ -409,8 +427,15 @@ pub(crate) fn expand_ame_file(
                     .map_err(|message| import_diagnostic(&canonical, index + 1, &message))?,
                 None => parent.join(specifier),
             };
-            let contents =
-                expand_ame_file(&child, false, visited, active, total_bytes, sandbox_root)?;
+            let contents = expand_ame_file(
+                &child,
+                false,
+                None,
+                visited,
+                active,
+                total_bytes,
+                sandbox_root,
+            )?;
             for (line, location) in contents.text.lines().zip(contents.locations) {
                 imported_lines.push((line.to_owned(), location));
             }

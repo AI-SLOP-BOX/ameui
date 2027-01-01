@@ -342,3 +342,43 @@ app HitAreaA11yLabelProbe {
         "old HitArea name must be overridden by .a11y_label: {audit_str}"
     );
 }
+
+#[test]
+fn wait_for_target_state_without_target_is_rejected() {
+    let source = r#"
+app WaitForProbe {
+  window { title: "Wait for probe" size: 480, 320 min_size: 320, 240 }
+  action noop;
+  view { VStack(spacing: 8) { Button("Save", action: noop) } }
+}
+"#;
+    let dir = std::env::temp_dir().join(format!(
+        "amec_wait_for_missing_target_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("scenario.json");
+    let scenario = serde_json::json!({
+        "steps": [ { "op": "wait_for", "enabled": false } ]
+    });
+    std::fs::write(&scenario_path, serde_json::to_string(&scenario).unwrap()).unwrap();
+    let err = run(
+        "wait_for_probe.ame".into(),
+        source.into(),
+        ame_ui::lang::compile("wait_for_probe.ame", source).unwrap(),
+        0.0,
+        vec![
+            "--output".into(),
+            "quiet".into(),
+            "--scenario".into(),
+            scenario_path.display().to_string(),
+        ],
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("requires a `target`"),
+        "unexpected error: {err}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

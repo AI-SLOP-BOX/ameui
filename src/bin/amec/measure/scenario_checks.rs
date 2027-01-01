@@ -251,6 +251,15 @@ pub(super) fn run_wait_for(
     source: &str,
     spec: &Value,
 ) -> Result<(), String> {
+    if (spec.get("enabled").is_some()
+        || spec.get("visible").is_some()
+        || spec.get("focusable").is_some())
+        && step_target_str(spec).is_none()
+    {
+        return Err(
+            "wait_for enabled/visible/focusable requires a `target`, `label`, or `selector`".into(),
+        );
+    }
     let has_condition = spec.get("text").is_some()
         || spec.get("text_contains").is_some()
         || spec.get("state").is_some()
