@@ -520,20 +520,32 @@ impl MultiWindowHost {
                 ..Default::default()
             },
         );
+        let monitors: Vec<(i32, i32, u32, u32, f64)> = event_loop
+            .available_monitors()
+            .map(|monitor| {
+                let position = monitor.position();
+                let size = monitor.size();
+                (
+                    position.x,
+                    position.y,
+                    size.width,
+                    size.height,
+                    valid_scale_factor(monitor.scale_factor()),
+                )
+            })
+            .collect();
         if let Some((x, y)) = physical_pos {
-            let monitors: Vec<(crate::platform::MonitorWorkArea, f64)> = event_loop
-                .available_monitors()
-                .map(|monitor| {
-                    let position = monitor.position();
-                    let size = monitor.size();
+            let work_areas: Vec<(crate::platform::MonitorWorkArea, f64)> = monitors
+                .iter()
+                .map(|&(x, y, width, height, scale)| {
                     (
                         crate::platform::MonitorWorkArea {
-                            x: position.x,
-                            y: position.y,
-                            width: size.width,
-                            height: size.height,
+                            x,
+                            y,
+                            width,
+                            height,
                         },
-                        valid_scale_factor(monitor.scale_factor()),
+                        scale,
                     )
                 })
                 .collect();
@@ -542,7 +554,7 @@ impl MultiWindowHost {
                 y,
                 config.width,
                 config.height,
-                &monitors,
+                &work_areas,
             );
             attrs = attrs.with_position(PhysicalPosition::new(x, y));
         }
@@ -550,33 +562,27 @@ impl MultiWindowHost {
             return;
         };
         let window = Arc::new(window);
-        if physical_pos.is_none()
-            && let Some(restored) = config
+        let restored_origin = if physical_pos.is_none() {
+            let restored = config
                 .restore_geometry
                 .as_deref()
-                .and_then(crate::app::WindowGeometry::load_from_path)
-        {
-            let monitors: Vec<(i32, i32, u32, u32, f64)> = event_loop
-                .available_monitors()
-                .map(|m| {
-                    let p = m.position();
-                    let s = m.size();
-                    (
-                        p.x,
-                        p.y,
-                        s.width,
-                        s.height,
-                        valid_scale_factor(m.scale_factor()),
-                    )
-                })
-                .collect();
-            if let Some(clamped) =
-                restored.clamp_to_available_monitors(&monitors, config.min_width, config.min_height)
-                && let (Some(cx), Some(cy)) = (clamped.x, clamped.y)
-            {
-                window.set_outer_position(PhysicalPosition::new(cx, cy));
+                .and_then(crate::app::WindowGeometry::load_from_path);
+            restore_origin(
+                restored.as_ref(),
+                &monitors,
+                config.min_width,
+                config.min_height,
+            )
+        } else {
+            RestoreOrigin::Unspecified
+        };
+        let restored_position_applied = match restored_origin {
+            RestoreOrigin::Position(x, y) => {
+                window.set_outer_position(PhysicalPosition::new(x, y));
+                true
             }
-        }
+            RestoreOrigin::Center | RestoreOrigin::Unspecified => false,
+        };
         let size = window.inner_size();
         let Ok(surface) = pollster::block_on(context.create_surface(
             window.clone(),
@@ -624,7 +630,9 @@ impl MultiWindowHost {
         }
         crate::platform::winit_adapter::WinitWindowAdapter::new(&window).sync_refresh_rate();
         if physical_pos.is_none()
-            && config.placement == crate::WindowPlacement::Center
+            && !restored_position_applied
+            && (config.placement == crate::WindowPlacement::Center
+                || restored_origin == RestoreOrigin::Center)
             && let Some(monitor) = window
                 .current_monitor()
                 .or_else(|| event_loop.primary_monitor())
