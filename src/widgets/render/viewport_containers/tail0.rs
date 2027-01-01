@@ -290,6 +290,7 @@ impl WidgetRenderer {
                 Ok(true)
             }
             ViewKind::Liquid {} => {
+                self.active_time_animations.set(true);
                 // Organic gooey liquid surface: three same-hue, heavily
                 // blurred blobs drift slowly with the animation clock. Same
                 // colour + heavy blur makes neighbouring circles fuse into a
@@ -349,6 +350,7 @@ impl WidgetRenderer {
                 amplitude_rad,
                 damping_seconds,
             } => {
+                self.active_time_animations.set(true);
                 // Hanging pendulum: the subtree rotates around its top-centre
                 // with a damped cosine, settling at rest.
                 static PENDULUM_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -408,6 +410,9 @@ impl WidgetRenderer {
                     .as_secs_f64();
                 let cycle = std::f64::consts::TAU;
                 let speed = finite_or_zero(f64::from(*speed));
+                if speed > 0.0 {
+                    self.active_time_animations.set(true);
+                }
                 let phase = (speed * cycle * elapsed).rem_euclid(cycle) / cycle;
                 let bright = Color::from_rgba8(190, 235, 255, 220);
                 let soft = Color::from_rgba8(130, 205, 255, 0);
@@ -475,6 +480,7 @@ impl WidgetRenderer {
                 let progress = animation_progress(elapsed, *duration_ms);
                 let reveal_width = bounds.size.width * progress;
                 if progress < 1.0 {
+                    self.active_time_animations.set(true);
                     let clip_rect = vello::kurbo::Rect::new(
                         f64::from(x),
                         f64::from(y),
@@ -540,6 +546,9 @@ impl WidgetRenderer {
                     .as_secs_f64();
                 let amplitude = finite_or_zero(f64::from(*amplitude_rad));
                 let frequency = finite_or_zero(f64::from(*frequency_hz));
+                if amplitude != 0.0 && frequency != 0.0 {
+                    self.active_time_animations.set(true);
+                }
                 let theta = amplitude * (2.0 * std::f64::consts::PI * frequency * elapsed).sin();
                 let cx = f64::from(x + bounds.size.width * 0.5);
                 let cy = f64::from(y + bounds.size.height * 0.5);
@@ -572,6 +581,7 @@ impl WidgetRenderer {
                 Ok(true)
             }
             ViewKind::Glow {} => {
+                self.active_time_animations.set(true);
                 // Pulsing halo behind the subtree — a "breathing glow".
                 static GLOW_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
                 let epoch = GLOW_EPOCH.get_or_init(Instant::now);
@@ -611,6 +621,7 @@ impl WidgetRenderer {
                 Ok(true)
             }
             ViewKind::Float { amplitude } => {
+                self.active_time_animations.set(true);
                 // A hovering-card float: shadow breaths, content lifts a few px.
                 static FLOAT_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
                 let epoch = FLOAT_EPOCH.get_or_init(Instant::now);
