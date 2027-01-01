@@ -287,6 +287,7 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
     }
 
     fn open_uri(&self, uri: &str) -> Result<(), String> {
+        let uri = validate_portal_uri(uri)?;
         if !portal_session_bus_configured() {
             return Err("XDG Desktop Portal session bus is unavailable".to_string());
         }
@@ -348,6 +349,13 @@ impl XdgPortalBackend for NativeXdgPortalBackend {
         }
         if namespace.trim().is_empty() || key.trim().is_empty() {
             return Err("portal setting namespace and key are required".to_string());
+        }
+        if namespace.len() > 256
+            || key.len() > 256
+            || namespace.chars().any(char::is_control)
+            || key.chars().any(char::is_control)
+        {
+            return Err("portal setting namespace or key is invalid".to_string());
         }
         let timeout = self.timeout_ms();
         validate_portal_timeout(timeout)?;

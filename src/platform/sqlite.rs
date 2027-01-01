@@ -246,7 +246,10 @@ pub trait SqliteBackend: Send + Sync {
                 return Err(err);
             }
         }
-        self.commit()?;
+        if let Err(err) = self.commit() {
+            let _ = self.rollback();
+            return Err(err);
+        }
         Ok(pending.len())
     }
 }
