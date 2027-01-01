@@ -733,9 +733,15 @@ impl<F: NetFetcher> NetImageLoader<F> {
         }
         self.evict_slots_for(url, len);
         if self.max_slot_entries == Some(0) {
-            self.slots.remove(url);
-            self.slot_order.remove(url);
-            return true;
+            self.slots.insert(
+                url.to_owned(),
+                NetImagePhase::Failed {
+                    id,
+                    error: NetFetchError::Transport,
+                },
+            );
+            self.touch_slot(url);
+            return false;
         }
         self.slots
             .insert(url.to_owned(), NetImagePhase::Ready { id, bytes });

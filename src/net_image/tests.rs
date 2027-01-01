@@ -356,6 +356,41 @@ fn slot_budget_and_release_bound_retained_bytes() {
     assert_eq!(loader.pending_len(), 0);
 }
 
+/// Regression for #3023: a zero slot entry budget must not report Ready while
+/// dropping the slot; the slot would paint only the placeholder.
+#[test]
+fn zero_entry_slot_budget_never_reports_ready_while_dropping_slot() {
+    let mut mock = MockHttp::new();
+    mock.serve(A, vec![7; 64]);
+    let mut loader = NetImageLoader::with_caps(mock, NetImageCaps::default());
+    loader.set_slot_budget(0, 1024);
+
+    let LoadOutcome::Pending(id) = loader.load(A).unwrap() else {
+        panic!("uncached URL must start pending");
+    };
+    assert_eq!(
+        loader.finish(id),
+        FinishOutcome::Failed(NetFetchError::Transport),
+        "a slot that cannot be retained must not report Ready"
+    );
+    assert_eq!(loader.display(A), NetImageDisplay::Placeholder);
+    assert!(matches!(loader.phase(A), Some(NetImagePhase::Failed { .. })));
+
+    let mut mock = MockHttp::new();
+    mock.serve(A, vec![9; 32]);
+    let mut loader = NetImageLoader::with_caps(mock, NetImageCaps::default());
+    let LoadOutcome::Pending(id) = loader.load(A).unwrap() else {
+        panic!("first load is pending");
+    };
+    assert_eq!(loader.finish(id), FinishOutcome::Ready(32));
+    loader.set_slot_budget(0, 1024);
+    assert!(
+        matches!(loader.load(A), Err(NetImageError::PayloadTooLarge(32))),
+        "a cache hit that cannot be retained must not report Ready"
+    );
+    assert_eq!(loader.display(A), NetImageDisplay::Placeholder);
+}
+
 /// A cache hit whose bytes exceed the slot byte budget cannot become a ready
 /// slot, so `load` must not claim `LoadOutcome::Ready` for a slot that only
 /// paints a placeholder.
