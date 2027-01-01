@@ -32,6 +32,7 @@ pub(super) fn resolve_accessibility_label(
             }
         }
         ViewKind::Checkbox { label, .. } | ViewKind::Switch { label, .. } => Some(label.clone()),
+        ViewKind::Knob { name, .. } => Some(name.clone()),
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
             Some(placeholder.clone())
         }
@@ -168,6 +169,49 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
                 node.add_action(Action::Decrement);
             }
         }
+        ViewKind::Knob {
+            value,
+            min,
+            max,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(*value);
+            node.set_min_numeric_value(*min);
+            node.set_max_numeric_value(*max);
+            if *disabled {
+                node.set_disabled();
+            } else {
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node.add_action(Action::Decrement);
+            }
+        }
+        ViewKind::Timeline {
+            playhead,
+            duration,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(*playhead);
+            node.set_min_numeric_value(0.0);
+            node.set_max_numeric_value(duration.max(0.0));
+            if *disabled {
+                node.set_disabled();
+            } else {
+                node.add_action(Action::Focus);
+                node.add_action(Action::Increment);
+                node.add_action(Action::Decrement);
+            }
+        }
+        ViewKind::SplitPane { ratio, .. } => {
+            node.set_numeric_value(f64::from(*ratio));
+            node.set_min_numeric_value(0.0);
+            node.set_max_numeric_value(1.0);
+            node.add_action(Action::Focus);
+            node.add_action(Action::Increment);
+            node.add_action(Action::Decrement);
+        }
         ViewKind::Pagination {
             page, total_pages, ..
         } => {
@@ -270,6 +314,8 @@ pub(super) fn apply_kind_accessibility_state(kind: &ViewKind, node: &mut Node) {
 fn fallback_control_name(kind: &ViewKind) -> Option<&'static str> {
     match kind {
         ViewKind::Stepper { .. } => Some("Stepper"),
+        ViewKind::Timeline { .. } => Some("Timeline"),
+        ViewKind::SplitPane { .. } => Some("Split pane"),
         ViewKind::Pagination { .. } => Some("Pagination"),
         ViewKind::GradientPicker { .. } => Some("Gradient Picker"),
         ViewKind::CurveEditor { .. } => Some("Curve Editor"),
