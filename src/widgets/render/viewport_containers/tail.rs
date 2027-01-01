@@ -127,6 +127,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f64();
                 let rps = finite_or_zero(f64::from(*revolutions_per_second));
+                self.active_time_animations.set(true);
                 let angle = 2.0 * std::f64::consts::PI * rps * elapsed;
                 let transform = vello::kurbo::Affine::translate((cx, cy))
                     * vello::kurbo::Affine::rotate(angle)
@@ -167,6 +168,9 @@ impl WidgetRenderer {
                     * 1000.0;
                 let progress: f32 = animation_progress(elapsed, *duration_ms);
                 let eased = 1.0 - (1.0 - progress).powi(3);
+                if progress < 1.0 {
+                    self.active_time_animations.set(true);
+                }
                 let cx = x + bounds.size.width * 0.5;
                 let cy = y + bounds.size.height * 0.5;
                 for child in &node.children {
@@ -219,6 +223,7 @@ impl WidgetRenderer {
                 let reveal_width = (chars_done.max(0) as f32) * pixels_per_char;
                 let progress = (reveal_width / width).clamp(0.0, 1.0);
                 if progress < 1.0 {
+                    self.active_time_animations.set(true);
                     let clip_rect = vello::kurbo::Rect::new(
                         f64::from(x),
                         f64::from(y),
@@ -279,6 +284,9 @@ impl WidgetRenderer {
                 let phase = (elapsed * 2.1).fract();
                 let spread = if spread.is_finite() { *spread } else { 0.0 };
                 let offset = ((phase - 0.5) * 2.0) as f32 * spread;
+                if spread != 0.0 {
+                    self.active_time_animations.set(true);
+                }
                 let mut ghost_scene = Scene::new();
                 for child in &node.children {
                     self.paint_node(
@@ -314,6 +322,7 @@ impl WidgetRenderer {
                 let oscillation = (elapsed * 0.9).sin() * 0.5 + 0.5;
                 // Deeper peel (larger peel_deg) reaches further into the card.
                 let peel_deg = finite_or_zero(f64::from(*peel_deg));
+                self.active_time_animations.set(true);
                 let reach = 0.35 + (peel_deg / 80.0).clamp(0.05, 1.0) * 0.65;
                 let size = (bounds.size.width.max(bounds.size.height)
                     * 0.28
@@ -384,6 +393,7 @@ impl WidgetRenderer {
                     .as_secs_f64();
                 let freq = finite_or_zero(f64::from(*frequency_hz));
                 let omega = 2.0 * std::f64::consts::PI * freq;
+                self.active_time_animations.set(true);
                 for (index, child) in node.children.iter().enumerate() {
                     let phase = index as f64 * 0.55;
                     let theta = 0.16 * (omega * elapsed - phase).sin();
@@ -443,6 +453,7 @@ impl WidgetRenderer {
                 let freq = finite_or_zero(f64::from(*frequency_hz));
                 let omega = 2.0 * std::f64::consts::PI * freq;
                 let bounce = (omega * elapsed).sin().abs();
+                self.active_time_animations.set(true);
                 let fall = (1.0 - bounce) * f64::from(bounds.size.height) * 0.25;
                 let squash = 1.0 - bounce * 0.12;
                 for child in &node.children {
@@ -470,6 +481,7 @@ impl WidgetRenderer {
                 Ok(true)
             }
             ViewKind::Flocking {} => {
+                self.active_time_animations.set(true);
                 // A wandering flock of dots: four particles share one wander
                 // target, each leading the next free flight.
                 static FLOCK_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
