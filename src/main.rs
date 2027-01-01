@@ -283,8 +283,7 @@ impl App for TodoApp {
                                 }
                                 If(completed_count > 0) {
                                     Button("完了済みを消去").secondary().small().on_press(move |_| {
-                                        record_undo(&undo_for_clear, todos_for_clear.get(), "完了済み項目を消去しました");
-                                        todos_for_clear.update(|items| items.retain(|item| !item.completed));
+                                        edit_todos_with_undo(&undo_for_clear, &todos_for_clear, "完了済み項目を消去しました", |items| items.retain(|item| !item.completed));
                                         writer_for_clear.save(todos_for_clear.get());
                                     })
                                 }
@@ -328,8 +327,7 @@ impl App for TodoApp {
                                                             {
                                                                 let h = Arc::clone(&handles);
                                                                 move |_| {
-                                                                    record_undo(&h.undo, h.todos.get(), "状態を変更しました");
-                                                                    h.todos.update(|items| {
+                                                                    edit_todos_with_undo(&h.undo, &h.todos, "状態を変更しました", |items| {
                                                                         if let Some(item) = items.iter_mut().find(|item| item.id == id) {
                                                                             item.completed = !item.completed;
                                                                         }
@@ -376,8 +374,7 @@ impl App for TodoApp {
                                                                 {
                                                                     let h = Arc::clone(&handles);
                                                                     move |_| {
-                                                                        record_undo(&h.undo, h.todos.get(), "重要度を変更しました");
-                                                                        h.todos.update(|items| {
+                                                                        edit_todos_with_undo(&h.undo, &h.todos, "重要度を変更しました", |items| {
                                                                             if let Some(item) = items.iter_mut().find(|item| item.id == id) { item.important = !item.important; }
                                                                         });
                                                                         h.writer.save(h.todos.get());
@@ -392,8 +389,7 @@ impl App for TodoApp {
                                                                 {
                                                                     let h = Arc::clone(&handles);
                                                                     move |_| {
-                                                                        record_undo(&h.undo, h.todos.get(), "項目を削除しました");
-                                                                        h.todos.update(|items| items.retain(|item| item.id != id));
+                                                                        edit_todos_with_undo(&h.undo, &h.todos, "項目を削除しました", |items| items.retain(|item| item.id != id));
                                                                         h.writer.save(h.todos.get());
                                                                     }
                                                                 }
@@ -433,9 +429,16 @@ struct AddTodoContext<'a> {
     writer: &'a SaveHandle,
 }
 
-fn record_undo(history: &State<TodoHistory>, todos: Vec<Todo>, label: &str) {
+fn edit_todos_with_undo(
+    history: &State<TodoHistory>,
+    todos: &State<Vec<Todo>>,
+    label: &str,
+    edit: impl FnOnce(&mut Vec<Todo>),
+) {
+    todos.update(edit);
+    let snapshot = todos.get();
     history.update(|history| {
-        history.record(label, todos);
+        history.record(label, snapshot);
     });
 }
 
@@ -455,8 +458,7 @@ fn add_todo(context: AddTodoContext<'_>) {
         return;
     }
     let id = next_id.get();
-    record_undo(undo_history, todos.get(), "追加を取り消せます");
-    todos.update(|items| {
+    edit_todos_with_undo(undo_history, todos, "追加を取り消せます", |items| {
         items.push(Todo {
             id,
             title: title.to_owned(),
@@ -482,17 +484,70 @@ fn main() -> Result<(), winit::error::EventLoopError> {
             .max()
             .unwrap_or(0)
             .saturating_add(1);
+        let undo_history = TodoHistory::new(todos.clone(), 100);
         TodoApp {
             draft: context.state(String::new()),
             todos: context.state(todos),
             next_id: context.state(next_id),
             filter: context.state(TodoFilter::All),
             search: context.state(String::new()),
-            undo_history: context.state(TodoHistory::new(Vec::new(), 100)),
+            undo_history: context.state(undo_history),
             editing_id: context.state(None),
             window_width: 1080,
             window_height: 900,
             writer: SaveWriter::new(storage_path),
         }
     })
+}
+
+#[cfg(test)]
+mod undo_history_tests {
+    use super::*;
+
+    fn todo(id: u64, title: &str) -> Todo {
+        Todo {
+            id,
+            title: title.to_owned(),
+            completed: false,
+            important: false,
+            due_date: String::new(),
+        }
+    }
+
+    #[test]
+    fn undo_restores_the_list_from_before_the_edit() {
+        let context = ame_ui::state::StateContext::default();
+        let loaded = vec![todo(1, "a"), todo(2, "b")];
+        let todos = context.state(loaded.clone());
+        let history = context.state(TodoHistory::new(loaded.clone(), 100));
+
+        edit_todos_with_undo(&history, &todos, "追加", |items| {
+            items.push(todo(3, "c"))
+        });
+        edit_todos_with_undo(&history, &todos, "追加", |items| {
+            items.push(todo(4, "d"))
+        });
+        assert_eq!(todos.get().len(), 4);
+
+        let mut undone = history.get();
+        assert_eq!(undone.undo(), Some("追加"));
+        let expected_after_one_undo = vec![todo(1, "a"), todo(2, "b"), todo(3, "c")];
+        assert_eq!(undone.current(), &expected_after_one_undo);
+        assert_eq!(undone.undo(), Some("追加"));
+        assert_eq!(undone.current(), &loaded);
+    }
+
+    #[test]
+    fn first_undo_returns_to_the_persisted_list() {
+        let context = ame_ui::state::StateContext::default();
+        let loaded = vec![todo(1, "a")];
+        let todos = context.state(loaded.clone());
+        let history = context.state(TodoHistory::new(loaded.clone(), 100));
+        edit_todos_with_undo(&history, &todos, "追加", |items| {
+            items.push(todo(2, "b"))
+        });
+        let mut history = history.get();
+        assert_eq!(history.undo(), Some("追加"));
+        assert_eq!(history.current(), &loaded);
+    }
 }
