@@ -88,6 +88,35 @@ impl HapticKind {
     }
 }
 
+/// Map an interaction [`HapticKind`] onto the platform haptic backend's
+/// [`crate::platform::HapticStyle`] (#3170).
+pub const fn platform_haptic_style(kind: HapticKind) -> crate::platform::HapticStyle {
+    use crate::platform::HapticStyle;
+    match kind {
+        HapticKind::Tap => HapticStyle::Light,
+        HapticKind::Selection => HapticStyle::Selection,
+        HapticKind::Step => HapticStyle::Light,
+        HapticKind::Commit => HapticStyle::Success,
+        HapticKind::Warning | HapticKind::Error => HapticStyle::Warning,
+    }
+}
+
+/// Fires one haptic on the OS-native backend (macOS trackpad / mobile
+/// `UIImpactFeedbackGenerator` / Android vibrator). Hosts that ship their own
+/// hardware bridge can still override this via `set_haptic_sink`.
+pub fn trigger_platform_haptic(kind: HapticKind) {
+    crate::platform::trigger_haptic(platform_haptic_style(kind));
+}
+
+/// The default `AmeRuntime` haptic sink (#3170): forwards every queued
+/// interaction directly to the platform haptic backend so Selection / Step /
+/// Tap feedback fires without the host registering anything.
+pub fn default_platform_sink() -> HapticSink {
+    HapticSink(Box::new(|event: &HapticEvent| {
+        trigger_platform_haptic(event.kind);
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::HapticKind;
@@ -114,5 +143,28 @@ mod tests {
         assert_eq!(HapticKind::Error.android_haptic_constant(), 17);
         assert_eq!(HapticKind::Selection.ios_feedback_style(), "selection");
         assert_eq!(HapticKind::Error.ios_feedback_style(), "notification_error");
+    }
+
+    /// PIN (#3170): a runtime-installed default sink forwards events to the
+    /// native backend without the host registering anything.
+    #[test]
+    fn default_platform_sink_forwards_to_native_backend() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        CALLS.store(0, Ordering::SeqCst);
+        crate::platform::register_host_haptic_handler(move |_style| {
+            CALLS.fetch_add(1, Ordering::SeqCst);
+        });
+        let mut sink = super::default_platform_sink();
+        (sink.0)(&super::HapticEvent::new(
+            super::HapticKind::Selection,
+            "row",
+        ));
+        assert!(
+            CALLS.load(Ordering::SeqCst) >= 1,
+            "default sink must reach the native backend"
+        );
+        let _ = Arc::new(());
     }
 }

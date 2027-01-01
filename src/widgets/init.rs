@@ -219,6 +219,8 @@ impl Default for WidgetRenderer {
             paint_transform: Affine::IDENTITY,
             last_frame_stages: FrameStages::default(),
             pointer_position: None,
+            hover_pointer_sample: None,
+            drag_activation_threshold: crate::drag_machine::DragMachine::ACTIVATION_THRESHOLD,
             tactile_pointer_down: false,
             tactile_press: HashMap::new(),
             tactile_ripples: HashMap::new(),

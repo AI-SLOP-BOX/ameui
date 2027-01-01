@@ -94,6 +94,10 @@ pub struct AmeRuntime {
     /// Global undo stack for `undoable` bindings; each entry remembers a
     /// snapshot of every tracked binding that changed during one action.
     pub(crate) undoable_log: crate::undo::UndoHistory<Vec<(String, Value)>>,
+    /// Snapshot captured at `begin_gesture` (#3177). `Some` while a gesture
+    /// undo transaction is open; `cancel_gesture` restores it without
+    /// recording history.
+    pub(crate) gesture_snapshot: Option<Vec<(String, Value)>>,
     /// Whether layout-move interpolation is on. Defaults false; set via
     /// `AmeRuntime::set_layout_motion_interpolation`.
     pub(crate) layout_motion_interpolation: bool,

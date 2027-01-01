@@ -554,3 +554,56 @@ app UndoBudgetProbe {
         "expected diagnostic about unknown option, got {error}"
     );
 }
+
+/// PIN (#3177): a gesture coalesces many intermediate binding updates into a
+/// single labelled undo entry, and Escape/cancel restores without history.
+#[test]
+fn gesture_transactions_coalesce_undo_and_cancel_without_history() {
+    let source = r#"
+app GestureUndoProbe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  undoable bind notes: String = "start";
+  action step_one { notes = "one"; }
+  action step_two { notes = "two"; }
+  action step_three { notes = "three"; }
+  view { Text("probe") }
+}"#;
+    let mut runtime = compile("gesture_undo_probe.ame", source).expect("compiles");
+    assert!(runtime.begin_gesture("Move note"));
+    assert!(runtime.gesture_in_progress());
+    for action in ["step_one", "step_two", "step_three"] {
+        runtime
+            .invoke_action_with_context(action, None, None, crate::event::KeyModifiers::default())
+            .expect("gesture action dispatches");
+    }
+    assert!(runtime.commit_gesture());
+    assert_eq!(
+        runtime.undo_history_len(),
+        1,
+        "a whole gesture must be exactly one undo step"
+    );
+    assert_eq!(runtime.undo_label(), Some("Move note"));
+    assert!(runtime.undoable_undo_if_applicable());
+    assert_eq!(
+        runtime.state("notes"),
+        Some(&crate::lang::Value::String("start".to_owned()))
+    );
+
+    // Cancelling restores the start value without adding history.
+    let history_before = runtime.undo_history_len();
+    assert!(runtime.begin_gesture("Radius"));
+    runtime
+        .invoke_action_with_context(
+            "step_two",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("intermediate update dispatches");
+    assert!(runtime.cancel_gesture());
+    assert_eq!(runtime.undo_history_len(), history_before);
+    assert_eq!(
+        runtime.state("notes"),
+        Some(&crate::lang::Value::String("start".to_owned()))
+    );
+}

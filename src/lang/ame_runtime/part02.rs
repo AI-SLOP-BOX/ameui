@@ -686,6 +686,61 @@ impl AmeRuntime {
         Ok(())
     }
 
+    /// Opens one gesture-scoped undo transaction (#3177). Every undoable
+    /// binding change until `commit_gesture` collapses into a single undo
+    /// entry carrying `label` (e.g. "Move" or "Radius"). Returns `false` if a
+    /// gesture is already open.
+    pub fn begin_gesture(&mut self, label: impl Into<String>) -> bool {
+        if self.gesture_snapshot.is_some() {
+            return false;
+        }
+        let snapshot = self.snapshot_undoable_bindings();
+        if !self.undoable_log.begin_transaction(label) {
+            return false;
+        }
+        self.gesture_snapshot = Some(snapshot);
+        true
+    }
+
+    /// True while a gesture transaction opened by `begin_gesture` is active.
+    pub fn gesture_in_progress(&self) -> bool {
+        self.gesture_snapshot.is_some()
+    }
+
+    /// Commits the open gesture as exactly one undo step. Returns `false` when
+    /// no gesture is open or no undoable binding actually changed.
+    pub fn commit_gesture(&mut self) -> bool {
+        if self.gesture_snapshot.take().is_none() {
+            return false;
+        }
+        let snapshot = self.snapshot_undoable_bindings();
+        self.undoable_log.update_transaction(snapshot);
+        self.undoable_log.commit_transaction()
+    }
+
+    /// Cancels the open gesture, restoring every undoable binding to its
+    /// pre-gesture value without adding anything to history. Returns `true`
+    /// when a gesture was open.
+    pub fn cancel_gesture(&mut self) -> bool {
+        let Some(snapshot) = self.gesture_snapshot.take() else {
+            return false;
+        };
+        let _ = self.undoable_log.cancel_transaction();
+        let _ = self.restore_undoable_snapshot(snapshot);
+        true
+    }
+
+    /// Label of the gesture most recently committed, visible via the undo
+    /// history's `undo_label`.
+    pub fn undo_label(&self) -> Option<&str> {
+        self.undoable_log.undo_label()
+    }
+
+    /// Number of undoable history steps retained (for gesture assertions).
+    pub fn undo_history_len(&self) -> usize {
+        self.undoable_log.undo_len()
+    }
+
     /// Per-binding undo history for `.ame` `undoable bind` declarations.
     pub fn undoable_undo_if_applicable(&mut self) -> bool {
         let Some(_) = self.undoable_log.undo() else {
