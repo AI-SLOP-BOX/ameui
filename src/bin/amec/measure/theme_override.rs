@@ -61,11 +61,23 @@ pub(crate) fn emit_measurement_json(rendered: String) {
     }
 }
 
+fn output_format(arguments: &[String]) -> &str {
+    let mut format = "json";
+    let mut iter = arguments.iter();
+    while let Some(arg) = iter.next() {
+        if let Some(value) = arg.strip_prefix("--output=") {
+            format = value;
+        } else if arg == "--output"
+            && let Some(value) = iter.next()
+        {
+            format = value;
+        }
+    }
+    format
+}
+
 fn wants_json_output(arguments: &[String]) -> bool {
-    arguments.iter().enumerate().any(|(index, arg)| {
-        arg == "--output=json"
-            || (arg == "--output" && arguments.get(index + 1).is_some_and(|v| v == "json"))
-    })
+    output_format(arguments) != "quiet"
 }
 
 fn combine_theme_json_outputs(outputs: &[String]) -> Result<serde_json::Value, String> {
@@ -160,7 +172,13 @@ where
             if capture_json {
                 THEME_JSON_CAPTURE.with(|slot| *slot.borrow_mut() = Some(Vec::new()));
             }
-            let dark_runtime = ame_ui::lang::compile(&path, &source).map_err(|e| e.to_string())?;
+            let (translation_sources, _) =
+                crate::bundle::extract_measure_translation_sources(&remaining);
+            let dark_runtime = crate::compile_headless_source_with_translations(
+                &path,
+                &source,
+                &translation_sources,
+            )?;
             let mut errors = Vec::new();
             if let Err(err) = runner(
                 path.clone(),
@@ -215,7 +233,9 @@ mod tests {
         assert_eq!(combined["themes"]["dark"]["theme"], "dark");
         assert!(wants_json_output(&s(&["--output", "json"])));
         assert!(wants_json_output(&s(&["--output=json"])));
-        assert!(!wants_json_output(&s(&["--output", "summary"])));
+        assert!(wants_json_output(&s(&[])));
+        assert!(wants_json_output(&s(&["--output", "summary"])));
+        assert!(!wants_json_output(&s(&["--output", "quiet"])));
     }
 
     #[test]

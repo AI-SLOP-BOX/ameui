@@ -139,7 +139,11 @@ pub(super) fn run_inner(
             let mut runtime = if let Some(rt) = first_rt.take() {
                 rt
             } else {
-                ame_ui::lang::compile(&path, &_source).map_err(|e| e.to_string())?
+                crate::compile_headless_source_with_translations(
+                    &path,
+                    &_source,
+                    &translation_sources,
+                )?
             };
             if let Some(dir) = assets_dir.as_deref() {
                 register_assets_dir(&mut runtime, dir)?;
@@ -157,6 +161,14 @@ pub(super) fn run_inner(
             let mut harness =
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, vp, scale)
                     .map_err(|e| e.to_string())?;
+            if full_bleed {
+                harness.set_full_bleed(true).map_err(|e| e.to_string())?;
+            }
+            if let Some(max_width) = content_max_width {
+                harness
+                    .set_content_max_width(max_width)
+                    .map_err(|e| e.to_string())?;
+            }
             let outcome = measure_frame(
                 &mut harness,
                 &MeasureFrameRequest {

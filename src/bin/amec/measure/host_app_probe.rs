@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::measure_args::parse_arguments;
+use super::measure_args::{ParsedArgs, parse_arguments};
 use super::measure_helpers::{MeasureInteraction, TextMatchMode, TextRequest};
 
 const MAX_PROBE_LINE_BYTES: usize = 16 * 1024 * 1024;
@@ -14,6 +14,128 @@ const PROBE_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 fn kill_and_reap(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
+}
+
+struct TempDirGuard(Option<PathBuf>);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
+    let default_quality = super::QualityAuditOptions::default();
+    let checks: [(&'static str, bool); 45] = [
+        ("--canvas-image", !parsed.canvas_images.is_empty()),
+        ("--report-html", parsed.report_html_path.is_some()),
+        ("--assets", parsed.assets_dir.is_some()),
+        ("--content-max-width", parsed.content_max_width.is_some()),
+        ("--scroll-x", parsed.scroll_x.is_some()),
+        ("--scroll-y", parsed.scroll_y.is_some()),
+        ("--frames-dir", parsed.frames_dir.is_some()),
+        (
+            "--frame-fps",
+            parsed.frame_fps != super::measure_helpers::DEFAULT_FRAME_FPS,
+        ),
+        ("--scenario", parsed.scenario_path.is_some()),
+        ("--scenario-dir", parsed.scenario_dir.is_some()),
+        ("--sweep-scroll-dir", parsed.sweep_scroll_dir.is_some()),
+        ("--baseline", parsed.baseline_path.is_some()),
+        ("--approve-baseline", parsed.approve_baseline_path.is_some()),
+        ("--diff", parsed.diff_path.is_some()),
+        ("--mask", !parsed.baseline_masks.is_empty()),
+        ("--max-changed-ratio", parsed.max_changed_ratio != 0.0),
+        (
+            "--max-click-dispatch-ms",
+            parsed.max_click_dispatch_ms.is_some(),
+        ),
+        (
+            "--max-headless-frame-ms",
+            parsed.max_headless_frame_ms.is_some(),
+        ),
+        ("--max-overflows", parsed.max_overflows.is_some()),
+        (
+            "--max-clipped-text-pixels",
+            parsed.max_clipped_text_pixels.is_some(),
+        ),
+        (
+            "quality audit flags",
+            parsed.quality_options != default_quality,
+        ),
+        (
+            "--assert-no-overflow",
+            !parsed.no_overflow_labels.is_empty(),
+        ),
+        ("--assert-no-clip", !parsed.no_clip_labels.is_empty()),
+        ("--inspect", parsed.inspect_hud),
+        ("--list-targets", parsed.list_targets),
+        ("--bindings", !parsed.injection_bindings.is_empty()),
+        (
+            "--assert-window-title",
+            parsed.expected_window_title.is_some(),
+        ),
+        (
+            "--translations/--locales",
+            !parsed.translation_sources.ame_files.is_empty()
+                || !parsed.translation_sources.locales_dirs.is_empty(),
+        ),
+        ("--assert-centered", !parsed.centering_requests.is_empty()),
+        ("--assert-bounds", !parsed.bounds_requests.is_empty()),
+        (
+            "--assert-region-color",
+            !parsed.region_color_requests.is_empty(),
+        ),
+        ("--assert-focused", !parsed.focus_requests.is_empty()),
+        ("--probe-focus-order", parsed.probe_focus_order),
+        (
+            "--expect-focus-order",
+            !parsed.focus_order_expectations.is_empty(),
+        ),
+        (
+            "--assert-enabled/--assert-visible/--assert-focusable",
+            !parsed.target_state_requests.is_empty(),
+        ),
+        ("--assert-state", !parsed.state_requests.is_empty()),
+        (
+            "--assert-width-range/--assert-height-range",
+            !parsed.size_range_requests.is_empty(),
+        ),
+        (
+            "--assert-aligned-x/--assert-aligned-y",
+            !parsed.alignment_requests.is_empty(),
+        ),
+        ("--assert-no-overlap", !parsed.overlap_requests.is_empty()),
+        (
+            "--assert-gap-x/--assert-gap-y",
+            !parsed.gap_requests.is_empty(),
+        ),
+        (
+            "--assert-visual-aligned-x/--assert-visual-aligned-y",
+            !parsed.visual_alignment_requests.is_empty(),
+        ),
+        (
+            "center/visual-center assertions",
+            !parsed.ink_centered_labels.is_empty()
+                || !parsed.ink_layout_centered_labels.is_empty()
+                || !parsed.visual_center_labels.is_empty()
+                || !parsed.visual_center_layout_labels.is_empty(),
+        ),
+        (
+            "--track/--assert-stationary/--assert-motion/--assert-settled",
+            !parsed.tracked_labels.is_empty()
+                || !parsed.stationary_labels.is_empty()
+                || !parsed.motion_labels.is_empty()
+                || !parsed.settled_labels.is_empty(),
+        ),
+        ("--find-min-width", parsed.find_min_width.is_some()),
+        ("--sweep-width", parsed.width_sweep.is_some()),
+    ];
+    checks
+        .into_iter()
+        .find_map(|(flag, enabled)| enabled.then_some(flag))
 }
 
 struct ProbeClient {
@@ -150,6 +272,17 @@ fn interaction_name(interaction: &MeasureInteraction) -> &'static str {
 
 pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Result<(), String> {
     let parsed = parse_arguments(arguments)?;
+    if let Some(flag) = unsupported_probe_option(&parsed) {
+        return Err(format!(
+            "host app probe does not support `{flag}`; it would otherwise pass without being evaluated"
+        ));
+    }
+    if parsed.viewports.len() > 1 || parsed.scales.len() > 1 {
+        return Err("host app probe accepts only one viewport and one scale".into());
+    }
+    if !matches!(parsed.output_format, "json" | "quiet") {
+        return Err("host app probe supports --output json or quiet only".into());
+    }
     let viewport = parsed
         .viewports
         .first()
@@ -182,6 +315,7 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     } else {
         None
     };
+    let _temp_dir_guard = TempDirGuard(temp_dir.clone());
 
     let before_png_path = temp_dir.as_ref().map(|d| d.join("before.png"));
     if let Some(before_path) = &before_png_path {
@@ -354,10 +488,6 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         }));
     }
 
-    if let Some(dir) = &temp_dir {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
     let report = json!({
         "mode": "host_app_probe",
         "app_bin": app_bin,
@@ -380,16 +510,6 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
         println!(
             "{}",
             serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_owned())
-        );
-    } else {
-        println!(
-            "host-app-probe {}: viewport={}x{} drags={} scrolls={} visual_changed_ratio={:?}",
-            app_bin.display(),
-            viewport.width,
-            viewport.height,
-            drag_timings.len(),
-            scroll_timings.len(),
-            visual_changed_ratio,
         );
     }
 
@@ -514,6 +634,57 @@ mod tests {
         let err =
             run_host_app_probe(script.clone(), vec!["--tab".into(), "next".into()]).unwrap_err();
         assert!(err.contains("does not support"), "unexpected error: {err}");
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[test]
+    fn rejects_assertions_the_probe_does_not_evaluate() {
+        let script = write_probe_script(
+            "unused",
+            "while read line; do echo '{\"ok\":true,\"data\":{}}'; done",
+        );
+        for args in [
+            vec!["--assert-bounds".to_owned(), "Save=0,0,10,10".to_owned()],
+            vec!["--assert-state".to_owned(), "count=1".to_owned()],
+            vec!["--assert-focused".to_owned(), "Save".to_owned()],
+            vec!["--assert-centered".to_owned(), "Save".to_owned()],
+            vec!["--assert-a11y-complete".to_owned()],
+            vec!["--find-min-width".to_owned(), "100:400:50:10".to_owned()],
+        ] {
+            let err = run_host_app_probe(script.clone(), args.clone()).unwrap_err();
+            assert!(
+                err.contains("does not support"),
+                "{args:?}: unexpected error: {err}"
+            );
+        }
+        let _ = std::fs::remove_file(script);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removes_probe_temp_dir_when_a_probe_call_fails() {
+        let probe_dirs = || {
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .filter_map(Result::ok)
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("amec-host-probe-")
+                        && entry.file_type().is_ok_and(|kind| kind.is_dir())
+                })
+                .count()
+        };
+        let before = probe_dirs();
+        let script = write_probe_script(
+            "snapshot_fail",
+            "while read line; do case \"$line\" in *snapshot*) echo '{\"ok\":false,\"error\":\"boom\"}';; *) echo '{\"ok\":true,\"data\":{}}';; esac; done",
+        );
+        let err =
+            run_host_app_probe(script.clone(), vec!["--assert-visual-changed".into()]).unwrap_err();
+        assert!(err.contains("boom"), "unexpected error: {err}");
+        assert_eq!(before, probe_dirs(), "probe temp directory leaked");
         let _ = std::fs::remove_file(script);
     }
 }
