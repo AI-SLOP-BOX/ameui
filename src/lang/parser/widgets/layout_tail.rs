@@ -423,31 +423,13 @@ impl Parser {
                     || background_color.is_some()
                     || border_color.is_some()
                     || radius.is_some()
+                    || corner_radii.is_some()
                     || border.is_some()
                     || border_width.is_some()
+                    || on_tap.is_some()
+                    || backdrop_blur.is_some()
+                    || on_swipe_down.is_some()
                 {
-                    Ok(Widget::CardStyled {
-                        children,
-                        padding,
-                        spacing,
-                        hover_color,
-                        hover_border_color,
-                        hover_duration_ms,
-                        hover_easing,
-                        hover_elevation,
-                        hover_strength,
-                        hover_scale,
-                        background_color,
-                        border_color,
-                        radius,
-                        corner_radii,
-                        border,
-                        border_width,
-                        on_tap,
-                        backdrop_blur,
-                        on_swipe_down,
-                    })
-                } else if backdrop_blur.is_some() || on_swipe_down.is_some() {
                     Ok(Widget::CardStyled {
                         children,
                         padding,

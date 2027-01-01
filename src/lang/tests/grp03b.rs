@@ -471,3 +471,32 @@ app HandleBinding {
     let tree = runtime.view_tree().unwrap();
     assert!(matches!(&tree.root.kind, crate::view::ViewKind::Text(t) if t == "Opacity: 0.75"));
 }
+
+#[test]
+fn action_state_updates_refresh_binding_arena_handles() {
+    let source = r#"
+app ActionArenaProbe {
+  window { title: "Arena" size: 640, 480 min_size: 400, 300 }
+  bind count: Int = 0;
+  action bump { count = 1; }
+  view { Text("count: {count}") }
+}
+"#;
+    let mut runtime = compile("action_arena_probe.ame", source).unwrap();
+    let path = crate::retained_tree::StatePath::from_dotted("count");
+    let handle = runtime.resolve_state_path(&path).expect("binding handle");
+    assert_eq!(runtime.get_binding_by_handle(handle), Some(&Value::Int(0)));
+    runtime.invoke_action("bump").expect("action runs");
+    assert_eq!(
+        runtime.get_binding_by_handle(handle),
+        Some(&Value::Int(1)),
+        "action state update must refresh binding arena"
+    );
+    assert!(
+        runtime
+            .set_binding_by_handle(handle, Value::Int(0))
+            .unwrap(),
+        "stale arena value must not swallow the host write"
+    );
+    assert_eq!(runtime.binding("count"), Some(&Value::Int(0)));
+}

@@ -10,7 +10,6 @@ impl MultiWindowHost {
         primary_window: Option<&Arc<Window>>,
         app: &mut A,
         state_context: &StateContext,
-        _view_state: &mut ViewStateStore,
     ) {
         let Some(state) = self.secondary.get_mut(key) else {
             return;

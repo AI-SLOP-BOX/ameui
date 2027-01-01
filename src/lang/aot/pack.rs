@@ -266,7 +266,11 @@ pub fn run_amec_blob(blob: &[u8]) -> Result<(), String> {
                     .map_err(|e| format!("{}: {e}", dest.display()))?;
             }
             let entry = temp_root.join(&bundle.entry_rel);
-            let runtime = super::compile_file(&entry).map_err(|e| e.to_string())?;
+            let options = super::CompileOptions {
+                sandbox_root: Some(temp_root.clone()),
+            };
+            let runtime =
+                super::compile_file_with_options(&entry, &options).map_err(|e| e.to_string())?;
             runtime
                 .run()
                 .map_err(|e| format!("failed to run .amec: {e}"))
@@ -434,6 +438,24 @@ mod pack_tests {
         let err = emit_packed_amec(&dir.join("m0.ame")).expect_err("deep import chain fails");
         assert!(err.contains("import nesting exceeds 32 files"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_amec_blob_rejects_import_escaping_unpacked_bundle() {
+        let content = "app Main {\n  window { title: \"M\" size: 300, 200 min_size: 200, 120 }\n  import \"../secret.ame\";\n  view { }\n}\n";
+        let mut blob = Vec::new();
+        blob.extend_from_slice(AMEP_MAGIC);
+        blob.extend_from_slice(&AMEP_VERSION.to_le_bytes());
+        let entry = b"main.ame";
+        blob.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+        blob.extend_from_slice(entry);
+        blob.extend_from_slice(&1u32.to_le_bytes());
+        blob.extend_from_slice(&(entry.len() as u32).to_le_bytes());
+        blob.extend_from_slice(entry);
+        blob.extend_from_slice(&(content.len() as u32).to_le_bytes());
+        blob.extend_from_slice(content.as_bytes());
+        let err = run_amec_blob(&blob).expect_err("escaping import must be rejected");
+        assert!(err.contains("escapes the sandbox root"), "{err}");
     }
 
     #[test]
