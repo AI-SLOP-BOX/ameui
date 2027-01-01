@@ -173,6 +173,22 @@ impl WidgetRenderer {
     }
 }
 
+/// Every path the view-state store may address for a node in `tree`: the
+/// node's own structural identity plus the derived pressed-state path that
+/// button-like controls ask for.
+pub(crate) fn collect_view_state_paths(root: &ViewNode) -> HashSet<crate::view::NodePath> {
+    fn walk(node: &ViewNode, paths: &mut HashSet<crate::view::NodePath>) {
+        paths.insert(node.identity.clone());
+        paths.insert(button_pressed_path(&node.identity));
+        for child in &node.children {
+            walk(child, paths);
+        }
+    }
+    let mut paths = HashSet::new();
+    walk(root, &mut paths);
+    paths
+}
+
 pub(crate) fn collect_cacheable_scene_paths(
     node: &ViewNode,
     virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
