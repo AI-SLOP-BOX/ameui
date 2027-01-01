@@ -363,6 +363,8 @@ def validate_tree(tree: Any) -> None:
                     for bound in bounds:
                         if isinstance(bound, bool) or not isinstance(bound, (int, float)) or not math.isfinite(bound) or bound < 0:
                             raise ValueError(f"timeline {region} bounds must be non-negative finite numbers")
+                    if bounds[0] > bounds[1]:
+                        raise ValueError(f"timeline {region} start must not exceed end")
                     if bounds[1] > value["duration"]:
                         raise ValueError(f"timeline {region} must stay within 0..=duration")
             if "disabled" in value and type(value["disabled"]) is not bool:
@@ -422,6 +424,7 @@ def validate_tree(tree: Any) -> None:
             points = value["points"]
             if not isinstance(points, list) or not 2 <= len(points) <= 128:
                 raise ValueError("curve editor points must be a list of 2–128 entries")
+            previous_x = None
             for point in points:
                 if not isinstance(point, dict) or set(point) != {"x", "y"}:
                     raise ValueError("each curve point must contain exactly x and y")
@@ -429,6 +432,9 @@ def validate_tree(tree: Any) -> None:
                     v = point[axis]
                     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
                         raise ValueError("curve point coordinates must be within 0..=1")
+                if previous_x is not None and point["x"] < previous_x:
+                    raise ValueError("curve editor points must be ordered by x")
+                previous_x = point["x"]
             if points[0]["x"] != 0 or points[-1]["x"] != 1:
                 raise ValueError("curve editor endpoints must pin x = 0 and x = 1")
             action_fields(value, {"action_id"})

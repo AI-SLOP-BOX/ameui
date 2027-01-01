@@ -1,7 +1,9 @@
 import ctypes
 import os
 import unittest
+from unittest import mock
 
+from ame_ui import native as native_module
 from ame_ui.native import (
     AME_DRAW_CIRCLE_OUTLINE,
     AME_DRAW_CLIP_POP,
@@ -9,10 +11,33 @@ from ame_ui.native import (
     AME_DRAW_RECT,
     AME_DRAW_RECT_OUTLINE,
     AME_DRAW_ROUNDED_RECT_OUTLINE,
+    AME_UI_ABI_VERSION,
     AmeDrawCmd,
     NativeCanvas,
     NativeRuntime,
+    load_library,
 )
+
+
+class _FakeFunction:
+    def __init__(self, impl=None):
+        self.argtypes = None
+        self.restype = None
+        self._impl = impl
+
+    def __call__(self, *args):
+        return self._impl(*args) if self._impl is not None else None
+
+
+class _FakeLibrary:
+    def __init__(self, abi: int = AME_UI_ABI_VERSION):
+        self.abi = abi
+        self.ame_ui_abi_version = _FakeFunction(lambda: self.abi)
+
+    def __getattr__(self, name):
+        function = _FakeFunction()
+        setattr(self, name, function)
+        return function
 
 
 class NativeAbiLayoutTests(unittest.TestCase):
@@ -46,6 +71,73 @@ class NativeAbiLayoutTests(unittest.TestCase):
 
         clip_out = AmeDrawCmd.clip_pop()
         self.assertEqual(clip_out.kind, AME_DRAW_CLIP_POP)
+
+
+class NativeSafetyTests(unittest.TestCase):
+    def test_load_library_checks_abi_version(self):
+        with mock.patch.object(
+            native_module.ctypes, "CDLL", return_value=_FakeLibrary(AME_UI_ABI_VERSION)
+        ):
+            lib = load_library("libame_ui.so")
+            self.assertEqual(lib.ame_ui_abi_version(), AME_UI_ABI_VERSION)
+        with mock.patch.object(
+            native_module.ctypes, "CDLL", return_value=_FakeLibrary(AME_UI_ABI_VERSION + 1)
+        ):
+            with self.assertRaisesRegex(RuntimeError, "ABI version"):
+                load_library("libame_ui.so")
+
+    def test_closed_handles_are_guarded(self):
+        runtime = NativeRuntime.__new__(NativeRuntime)
+        runtime._lib = _FakeLibrary()
+        runtime._handle = None
+        with self.assertRaisesRegex(RuntimeError, "runtime is closed"):
+            runtime.theme()
+        with self.assertRaisesRegex(RuntimeError, "runtime is closed"):
+            runtime.set_binding("name", 1)
+
+        canvas = NativeCanvas.__new__(NativeCanvas)
+        canvas._lib = _FakeLibrary()
+        canvas._handle = None
+        canvas.width = 1
+        canvas.height = 1
+        with self.assertRaisesRegex(RuntimeError, "canvas is closed"):
+            canvas.clear(0)
+        with self.assertRaisesRegex(RuntimeError, "canvas is closed"):
+            canvas.copy_rgba()
+
+    def test_set_binding_rejects_non_finite_values(self):
+        runtime = NativeRuntime.__new__(NativeRuntime)
+        runtime._lib = _FakeLibrary()
+        runtime._handle = 1
+        for value in (float("nan"), float("inf"), {"nested": float("-inf")}):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    runtime.set_binding("name", value)
+
+    def test_runtime_init_reports_error_out_with_non_null_handle(self):
+        lib = _FakeLibrary()
+        message = ctypes.create_string_buffer(b"runtime error")
+        freed = []
+        lib.ame_runtime_free = _FakeFunction(freed.append)
+        lib.ame_string_free = _FakeFunction(lambda _ptr: None)
+
+        def new_runtime(_source, err_out):
+            err_out._obj.value = ctypes.addressof(message)
+            return 0x1234
+
+        lib.ame_runtime_new = _FakeFunction(new_runtime)
+        with self.assertRaisesRegex(RuntimeError, "runtime error"):
+            NativeRuntime("bad", lib=lib)
+        self.assertEqual(freed, [0x1234])
+
+    def test_copy_rgba_rejects_oversized_buffer(self):
+        canvas = NativeCanvas.__new__(NativeCanvas)
+        canvas._lib = _FakeLibrary()
+        canvas._handle = 1
+        canvas.width = 65536
+        canvas.height = 1025
+        with self.assertRaisesRegex(ValueError, "exceeds"):
+            canvas.copy_rgba()
 
 
 class NativeRuntimeIntegrationTests(unittest.TestCase):

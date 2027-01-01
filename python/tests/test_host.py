@@ -9,6 +9,11 @@ from ame_ui import (
     asset_error_response, asset_response, text, theme_update,
     validate_asset_response,
 )
+from ame_ui.host import MAX_RECORD_BYTES, MAX_VALUE_DEPTH
+
+
+def _live_host():
+    return JsonHost([sys.executable, "-u", "-c", "import sys; sys.stdin.buffer.read()"])
 
 
 class JsonHostTests(unittest.TestCase):
@@ -121,6 +126,48 @@ for _ in range(4):
         host_program = 'print("{bad", flush=True)'
         with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
             with self.assertRaisesRegex(HostProtocolError, "invalid JSON"):
+                list(host.events())
+
+    def test_binding_client_rejects_cycles_and_deep_nesting(self):
+        with _live_host() as host:
+            cyclic: dict = {}
+            cyclic["self"] = cyclic
+            with self.assertRaisesRegex(ValueError, "cycles"):
+                host.send_binding("loop", cyclic)
+            cyclic_list: list = []
+            cyclic_list.append(cyclic_list)
+            with self.assertRaisesRegex(ValueError, "cycles"):
+                host.send_binding("loop", cyclic_list)
+
+            nested: object = 0
+            for _ in range(MAX_VALUE_DEPTH + 1):
+                nested = [nested]
+            with self.assertRaisesRegex(ValueError, "nested"):
+                host.send_binding("deep", nested)
+
+            shared = {"n": 1}
+            host.send_binding("shared", [shared, shared])
+
+    def test_binding_client_rejects_long_names(self):
+        with _live_host() as host:
+            host.send_binding("a" * 128, 1)
+            with self.assertRaisesRegex(ValueError, "at most 128"):
+                host.send_binding("a" * 129, 1)
+
+    def test_binding_client_rejects_oversized_records(self):
+        with _live_host() as host:
+            with self.assertRaisesRegex(ValueError, "exceeded"):
+                host.send_binding("payload", "a" * MAX_RECORD_BYTES)
+
+    def test_rejects_oversized_stdout_line(self):
+        host_program = (
+            'import sys\n'
+            'sys.stdout.write(\'{"type":"ready","protocol_version":%d,"tree_version":%d}\\n\')\n'
+            'sys.stdout.write("x" * (%d + 1) + "\\n")\n'
+            'sys.stdout.flush()\n'
+        ) % (HOST_PROTOCOL_VERSION, TREE_VERSION, MAX_RECORD_BYTES)
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            with self.assertRaisesRegex(HostProtocolError, "exceeded"):
                 list(host.events())
 
     def test_rejects_non_finite_json_constants(self):

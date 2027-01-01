@@ -152,6 +152,28 @@ func TestValidateValueNumberSemantics(t *testing.T) {
 	}
 }
 
+func TestNumberAndBindingNameBounds(t *testing.T) {
+	for _, raw := range []string{"1e999999999", "1e-999999999", strings.Repeat("9", maxNumberBytes+1)} {
+		if err := validateValue(json.Number(raw)); err == nil {
+			t.Fatalf("validateValue(%q) accepted an out-of-range number", raw)
+		}
+	}
+	for _, raw := range []string{"1e999999999", "1e-999999999"} {
+		if _, ok := exactInteger(json.Number(raw)); ok {
+			t.Fatalf("exactInteger(%q) accepted an out-of-range number", raw)
+		}
+	}
+	if got, ok := exactInteger(json.Number("1e2")); !ok || got != 100 {
+		t.Fatalf("exactInteger(1e2) = %d, %v", got, ok)
+	}
+	if !validBindingName(strings.Repeat("a", maxBindingName)) {
+		t.Fatal("128-character binding name must be valid")
+	}
+	if validBindingName(strings.Repeat("a", maxBindingName+1)) {
+		t.Fatal("129-character binding name must be rejected")
+	}
+}
+
 func TestJSONStructureLimits(t *testing.T) {
 	deep := strings.Repeat("[", maxJSONDepth+1) + "0" + strings.Repeat("]", maxJSONDepth+1)
 	if _, err := decodeEvent([]byte(`{"type":"probe","value":` + deep + `}`)); err == nil || !strings.Contains(err.Error(), "nested deeper") {
