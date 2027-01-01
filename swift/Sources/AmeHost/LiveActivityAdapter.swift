@@ -133,6 +133,8 @@ public struct AmeLiveActivityAttributes: ActivityAttributes {
 @available(iOS 16.1, *)
 public final class LiveActivityAdapter {
     private var activities: [String: Activity<AmeLiveActivityAttributes>] = [:]
+    private var pendingTasks: [String: Task<Void, Never>] = [:]
+    private let lock = NSLock()
 
     public init() {}
 
@@ -158,7 +160,9 @@ public final class LiveActivityAdapter {
                 content: content,
                 pushType: nil
             )
+            lock.lock()
             activities[activity.id] = activity
+            lock.unlock()
             return activity.id
         } catch {
             throw LiveActivityAdapterError.backend("Activity.request failed: \(error)")
@@ -167,38 +171,62 @@ public final class LiveActivityAdapter {
 
     /// Updates an existing activity with a new JSON state payload.
     public func update(id: String, stateJSON: String) throws {
+        let state = try decodeState(stateJSON)
+        lock.lock()
         guard let activity = activities[id] else {
+            lock.unlock()
             if Activity<AmeLiveActivityAttributes>.activities.contains(where: { $0.id == id }) {
                 throw LiveActivityAdapterError.expired
             }
             throw LiveActivityAdapterError.notFound
         }
-        let state = try decodeState(stateJSON)
         let content = ActivityContent(
             state: contentState(from: state, fallbackTitle: activity.attributes.activityType),
             staleDate: nil
         )
-        Task {
+        enqueueLocked(id: id) {
             await activity.update(content)
         }
+        lock.unlock()
     }
 
     /// Ends an activity, optionally applying a final state payload.
     public func end(id: String, finalStateJSON: String? = nil) throws {
+        let finalState = try finalStateJSON.map { try decodeState($0) }
+        lock.lock()
         guard let activity = activities.removeValue(forKey: id) else {
+            lock.unlock()
             throw LiveActivityAdapterError.notFound
         }
-        var finalContent = activity.content
-        if let finalStateJSON {
-            let state = try decodeState(finalStateJSON)
+        let finalContent: ActivityContent<AmeLiveActivityAttributes.ContentState>
+        if let finalState {
             finalContent = ActivityContent(
-                state: contentState(from: state, fallbackTitle: activity.attributes.activityType),
+                state: contentState(from: finalState, fallbackTitle: activity.attributes.activityType),
                 staleDate: nil
             )
+        } else {
+            finalContent = activity.content
         }
-        Task {
+        enqueueLocked(id: id) {
             await activity.end(finalContent, dismissalPolicy: .default)
+            self.clearPendingTask(id: id)
         }
+        lock.unlock()
+    }
+
+    private func enqueueLocked(id: String, operation: @escaping () async -> Void) {
+        let previous = pendingTasks[id]
+        let task = Task {
+            await previous?.value
+            await operation()
+        }
+        pendingTasks[id] = task
+    }
+
+    private func clearPendingTask(id: String) {
+        lock.lock()
+        pendingTasks.removeValue(forKey: id)
+        lock.unlock()
     }
 
     private func decodeState(_ stateJSON: String) throws -> JSONValue {

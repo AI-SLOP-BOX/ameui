@@ -59,6 +59,12 @@ public final class AmeNowPlaying {
         }
     }
 
+    static func seekMilliseconds(fromSeconds seconds: TimeInterval) -> Int64? {
+        guard seconds.isFinite else { return nil }
+        let bounded = min(max(seconds * 1000.0, 0.0), Double(Int64.max / 2))
+        return Int64(bounded)
+    }
+
     public func activate() {
         if !Thread.isMainThread {
             onMain { [weak self] in self?.activate() }
@@ -88,10 +94,11 @@ public final class AmeNowPlaying {
             return .success
         }
         center.changePlaybackPositionCommand.addTarget { event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
+            guard let event = event as? MPChangePlaybackPositionCommandEvent,
+                  let seekMs = AmeNowPlaying.seekMilliseconds(fromSeconds: event.positionTime) else {
                 return .commandFailed
             }
-            ame_media_controls_push_command(6, Int64(event.positionTime * 1000.0))
+            ame_media_controls_push_command(6, seekMs)
             return .success
         }
         center.playCommand.isEnabled = true
@@ -127,6 +134,8 @@ public final class AmeNowPlaying {
         }
         if let positionMs {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = Double(positionMs) / 1000.0
+        } else {
+            info.removeValue(forKey: MPNowPlayingInfoPropertyElapsedPlaybackTime)
         }
         info[MPNowPlayingInfoPropertyPlaybackRate] = state == .playing ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

@@ -32,15 +32,22 @@ class AmeHomeWidgetBridge(
     }
 
     fun reload() {
-        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-        if (widgetClass != null) {
-            intent.component = ComponentName(appContext, widgetClass)
-            val manager = AppWidgetManager.getInstance(appContext)
-            intent.putExtra(
-                AppWidgetManager.EXTRA_APPWIDGET_IDS,
-                manager.getAppWidgetIds(ComponentName(appContext, widgetClass)),
-            )
+        val manager = AppWidgetManager.getInstance(appContext)
+        val providers = if (widgetClass != null) {
+            listOf(ComponentName(appContext, widgetClass))
+        } else {
+            manager.installedProviders
+                .map { it.provider }
+                .filter { it.packageName == appContext.packageName }
         }
-        appContext.sendBroadcast(intent)
+        for (provider in providers) {
+            val ids = manager.getAppWidgetIds(provider)
+            if (ids.isEmpty()) continue
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+                component = provider
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            }
+            appContext.sendBroadcast(intent)
+        }
     }
 }
