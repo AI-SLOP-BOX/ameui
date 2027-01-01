@@ -258,16 +258,13 @@ fn update_hover(state: &mut SecondaryWindowState, app: &mut dyn App, lx: f64, ly
 
 fn track_click(state: &mut SecondaryWindowState, canvas_id: &str, x: f64, y: f64) -> u32 {
     let now = Instant::now();
-    let count = state.last_canvas_click.as_ref().map_or(1, |prev| {
-        let within_time = now.saturating_duration_since(prev.at) <= Duration::from_millis(500);
-        let dx = x - prev.x;
-        let dy = y - prev.y;
-        if prev.canvas_id == canvas_id && within_time && (dx * dx + dy * dy <= 16.0) {
-            prev.count.saturating_add(1)
-        } else {
-            1
-        }
-    });
+    let count = super::pointer::next_canvas_click_count(
+        state.last_canvas_click.as_ref(),
+        canvas_id,
+        x,
+        y,
+        now,
+    );
     state.last_canvas_click = Some(CanvasClickState {
         canvas_id: canvas_id.to_owned(),
         at: now,
@@ -423,9 +420,12 @@ pub(crate) fn dispatch_scroll(
     consumed
 }
 
-pub(crate) fn dispatch_gesture(
-    state: &mut SecondaryWindowState,
+pub(crate) fn deliver_gesture(
+    widgets: &mut WidgetRenderer,
     app: &mut dyn App,
+    pointer_position: Option<(f64, f64)>,
+    scale: f64,
+    modifiers: KeyModifiers,
     event: &AmeEvent,
 ) -> bool {
     let gesture = match event {
@@ -451,30 +451,133 @@ pub(crate) fn dispatch_gesture(
         },
         _ => return false,
     };
-    let Some((px, py)) = state.pointer_position else {
-        return false;
-    };
-    let scale = valid_scale_factor(state.window.scale_factor());
-    let (lx, ly) = (px / scale, py / scale);
-    let Some((canvas_id, _)) = state
-        .widgets
-        .canvas_at(lx, ly)
-        .map(|(id, b)| (id.to_owned(), b))
-    else {
-        return false;
-    };
-    let (local_x, local_y) = state.widgets.canvas_local_point(&canvas_id, lx, ly);
-    let consumed = app.on_canvas_gesture(
-        &canvas_id,
-        CanvasGestureEvent {
-            x: local_x,
-            y: local_y,
-            gesture,
-            modifiers: state.modifiers,
-        },
-    );
-    if consumed {
-        state.window.request_redraw();
+    let consumed = pointer_position.is_some_and(|(px, py)| {
+        let (lx, ly) = (px / scale, py / scale);
+        let Some((canvas_id, _)) = widgets
+            .canvas_at(lx, ly)
+            .map(|(id, bounds)| (id.to_owned(), bounds))
+        else {
+            return false;
+        };
+        let (local_x, local_y) = widgets.canvas_local_point(&canvas_id, lx, ly);
+        app.on_canvas_gesture(
+            &canvas_id,
+            CanvasGestureEvent {
+                x: local_x,
+                y: local_y,
+                gesture,
+                modifiers,
+            },
+        )
+    });
+    if !consumed {
+        app.on_event(event);
     }
     consumed
+}
+
+pub(crate) fn dispatch_gesture(
+    state: &mut SecondaryWindowState,
+    app: &mut dyn App,
+    event: &AmeEvent,
+) -> bool {
+    deliver_gesture(
+        &mut state.widgets,
+        app,
+        state.pointer_position,
+        valid_scale_factor(state.window.scale_factor()),
+        state.modifiers,
+        event,
+    )
+}
+
+#[cfg(test)]
+mod gesture_delivery_tests {
+    use super::*;
+
+    struct GestureApp {
+        consume: bool,
+        events: Vec<AmeEvent>,
+        canvas_calls: usize,
+    }
+
+    impl App for GestureApp {
+        fn on_event(&mut self, event: &AmeEvent) {
+            self.events.push(event.clone());
+        }
+
+        fn on_canvas_gesture(&mut self, _canvas_id: &str, _event: CanvasGestureEvent) -> bool {
+            self.canvas_calls += 1;
+            self.consume
+        }
+    }
+
+    fn canvas_renderer() -> WidgetRenderer {
+        let tree = crate::view::View::Canvas("plot".to_owned())
+            .frame(Some(300), Some(200))
+            .build()
+            .expect("canvas tree builds")
+            .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::default();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                Viewport {
+                    width: 300,
+                    height: 200,
+                },
+                &mut states,
+                &Theme::dark(),
+                1.0,
+            )
+            .expect("draws canvas");
+        renderer
+    }
+
+    #[test]
+    fn unconsumed_secondary_gesture_reaches_app_event_handler() {
+        let mut renderer = canvas_renderer();
+        let gesture = AmeEvent::Pinch {
+            delta: 0.25,
+            phase: crate::event::TouchPhase::Moved,
+        };
+        let mut app = GestureApp {
+            consume: false,
+            events: Vec::new(),
+            canvas_calls: 0,
+        };
+        assert!(!deliver_gesture(
+            &mut renderer,
+            &mut app,
+            Some((100.0, 100.0)),
+            1.0,
+            KeyModifiers::default(),
+            &gesture,
+        ));
+        assert_eq!(app.canvas_calls, 1);
+        assert_eq!(app.events, vec![gesture]);
+
+        let mut consuming = GestureApp {
+            consume: true,
+            events: Vec::new(),
+            canvas_calls: 0,
+        };
+        let gesture = AmeEvent::Pinch {
+            delta: 0.25,
+            phase: crate::event::TouchPhase::Moved,
+        };
+        assert!(deliver_gesture(
+            &mut renderer,
+            &mut consuming,
+            Some((100.0, 100.0)),
+            1.0,
+            KeyModifiers::default(),
+            &gesture,
+        ));
+        assert_eq!(consuming.canvas_calls, 1);
+        assert!(consuming.events.is_empty());
+    }
 }

@@ -6,6 +6,29 @@ mod outbound_pointer_capture;
 #[path = "pointer_grab.rs"]
 mod pointer_grab;
 
+pub(crate) fn next_canvas_click_count(
+    previous: Option<&CanvasClickState>,
+    canvas_id: &str,
+    x: f64,
+    y: f64,
+    now: Instant,
+) -> u32 {
+    previous.map_or(1, |previous| {
+        let within_time = now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
+        let dx = x - previous.x;
+        let dy = y - previous.y;
+        if previous.canvas_id == canvas_id && within_time && dx * dx + dy * dy <= 4.0 {
+            if previous.count >= 3 {
+                1
+            } else {
+                previous.count + 1
+            }
+        } else {
+            1
+        }
+    })
+}
+
 impl<A: App> AmeApplication<A> {
     pub(crate) fn canvas_bounds_or_zero(&self, canvas_id: &str) -> crate::app::CanvasBounds {
         self.widgets
@@ -27,6 +50,7 @@ impl<A: App> AmeApplication<A> {
         let Some(capture) = self.canvas_pointer_capture.take() else {
             return;
         };
+        self.release_pointer_after_drag();
         let bounds = self.canvas_bounds_or_zero(&capture.canvas_id);
         self.app.on_canvas_pointer_event_with_bounds(
             &capture.canvas_id,
@@ -551,5 +575,45 @@ impl<A: App> AmeApplication<A> {
             }
         }
         consumed
+    }
+}
+
+#[cfg(test)]
+mod click_count_tests {
+    use super::*;
+
+    fn state(canvas: &str, x: f64, y: f64, at: Instant, count: u32) -> CanvasClickState {
+        CanvasClickState {
+            canvas_id: canvas.to_owned(),
+            at,
+            x,
+            y,
+            count,
+        }
+    }
+
+    #[test]
+    fn canvas_click_count_wraps_after_triple_click_and_uses_two_pixel_slop() {
+        let now = Instant::now();
+        let first = state("scene", 10.0, 10.0, now, 1);
+        assert_eq!(
+            next_canvas_click_count(Some(&first), "scene", 12.0, 10.0, now),
+            2
+        );
+        assert_eq!(
+            next_canvas_click_count(Some(&first), "scene", 12.01, 10.0, now),
+            1
+        );
+        assert_eq!(
+            next_canvas_click_count(Some(&first), "other", 10.0, 10.0, now),
+            1
+        );
+
+        let triple = state("scene", 10.0, 10.0, now, 3);
+        assert_eq!(
+            next_canvas_click_count(Some(&triple), "scene", 10.0, 10.0, now),
+            1
+        );
+        assert_eq!(next_canvas_click_count(None, "scene", 10.0, 10.0, now), 1);
     }
 }
