@@ -515,9 +515,24 @@ pub fn selection_boundaries_in(
     }
     logical_spans.push((cursor, hi));
 
-    let vlo = map.logical_to_visual(lo).unwrap_or(lo);
-    let vhi = map.logical_to_visual(hi).unwrap_or(hi);
-    let visual_carets = (vlo.min(vhi), vlo.max(vhi));
+    let visual_carets = if lo == hi {
+        let v = map.logical_to_visual(lo).unwrap_or(lo);
+        (v, v)
+    } else {
+        let mut min_v = usize::MAX;
+        let mut max_v = 0usize;
+        for cell in lo..hi {
+            if let Some(v) = map.logical_to_visual(cell) {
+                min_v = min_v.min(v);
+                max_v = max_v.max(v);
+            }
+        }
+        if min_v == usize::MAX {
+            (lo, hi)
+        } else {
+            (min_v, max_v + 1)
+        }
+    };
 
     let mut visual_folds: Vec<usize> = folds
         .iter()
@@ -588,6 +603,22 @@ mod bidi_boundary_regression_tests {
         assert_eq!(map.logical_to_visual(3), Some(1));
         assert_eq!(map.logical_to_visual(4), Some(2));
         assert_eq!(map.visual_to_logical(2), Some(4));
+    }
+
+    #[test]
+    fn rtl_selection_carets_enclose_the_selected_visual_cells() {
+        let runs = [BidiRun::new(0, 0, 3)];
+        let first = selection_boundaries_in(0, 1, &runs, Direction::Rtl);
+        assert_eq!(first.visual_spans, vec![(2, 3)]);
+        assert_eq!(first.visual_carets, (2, 3));
+        let all = selection_boundaries_in(0, 3, &runs, Direction::Rtl);
+        assert_eq!(all.visual_spans, vec![(0, 3)]);
+        assert_eq!(all.visual_carets, (0, 3));
+
+        let mixed = runs_from_levels(&[0, 0, 1, 1, 1]);
+        let rtl_run = selection_boundaries_in(2, 5, &mixed, Direction::Ltr);
+        assert_eq!(rtl_run.visual_spans, vec![(2, 5)]);
+        assert_eq!(rtl_run.visual_carets, (2, 5));
     }
 
     #[test]
