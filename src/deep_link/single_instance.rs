@@ -58,6 +58,10 @@ type UrlHandler = Box<dyn FnMut(DeepLinkEvent) + 'static>;
 #[derive(Default)]
 struct MockIpcState {
     primary: Option<(ProcessId, UrlHandler)>,
+    /// Identifies the process holding the single-instance lock. This stays set
+    /// while the handler closure is temporarily moved out to run, so
+    /// re-entrant launches and URL relays still observe a live primary.
+    primary_pid: Option<ProcessId>,
     process_count: usize,
     launch_count: usize,
     forward_count: usize,
@@ -77,7 +81,10 @@ impl Drop for PrimaryHandlerGuard<'_> {
     fn drop(&mut self) {
         if let Some((pid, handler)) = self.entry.take() {
             let mut state = self.state.borrow_mut();
-            if state.primary.is_none() {
+            // Only restore the handler if the primary that installed it is
+            // still alive: dropping the primary from inside its own handler
+            // must release the lock instead of resurrecting it.
+            if state.primary_pid == Some(pid) {
                 state.primary = Some((pid, handler));
             }
         }
@@ -114,7 +121,7 @@ impl MockIpcBroker {
 
     /// The process currently holding the lock, if any.
     pub fn primary_pid(&self) -> Option<ProcessId> {
-        self.state.borrow().primary.as_ref().map(|(pid, _)| *pid)
+        self.state.borrow().primary_pid
     }
 
     /// Every event the primary handler actually received, in order.
@@ -136,7 +143,7 @@ impl fmt::Debug for MockIpcBroker {
             .field("process_count", &state.process_count)
             .field("launch_count", &state.launch_count)
             .field("forward_count", &state.forward_count)
-            .field("primary_pid", &state.primary.as_ref().map(|(pid, _)| *pid))
+            .field("primary_pid", &state.primary_pid)
             .field("forwarded", &state.forwarded)
             .finish_non_exhaustive()
     }
@@ -162,7 +169,8 @@ impl SingleInstance {
         let pid = ProcessId::new(state.next_pid);
         state.next_pid = state.next_pid.saturating_add(1);
 
-        let role = if state.primary.is_none() {
+        let role = if state.primary_pid.is_none() {
+            state.primary_pid = Some(pid);
             state.primary = Some((pid, Box::new(handler)));
             state.process_count = 1;
             LaunchRole::Primary
@@ -224,7 +232,7 @@ impl SingleInstance {
                     (Delivery::HandledLocally, state.primary.take())
                 }
                 LaunchRole::Secondary => {
-                    if state.primary.is_none() {
+                    if state.primary_pid.is_none() {
                         return Ok(Delivery::NoPrimary);
                     }
                     state.forwarded.push(event.clone());
@@ -283,11 +291,8 @@ impl Drop for SingleInstance {
     fn drop(&mut self) {
         if self.is_primary() {
             let mut state = self.broker.state.borrow_mut();
-            if state
-                .primary
-                .as_ref()
-                .is_some_and(|(pid, _)| *pid == self.pid)
-            {
+            if state.primary_pid == Some(self.pid) {
+                state.primary_pid = None;
                 state.primary = None;
                 state.process_count = 0;
             }

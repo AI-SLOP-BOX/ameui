@@ -7,13 +7,25 @@ pub const DEFAULT_SCHEME: &str = "myapp";
 /// Maximum accepted deep link length in bytes.
 pub const MAX_DEEP_LINK_LEN: usize = 2048;
 
-/// Strips query and fragment from an input URL before it is stored in an error.
+/// Maximum number of bytes of rejected URL text retained in error messages.
+const MAX_ERROR_URL_BYTES: usize = 96;
+
+/// Strips query and fragment from an input URL and bounds the retained prefix
+/// before it is stored in an error, so a huge or malformed link cannot inflate
+/// every diagnostic copy of the error.
 fn redacted_input(url: &str) -> String {
     let end = url.find(['?', '#']).unwrap_or(url.len());
-    if end == url.len() {
-        url.to_owned()
-    } else {
-        format!("{}?[redacted]", &url[..end])
+    let has_suffix = end < url.len();
+    let mut prefix_end = end.min(MAX_ERROR_URL_BYTES);
+    while prefix_end > 0 && !url.is_char_boundary(prefix_end) {
+        prefix_end -= 1;
+    }
+    let prefix = &url[..prefix_end];
+    let truncated = prefix_end < end;
+    match (has_suffix, truncated) {
+        (true, _) => format!("{prefix}?[redacted]"),
+        (false, true) => format!("{prefix}…"),
+        (false, false) => prefix.to_owned(),
     }
 }
 
