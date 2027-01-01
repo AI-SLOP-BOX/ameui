@@ -18,7 +18,7 @@ use ame_ui::testing::{
     occluded_overlay_node_ids,
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct QualityAuditOptions {
     pub(crate) max_missing_glyphs: Option<u64>,
     pub(crate) max_low_contrast_texts: Option<usize>,

@@ -110,6 +110,20 @@ pub(crate) fn compile_headless_with_translations(
     Ok(runtime)
 }
 
+/// Compile an already-loaded root source for headless CLI tooling, expanding
+/// relative imports and applying external translations like the file loader.
+pub(crate) fn compile_headless_source_with_translations(
+    path: &str,
+    source: &str,
+    sources: &ExternalTranslationSources,
+) -> Result<AmeRuntime, String> {
+    let mut runtime =
+        ame_ui::lang::compile_file_with_source_and_translations(path, source, sources)
+            .map_err(|error| error.to_string())?;
+    runtime.initialize_lazy_windows_for_headless();
+    Ok(runtime)
+}
+
 /// Read the value for a value-taking CLI option. A following option token
 /// (anything starting with `--`) is never accepted as a value, so a missing
 /// value cannot silently turn the next flag into a path or numeric argument.
