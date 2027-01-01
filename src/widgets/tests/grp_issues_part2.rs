@@ -573,3 +573,280 @@ fn transformed_menubar_button_opens_context_menu() {
     // World (110,55) maps to local (10,5), inside the transformed button.
     assert!(renderer.open_menubar_context_menu_at(110.0, 55.0));
 }
+
+#[test]
+fn timeline_large_wheel_delta_does_not_collapse_zoom() {
+    let mut renderer = WidgetRenderer::new();
+    let state_context = crate::state::StateContext::default();
+    let mut store = state_context.view_state_store();
+    let tree = crate::view::View::Timeline(
+        crate::view::TimelineView::new(0.0, 10.0, 80).zoom(100.0),
+    )
+    .build()
+    .expect("builds")
+    .tree;
+    let mut scene = vello::Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 200,
+                height: 80,
+            },
+            &mut store,
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("draws");
+    let tb = renderer.timeline_bounds.first().expect("timeline bounds").clone();
+    let cx = f64::from(tb.x + tb.header_indent + 10.0);
+    let cy = f64::from(tb.y + tb.height * 0.5);
+    let (changed, info) = renderer.scroll_timeline_at(&mut store, cx, cy, 0.0, 2000.0, true);
+    assert!(changed);
+    let (_, new_zoom, _) = info.expect("info");
+    assert!(
+        new_zoom > 0.1,
+        "a single large wheel delta must not collapse zoom to the floor, got {new_zoom}"
+    );
+}
+
+#[test]
+fn timeline_scrub_clamps_negative_duration_to_zero() {
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let identity = crate::view::NodePath::default();
+    renderer.timeline_bounds.push(TimelineBounds {
+        id: crate::view::ViewId(9001),
+        identity,
+        playhead: 0.0,
+        duration: -10.0,
+        zoom: None,
+        offset: None,
+        header_indent: 0.0,
+        axis: crate::view::TimelineTimeAxis::Seconds,
+        markers: Vec::new(),
+        loop_region: None,
+        loop_gesture_band: false,
+        selection: None,
+        x: 0.0,
+        y: 0.0,
+        width: 200.0,
+        height: 60.0,
+        ruler_height: 24.0,
+        disabled: false,
+        clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
+    });
+    let press = renderer
+        .begin_timeline_drag(&mut states, 50.0, 10.0)
+        .expect("ruler scrub starts");
+    let TimelinePressOutcome::Drag {
+        scrub_time: Some(time),
+        ..
+    } = press
+    else {
+        panic!("expected scrub outcome, got {press:?}");
+    };
+    assert_eq!(time, 0.0);
+    assert_eq!(renderer.timeline_bounds[0].playhead, 0.0);
+}
+
+#[test]
+fn notification_read_all_does_not_overlap_clear_all_when_filter_label_widens() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.show_global_toast(
+        "first".to_owned(),
+        std::time::Duration::from_secs(10),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer.notification_tone_filter = 0b0100;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    let clear = renderer
+        .notification_clear_all_bounds
+        .expect("clear button painted");
+    let ack = renderer
+        .notification_ack_all_bounds
+        .expect("read-all button painted");
+    assert!(
+        ack[0] + ack[2] <= clear[0],
+        "Read all {ack:?} must end before Clear starts at {} (clear {clear:?})",
+        clear[0]
+    );
+    assert_eq!(renderer.filtered_notification_count(), 0);
+}
+
+struct NoopCanvas;
+
+impl crate::app::CanvasSlotDispatch for NoopCanvas {
+    fn draw(
+        &mut self,
+        _canvas_id: &str,
+        _scene: &mut vello::Scene,
+        _bounds: crate::app::CanvasBounds,
+    ) {
+    }
+}
+
+#[test]
+fn paint_error_in_reentry_branch_restores_paint_depth() {
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let build_tree = |visible: bool| {
+        View::If {
+            condition: visible,
+            then_view: Box::new(View::VStack(vec![View::Text("Ghost".to_owned())])),
+            else_view: None,
+        }
+        .build()
+        .expect("if builds")
+        .tree
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+    let tree_with = build_tree(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(16)));
+    let tree_without = build_tree(false);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("exit frame draws");
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(80)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("reentry frame draws");
+    assert_eq!(renderer.reentry_records.len(), 1);
+
+    let reentry_node = &tree_with.root.children[0];
+    let missing_child_id = reentry_node.children[0].id;
+    assert!(renderer.layout_nodes.remove(&missing_child_id).is_some());
+    let layout_tree = std::mem::take(&mut renderer.layout_tree);
+    let assets = crate::asset::AssetStore::default();
+    let mut canvas = NoopCanvas;
+    let result = renderer.paint_node(
+        &mut Scene::new(),
+        &layout_tree,
+        reentry_node,
+        &mut states,
+        &Theme::light(),
+        &assets,
+        &context,
+        0.0,
+        0.0,
+        &mut canvas,
+    );
+    assert!(result.is_err(), "missing child layout must fail paint");
+    assert_eq!(
+        renderer.paint_depth, 0,
+        "paint_depth must unwind when the reentry paint fails"
+    );
+}
+
+#[test]
+fn paint_error_in_viewport_container_pops_active_clips() {
+    let tree = View::SplitPane {
+        axis: crate::view::StackAxis::Horizontal,
+        ratio: 0.5,
+        animation: None,
+        action_id: None,
+        on_change: None,
+        first: Box::new(View::VStack(vec![View::Text("left".to_owned())])),
+        second: Box::new(View::Text("right".to_owned())),
+    }
+    .build()
+    .expect("split pane builds")
+    .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+    let first_pane = &tree.root.children[0];
+    let text_node = &first_pane.children[0];
+    assert!(renderer.layout_nodes.remove(&text_node.id).is_some());
+    let layout_tree = std::mem::take(&mut renderer.layout_tree);
+    let assets = crate::asset::AssetStore::default();
+    let mut canvas = NoopCanvas;
+    let result = renderer.paint_node(
+        &mut Scene::new(),
+        &layout_tree,
+        &tree.root,
+        &mut states,
+        &Theme::light(),
+        &assets,
+        &context,
+        0.0,
+        0.0,
+        &mut canvas,
+    );
+    assert!(result.is_err(), "missing child layout must fail paint");
+    assert!(
+        renderer.active_clips.is_empty(),
+        "clip stack must be unwound on child paint error"
+    );
+}

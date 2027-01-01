@@ -249,12 +249,24 @@ impl PdfPage {
     }
 }
 
-fn emit_transform(out: &mut String, transform: Affine, _page_height: f64) {
+fn emit_transform(out: &mut String, transform: Affine, page_height: f64) {
     if transform == Affine::IDENTITY {
         return;
     }
     let [a, b, c, d, e, f] = transform.as_coeffs();
-    let _ = writeln!(out, "{a:.5} {b:.5} {c:.5} {d:.5} {e:.3} {f:.3} cm");
+    // Conjugate by the top-left -> PDF bottom-left vertical flip so the
+    // transform composes with the already-flipped path coordinates.
+    let pdf_e = e + c * page_height;
+    let pdf_f = page_height - f - d * page_height;
+    let clean = |value: f64| if value == 0.0 { 0.0 } else { value };
+    let _ = writeln!(
+        out,
+        "{:.5} {:.5} {:.5} {:.5} {pdf_e:.3} {pdf_f:.3} cm",
+        clean(a),
+        clean(-b),
+        clean(-c),
+        clean(d)
+    );
 }
 
 fn emit_bez_path(out: &mut String, path: &BezPath, page_height: f64) {
@@ -453,6 +465,39 @@ mod tests {
         assert!(text.contains("(Hello Ame UI \\(PDF\\)) Tj"));
         assert!(text.contains("xref\n0 6\n"));
         assert!(text.ends_with("%%EOF\n"));
+    }
+
+    #[test]
+    fn emit_transform_conjugates_by_vertical_flip() {
+        let mut out = String::new();
+        emit_transform(&mut out, Affine::translate((10.0, 20.0)), 100.0);
+        assert_eq!(out, "1.00000 0.00000 0.00000 1.00000 10.000 -20.000 cm\n");
+
+        let mut rotated = String::new();
+        emit_transform(&mut rotated, Affine::rotate(std::f64::consts::FRAC_PI_2), 100.0);
+        assert_eq!(
+            rotated,
+            "0.00000 -1.00000 1.00000 0.00000 -100.000 100.000 cm\n"
+        );
+    }
+
+    #[test]
+    fn fill_path_with_translation_emits_conjugated_cm() {
+        let mut page = PdfPage::new(200.0, 100.0);
+        let mut path = BezPath::new();
+        path.move_to((0.0, 0.0));
+        path.line_to((10.0, 0.0));
+        path.close_path();
+        page.commands.push(PdfDrawCmd::FillPath {
+            path,
+            color: PdfColor::WHITE,
+            transform: Affine::translate((10.0, 20.0)),
+        });
+        let stream = page.to_content_stream();
+        assert!(
+            stream.contains("1.00000 0.00000 0.00000 1.00000 10.000 -20.000 cm"),
+            "unexpected transform stream: {stream}"
+        );
     }
 
     #[test]

@@ -53,8 +53,9 @@ impl WidgetRenderer {
                         f64::from(y) + f64::from(visible_height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    let mut result = Ok(());
                     for child in &node.children {
-                        self.paint_node(
+                        if let Err(error) = self.paint_node(
                             scene,
                             layout,
                             child,
@@ -65,9 +66,13 @@ impl WidgetRenderer {
                             x,
                             y,
                             canvas,
-                        )?;
+                        ) {
+                            result = Err(error);
+                            break;
+                        }
                     }
                     scene.pop_layer();
+                    result?;
                 } else {
                     for child in &node.children {
                         self.paint_node(
