@@ -1,5 +1,6 @@
 //! Screen orientation lock contract (`UIInterfaceOrientationMask` / `setRequestedOrientation`) (#864).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScreenOrientation {
     #[default]

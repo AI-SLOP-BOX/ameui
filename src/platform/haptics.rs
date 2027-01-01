@@ -1,5 +1,6 @@
 //! Optional mobile haptic feedback contract (`UIImpactFeedbackGenerator` / `performHapticFeedback`) (#852).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HapticStyle {
     Light,
@@ -149,6 +150,7 @@ fn android_trigger(style: HapticStyle) -> bool {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return false;
     }
+    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
@@ -165,6 +167,7 @@ fn android_trigger(style: HapticStyle) -> bool {
     };
     let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, JniErr> {
         let outcome = (|| -> Result<bool, JniErr> {
+            // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
             let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
             let window = env
                 .call_method(

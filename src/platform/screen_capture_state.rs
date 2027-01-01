@@ -5,6 +5,7 @@
 //! display a warning banner or redact sensitive content (for example,
 //! iOS `UIScreen.isCaptured` or Android 15 `ScreenCaptureCallback`).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Current screen-capture state reported by the host platform.

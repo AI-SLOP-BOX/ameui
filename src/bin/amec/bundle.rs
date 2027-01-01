@@ -11,7 +11,6 @@
 
 use ame_ui::atomic_file::atomic_write;
 use ame_ui::lang::{ExternalTranslationSources, compile_file};
-use serde_json::json;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -35,8 +34,10 @@ pub fn run_with_options(
     out_dir: &str,
     options: &BundleOptions,
 ) -> Result<(), String> {
-    let source =
-        fs::read_to_string(source_path).map_err(|error| format!("{source_path}: {error}"))?;
+    let source = crate::io_guard::read_text_bounded(
+        Path::new(source_path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )?;
     // Validation happens through the full compile pipeline, which expands
     // imports just like `amec check`/`amec run` do.
     let runtime = compile_file(source_path).map_err(|error| error.to_string())?;
@@ -214,8 +215,8 @@ fn copy_imports_recursive(
                 canonical.display()
             ));
         }
-        let mod_src = fs::read_to_string(&canonical)
-            .map_err(|error| format!("{}: {error}", canonical.display()))?;
+        let mod_src =
+            crate::io_guard::read_text_bounded(&canonical, MAX_BUNDLE_MODULE_BYTES as usize)?;
         atomic_write(&dest, mod_src.as_bytes())
             .map_err(|error| format!("{}: {error}", dest.display()))?;
         copied.insert(rel_str);

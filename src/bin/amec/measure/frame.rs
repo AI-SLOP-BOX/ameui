@@ -425,9 +425,7 @@ pub(super) fn measure_frame(
         }
         if let Some(path) = baseline_path {
             let path = measurement_output_path(path, viewport, scale, sample_ms);
-            let expected = image::open(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?
-                .to_rgba8();
+            let expected = crate::io_guard::decode_rgba_bounded(&path)?;
             if baseline_masks.is_empty() {
                 let diff = ame_ui::testing::compare_snapshots(&expected, &image, pixel_threshold)
                     .map_err(|error| error.to_string())?;

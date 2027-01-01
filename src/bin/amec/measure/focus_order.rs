@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,11 +181,51 @@ fn walk_focus_ring(
     })
 }
 
+#[derive(Serialize)]
+struct FocusOrderVisitReport<'a> {
+    index: usize,
+    label: Option<&'a str>,
+    accessibility_name: Option<&'a str>,
+    display_label: &'a str,
+    kind: &'a str,
+    identity: &'a ame_ui::view::NodePath,
+    bounds: Option<[f32; 4]>,
+    enabled: bool,
+    visible: bool,
+}
+
+#[derive(Serialize)]
+struct FocusOrderComparison {
+    direction: &'static str,
+    expected: Vec<String>,
+    actual: Vec<String>,
+    passed: bool,
+    mismatch_index: Option<usize>,
+    expected_at_mismatch: Option<String>,
+    actual_at_mismatch: Option<String>,
+}
+
+#[derive(Serialize)]
+struct FocusOrderReport<'a> {
+    initial_focus: Option<&'a ame_ui::view::NodePath>,
+    focus_trap_active: bool,
+    focus_trap_scope: Option<&'a ame_ui::view::NodePath>,
+    forward: Vec<FocusOrderVisitReport<'a>>,
+    reverse: Vec<FocusOrderVisitReport<'a>>,
+    forward_labels: &'a [String],
+    reverse_labels: &'a [String],
+    forward_wraps: bool,
+    reverse_wraps: bool,
+    disabled_or_hidden_included: bool,
+    expectations: Vec<FocusOrderComparison>,
+    passed: bool,
+}
+
 fn compare_order(
     direction: &'static str,
     expected: &[String],
     actual: &[String],
-) -> (serde_json::Value, bool) {
+) -> (FocusOrderComparison, bool) {
     let min_len = expected.len().min(actual.len());
     let mut mismatch_index = None;
     for idx in 0..min_len {
@@ -200,31 +241,31 @@ fn compare_order(
     let expected_at_mismatch = mismatch_index.and_then(|idx| expected.get(idx).cloned());
     let actual_at_mismatch = mismatch_index.and_then(|idx| actual.get(idx).cloned());
     (
-        serde_json::json!({
-            "direction": direction,
-            "expected": expected,
-            "actual": actual,
-            "passed": passed,
-            "mismatch_index": mismatch_index,
-            "expected_at_mismatch": expected_at_mismatch,
-            "actual_at_mismatch": actual_at_mismatch,
-        }),
+        FocusOrderComparison {
+            direction,
+            expected: expected.to_vec(),
+            actual: actual.to_vec(),
+            passed,
+            mismatch_index,
+            expected_at_mismatch,
+            actual_at_mismatch,
+        },
         passed,
     )
 }
 
-fn visit_to_json(index: usize, visit: &FocusVisit) -> serde_json::Value {
-    serde_json::json!({
-        "index": index,
-        "label": visit.label,
-        "accessibility_name": visit.accessibility_name,
-        "display_label": visit.display_label,
-        "kind": visit.kind,
-        "identity": visit.identity,
-        "bounds": visit.bounds,
-        "enabled": visit.enabled,
-        "visible": visit.visible,
-    })
+fn visit_to_report(index: usize, visit: &FocusVisit) -> FocusOrderVisitReport<'_> {
+    FocusOrderVisitReport {
+        index,
+        label: visit.label.as_deref(),
+        accessibility_name: visit.accessibility_name.as_deref(),
+        display_label: &visit.display_label,
+        kind: &visit.kind,
+        identity: &visit.identity,
+        bounds: visit.bounds,
+        enabled: visit.enabled,
+        visible: visit.visible,
+    }
 }
 
 pub(crate) fn probe_focus_order(
@@ -286,20 +327,31 @@ pub(crate) fn probe_focus_order(
         expectation_results.push(rev_json);
     }
 
-    let report = serde_json::json!({
-        "initial_focus": initial_focused,
-        "focus_trap_active": focus_trap_scope.is_some(),
-        "focus_trap_scope": focus_trap_scope,
-        "forward": forward.visits.iter().enumerate().map(|(i, v)| visit_to_json(i, v)).collect::<Vec<_>>(),
-        "reverse": reverse.visits.iter().enumerate().map(|(i, v)| visit_to_json(i, v)).collect::<Vec<_>>(),
-        "forward_labels": forward_labels,
-        "reverse_labels": reverse_labels,
-        "forward_wraps": forward.wraps,
-        "reverse_wraps": reverse.wraps,
-        "disabled_or_hidden_included": disabled_or_hidden_included,
-        "expectations": expectation_results,
-        "passed": all_passed,
-    });
+    let report = FocusOrderReport {
+        initial_focus: initial_focused.as_ref(),
+        focus_trap_active: focus_trap_scope.is_some(),
+        focus_trap_scope: focus_trap_scope.as_ref(),
+        forward: forward
+            .visits
+            .iter()
+            .enumerate()
+            .map(|(i, v)| visit_to_report(i, v))
+            .collect(),
+        reverse: reverse
+            .visits
+            .iter()
+            .enumerate()
+            .map(|(i, v)| visit_to_report(i, v))
+            .collect(),
+        forward_labels: &forward_labels,
+        reverse_labels: &reverse_labels,
+        forward_wraps: forward.wraps,
+        reverse_wraps: reverse.wraps,
+        disabled_or_hidden_included,
+        expectations: expectation_results,
+        passed: all_passed,
+    };
+    let report = serde_json::to_value(&report).map_err(|error| error.to_string())?;
 
     Ok((report, all_passed))
 }

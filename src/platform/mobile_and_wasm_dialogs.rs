@@ -1,3 +1,4 @@
+#![warn(clippy::undocumented_unsafe_blocks)]
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -280,6 +281,7 @@ pub(crate) mod android {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_owned());
         }
+        // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {
@@ -289,6 +291,7 @@ pub(crate) mod android {
         }
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
             let result = (|| -> Result<(), JniErr> {
+                // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                 let action_name = match kind {
                     AndroidDialogKind::PickFile | AndroidDialogKind::PickFiles => {
@@ -388,6 +391,7 @@ pub(crate) mod android {
         if vm_ptr.is_null() {
             return Err("Android JVM pointer is null".to_owned());
         }
+        // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {

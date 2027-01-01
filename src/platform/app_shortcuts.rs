@@ -1,5 +1,6 @@
 //! Mobile home-screen quick actions / dynamic app shortcuts contract (#883).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 use std::collections::HashSet;
 
 /// Maximum number of shortcuts accepted in one registration.
@@ -339,6 +340,7 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                 .ok_or_else(|| "app shortcuts must be updated on the main thread".to_string())?;
             let app = UIApplication::sharedApplication(mtm);
             if shortcuts.is_empty() {
+                // SAFETY: UIApplication shortcut updates run on the main thread.
                 unsafe { app.setShortcutItems(Some(&NSArray::new())) };
                 return Ok(());
             }
@@ -349,6 +351,7 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                     let title = NSString::from_str(s.title.trim());
                     let subtitle = s.subtitle.as_deref().map(NSString::from_str);
                     unsafe {
+                        // SAFETY: shortcut items are allocated and initialized on the main thread.
                         UIApplicationShortcutItem::initWithType_localizedTitle_localizedSubtitle_icon_userInfo(
                             UIApplicationShortcutItem::alloc(),
                             &NSString::from_str(s.id.trim()),
@@ -361,6 +364,7 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                 })
                 .collect();
             let array = NSArray::from_vec(items);
+            // SAFETY: UIApplication shortcut updates run on the main thread.
             unsafe { app.setShortcutItems(Some(&array)) };
             Ok(())
         }

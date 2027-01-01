@@ -169,7 +169,11 @@ pub(crate) fn probe_microinteractions<A: ame_ui::app::App>(
             &mut errors,
         )
         .map(|r| max_layout_jitter(&baseline_bounds, &layout_bounds_by_id(&r)));
-        record_result(harness.pointer_up(cx, cy), "press pointer_up", &mut errors);
+        record_result(
+            harness.pointer_up(-1000.0, -1000.0),
+            "press pointer_up",
+            &mut errors,
+        );
 
         // 3. Focus probe (reset hover and let hover tween settle so focus feedback is isolated)
         record_result(
@@ -285,6 +289,35 @@ mod tests {
         assert!(!probe_passed(&[], 1, 1));
         assert!(!probe_passed(&[], 0, 0));
         assert!(probe_passed(&[], 0, 1));
+    }
+
+    #[test]
+    fn probe_does_not_trigger_click_actions() {
+        let source = r#"
+app MicroProbeClick {
+  window { title: "Micro probe" size: 320, 200 min_size: 240, 160 }
+  bind opened: Bool = false;
+  action open { opened = true; }
+  view { VStack(spacing: 8) { Button("Open", action: open) Text("Other") } }
+}
+"#;
+        let runtime = ame_ui::lang::compile("micro_probe_click.ame", source).unwrap();
+        let mut harness = UiTestHarness::new(
+            runtime,
+            ame_ui::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+        )
+        .unwrap();
+        let report = harness.measurement_report().unwrap();
+        let probe = probe_microinteractions(&mut harness, &report);
+        assert_eq!(probe["targets_checked"], 1);
+        assert_eq!(
+            harness.state_json("opened"),
+            Some(serde_json::json!(false)),
+            "press probe must not trigger the click action"
+        );
     }
 
     #[test]
