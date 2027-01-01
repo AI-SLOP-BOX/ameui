@@ -52,7 +52,7 @@ Common flags verified in repo scripts and issues:
 | `--assert-no-missing-glyphs` | Fail on any missing glyph |
 | `--max-missing-glyphs <n>` | Allowed missing-glyph count |
 | `--assert-text <text>` | Exact match against visible label/accessibility name (see `#570` caveat below) |
-| `--assert-text-contains <sub >` | Substring match against visible label/accessibility name (see `#570` caveat below) |
+| `--assert-text-contains <substring>` | Substring match against visible label/accessibility name (see `#570` caveat below) |
 | `--list-targets` | List interactive targets in the measured report |
 
 Known caveat:
