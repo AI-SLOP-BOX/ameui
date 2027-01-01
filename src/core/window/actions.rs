@@ -563,7 +563,11 @@ impl<A: App> AmeApplication<A> {
             let due =
                 crate::wasm_time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
             self.text_change_debounces.insert(id, (due, value));
-            self.debounce_due = Some(due);
+            self.debounce_due = self
+                .text_change_debounces
+                .values()
+                .map(|(due, _)| *due)
+                .min();
             if let Some(window) = &self.window {
                 window.request_redraw();
             }

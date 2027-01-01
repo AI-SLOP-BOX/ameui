@@ -664,3 +664,71 @@ fn plain_character_text_input_drives_selection_type_ahead() {
         app.app.events
     );
 }
+
+#[test]
+fn notify_text_change_keeps_earliest_pending_debounce_due() {
+    let context = StateContext::default();
+    let tree = View::VStack(vec![
+        View::TextField(crate::view::TextFieldView::new("a", "A").with_debounce_ms(100)),
+        View::TextField(crate::view::TextFieldView::new("b", "B").with_debounce_ms(500)),
+    ])
+    .build()
+    .expect("fields build")
+    .tree;
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(tree.clone()));
+    let first = tree.root.children[0].id;
+    let second = tree.root.children[1].id;
+    app.notify_text_change(first, "a1".to_owned());
+    let earliest = app
+        .debounce_due
+        .expect("first field schedules a debounce deadline");
+    app.notify_text_change(second, "b1".to_owned());
+    assert_eq!(
+        app.debounce_due,
+        Some(earliest),
+        "editing a later field must not push the earliest pending deadline forward"
+    );
+}
+
+struct NativeMenuRecordingApp {
+    native: Vec<String>,
+}
+
+impl App for NativeMenuRecordingApp {
+    fn on_event(&mut self, _event: &AmeEvent) {}
+    fn on_native_menu_action(&mut self, id: &str) {
+        self.native.push(id.to_owned());
+    }
+}
+
+#[test]
+fn context_menu_enter_invokes_native_menu_action() {
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        NativeMenuRecordingApp { native: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    let action_id = format!("__ame_native_menu__:quit");
+    assert!(app.widgets.open_dynamic_context_menu_at(
+        crate::view::ViewId(1),
+        10.0,
+        10.0,
+        vec![crate::view::ContextMenuItem::new(action_id, "Quit")],
+    ));
+    app.dispatch_text_and_overlay_key_event(
+        None,
+        &AmeEvent::Key {
+            key: "Named(Enter)".to_owned(),
+            pressed: true,
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        },
+    );
+    assert_eq!(app.app.native, vec!["quit".to_owned()]);
+}

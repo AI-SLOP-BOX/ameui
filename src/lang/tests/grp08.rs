@@ -695,3 +695,77 @@ app IntrinsicUndoProbe {
         .expect("redo dispatches");
     assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
 }
+
+#[test]
+fn standalone_card_keeps_on_tap_and_corner_radii() {
+    let source = r#"
+app CardStandaloneProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  action tap_it {}
+  view {
+    VStack(spacing: 8) {
+      Card(on_tap: tap_it) {
+        Text("tap")
+      }
+      Card(radius_top_left: 12) {
+        Text("corner")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("card_standalone.ame", source).expect("Card compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn has_hit_area(node: &crate::view::ViewNode) -> bool {
+        matches!(
+            &node.kind,
+            crate::view::ViewKind::AccessibleHitArea { action_id }
+                if action_id.as_deref() == Some("tap_it")
+        ) || node.children.iter().any(has_hit_area)
+    }
+    assert!(
+        has_hit_area(&tree.root),
+        "Card(on_tap:) must lower to an accessible hit area"
+    );
+    fn has_corner(node: &crate::view::ViewNode) -> bool {
+        matches!(
+            &node.kind,
+            crate::view::ViewKind::CardStyled {
+                corner_radii: Some(radii),
+                ..
+            } if radii[0] > 0.0
+        ) || node.children.iter().any(has_corner)
+    }
+    assert!(
+        has_corner(&tree.root),
+        "Card(radius_top_left:) must keep corner radii"
+    );
+}
+
+#[test]
+fn card_styled_rejects_unknown_action_and_bad_template() {
+    let bad_action = r#"
+app CardActionProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  view {
+    Card(on_tap: missing_action) { Text("tap") }
+  }
+}
+"#;
+    let error = compile("card_bad_action.ame", bad_action).expect_err("unknown action rejected");
+    assert!(
+        error.message.contains("unknown action `missing_action`"),
+        "{error}"
+    );
+
+    let bad_template = r#"
+app CardTemplateProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  view {
+    Card(background: "{missing}") { Text("bg") }
+  }
+}
+"#;
+    let error = compile("card_bad_template.ame", bad_template).expect_err("bad template rejected");
+    assert!(error.message.contains("missing"), "{error}");
+}

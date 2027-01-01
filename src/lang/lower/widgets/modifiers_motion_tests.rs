@@ -259,3 +259,13 @@ app TipTemplateProbe {
         } if text == "こんにちはツールチップ" && sc == "Ctrl+K"
     )));
 }
+
+#[test]
+fn press_scale_default_argument_consumes_closing_parenthesis() {
+    let tree = lower_probe(".press_scale()");
+    let expected = crate::tactile::DEFAULT_PRESS_SCALE;
+    assert!(contains(&tree.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::PressScale { min_scale } if (*min_scale - expected).abs() < 1e-6
+    )));
+}

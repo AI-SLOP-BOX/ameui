@@ -50,7 +50,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.drain_outbound_pointer_capture();
         self.multi_window
-            .drain_secondary_pointer_captures(&mut self.app, &mut self.view_state);
+            .drain_secondary_pointer_captures(&mut self.app, &self.state_context);
         let now = Instant::now();
         let smoke_deadline = if let Some(smoke) = self.smoke.as_mut() {
             if smoke.is_timed_out(now) {
@@ -308,7 +308,6 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     primary_window: self.window.as_ref(),
                     app: &mut self.app,
                     state_context: &self.state_context,
-                    view_state: &mut self.view_state,
                 },
             );
             return;

@@ -306,7 +306,8 @@ mod tests;
 
 pub use ame_runtime::{AmeRuntime, SubmitOutcome};
 pub use compile::{
-    CompileOptions, ExternalTranslationSources, compile, compile_file, compile_file_with_options,
+    CompileOptions, ExternalTranslationSources, collect_import_dependencies, compile, compile_file,
+    compile_file_with_options,
     compile_file_with_source, compile_file_with_source_and_translations,
     compile_file_with_translations, compile_library_file, compile_with_edition,
 };
