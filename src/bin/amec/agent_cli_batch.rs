@@ -113,7 +113,11 @@ pub(super) fn check_single_file_result(
             summary: message,
         });
     }
-    let source = std::fs::read_to_string(path).map_err(|error| {
+    let source = crate::io_guard::read_text_bounded(
+        std::path::Path::new(path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )
+    .map_err(|error| {
         let message = format!("{path}: {error}");
         CheckFailure {
             diagnostics: vec![json!({

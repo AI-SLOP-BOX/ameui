@@ -16,16 +16,6 @@ fn kill_and_reap(child: &mut Child) {
     let _ = child.wait();
 }
 
-struct TempDirGuard(Option<PathBuf>);
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        if let Some(dir) = self.0.take() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
-
 fn unsupported_probe_option(parsed: &ParsedArgs) -> Option<&'static str> {
     let default_quality = super::QualityAuditOptions::default();
     let checks: [(&'static str, bool); 46] = [
@@ -310,17 +300,16 @@ pub(crate) fn run_host_app_probe(app_bin: PathBuf, arguments: Vec<String>) -> Re
     }))?;
 
     let needs_visual_diff = parsed.assert_visual_changed || parsed.min_changed_ratio.is_some();
-    let temp_dir = if needs_visual_diff {
-        let dir = ame_ui::atomic_file::create_private_temp_dir(
-            &std::env::temp_dir(),
+    let temp_dir_guard = if needs_visual_diff {
+        Some(crate::io_guard::create_private_temp_dir(
             "amec-host-probe-",
-        )
-        .map_err(|err| format!("failed to create temp dir: {err}"))?;
-        Some(dir)
+        )?)
     } else {
         None
     };
-    let _temp_dir_guard = TempDirGuard(temp_dir.clone());
+    let temp_dir: Option<PathBuf> = temp_dir_guard
+        .as_ref()
+        .and_then(|guard| guard.path().map(Path::to_path_buf));
 
     let before_png_path = temp_dir.as_ref().map(|d| d.join("before.png"));
     if let Some(before_path) = &before_png_path {

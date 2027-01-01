@@ -342,8 +342,8 @@ fn push_array_value(
 
 /// Loads a manifest from disk.
 pub fn load_manifest(path: &Path) -> Result<PluginManifest, PluginManifestError> {
-    let source = fs::read_to_string(path)
-        .map_err(|error| PluginManifestError::Io(format!("{}: {error}", path.display())))?;
+    let source = crate::io_guard::read_text_bounded(path, crate::io_guard::MAX_TEXT_BYTES)
+        .map_err(PluginManifestError::Io)?;
     let mut manifest = parse_manifest(&source)?;
     manifest.root_dir = path.parent().map(Path::to_path_buf);
     Ok(manifest)
@@ -390,9 +390,9 @@ pub fn load_plugin_manifests_for_source(
     let mut manifests = Vec::new();
     let list_file = dir.join("plugins.txt");
     if list_file.exists() {
-        let source = fs::read_to_string(&list_file).map_err(|error| {
-            PluginManifestError::Io(format!("{}: {error}", list_file.display()))
-        })?;
+        let source =
+            crate::io_guard::read_text_bounded(&list_file, crate::io_guard::MAX_TEXT_BYTES)
+                .map_err(PluginManifestError::Io)?;
         for line in source.lines() {
             let entry = line.split('#').next().unwrap_or("").trim();
             if entry.is_empty() {
@@ -674,6 +674,9 @@ kotlin_sources = ["Bridges/SmartHome.kt"]
         .unwrap();
         let err = merge_manifests(&[a, b]).unwrap_err();
         assert!(matches!(err, PluginManifestError::Conflict(_)));
-        assert!(err.to_string().contains("NSCameraUsageDescription"), "{err}");
+        assert!(
+            err.to_string().contains("NSCameraUsageDescription"),
+            "{err}"
+        );
     }
 }
