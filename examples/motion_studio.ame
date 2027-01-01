@@ -216,15 +216,19 @@ app MotionStudio {
           Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='22' viewBox='0 0 32 32'><path d='M19 2 5 17h9l-2 13 15-18h-9z' fill='#ff741c'/></svg>", 20, 22)
           Text("KAGARI VFX", size: 16)
           If(compact) {
-            Spacer
-            HStack(spacing: 5) { Icon("spark", 14) Caption("無題") }
-          } else {
-            If(wide) {
-              HStack(spacing: 10) { Caption("ファイル") Caption("編集") Caption("表示") Caption("エフェクト") Caption("シミュレーション") Caption("ウィンドウ") Caption("ヘルプ") }
-            } else {
-              HStack(spacing: 7) { Caption("ファイル") Caption("編集") Caption("表示") Caption("エフェクト") }
+            HStack(spacing: 5) {
+              Spacer
+              HStack(spacing: 5) { Icon("spark", 14) Caption("無題") }
             }
-            Spacer
+          } else {
+            HStack(spacing: 12) {
+              If(wide) {
+                HStack(spacing: 10) { Caption("ファイル") Caption("編集") Caption("表示") Caption("エフェクト") Caption("シミュレーション") Caption("ウィンドウ") Caption("ヘルプ") }
+              } else {
+                HStack(spacing: 7) { Caption("ファイル") Caption("編集") Caption("表示") Caption("エフェクト") }
+              }
+              Spacer
+            }
           }
           If(home_page) { Button("ホーム", action: go_home, tone: primary, size: small) } else { Button("ホーム", action: go_home, tone: secondary, size: small) }
         }

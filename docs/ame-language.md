@@ -1893,10 +1893,14 @@ site), and whole-document formatting. Point any LSP client at
 `target/debug/amec-lsp` with `.ame` files to get editor integration:
 
 ```sh
+cargo build --bin amec
+# or the standalone wrapper:
 cargo build --bin amec-lsp
-# example VS Code settings.json entry
-{ "ame.ame.server.path": "/abs/path/to/target/debug/amec-lsp" }
 ```
+The minimal VS Code/Cursor extension in `editors/vscode/` starts
+`amec lsp --stdio` automatically; set `ame.amecPath` when `amec` is not on
+`PATH`. See [`../editors/README.md`](../editors/README.md) for the other
+editors.
 
 `amec new NAME --android` creates an Android Studio NativeActivity project.
 Use `--output DIR` to choose another destination. The Rust crate uses the Ame

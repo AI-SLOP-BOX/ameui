@@ -173,7 +173,7 @@ impl CommandRunner for SubprocessRunner {
 }
 
 pub(super) fn usage() -> &'static str {
-    "usage: amec suite CASES.json [--jobs N] [--format json|junit] [--artifacts DIR]"
+    "usage: amec suite CASES.json [--jobs N|-j N] [--format json|junit] [--artifacts DIR]"
 }
 
 pub(super) fn run(args: Vec<String>) -> Result<(), String> {

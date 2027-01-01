@@ -152,6 +152,10 @@ pub fn run(args: impl Iterator<Item = String>) -> Result<(), String> {
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {
+            "--help" | "-h" => {
+                println!("{}", usage());
+                return Ok(());
+            }
             "--once" => once = true,
             "--interval-ms" => {
                 let value =
