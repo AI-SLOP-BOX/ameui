@@ -3,18 +3,19 @@
 ## Animated pages
 
 `NavigationStack<Route>` in `src/navigation.rs` owns route history. The view
-layer helper `View::navigation_page` in `src/view.rs` animates a page's offset
-and opacity together and disables input while the page is inactive.
+layer helper `View::navigation_page` in `src/view/` fades a page in or out and
+drops inactive pages from pointer input while keeping their layout slot. The
+`inactive_offset` argument is kept for API compatibility but is currently
+ignored, so pages do not slide.
 
 Keep the outgoing and incoming pages mounted together for the duration of a
 transition. `View::keyed_zstack` assigns each child the identity of its key, so
 inserting the incoming page does not change the outgoing page's animation or
-widget state. `navigation_page` gives a newly mounted active page its explicit
-offscreen starting offset, so the transition does not depend on rendering an
-inactive frame first. It also fades incoming pages from zero opacity. Use the
-logical page width as the offset. Other newly mounted subtrees can use
-`View::animated_opacity_from(initial, target, duration_ms, easing)` for the same
-explicit fade-in/fade-out behavior.
+widget state. Other newly mounted subtrees can use
+`.opacity(initial)` followed by `OpacityView::animate(duration_ms, easing)`, or
+the `.transition(opacity, duration_ms, easing)` / `.fade_in(duration_ms, easing)`
+/ `.fade_out(duration_ms, easing)` helpers, for the same explicit
+fade-in/fade-out behavior.
 
 ```rust,ignore
 let (outgoing_offset, incoming_offset) = history
@@ -44,10 +45,11 @@ let pages = history.routes().iter().enumerate().map(|(index, route)| {
 View::keyed_zstack(pages)
 ```
 
-Forward navigation exits left and enters from the right; back navigation
-reverses both directions. The keys must remain unique among simultaneously
-mounted pages. Apps can prune routes once they no longer need their page state
-or transition slot. See `examples/navigation_stack.rs` for a complete,
+`NavigationStack` still reports a transition direction, but the built-in
+`navigation_page` helper does not currently use it for an offset animation. The
+keys must remain unique among simultaneously mounted pages. Apps can prune
+routes once they no longer need their page state or transition slot. See
+`examples/navigation_stack.rs` for a complete,
 interactive example.
 
 When the current route should remain visible but older back pages can be

@@ -309,14 +309,14 @@ clock-free where timing matters, pinned by unit tests, with no widget, renderer,
   `src/render/dirty_region.rs` (REQ-565, old/new-bounds dirty-rect union),
   `src/layout_direction_bridge.rs` (REQ-557, logical-to-physical RTL edges, magnetic snap, scrollbar side),
   `src/caret_scroll.rs` (REQ-573, stateless caret blink and stable-key scroll anchor).
-- Value/state policy: `src/design_tokens.rs` (+ `design_tokens_tests.rs` pins, REQ-574, named tokens and non-opacity property transitions),
+- Value/state policy: `src/design_tokens.rs` (+ `src/design_tokens/tests.rs` pins, REQ-574, named tokens and non-opacity property transitions),
   `src/locale_negotiation.rs` (REQ-571, BCP-47 parsing, Accept-Language negotiation, catalog re-resolution),
   `src/dsl_runtime_parity.rs` (REQ-560, `.ame` wrapper declarations versus runtime capability over a `ViewTree`),
   `src/frame_animation_bridge.rs` (REQ-561, caller-supplied `FrameClock` sampling of NumberRoll/PressScale/ScrollProgress),
   `src/net_image_view.rs` (REQ-558, loader states projected to Placeholder/Loading/Ready/Failed plus a retry id),
   `src/render/hdr_integration.rs` (REQ-553, theme sRGB colors bound to HDR linear-light tone-mapping/composite).
 - Diagnostics/CI: `src/visual_regression.rs` (REQ-575, stable `CaseDigest` and deterministic RGBA8 diff),
-  `src/quality_gate.rs` (+ `quality_gate_tests.rs` pins, REQ-576, fuzz/coverage/bench regression decision).
+  `src/quality_gate.rs` (+ `src/quality_gate/tests.rs` pins, REQ-576, fuzz/coverage/bench regression decision).
 
 **(b) Paint adapters wired into Vello `Scene`s.** Thin raster bridges under
 `src/widgets/render/`; the headless measurement harness records a real Vello

@@ -567,7 +567,7 @@ What is NOT implemented yet:
   no built-in widget mirroring, no RTL-aware alignment control, no RTL-aware line-breaking
   configuration, no RTL-aware word segmentation inside IME composition, no RTL-aware
   canvas/drag-drop mirroring, no RTL-aware collection direction.
-- Wrapped mixed-direction rows: Parley 0.19 resolves the boundary cursor into the
+- Wrapped mixed-direction rows: Parley 0.13 resolves the boundary cursor into the
   preceding visual row (its `LayoutRun::cursor_glyph` fallback claims `cursor.index ==
   glyph.end` for the row containing the glyph), so row-monotone caret claims hold only
   for one-visual-row-per-logical-line paragraphs. Text direction semantics for wrapped

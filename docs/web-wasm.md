@@ -65,7 +65,7 @@ composition updates, or resizes produces one frame per animation tick.
 ## Verification
 
 - `cargo test --lib` runs `src/dom_event_map.rs` unit tests for IME, pointer
-  cancel, focus, wheel, and drag/drop mapping plus `src/web_host_test.rs` static
+  cancel, focus, wheel, and drag/drop mapping plus `src/testing/web_host_test.rs` static
   pins for the host-page wiring.
 - `python3 tools/webgpu_smoke.py` drives Chromium (or Firefox with `--gecko`)
   through WebGPU acquisition, pointer, keyboard, text input, IME commit,
