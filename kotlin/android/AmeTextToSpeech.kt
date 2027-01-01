@@ -31,14 +31,25 @@ class AmeTextToSpeech(context: Context) : TextToSpeech.OnInitListener {
     @Volatile
     private var failed = false
 
+    @Volatile
+    private var shutDown = false
+
     override fun onInit(status: Int) {
+        if (shutDown) {
+            synchronized(pending) { pending.clear() }
+            return
+        }
         if (status != TextToSpeech.SUCCESS) {
             failed = true
             synchronized(pending) { pending.clear() }
             return
         }
-        ready = true
         synchronized(pending) {
+            if (shutDown || failed) {
+                pending.clear()
+                return
+            }
+            ready = true
             while (pending.isNotEmpty()) {
                 speakNow(pending.removeFirst())
             }
@@ -67,7 +78,7 @@ class AmeTextToSpeech(context: Context) : TextToSpeech.OnInitListener {
         pitch: Float,
         volume: Float,
     ): Int {
-        if (failed) return TextToSpeech.ERROR
+        if (failed || shutDown) return TextToSpeech.ERROR
         val request = Request(text, language, rate, pitch, volume)
         synchronized(pending) {
             if (!ready) {
@@ -80,10 +91,14 @@ class AmeTextToSpeech(context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun stop() {
+        synchronized(pending) { pending.clear() }
         tts.stop()
     }
 
     fun shutdown() {
+        shutDown = true
+        ready = false
+        synchronized(pending) { pending.clear() }
         tts.shutdown()
     }
 }
