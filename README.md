@@ -1,5 +1,7 @@
 # AmeUI
 
+<img src="assets/logo.svg" alt="AmeUI" width="72" align="right">
+
 > **AmeUI — After the rain, a stronger UI.**
 > 雨のあとに、より強いUIを。
 
