@@ -895,7 +895,9 @@ mod slider_like_widget_a11y_tests {
                 .build()
                 .expect("knob builds")
                 .tree,
-            View::Knob(KnobView::new(25.0, 0.0, 100.0).step(5.0).name("Gain"))
+            KnobView::new(25.0, 0.0, 100.0)
+                .step(5.0)
+                .name("Gain")
                 .into_accessible()
                 .build()
                 .expect("knob builds")
