@@ -330,21 +330,20 @@ impl StatusNotifierItem {
     }
 
     /// Builds the `dbus-send` method args registering this item.
+    ///
+    /// The StatusNotifierItem protocol registers the item with the
+    /// `org.kde.StatusNotifierWatcher` service at `/StatusNotifierWatcher` via
+    /// `RegisterStatusNotifierItem(service: string)`. The host must separately
+    /// export this item's `org.kde.StatusNotifierItem` object on the returned
+    /// service name.
     pub fn register_args(&self) -> Result<Vec<String>, PortalAdapterError> {
         self.validate()?;
         Ok(vec![
             "--session".to_string(),
-            format!(
-                "--dest={}",
-                PortalAdapterKind::StatusNotifierItem.dbus_name()
-            ),
-            PortalAdapterKind::StatusNotifierItem
-                .object_path()
-                .to_string(),
-            "org.kde.StatusNotifierItem.RegisterToStatusNotifierWatcher".to_string(),
+            "--dest=org.kde.StatusNotifierWatcher".to_string(),
+            "/StatusNotifierWatcher".to_string(),
+            "org.kde.StatusNotifierWatcher.RegisterStatusNotifierItem".to_string(),
             format!("string:org.kde.StatusNotifierItem-{}-1", self.id),
-            format!("string:{}", self.icon_name),
-            format!("string:{}", self.title),
         ])
     }
 }
@@ -524,6 +523,17 @@ mod tests {
         item.validate().unwrap();
         let args = item.register_args().unwrap();
         assert!(args.iter().any(|a| a.contains("StatusNotifierItem")));
+        assert!(args.iter().any(|a| a == "--dest=org.kde.StatusNotifierWatcher"));
+        assert!(args.iter().any(|a| a == "/StatusNotifierWatcher"));
+        assert!(
+            args.iter()
+                .any(|a| a == "org.kde.StatusNotifierWatcher.RegisterStatusNotifierItem")
+        );
+        assert_eq!(
+            args.last().map(String::as_str),
+            Some("string:org.kde.StatusNotifierItem-ameui-1")
+        );
+        assert_eq!(args.len(), 5, "RegisterStatusNotifierItem takes the item service");
         let mut bad = item.clone();
         bad.id = "bad id".into();
         assert!(bad.validate().is_err());

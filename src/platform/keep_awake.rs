@@ -101,6 +101,23 @@ fn should_request_portal_inhibitor(active_handle: Option<&str>) -> bool {
     active_handle.is_none()
 }
 
+/// Extracts the request object path from `dbus-send --print-reply` output for
+/// `org.freedesktop.portal.Inhibit.Inhibit`.
+///
+/// `dbus-send` prints reply values on indented lines with a type prefix, e.g.
+/// `   object path "/org/freedesktop/portal/desktop/request/1_55/ameui"`.
+#[cfg(any(target_os = "linux", test))]
+fn parse_portal_inhibitor_handle(stdout: &str) -> Option<String> {
+    const PREFIX: &str = "/org/freedesktop/portal/desktop/request/";
+    stdout.lines().find_map(|line| {
+        let value = line
+            .trim()
+            .strip_prefix("object path \"")?
+            .strip_suffix('"')?;
+        value.starts_with(PREFIX).then(|| value.to_owned())
+    })
+}
+
 #[cfg(target_os = "linux")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     use std::sync::Mutex;
@@ -138,12 +155,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         .run()
         .map_err(|_| "XDG portal Inhibit request failed".to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let handle = stdout
-        .lines()
-        .map(str::trim)
-        .find(|line| line.starts_with("/org/freedesktop/portal/desktop/request/"))
-        .map(str::to_owned);
-    if let Some(handle) = handle {
+    if let Some(handle) = parse_portal_inhibitor_handle(&stdout) {
         *slot = Some(handle);
     }
     Ok(())
@@ -362,6 +374,31 @@ mod tests {
             portal_inhibit_screen_awake_args()
                 .iter()
                 .any(|arg| arg.contains("Inhibit.Inhibit"))
+        );
+    }
+
+    #[test]
+    fn parses_portal_inhibitor_handle_from_dbus_send_reply() {
+        let reply = "method return time=1700000000.000001 sender=:1.42 -> destination=:1.55 serial=4 reply_serial=3\n   object path \"/org/freedesktop/portal/desktop/request/1_55/ameui\"\n";
+        assert_eq!(
+            parse_portal_inhibitor_handle(reply).as_deref(),
+            Some("/org/freedesktop/portal/desktop/request/1_55/ameui")
+        );
+        assert_eq!(
+            parse_portal_inhibitor_handle(
+                "   object path \"/org/freedesktop/portal/desktop/request/1_9/token\""
+            )
+            .as_deref(),
+            Some("/org/freedesktop/portal/desktop/request/1_9/token")
+        );
+        assert_eq!(parse_portal_inhibitor_handle("method return\n"), None);
+        assert_eq!(
+            parse_portal_inhibitor_handle("   object path \"/org/other/path\""),
+            None
+        );
+        assert_eq!(
+            parse_portal_inhibitor_handle("   object path \"/org/freedesktop/portal/desktop/request/"),
+            None
         );
     }
 
