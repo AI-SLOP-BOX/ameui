@@ -107,6 +107,17 @@ pub(crate) fn suffix_path_for_theme(raw: &str, theme: &str) -> String {
     out.display().to_string()
 }
 
+const THEMED_OUTPUT_FLAGS: &[&str] = &[
+    "--snapshot",
+    "--diff",
+    "--report-html",
+    "--approve-baseline",
+    "--annotate",
+    "--frames-dir",
+    "--scenario-dir",
+    "--sweep-scroll-dir",
+];
+
 pub(crate) fn expand_args_for_theme(
     base_args: &[String],
     theme: &str,
@@ -118,11 +129,7 @@ pub(crate) fn expand_args_for_theme(
 
     let mut iter = base_args.iter();
     while let Some(arg) = iter.next() {
-        let is_output_path = matches!(
-            arg.as_str(),
-            "--snapshot" | "--diff" | "--report-html" | "--approve-baseline"
-        );
-        if suffix_paths && is_output_path {
+        if suffix_paths && THEMED_OUTPUT_FLAGS.contains(&arg.as_str()) {
             expanded.push(arg.clone());
             if let Some(value) = iter.next() {
                 expanded.push(suffix_path_for_theme(value, theme));
@@ -131,10 +138,7 @@ pub(crate) fn expand_args_for_theme(
         }
         if suffix_paths
             && let Some((flag, value)) = arg.split_once('=')
-            && matches!(
-                flag,
-                "--snapshot" | "--diff" | "--report-html" | "--approve-baseline"
-            )
+            && THEMED_OUTPUT_FLAGS.contains(&flag)
         {
             expanded.push(format!("{flag}={}", suffix_path_for_theme(value, theme)));
             continue;
@@ -282,6 +286,38 @@ mod tests {
         assert_eq!(light[4], "--diff=out/diff-light.png");
         assert_eq!(light[6], "out/report-light.html");
         assert_eq!(light[8], "base.png");
+    }
+
+    #[test]
+    fn expand_args_suffixes_directory_and_annotate_outputs_when_both() {
+        let base = s(&[
+            "--annotate=out/annot.png",
+            "--frames-dir",
+            "out/frames",
+            "--scenario-dir",
+            "out/scenario",
+            "--sweep-scroll-dir",
+            "out/sweep",
+            "--output",
+            "json",
+        ]);
+        let light = expand_args_for_theme(&base, "light", true);
+        assert_eq!(
+            light,
+            s(&[
+                "--system-theme",
+                "light",
+                "--annotate=out/annot-light.png",
+                "--frames-dir",
+                "out/frames-light",
+                "--scenario-dir",
+                "out/scenario-light",
+                "--sweep-scroll-dir",
+                "out/sweep-light",
+                "--output",
+                "json",
+            ])
+        );
     }
 
     #[test]

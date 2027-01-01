@@ -231,6 +231,7 @@ pub fn summarize_measurement_output(output: &serde_json::Value) -> serde_json::V
             "ink_center_assertions": metadata["ink_center_assertions"].as_array().cloned().unwrap_or_default(),
             "ink_layout_center_assertions": metadata["ink_layout_center_assertions"].as_array().cloned().unwrap_or_default(),
             "visual_center_assertions": metadata["visual_center_assertions"].as_array().cloned().unwrap_or_default(),
+            "snapshot_state": metadata["snapshot_state"],
             "paint_clip_assertions": metadata["paint_clip_assertions"].as_array().cloned().unwrap_or_default(),
             "stationary_assertions": metadata["stationary_assertions"].as_array().cloned().unwrap_or_default(),
             "motion_assertions": metadata["motion_assertions"].as_array().cloned().unwrap_or_default(),
