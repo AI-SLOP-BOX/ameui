@@ -1,6 +1,10 @@
 use super::super::multi_window_host::{SecondaryWindowState, dispatch_secondary_control_release};
 use super::super::*;
-use super::{emit_action, emit_timeline_action};
+use super::{
+    cancel_secondary_color_coalescer, emit_action, emit_timeline_action, secondary_color_change,
+    secondary_color_release, secondary_slider_change, secondary_slider_release,
+    secondary_split_pane_change, secondary_table_column_width_change,
+};
 
 pub(crate) fn handle_secondary_move<A: App>(
     state: &mut SecondaryWindowState,
@@ -33,14 +37,7 @@ pub(crate) fn handle_secondary_move<A: App>(
         dirty = true;
     }
     if let Some((id, color)) = state.widgets.update_color_picker_drag(lx, ly) {
-        state.actions.invoke_color_change(id, color.clone());
-        emit_action(
-            state,
-            app,
-            id,
-            event::ActionKind::ColorChange,
-            Some(event::ActionValue::Text(color)),
-        );
+        secondary_color_change(state, app, id, color);
         dirty = true;
     }
     state
@@ -133,21 +130,15 @@ pub(crate) fn handle_secondary_move<A: App>(
         dirty = true;
     }
     if let Some((id, value)) = state.widgets.update_slider_drag(lx, ly) {
-        state.actions.invoke_slider_change(id, value);
-        app.on_event(&AmeEvent::SliderChanged { target: id, value });
+        secondary_slider_change(state, app, id, value);
         dirty = true;
     }
     if let Some((id, ratio)) = state.widgets.update_split_pane_drag(lx, ly) {
-        state.actions.invoke_split_pane_change(id, ratio);
-        app.on_event(&AmeEvent::SplitPaneChanged { target: id, ratio });
+        secondary_split_pane_change(state, app, id, ratio);
         dirty = true;
     }
     if let Some((id, column, width)) = state.widgets.update_table_column_drag(lx) {
-        app.on_event(&AmeEvent::TableColumnWidthChanged {
-            target: id,
-            column,
-            width,
-        });
+        secondary_table_column_width_change(state, app, id, column, width);
         dirty = true;
     }
     if state.selecting_text {
@@ -201,24 +192,16 @@ pub(crate) fn handle_secondary_release<A: App>(
         emit_timeline_action(state, app, id, event::TimelineInput::Scrub(time));
     }
     if let Some((id, value)) = state.widgets.end_slider_drag() {
-        state.actions.invoke_slider_release(id, value);
-        app.on_event(&AmeEvent::SliderChanged { target: id, value });
+        secondary_slider_release(state, id, value);
     }
     state.widgets.end_split_pane_drag();
     state.widgets.end_table_column_drag();
     if state.widgets.active_color_picker().is_some() {
         let (changed, id, color) = state.widgets.end_color_picker_drag(lx, ly);
         if changed {
-            state.actions.invoke_color_change(id, color.clone());
-            emit_action(
-                state,
-                app,
-                id,
-                event::ActionKind::ColorChange,
-                Some(event::ActionValue::Text(color.clone())),
-            );
+            secondary_color_change(state, app, id, color.clone());
         }
-        state.actions.invoke_color_release(id, color);
+        secondary_color_release(state, id, color);
     }
     super::super::multi_window_host::MultiWindowHost::end_secondary_pointer_capture(state);
     let (was_drag, drop_action, _) = state.widgets.end_pointer_drag(lx, ly);
