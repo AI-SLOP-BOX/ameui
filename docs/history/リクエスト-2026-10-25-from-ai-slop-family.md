@@ -57,7 +57,7 @@
 #### A-2 [P1] clippy / fmt ゲートが赤
 
 - `cargo clippy --all-targets -- -D warnings` の主な内訳:
-  - 不要な `return` 5 件: [src/clipboard.rs:18](file:///Users/dev/Desktop/AI-SLOP-Family/AmeUI/src/clipboard.rs#L18) ほか
+  - 不要な `return` 5 件: [src/window/clipboard.rs:18](file:///Users/dev/Desktop/AI-SLOP-Family/AmeUI/src/clipboard.rs#L18) ほか
   - collapsible `if`: [src/core/window.rs:2389](file:///Users/dev/Desktop/AI-SLOP-Family/AmeUI/src/core/window.rs#L2389)
   - 不要な `format!`: [src/lang/parser.rs:2780](file:///Users/dev/Desktop/AI-SLOP-Family/AmeUI/src/lang/parser.rs#L2780)
   - `DoubleEndedIterator::last`: [src/widgets/text_edit.rs:1464](file:///Users/dev/Desktop/AI-SLOP-Family/AmeUI/src/widgets/text_edit.rs#L1464)（毎回全走査なので `next_back()` へ）

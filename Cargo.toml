@@ -44,7 +44,7 @@ include = [
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
-# REQ-505 modular Cargo features. The resolver (src/feature_presets.rs) pins
+# REQ-505 modular Cargo features. The resolver (src/infra/feature_presets.rs) pins
 # the preset -> feature -> dependency mapping below: `compiler`, `watch`,
 # `svg`, `clipboard`, `tray`, and `motion-fx` wire optional dependencies or
 # crate features. `aot-runtime` and `ffi` are marker flags only: they activate

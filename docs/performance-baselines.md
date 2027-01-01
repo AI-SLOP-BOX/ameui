@@ -313,7 +313,7 @@ renderer, window, shader, or CI job here. They provide the rule and a stable
 identity/accounting model; the host must supply genuine inputs for the numbers
 to describe reality.
 
-- **GpuProfile / GpuBudgetGuard (REQ-568, `src/gpu_profile.rs`).** `GpuPass`
+- **GpuProfile / GpuBudgetGuard (REQ-568, `src/render/gpu_profile.rs`).** `GpuPass`
   holds a pass label plus raw begin/end query ticks (`u64` nanoseconds,
   saturating so a wrapped/reset counter never yields negative time).
   `GpuProfile` aggregates passes into total/worst/mean time and carries an
@@ -327,8 +327,8 @@ to describe reality.
   an honest source (`gpu_timestamp_query` vs `host_supplied_pass_duration`). No
   HUD/DSL/CLI wiring is included.
 
-- **OffscreenCache (REQ-386, `src/offscreen_cache.rs`), ShapingCache (REQ-019,
-  `src/shaping_cache.rs`), MemoryBudget (REQ-507, `src/memory_budget.rs`) LRU
+- **OffscreenCache (REQ-386, `src/render/offscreen_cache.rs`), ShapingCache (REQ-019,
+  `src/render/shaping_cache.rs`), MemoryBudget (REQ-507, `src/infra/memory_budget.rs`) LRU
   policies.** These pin bounded LRU eviction and accounting: stable content
   fingerprints/keys, frame- or clock-based recency, byte- and/or entry-capped
   eviction of the least-recently-used resident, prefix invalidation, and
@@ -340,7 +340,7 @@ to describe reality.
   no retained-subtree re-baking, no shaping/font engine, and no widget/layout
   dependency. These modules pin the cache *policy* only.
 
-- **DirtyRegion partial-submission gate (REQ-565, `src/dirty_region.rs`).**
+- **DirtyRegion partial-submission gate (REQ-565, `src/render/dirty_region.rs`).**
   `DirtyRect` is a sanitized logical-pixel rectangle; `track_dirty(old, new)`
   emits the pixels an element left plus those it now covers (an unchanged
   element contributes nothing); `union_dirty` coalesces a frame's contributions
@@ -353,7 +353,7 @@ to describe reality.
   GPU capture. Mapping the rectangles onto a real partial submission is the
   renderer host's job.
 
-- **PerfRecord / PerfReport (REQ-551, `src/snapshot_policy.rs`).** `PerfRecord`
+- **PerfRecord / PerfReport (REQ-551, `src/infra/snapshot_policy.rs`).** `PerfRecord`
   carries a caller-supplied `frame_ms` plus cache hit/miss counters, sanitizes
   negative/non-finite timings to `0.0`, and reports a `BudgetStatus`
   (`NoBudget` / `Within` / `Exceeded`) against an optional frame budget.

@@ -466,7 +466,7 @@ impl InkCanvas {
 }
 
 #[cfg(test)]
-#[path = "ink_canvas_tests.rs"]
+#[path = "ink_canvas/tests.rs"]
 mod ink_canvas_tests;
 
 #[cfg(test)]

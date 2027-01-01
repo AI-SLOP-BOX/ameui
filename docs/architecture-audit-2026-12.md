@@ -22,7 +22,7 @@ surface of `ame-ui`.
 3. **Independent docs fixes (safe in any order)**
    - `#575`: document plain `--assert-text` / `--assert-text-contains` form and matching source in `amec measure --help` (docs half of `#570`).
    - `#576`: update stale `req*` references in `README.md` and `ACCEPTANCE.md`.
-   - `#578`: align stale `[features]` comments in `Cargo.toml` and `src/feature_presets.rs` with wired optional dependencies.
+   - `#578`: align stale `[features]` comments in `Cargo.toml` and `src/infra/feature_presets.rs` with wired optional dependencies.
    - `#579`: fix broken relative link (`../performance-baselines.md` → `performance-baselines.md`) and heading anchor in `docs/quality-gate.md`.
 
 `#574` (`--output quiet`) is already implemented and documented on `main` (`fbde5759`); rebuilding `amec` from `main` resolves the stale 2026-12-14 binary mismatch.

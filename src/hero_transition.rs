@@ -29,7 +29,7 @@ mod types;
 mod bridge_tests;
 
 #[cfg(test)]
-#[path = "hero_transition_tests.rs"]
+#[path = "hero_transition/tests.rs"]
 mod hero_transition_tests;
 
 #[cfg(test)]

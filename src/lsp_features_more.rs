@@ -268,7 +268,7 @@ impl IncrementalDocument {
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-#[path = "lsp_features_tests.rs"]
+#[path = "lsp_features/tests.rs"]
 mod lsp_features_tests;
 
 #[cfg(test)]
