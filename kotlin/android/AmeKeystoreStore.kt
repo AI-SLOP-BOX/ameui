@@ -6,7 +6,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyStore
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -69,7 +71,12 @@ object AmeKeystoreStore {
     fun get(key: String, _unused: String): String {
         return try {
             val stored = prefs().getString(key, null) ?: return ""
-            val payload = Base64.decode(stored, Base64.NO_WRAP)
+            val payload = try {
+                Base64.decode(stored, Base64.NO_WRAP)
+            } catch (_: IllegalArgumentException) {
+                discard(key)
+                return CORRUPTED
+            }
             if (payload.size < 13) {
                 discard(key)
                 return CORRUPTED
@@ -78,9 +85,16 @@ object AmeKeystoreStore {
             val ciphertext = payload.copyOfRange(12, payload.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            try {
+                String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+            } catch (_: BadPaddingException) {
+                discard(key)
+                CORRUPTED
+            } catch (_: IllegalBlockSizeException) {
+                discard(key)
+                CORRUPTED
+            }
         } catch (_: Throwable) {
-            discard(key)
             READ_FAILED
         }
     }

@@ -283,9 +283,8 @@ fn android_current_route() -> Option<AudioOutputRoute> {
                 if devices.is_null() {
                     return Ok(None);
                 }
-                let array = env.cast_local::<jni::objects::JObjectArray<
-                    jni::objects::JObject,
-                >>(devices)?;
+                let array =
+                    env.cast_local::<jni::objects::JObjectArray<jni::objects::JObject>>(devices)?;
                 let len = array.len(env)?;
                 for index in 0..len {
                     let device = array.get_element(env, index)?;
@@ -314,13 +313,15 @@ fn android_current_route() -> Option<AudioOutputRoute> {
 /// (0 = speaker, 1 = wired headphones, 2 = bluetooth, 3 = external, -1 = unknown).
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_audio_report_route(raw: i32) {
-    if raw < 0 {
-        HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
-        return;
-    }
-    if let Some(route) = route_from_u8(raw.clamp(0, 3) as u8) {
-        report_audio_output_route(route);
-    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if raw < 0 {
+            HOST_AUDIO_ROUTE.store(ROUTE_UNKNOWN, Ordering::Release);
+            return;
+        }
+        if let Some(route) = route_from_u8(raw.clamp(0, 3) as u8) {
+            report_audio_output_route(route);
+        }
+    }));
 }
 
 #[cfg(test)]

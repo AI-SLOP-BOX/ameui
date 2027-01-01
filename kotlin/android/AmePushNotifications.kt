@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
+import java.lang.ref.WeakReference
 
 /**
  * Reference Android FCM push adapter for AmeUI (#2609).
@@ -21,24 +22,34 @@ import android.os.Build
  */
 object AmePushNotifications {
     @Volatile
-    private var currentActivity: Activity? = null
+    private var currentActivity: WeakReference<Activity>? = null
 
     fun attach(activity: Activity) {
-        currentActivity = activity
+        currentActivity = WeakReference(activity)
+    }
+
+    fun detach(activity: Activity) {
+        if (currentActivity?.get() === activity) {
+            currentActivity = null
+        }
     }
 
     /** 0 = not determined, 1 = granted, 2 = denied, 3 = unsupported. */
     @JvmStatic
     fun requestPermission(): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return 1
-        val activity = currentActivity ?: return 0
+        val activity = currentActivity?.get() ?: return 0
         val granted = activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) return 1
-        activity.requestPermissions(
-            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-            REQUEST_NOTIFICATIONS
-        )
+        activity.runOnUiThread {
+            if (!activity.isFinishing && !activity.isDestroyed) {
+                activity.requestPermissions(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_NOTIFICATIONS
+                )
+            }
+        }
         return 0
     }
 

@@ -22,7 +22,7 @@ mod android_host {
     use jni::{Env, JavaVM, jni_sig, jni_str};
 
     static ANDROID_APP: Mutex<Option<AndroidApp>> = Mutex::new(None);
-    static PERMISSION_STATUSES: Mutex<[u8; 5]> = Mutex::new([3; 5]);
+    static PERMISSION_STATUSES: Mutex<[u8; 7]> = Mutex::new([3; 7]);
 
     fn set_android_app(app: AndroidApp) {
         if let Ok(mut slot) = ANDROID_APP.lock() {
@@ -76,6 +76,8 @@ mod android_host {
             Permission::Photos => 2,
             Permission::Location => 3,
             Permission::Notifications => 4,
+            Permission::Contacts => 5,
+            Permission::Calendar => 6,
         }
     }
 
@@ -91,7 +93,7 @@ mod android_host {
     fn permission_status(permission: Permission) -> PermissionStatus {
         let index = usize::try_from(permission_code(permission))
             .ok()
-            .filter(|index| *index < 5)
+            .filter(|index| *index < 7)
             .unwrap_or(0);
         PERMISSION_STATUSES
             .lock()
@@ -212,12 +214,12 @@ mod android_host {
                     jni_str!("onRequestChanged"),
                     jni_sig!("(ZFFFFZ)V"),
                     &[
-                        JValue::Bool(u8::from(request.allowed)),
+                        JValue::Bool(request.allowed),
                         JValue::Float(x),
                         JValue::Float(y),
                         JValue::Float(width),
                         JValue::Float(height),
-                        JValue::Bool(u8::from(has_area)),
+                        JValue::Bool(has_area),
                     ],
                 )?;
                 Ok(())
@@ -241,7 +243,7 @@ mod android_host {
         let Ok(index) = usize::try_from(permission) else {
             return;
         };
-        if index >= 5 {
+        if index >= 7 {
             return;
         }
         let code = match status_from_code(status) {
@@ -282,19 +284,34 @@ mod android_host {
         store_permission_status(permission, status);
     }
 
+    fn jni_text(env: &mut Env<'_>, text: &JString<'_>) -> Option<String> {
+        if text.is_null() {
+            return None;
+        }
+        match text.try_to_string(env) {
+            Ok(value) => Some(value),
+            Err(_) => {
+                env.exception_clear();
+                None
+            }
+        }
+    }
+
     pub fn jni_preedit(
         env: &mut Env<'_>,
         text: &JString<'_>,
         cursor_start: jni::sys::jint,
         cursor_end: jni::sys::jint,
     ) {
-        let value = text.try_to_string(env).unwrap_or_default();
-        push_preedit(value, cursor_start, cursor_end);
+        if let Some(value) = jni_text(env, text) {
+            push_preedit(value, cursor_start, cursor_end);
+        }
     }
 
     pub fn jni_commit(env: &mut Env<'_>, text: &JString<'_>) {
-        let value = text.try_to_string(env).unwrap_or_default();
-        push_commit(value);
+        if let Some(value) = jni_text(env, text) {
+            push_commit(value);
+        }
     }
 }
 
@@ -310,7 +327,9 @@ mod jni_exports {
         permission: jni::sys::jint,
         status: jni::sys::jint,
     ) {
-        super::android_host::jni_permission_result(permission, status);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::android_host::jni_permission_result(permission, status);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -321,7 +340,9 @@ mod jni_exports {
         cursor_start: jni::sys::jint,
         cursor_end: jni::sys::jint,
     ) {
-        super::android_host::jni_preedit(&mut env, &text, cursor_start, cursor_end);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::android_host::jni_preedit(&mut env, &text, cursor_start, cursor_end);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -330,7 +351,9 @@ mod jni_exports {
         _class: JClass<'local>,
         text: JString<'local>,
     ) {
-        super::android_host::jni_commit(&mut env, &text);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::android_host::jni_commit(&mut env, &text);
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -338,7 +361,9 @@ mod jni_exports {
         _env: Env<'local>,
         _class: JClass<'local>,
     ) {
-        super::android_host::push_cancel();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::android_host::push_cancel();
+        }));
     }
 
     #[unsafe(no_mangle)]
@@ -347,7 +372,9 @@ mod jni_exports {
         _class: JClass<'local>,
         count: jni::sys::jint,
     ) {
-        super::android_host::push_backspace(count);
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            super::android_host::push_backspace(count);
+        }));
     }
 }
 

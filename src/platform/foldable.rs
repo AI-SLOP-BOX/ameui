@@ -94,20 +94,23 @@ pub const fn posture_from_android_state(half_opened: bool, flat: bool) -> Device
 /// (0 = unknown, 1 = flat, 2 = half-opened) and one logical-pixel hinge rect.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_foldable_report(posture: i32, x: f32, y: f32, width: f32, height: f32) {
-    let posture = match posture {
-        1 => DevicePosture::Flat,
-        2 => DevicePosture::HalfOpened,
-        _ => DevicePosture::Unknown,
-    };
-    let occlusion_rects = if width > 0.0 && height > 0.0 {
-        vec![[x, y, width, height]]
-    } else {
-        Vec::new()
-    };
-    let _ = set_foldable_state(FoldableState {
-        posture,
-        occlusion_rects,
-    });
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let posture = match posture {
+            1 => DevicePosture::Flat,
+            2 => DevicePosture::HalfOpened,
+            _ => DevicePosture::Unknown,
+        };
+        let occlusion_rects =
+            if width > 0.0 && height > 0.0 && [x, y, width, height].iter().all(|v| v.is_finite()) {
+                vec![[x, y, width, height]]
+            } else {
+                Vec::new()
+            };
+        let _ = set_foldable_state(FoldableState {
+            posture,
+            occlusion_rects,
+        });
+    }));
 }
 
 /// Returns `true` when two `[x, y, width, height]` rectangles are finite,
@@ -196,6 +199,22 @@ mod global_state_tests {
         assert_eq!(foldable_state(), half_open);
         assert!(set_foldable_state(FoldableState::default()));
         assert_eq!(foldable_state().posture, DevicePosture::Unknown);
+
+        ame_foldable_report(2, 0.0, 0.0, f32::INFINITY, 100.0);
+        let reported = foldable_state();
+        assert_eq!(reported.posture, DevicePosture::HalfOpened);
+        assert!(reported.occlusion_rects.is_empty());
+        ame_foldable_report(2, 0.0, 0.0, 10.0, f32::NAN);
+        assert!(foldable_state().occlusion_rects.is_empty());
+        ame_foldable_report(1, 1.0, 2.0, 20.0, 800.0);
+        assert_eq!(
+            foldable_state(),
+            FoldableState {
+                posture: DevicePosture::Flat,
+                occlusion_rects: vec![[1.0, 2.0, 20.0, 800.0]],
+            }
+        );
+        let _ = set_foldable_state(FoldableState::default());
     }
 
     #[test]

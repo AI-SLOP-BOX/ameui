@@ -318,7 +318,7 @@ fn android_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
             .call_method(
                 tts,
                 jni_str!("enqueue"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;FFFF)I"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;FFF)I"),
                 &[
                     JValue::Object(&utterance),
                     JValue::Object(&language),
@@ -479,5 +479,47 @@ mod tests {
             assert!(native.stop().is_ok());
         }
         let _ = native;
+    }
+
+    fn kotlin_jni_signature(declaration: &str) -> String {
+        let descriptor = |ty: &str| match ty.trim().trim_end_matches('?') {
+            "String" => "Ljava/lang/String;",
+            "Int" => "I",
+            "Long" => "J",
+            "Float" => "F",
+            "Double" => "D",
+            "Boolean" => "Z",
+            other => panic!("unsupported Kotlin parameter type {other}"),
+        };
+        let header = declaration.split(')').next().expect("parameter list");
+        let mut out = String::from("(");
+        for param in header.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let ty = param.split(':').nth(1).expect("typed parameter");
+            out.push_str(descriptor(ty));
+        }
+        out.push(')');
+        let returns = declaration.split("):").nth(1).expect("return type");
+        out.push_str(descriptor(returns.split('{').next().unwrap()));
+        out
+    }
+
+    #[test]
+    fn android_enqueue_jni_signature_matches_kotlin_adapter() {
+        let rust = include_str!("text_to_speech.rs");
+        let enqueue = rust
+            .split("jni_str!(\"enqueue\")")
+            .nth(1)
+            .expect("enqueue call");
+        let signature = enqueue
+            .split("jni_sig!(\"")
+            .nth(1)
+            .expect("jni_sig")
+            .split('"')
+            .next()
+            .unwrap();
+        let kotlin = include_str!("../../kotlin/android/AmeTextToSpeech.kt");
+        let declaration = kotlin.split("fun enqueue(").nth(1).expect("Kotlin enqueue");
+        let declaration = declaration.split('{').next().unwrap();
+        assert_eq!(signature, kotlin_jni_signature(declaration));
     }
 }

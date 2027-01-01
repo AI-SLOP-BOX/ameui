@@ -388,32 +388,36 @@ fn android_stop_scan() -> Result<(), BarcodeScannerError> {
 /// C-ABI bridge used by native camera adapters to deliver a decoded barcode.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_barcode_push_result(format: i32, value: *const std::os::raw::c_char) {
-    if value.is_null() {
-        return;
-    }
-    let Ok(value) = unsafe { std::ffi::CStr::from_ptr(value) }.to_str() else {
-        return;
-    };
-    let format = match format {
-        1 => BarcodeFormat::QrCode,
-        2 => BarcodeFormat::Ean13,
-        3 => BarcodeFormat::Ean8,
-        4 => BarcodeFormat::UpcA,
-        5 => BarcodeFormat::Code128,
-        6 => BarcodeFormat::DataMatrix,
-        7 => BarcodeFormat::Pdf417,
-        _ => return,
-    };
-    push_barcode_result(BarcodeResult {
-        format,
-        value: value.to_string(),
-    });
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if value.is_null() {
+            return;
+        }
+        let Ok(value) = unsafe { std::ffi::CStr::from_ptr(value) }.to_str() else {
+            return;
+        };
+        let format = match format {
+            1 => BarcodeFormat::QrCode,
+            2 => BarcodeFormat::Ean13,
+            3 => BarcodeFormat::Ean8,
+            4 => BarcodeFormat::UpcA,
+            5 => BarcodeFormat::Code128,
+            6 => BarcodeFormat::DataMatrix,
+            7 => BarcodeFormat::Pdf417,
+            _ => return,
+        };
+        push_barcode_result(BarcodeResult {
+            format,
+            value: value.to_string(),
+        });
+    }));
 }
 
 /// C-ABI bridge used by native camera adapters to signal scan state changes.
 #[unsafe(no_mangle)]
 pub extern "C" fn ame_barcode_set_scanning(active: bool) {
-    NATIVE_BARCODE_SCANNING.store(active, std::sync::atomic::Ordering::Release);
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        NATIVE_BARCODE_SCANNING.store(active, std::sync::atomic::Ordering::Release);
+    }));
 }
 
 /// Default no-op scanner backend returning `Unsupported`.
