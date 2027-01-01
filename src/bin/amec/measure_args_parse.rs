@@ -304,8 +304,8 @@ fn try_parse_assertion_flag(
             let frames = value
                 .parse::<usize>()
                 .map_err(|_| "--assert-snap-stable requires a positive frame count")?;
-            if frames == 0 || frames > 600 {
-                return Err("--assert-snap-stable frames must be between 1 and 600".into());
+            if !(2..=600).contains(&frames) {
+                return Err("--assert-snap-stable frames must be between 2 and 600".into());
             }
             parsed.snap_stable_frames = Some(frames);
         }
@@ -905,5 +905,17 @@ mod tests {
                 "{flag} {value}: unexpected error: {err}"
             );
         }
+    }
+
+    #[test]
+    fn snap_stable_requires_at_least_two_frames() {
+        let err = match parse_arguments(vec!["--assert-snap-stable".into(), "1".into()]) {
+            Ok(_) => panic!("a single frame has nothing to compare"),
+            Err(err) => err,
+        };
+        assert!(err.contains("between 2 and 600"), "unexpected error: {err}");
+        let parsed = parse_arguments(vec!["--assert-snap-stable".into(), "2".into()])
+            .expect("two frames are valid");
+        assert_eq!(parsed.snap_stable_frames, Some(2));
     }
 }

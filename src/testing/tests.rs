@@ -74,3 +74,6 @@ mod gp35;
 mod gp36;
 #[path = "tests/issue2586.rs"]
 mod issue2586;
+
+#[path = "tests/audit_animation_clock.rs"]
+mod audit_animation_clock;

@@ -370,9 +370,7 @@ fn execute_step(
         }
         "assert_snap_stable" => {
             let frames = step.get("frames").and_then(Value::as_u64).unwrap_or(3) as usize;
-            if frames == 0 || frames > 600 {
-                return Err("assert_snap_stable `frames` must be between 1 and 600".into());
-            }
+            validate_snap_stable_frames(frames)?;
             let interval_ms = step
                 .get("interval_ms")
                 .and_then(Value::as_u64)
@@ -535,6 +533,13 @@ fn execute_step(
     }
 
     Ok(explicit_snapshot)
+}
+
+pub(super) fn validate_snap_stable_frames(frames: usize) -> Result<(), String> {
+    if !(2..=600).contains(&frames) {
+        return Err("assert_snap_stable `frames` must be between 2 and 600".into());
+    }
+    Ok(())
 }
 
 pub(super) fn run_scenario(
