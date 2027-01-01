@@ -62,7 +62,7 @@ impl TextDirection {
             }
         }
         match parts.first().map(String::as_str).unwrap_or_default() {
-            "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" => Self::Rtl,
+            "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" | "ckb" => Self::Rtl,
             _ => Self::Ltr,
         }
     }
@@ -383,6 +383,18 @@ mod tests {
 #[cfg(test)]
 mod bcp47_script_tests {
     use super::*;
+
+    #[test]
+    fn kurdish_sorani_and_rohingya_locale_tags_are_rtl() {
+        assert_eq!(
+            TextDirection::from_locale_tag("ckb-IQ"),
+            TextDirection::Rtl
+        );
+        assert_eq!(
+            TextDirection::from_locale_tag("rhg-Rohg"),
+            TextDirection::Rtl
+        );
+    }
 
     #[test]
     fn explicit_bcp47_script_subtags_override_language_default() {
