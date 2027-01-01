@@ -1,4 +1,4 @@
-use std::{collections::HashSet, fs};
+use std::collections::HashSet;
 
 use ame_ui::{
     core::window::{NATIVE_TIMING_SCOPE, SmokeFlow, SmokeReport, SmokeStep},
@@ -190,7 +190,10 @@ pub(super) fn run_preview_smoke(
     output_json: bool,
     timeout_override_ms: Option<u64>,
 ) -> Result<(), String> {
-    let raw = fs::read_to_string(smoke_path).map_err(|e| format!("{smoke_path}: {e}"))?;
+    let raw = crate::io_guard::read_text_bounded(
+        std::path::Path::new(smoke_path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )?;
     let flow = parse_smoke_flow(&raw, timeout_override_ms)?;
     match runtime.run_smoke(flow) {
         Ok(report) => {

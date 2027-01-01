@@ -1,5 +1,6 @@
 //! System status/navigation bar style contract (`UIStatusBarStyle` / `WindowInsetsControllerCompat`) (#865).
 
+#![warn(clippy::undocumented_unsafe_blocks)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SystemBarStyle {
     #[default]
@@ -143,6 +144,7 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android JVM or activity pointer is null".to_string());
     }
+    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
     let vm = unsafe { JavaVM::from_raw(vm_ptr) };
 
     struct JniErr(String);
@@ -156,6 +158,7 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
         let on_main_thread =
             android_is_on_main_thread(env).map_err(|error| JniErr(error.to_string()))?;
         require_android_main_thread(on_main_thread).map_err(JniErr)?;
+        // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
         let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
         let window = env
             .call_method(

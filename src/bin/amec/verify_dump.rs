@@ -1,5 +1,3 @@
-use std::fs;
-
 #[derive(serde::Deserialize)]
 struct VerifyDumpReport {
     viewport: [u32; 2],
@@ -120,7 +118,11 @@ fn evaluate_report(report: VerifyDumpReport) -> (serde_json::Value, Result<(), S
 }
 
 pub(crate) fn run(path: &str) -> Result<(), String> {
-    let raw = fs::read_to_string(path).map_err(|e| format!("failed to read `{path}`: {e}"))?;
+    let raw = crate::io_guard::read_text_bounded(
+        std::path::Path::new(path),
+        crate::io_guard::MAX_TEXT_BYTES,
+    )
+    .map_err(|e| format!("failed to read `{path}`: {e}"))?;
     let report: VerifyDumpReport =
         serde_json::from_str(&raw).map_err(|e| format!("invalid layout dump `{path}`: {e}"))?;
     let (summary, result) = evaluate_report(report);
