@@ -5,6 +5,7 @@ use super::{
     BridgeError, CapturedDisplay, ResidentSystemBackend, ScreenRect, SystemSettingsPane,
     TrackedWindow, windows_settings_uri,
 };
+use crate::com_slots;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -258,7 +259,7 @@ unsafe fn com_release(obj: *mut c_void) {
     }
     unsafe {
         let release: unsafe extern "system" fn(*mut c_void) -> u32 =
-            std::mem::transmute(*com_vtable(obj).add(2));
+            std::mem::transmute(*com_vtable(obj).add(com_slots::IUNKNOWN_RELEASE));
         release(obj);
     }
 }
@@ -270,7 +271,7 @@ unsafe fn com_query_interface(obj: *mut c_void, iid: &Guid) -> Option<*mut c_voi
     let mut out: *mut c_void = null_mut();
     let hr = unsafe {
         let qi: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32 =
-            std::mem::transmute(*com_vtable(obj).add(0));
+            std::mem::transmute(*com_vtable(obj).add(com_slots::IUNKNOWN_QUERY_INTERFACE));
         qi(obj, iid, &mut out)
     };
     if hr >= 0 && !out.is_null() {
@@ -302,7 +303,7 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     let mut focused: *mut c_void = null_mut();
     let hr_focus = unsafe {
         let get_focused: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
-            std::mem::transmute(*com_vtable(uia).add(8));
+            std::mem::transmute(*com_vtable(uia).add(com_slots::IUIAUTOMATION_GET_FOCUSED_ELEMENT));
         get_focused(uia, &mut focused)
     };
     unsafe { com_release(uia) };
@@ -313,7 +314,9 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     let mut pattern_unk: *mut c_void = null_mut();
     let hr_pat = unsafe {
         let get_pattern: unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32 =
-            std::mem::transmute(*com_vtable(focused).add(16));
+            std::mem::transmute(
+                *com_vtable(focused).add(com_slots::IUIAUTOMATION_ELEMENT_GET_CURRENT_PATTERN),
+            );
         get_pattern(focused, UIA_TEXT_PATTERN2_ID, &mut pattern_unk)
     };
     unsafe { com_release(focused) };
@@ -332,7 +335,9 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
             *mut c_void,
             *mut i32,
             *mut *mut c_void,
-        ) -> i32 = std::mem::transmute(*com_vtable(text_pat2).add(10));
+        ) -> i32 = std::mem::transmute(
+            *com_vtable(text_pat2).add(com_slots::IUIAUTOMATION_TEXT_PATTERN2_GET_CARET_RANGE),
+        );
         get_caret_range(text_pat2, &mut is_active, &mut range)
     };
     unsafe { com_release(text_pat2) };
@@ -343,7 +348,9 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     let mut rects_sa: *mut c_void = null_mut();
     let hr_rects = unsafe {
         let get_rects: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
-            std::mem::transmute(*com_vtable(range).add(10));
+            std::mem::transmute(
+                *com_vtable(range).add(com_slots::IUIAUTOMATION_TEXT_RANGE_GET_BOUNDING_RECTANGLES),
+            );
         get_rects(range, &mut rects_sa)
     };
     unsafe { com_release(range) };
