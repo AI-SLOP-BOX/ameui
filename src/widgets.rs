@@ -233,6 +233,8 @@ pub mod anim_paint;
 // model, both consumed by the headless measurement pin.
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
+#[path = "widgets/render/pie_menu.rs"]
+mod pie_menu_paint;
 #[path = "widgets/render/knob.rs"]
 pub mod knob_render;
 // Persistent drag state + scene transform for `.transformable(...)` markers.
@@ -369,6 +371,8 @@ pub struct WidgetRenderer {
         crate::view::NodePath,
         crate::widgets::knob_interaction::KnobInteraction,
     )>,
+    pie_menu_bounds: Vec<pie_menu::PieMenuBounds>,
+    active_pie_menu: Option<pie_menu::ActivePieMenu>,
     /// Persistent `.transformable(...)` state, keyed by marker identity.
     transform_markers: HashMap<crate::view::NodePath, transform_drag::TransformMarkerState>,
     /// Pointer gesture currently captured by a transform handle (if any).
@@ -525,8 +529,11 @@ pub struct WidgetRenderer {
     focus_order: Vec<FocusTarget>,
     /// Pending `.snap_to_children` spec while painting the wrapped scroll view (#3172).
     pending_scroll_snap: Vec<(f32, crate::feel_modifiers::SnapAlignment)>,
+    /// Pending `.scroll_fling` tuning while painting the wrapped scroll view (#3173).
+    pending_scroll_fling: Vec<(f32, f32)>,
     /// Resolved scroll-snap point sets keyed by scroll node identity (#3172).
     scroll_snap_specs: HashMap<crate::view::NodePath, feel::ScrollSnapSpec>,
+    scroll_fling_specs: HashMap<crate::view::NodePath, feel::ScrollFlingSpec>,
     /// Threshold configured by `.snap_to_others` (#3179).
     magnetic_snap_threshold: Option<f32>,
     /// Whether a `.marquee` surface has been painted (#3180).

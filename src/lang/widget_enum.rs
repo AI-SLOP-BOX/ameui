@@ -445,6 +445,13 @@ pub(crate) enum Widget {
         default: Option<f64>,
         name: Option<String>,
     },
+    /// REQ-459: radial pie menu with flick selection.
+    PieMenu {
+        items: Vec<String>,
+        action: String,
+        radius: f64,
+        cancel_threshold: f64,
+    },
     NodeGraph {
         nodes: String,
         on_move: String,

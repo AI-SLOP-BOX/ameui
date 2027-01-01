@@ -407,6 +407,26 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::PieMenu { radius, .. } => {
+                let extent = (f64::from(*radius) * 2.0).clamp(64.0, 2048.0) as f32;
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: length(extent),
+                            height: length(extent),
+                        },
+                        min_size: LayoutSize {
+                            width: length(64.0),
+                            height: length(64.0),
+                        },
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             _ => return self.create_control_layout_node_tail(layout, node, parent_is_horizontal),
         };
         Ok(Some(node_id?))

@@ -304,6 +304,7 @@ pub(super) fn build_leaves(
             )
         }
         View::Knob(knob) => super::constructors::lower_knob(knob)?,
+        View::PieMenu(menu) => super::constructors::lower_pie_menu(menu)?,
         View::Badge(badge) => {
             if badge.text.trim().is_empty() || badge.text.chars().count() > 128 {
                 return Err(ViewBuildError::InvalidTree(

@@ -557,6 +557,15 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
+    /// REQ-459: radial pie menu; items sit evenly around a circle and a flick
+    /// selects the nearest item by direction.
+    PieMenu {
+        items: Vec<String>,
+        radius: f32,
+        cancel_threshold: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
     ColorPicker {
         color: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]

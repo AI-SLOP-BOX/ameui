@@ -92,6 +92,11 @@ pub enum FeelModifier {
     },
     /// Caret glide duration for text fields inside the subtree (#3182).
     CaretMotionDuration { duration_ms: u64 },
+    /// Per-scroll-view fling tuning (#3173): friction time constant and max speed.
+    ScrollFling {
+        decay_seconds: f32,
+        max_velocity: f32,
+    },
 }
 
 impl FeelModifier {
@@ -99,6 +104,10 @@ impl FeelModifier {
     pub const DEFAULT_SNAP_THRESHOLD: f32 = 16.0;
     /// Default magnetic snap distance in logical pixels.
     pub const DEFAULT_MAGNETIC_THRESHOLD: f32 = 8.0;
+    /// Default fling decay time constant in seconds.
+    pub const DEFAULT_FLING_DECAY_SECONDS: f32 = 0.35;
+    /// Default maximum fling velocity in logical pixels per second.
+    pub const DEFAULT_FLING_MAX_VELOCITY: f32 = 5_000.0;
 
     pub fn snap_to_children(threshold: f32, alignment: SnapAlignment) -> Self {
         Self::SnapToChildren {
@@ -118,6 +127,23 @@ impl FeelModifier {
             } else {
                 Self::DEFAULT_MAGNETIC_THRESHOLD
             },
+        }
+    }
+
+    pub fn scroll_fling(decay_seconds: f32, max_velocity: f32) -> Self {
+        let decay = if decay_seconds.is_finite() {
+            decay_seconds.clamp(0.05, 2.0)
+        } else {
+            Self::DEFAULT_FLING_DECAY_SECONDS
+        };
+        let max_velocity = if max_velocity.is_finite() {
+            max_velocity.clamp(100.0, 20_000.0)
+        } else {
+            Self::DEFAULT_FLING_MAX_VELOCITY
+        };
+        Self::ScrollFling {
+            decay_seconds: decay,
+            max_velocity,
         }
     }
 

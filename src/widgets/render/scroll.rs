@@ -74,6 +74,17 @@ impl WidgetRenderer {
             height,
             paint_transform: self.paint_transform,
         };
+        if let Some((decay_seconds, max_velocity)) = self.pending_scroll_fling.pop()
+            && !self.preserve_interaction_metadata
+        {
+            self.scroll_fling_specs.insert(
+                node.identity.clone(),
+                super::feel::ScrollFlingSpec {
+                    decay_seconds,
+                    max_velocity,
+                },
+            );
+        }
         if let Some((threshold, alignment)) = self.pending_scroll_snap.pop()
             && !self.preserve_interaction_metadata
         {

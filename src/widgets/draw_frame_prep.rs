@@ -138,7 +138,9 @@ impl WidgetRenderer {
         self.cursor_bounds.clear();
         self.card_bounds.clear();
         self.pending_scroll_snap.clear();
+        self.pending_scroll_fling.clear();
         self.scroll_snap_specs.clear();
+        self.scroll_fling_specs.clear();
         self.magnetic_snap_threshold = None;
         self.marquee_enabled = false;
         self.nudge_specs.clear();
@@ -170,6 +172,7 @@ impl WidgetRenderer {
         self.overlay_dismiss_bounds.clear();
         self.slider_bounds.clear();
         self.knob_specs.clear();
+        self.pie_menu_bounds.clear();
         self.select_bounds.clear();
         self.context_menu_bounds.clear();
         self.palette_bounds.clear();

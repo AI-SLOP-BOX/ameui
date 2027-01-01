@@ -36,6 +36,7 @@ fn resolve_accessibility_role(view: &ViewNode, declared_role: Option<Accessibili
             | ViewKind::GradientPicker { .. }
             | ViewKind::CurveEditor { .. }
             | ViewKind::ColorPicker { .. } => Role::Slider,
+            ViewKind::PieMenu { .. } => Role::Menu,
             ViewKind::SplitPane { .. } => Role::Splitter,
             ViewKind::FontPicker { .. } => Role::ListBox,
             ViewKind::Pagination { .. } => Role::SpinButton,

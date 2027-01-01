@@ -273,6 +273,7 @@ pub(super) const MODIFIERS: &[&str] = &[
     "nudge",
     "scroll_driven",
     "caret_motion_duration",
+    "scroll_fling",
 ];
 
 /// Keys accepted inside a `theme { ... }` declaration.
@@ -381,6 +382,7 @@ mod tests {
             "nudge",
             "scroll_driven",
             "caret_motion_duration",
+            "scroll_fling",
         ] {
             assert!(
                 MODIFIERS.contains(&modifier),

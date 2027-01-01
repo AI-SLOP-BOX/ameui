@@ -505,6 +505,94 @@ pub fn Knob(value: f64, min: f64, max: f64) -> View {
     KnobView::new(value, min, max).into_accessible()
 }
 
+/// REQ-459: declarative radial pie menu with flick selection.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PieMenuView {
+    pub(crate) items: Vec<String>,
+    pub(crate) radius: f32,
+    pub(crate) cancel_threshold: f32,
+    pub(crate) action_id: Option<String>,
+}
+
+impl PieMenuView {
+    pub fn new(items: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            items: items.into_iter().map(Into::into).collect(),
+            radius: 96.0,
+            cancel_threshold: 12.0,
+            action_id: None,
+        }
+    }
+
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.radius = if radius.is_finite() && radius > 0.0 {
+            radius.min(1024.0)
+        } else {
+            96.0
+        };
+        self
+    }
+
+    pub fn cancel_threshold(mut self, threshold: f32) -> Self {
+        self.cancel_threshold = if threshold.is_finite() && threshold >= 0.0 {
+            threshold
+        } else {
+            12.0
+        };
+        self
+    }
+
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+}
+
+impl From<PieMenuView> for View {
+    fn from(menu: PieMenuView) -> Self {
+        View::PieMenu(menu)
+    }
+}
+
+/// Lowers a `PieMenuView` into its shared tree kind.
+pub(crate) fn lower_pie_menu(
+    menu: PieMenuView,
+) -> Result<(ViewKind, Vec<ViewNode>), ViewBuildError> {
+    if menu.items.is_empty() || menu.items.len() > 16 {
+        return Err(ViewBuildError::InvalidTree(
+            "pie menu requires between 1 and 16 items".to_owned(),
+        ));
+    }
+    if menu
+        .items
+        .iter()
+        .any(|item| item.trim().is_empty() || item.chars().count() > 64)
+    {
+        return Err(ViewBuildError::InvalidTree(
+            "pie menu labels must contain 1-64 characters".to_owned(),
+        ));
+    }
+    let radius = if menu.radius.is_finite() && menu.radius > 0.0 {
+        menu.radius.min(1024.0)
+    } else {
+        96.0
+    };
+    let cancel_threshold = if menu.cancel_threshold.is_finite() && menu.cancel_threshold >= 0.0 {
+        menu.cancel_threshold.min(radius)
+    } else {
+        12.0_f32.min(radius)
+    };
+    Ok((
+        ViewKind::PieMenu {
+            items: menu.items,
+            radius,
+            cancel_threshold,
+            action_id: menu.action_id,
+        },
+        Vec::new(),
+    ))
+}
+
 /// Lowers a `KnobView` into its shared tree kind. Kept here (a view-core file)
 /// so the 800-line `leaves.rs` dispatch only needs a one-line arm.
 pub(crate) fn lower_knob(knob: KnobView) -> Result<(ViewKind, Vec<ViewNode>), ViewBuildError> {

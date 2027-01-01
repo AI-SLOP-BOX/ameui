@@ -28,6 +28,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Canvas { .. } => "Canvas",
         ViewKind::NativeSurface { .. } => "NativeSurface",
         ViewKind::Knob { .. } => "Knob",
+        ViewKind::PieMenu { .. } => "PieMenu",
         ViewKind::Timeline { .. } => "Timeline",
         ViewKind::Offset { .. } => "Offset",
         ViewKind::HoverAction { .. } => "HoverAction",

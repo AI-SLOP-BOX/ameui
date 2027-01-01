@@ -212,6 +212,19 @@ pub(super) fn lower_pickers(
             .with_fallback_accessibility_name(binding.replace('_', " "))
         }
         Widget::Knob { .. } => knob_args::lower_knob(widget, states)?,
+        Widget::PieMenu {
+            items,
+            action,
+            radius,
+            cancel_threshold,
+        } => {
+            let mut menu = crate::view::PieMenuView::new(items.clone())
+                .radius(*radius as f32)
+                .cancel_threshold(*cancel_threshold as f32);
+            let resolved = resolve_action_id(states, action).into_owned();
+            menu = menu.action_id(resolved);
+            View::PieMenu(menu)
+        }
         Widget::NodeGraph {
             nodes,
             on_move,

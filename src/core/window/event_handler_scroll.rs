@@ -35,6 +35,7 @@ impl<A: App> AmeApplication<A> {
                 ..
             } => {
                 self.reset_scroll_stop_suppression();
+                self.widgets.cancel_pie_menu_drag();
                 false
             }
             _ => false,

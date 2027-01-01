@@ -270,10 +270,24 @@ impl<A: App> AmeApplication<A> {
                         } else {
                             (false, false)
                         };
+                    let pie_menu_drag_started = if !accordion_toggled
+                        && stepper_clicked.is_none()
+                        && !busy_drag
+                        && !date_picker_handled
+                    {
+                        let started = self.widgets.begin_pie_menu_drag(*x, *y).is_some();
+                        if started && let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                        started
+                    } else {
+                        false
+                    };
                     let pointer_drag_armed = if !accordion_toggled
                         && stepper_clicked.is_none()
                         && !busy_drag
                         && !date_picker_handled
+                        && !pie_menu_drag_started
                     {
                         self.widgets.begin_pointer_drag(*x, *y)
                     } else {
@@ -283,6 +297,7 @@ impl<A: App> AmeApplication<A> {
                         || stepper_clicked.is_some()
                         || timeline_drag_started
                         || busy_drag
+                        || pie_menu_drag_started
                         || pointer_drag_armed;
                     if date_picker_repaint && let Some(window) = &self.window {
                         window.request_redraw();
@@ -403,6 +418,24 @@ impl<A: App> AmeApplication<A> {
                 x,
                 y,
             } => {
+                let pie_menu_active = self.widgets.pie_menu_drag_active();
+                let pie_menu_pick = if pie_menu_active {
+                    self.widgets.end_pie_menu_drag(*x, *y)
+                } else {
+                    None
+                };
+                if pie_menu_active {
+                    self.widgets.cancel_button_press();
+                    self.widgets.cancel_pointer_drag();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+                if let Some(pick) = pie_menu_pick
+                    && let Some(action_id) = pick.action_id
+                {
+                    self.notify_named_action(pick.id, action_id, pick.label);
+                }
                 let marquee_active = self.widgets.marquee_drag_rect().is_some();
                 let marquee_actions = if marquee_active {
                     self.widgets.finish_marquee_drag(*x, *y)

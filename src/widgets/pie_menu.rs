@@ -7,13 +7,13 @@
 //! angle -> nearest item index. Keeping them stateless lets the math stay on
 //! the host side without any view-tree or renderer state.
 //!
-//! This is the pure geometry slice only. The `PieMenu` DSL node, its view
-//! variants, the Vello paint path, and the pointer/flick input wiring are all
-//! pending, so nothing in the renderer consults these functions yet; only the
-//! unit tests below do.
-#![allow(dead_code)] // View / paint / input wiring pending; tests consume this today
+//! The geometry functions below are consumed by the live pencil renderer:
+//! `paint_pie_menu` lays out sectors and labels, and the renderer's flick
+//! selection maps a pointer release direction to an item index.
 
 use std::f32::consts::{FRAC_PI_2, TAU};
+
+use crate::view::{NodePath, ViewId};
 
 /// Evenly spaced item angles in radians, starting at `-PI/2` (the top of the
 /// circle in screen coordinates, where positive Y points down).
@@ -89,6 +89,184 @@ pub(crate) fn angle_to_index(angle: f32, count: usize) -> usize {
     let offset = (angle + FRAC_PI_2).rem_euclid(TAU);
     let slot = (offset / step).round() as usize;
     slot % count
+}
+
+/// Per-frame painted bounds + configuration of one radial menu.
+#[derive(Clone)]
+pub(crate) struct PieMenuBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: NodePath,
+    pub(crate) items: Vec<String>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) radius: f32,
+    pub(crate) cancel_threshold: f32,
+    pub(crate) action_id: Option<String>,
+    pub(crate) clips: Vec<super::ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
+}
+
+/// Pointer gesture captured on a pie menu between press and release.
+#[derive(Clone)]
+pub(crate) struct ActivePieMenu {
+    pub(crate) identity: NodePath,
+    pub(crate) pointer: (f64, f64),
+    pub(crate) active_index: Option<usize>,
+}
+
+/// Result of a completed flick gesture.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PieMenuPick {
+    pub(crate) id: ViewId,
+    pub(crate) identity: NodePath,
+    pub(crate) action_id: Option<String>,
+    pub(crate) index: usize,
+    pub(crate) label: String,
+}
+
+impl PieMenuBounds {
+    fn center(&self) -> (f64, f64) {
+        (
+            f64::from(self.x) + f64::from(self.width) * 0.5,
+            f64::from(self.y) + f64::from(self.height) * 0.5,
+        )
+    }
+
+    fn handles(&self, x: f64, y: f64) -> bool {
+        let (lx, ly) = super::hit_test::paint_local_point(self.paint_transform, x, y);
+        if !lx.is_finite() || !ly.is_finite() {
+            return false;
+        }
+        if lx < f64::from(self.x)
+            || ly < f64::from(self.y)
+            || lx >= f64::from(self.x + self.width)
+            || ly >= f64::from(self.y + self.height)
+        {
+            return false;
+        }
+        if !self.clips.iter().all(|clip| super::hit_test::contains_clip(clip, x, y)) {
+            return false;
+        }
+        let (cx, cy) = self.center();
+        let dx = lx - cx;
+        let dy = ly - cy;
+        dx * dx + dy * dy <= f64::from(self.radius.max(1.0)).powi(2)
+    }
+}
+
+fn pie_pointer_index(bounds: &PieMenuBounds, x: f64, y: f64) -> Option<usize> {
+    let (lx, ly) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+    if !lx.is_finite() || !ly.is_finite() {
+        return None;
+    }
+    let (cx, cy) = bounds.center();
+    let dx = (lx - cx) as f32;
+    let dy = (ly - cy) as f32;
+    let distance = dx.hypot(dy);
+    if !distance.is_finite() || distance < bounds.cancel_threshold {
+        return None;
+    }
+    Some(angle_to_index(direction_to_angle(dx, dy), bounds.items.len()))
+}
+
+impl crate::widgets::WidgetRenderer {
+    pub(crate) fn register_pie_menu_bounds(&mut self, bounds: PieMenuBounds) {
+        self.pie_menu_bounds.push(bounds);
+    }
+
+    /// Arm a flick gesture when the press lands on a painted pie menu.
+    pub(crate) fn begin_pie_menu_drag(&mut self, x: f64, y: f64) -> Option<ViewId> {
+        let index = (0..self.pie_menu_bounds.len())
+            .rev()
+            .find(|&index| self.pie_menu_bounds[index].handles(x, y))?;
+        let bounds = self.pie_menu_bounds[index].clone();
+        self.active_pie_menu = Some(ActivePieMenu {
+            identity: bounds.identity.clone(),
+            pointer: (x, y),
+            active_index: pie_pointer_index(&bounds, x, y),
+        });
+        self.invalidate_paint_cache();
+        Some(bounds.id)
+    }
+
+    /// Update the direction highlight while the pointer is down.
+    pub(crate) fn update_pie_menu_drag(&mut self, x: f64, y: f64) -> bool {
+        let Some(active) = self.active_pie_menu.as_ref() else {
+            return false;
+        };
+        let identity = active.identity.clone();
+        let Some(bounds) = self
+            .pie_menu_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)
+            .cloned()
+        else {
+            return false;
+        };
+        let active_index = pie_pointer_index(&bounds, x, y);
+        let Some(active) = self.active_pie_menu.as_mut() else {
+            return false;
+        };
+        let changed = active.active_index != active_index || active.pointer != (x, y);
+        active.pointer = (x, y);
+        active.active_index = active_index;
+        if changed {
+            self.invalidate_paint_cache();
+        }
+        changed
+    }
+
+    pub(crate) fn pie_menu_drag_active(&self) -> bool {
+        self.active_pie_menu.is_some()
+    }
+
+    /// Commit a flick. Returns the selected item, or `None` when the release
+    /// is inside the cancel threshold (or the gesture is stale).
+    pub(crate) fn end_pie_menu_drag(&mut self, x: f64, y: f64) -> Option<PieMenuPick> {
+        if self.active_pie_menu.is_none() {
+            return None;
+        }
+        let _ = self.update_pie_menu_drag(x, y);
+        let active = self.active_pie_menu.take()?;
+        let bounds = self
+            .pie_menu_bounds
+            .iter()
+            .find(|bounds| bounds.identity == active.identity)?
+            .clone();
+        let index = pie_pointer_index(&bounds, x, y)?;
+        let label = bounds
+            .items
+            .get(index)
+            .filter(|label| !label.trim().is_empty())?
+            .clone();
+        self.invalidate_paint_cache();
+        Some(PieMenuPick {
+            id: bounds.id,
+            identity: bounds.identity,
+            action_id: bounds.action_id,
+            index,
+            label,
+        })
+    }
+
+    pub(crate) fn cancel_pie_menu_drag(&mut self) -> bool {
+        if self.active_pie_menu.take().is_some() {
+            self.invalidate_paint_cache();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Index currently highlighted during a press on `identity`, for paint.
+    pub(crate) fn pie_menu_active_index(&self, identity: &NodePath) -> Option<usize> {
+        self.active_pie_menu
+            .as_ref()
+            .filter(|active| &active.identity == identity)
+            .and_then(|active| active.active_index)
+    }
 }
 
 #[cfg(test)]
@@ -186,5 +364,107 @@ mod tests {
             assert_eq!(pie_item_position(1.0, 2.0, bad, 0.0), (1.0, 2.0));
             assert_eq!(pie_item_position(1.0, 2.0, 3.0, bad), (1.0, 2.0));
         }
+    }
+
+    fn renderer_with_pie_menu() -> (crate::widgets::WidgetRenderer, ViewId, NodePath) {
+        let mut renderer = crate::widgets::WidgetRenderer::default();
+        let id = ViewId(3);
+        let identity = NodePath::default();
+        renderer.register_pie_menu_bounds(PieMenuBounds {
+            id,
+            identity: identity.clone(),
+            items: vec![
+                "Top".to_owned(),
+                "Right".to_owned(),
+                "Bottom".to_owned(),
+                "Left".to_owned(),
+            ],
+            x: 0.0,
+            y: 0.0,
+            width: 200.0,
+            height: 200.0,
+            radius: 90.0,
+            cancel_threshold: 10.0,
+            action_id: Some("picked".to_owned()),
+            clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
+        });
+        (renderer, id, identity)
+    }
+
+    #[test]
+    fn flick_direction_picks_nearest_item_and_release_in_threshold_cancels() {
+        let (mut renderer, id, _) = renderer_with_pie_menu();
+        assert_eq!(renderer.begin_pie_menu_drag(100.0, 100.0), Some(id));
+        assert!(renderer.update_pie_menu_drag(180.0, 100.0));
+        let pick = renderer.end_pie_menu_drag(180.0, 100.0).expect("right item");
+        assert_eq!(pick.id, id);
+        assert_eq!(pick.index, 1);
+        assert_eq!(pick.label, "Right");
+        assert_eq!(pick.action_id.as_deref(), Some("picked"));
+
+        assert_eq!(renderer.begin_pie_menu_drag(100.0, 100.0), Some(id));
+        assert!(renderer.end_pie_menu_drag(104.0, 103.0).is_none());
+        assert!(!renderer.pie_menu_drag_active());
+    }
+
+    #[test]
+    fn pie_menu_dsl_lowers_items_radius_threshold_and_action() {
+        let source = r#"
+app PieMenuProbe {
+  window { title: "Probe" size: 400, 300 min_size: 300, 200 }
+  action picked;
+  view {
+    PieMenu(items: ["Copy", "Paste", "Cut"], action: picked,
+             radius: 80, cancel_threshold: 8)
+  }
+}
+"#;
+        let runtime = crate::lang::compile("pie_menu_probe.ame", source).expect("compiles");
+        let tree = runtime.view_tree().expect("tree");
+        fn find(node: &crate::view::ViewNode) -> Option<&crate::view::ViewKind> {
+            if matches!(node.kind, crate::view::ViewKind::PieMenu { .. }) {
+                return Some(&node.kind);
+            }
+            node.children.iter().find_map(find)
+        }
+        let crate::view::ViewKind::PieMenu {
+            items,
+            radius,
+            cancel_threshold,
+            action_id,
+        } = find(&tree.root).expect("PieMenu node") else {
+            unreachable!()
+        };
+        assert_eq!(items, &vec!["Copy".to_owned(), "Paste".to_owned(), "Cut".to_owned()]);
+        assert_eq!((*radius, *cancel_threshold), (80.0, 8.0));
+        assert_eq!(action_id.as_deref(), Some("picked"));
+    }
+
+    #[test]
+    fn pie_menu_paint_registers_bounds_and_tolerates_non_finite_pointer() {
+        let tree = crate::view::View::PieMenu(
+            crate::view::PieMenuView::new(["A", "B", "C"])
+                .action_id("picked"),
+        )
+        .build()
+        .expect("tree")
+        .tree;
+        let mut renderer = crate::widgets::WidgetRenderer::default();
+        let mut scene = vello::Scene::new();
+        let bounds = crate::layout::LayoutBox {
+            location: taffy::geometry::Point { x: 0.0, y: 0.0 },
+            size: taffy::geometry::Size {
+                width: 200.0,
+                height: 200.0,
+            },
+        };
+        renderer
+            .paint_pie_menu(&mut scene, &tree.root, &bounds, 0.0, 0.0, &crate::theme::Theme::dark())
+            .expect("paint finite");
+        assert_eq!(renderer.pie_menu_bounds.len(), 1);
+        assert!(renderer.begin_pie_menu_drag(100.0, 100.0).is_some());
+        let _ = renderer.update_pie_menu_drag(f64::NAN, 20.0);
+        assert!(renderer.end_pie_menu_drag(f64::INFINITY, 20.0).is_none());
     }
 }
