@@ -544,7 +544,10 @@ impl<T> TranslationCatalogs<T> {
 /// then common RTL primary language subtags.
 pub fn is_rtl_locale(locale: &Locale) -> bool {
     if let Some(script) = locale.script.as_deref() {
-        return matches!(script, "Arab" | "Hebr" | "Syrc" | "Thaa" | "Nkoo" | "Adlm");
+        return matches!(
+            script,
+            "Arab" | "Hebr" | "Syrc" | "Thaa" | "Nkoo" | "Adlm" | "Rohg"
+        );
     }
     matches!(
         locale.language.as_str(),

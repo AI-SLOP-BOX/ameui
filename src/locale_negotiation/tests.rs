@@ -255,6 +255,13 @@ fn live_switch_reresolves_translation_catalogs() {
 }
 
 #[test]
+fn rtl_detection_covers_sorani_kurdish_and_rohingya_script() {
+    assert!(is_rtl_locale(&locale("ckb")));
+    assert!(is_rtl_locale(&locale("rhg-Rohg")));
+    assert!(!is_rtl_locale(&locale("en-US")));
+}
+
+#[test]
 fn locale_parse_ignores_bcp47_extensions_and_private_use_subtags() {
     assert_eq!(locale("en-u-ca-gregory").to_tag(), "en");
     assert_eq!(locale("fr-u-ca-gregory").to_tag(), "fr");

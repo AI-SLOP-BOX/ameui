@@ -718,3 +718,23 @@ app ListMemoApp {
         "component calls inside ForEach rows must share the memo"
     );
 }
+
+#[test]
+fn native_menu_translation_keys_must_exist_in_fallback() {
+    let src = r#"
+app MenuMissingKey {
+    translations(locale: "en", fallback: "en") {
+        locale "en" { save: "Save" }
+    }
+    window { title: "Menu" size: 320, 200 min_size: 200, 120 }
+    action save;
+    menu "File" {
+        item "{t.missing_menu}" action save;
+    }
+    view { Text("ok") }
+}
+"#;
+    let err = crate::lang::parser::parse("menu_missing.ame".to_owned(), src)
+        .expect_err("native menu label with a key missing from the fallback must fail");
+    assert!(err.message.contains("missing_menu"), "got: {err}");
+}

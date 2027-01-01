@@ -325,6 +325,8 @@ pub(crate) enum PluralCategory {
 }
 
 /// Selects the CLDR plural category for `count` under `locale`.
+/// CLDR operands use the absolute value of the count, so negative counts map
+/// to the same category as their positive counterparts.
 /// Root rule for unknown locales (`en`-like): `one` when the count is
 /// integral and equals 1. French treats both 0 and 1 as `one`.
 /// CJK and Southeast-Asian locales select `other` for every count.
@@ -332,6 +334,7 @@ pub(crate) enum PluralCategory {
 pub(crate) fn select_plural_category(locale: &str, count: f64) -> PluralCategory {
     let tag = locale.trim().to_ascii_lowercase().replace('_', "-");
     let family = tag.split('-').next().unwrap_or("");
+    let count = count.abs();
     let integral = count.fract() == 0.0;
     let n = count as i64;
     let mod10 = n.rem_euclid(10);
@@ -461,9 +464,9 @@ pub(crate) fn select_plural_category(locale: &str, count: f64) -> PluralCategory
                 PluralCategory::Other
             }
         }
-        // Macedonian: one for 1.
+        // Macedonian: one for 1, 21, 31, … but not 11.
         "mk" => {
-            if integral && mod10 == 1 {
+            if integral && mod10 == 1 && mod100 != 11 {
                 PluralCategory::One
             } else {
                 PluralCategory::Other
@@ -533,3 +536,20 @@ impl TranslationEntry {
 
 mod actions_and_history;
 pub use actions_and_history::*;
+
+#[cfg(test)]
+mod plural_selection_tests {
+    use super::{PluralCategory, select_plural_category};
+
+    #[test]
+    fn plural_categories_use_absolute_counts_and_macedonian_skips_11() {
+        assert_eq!(select_plural_category("en", -1.0), PluralCategory::One);
+        assert_eq!(select_plural_category("ru", -1.0), PluralCategory::One);
+        assert_eq!(select_plural_category("ru", -2.0), PluralCategory::Few);
+        assert_eq!(select_plural_category("pl", -3.0), PluralCategory::Few);
+        assert_eq!(select_plural_category("ar", -2.0), PluralCategory::Two);
+        assert_eq!(select_plural_category("fr", -1.0), PluralCategory::One);
+        assert_eq!(select_plural_category("mk", 11.0), PluralCategory::Other);
+        assert_eq!(select_plural_category("mk", 21.0), PluralCategory::One);
+    }
+}
