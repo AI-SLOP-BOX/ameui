@@ -139,6 +139,9 @@ impl<A: App> AmeApplication<A> {
                 cancelled |= self.widgets.end_curve_drag();
                 cancelled |= self.widgets.end_gradient_drag();
                 self.widgets.cancel_timeline_drag();
+                if let Some((id, color)) = self.widgets.active_color_picker() {
+                    self.notify_color_release(id, color);
+                }
                 self.widgets.cancel_color_picker_drag();
                 self.widgets.end_rating_drag();
                 if self.text_selection.text_drag_origin.is_some()

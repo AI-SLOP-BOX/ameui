@@ -41,6 +41,8 @@ pub(crate) struct SecondaryWindowState {
     pub(crate) last_canvas_click: Option<CanvasClickState>,
     pub(crate) last_text_click: Option<TextClickState>,
     pub(crate) last_focused_text: Option<crate::view::NodePath>,
+    pub(crate) slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer<f32>,
+    pub(crate) color_undo_coalescer: crate::undo_coalesce::UndoCoalescer<String>,
 }
 
 /// Bridges [`WindowGraph`] and [`WindowManager`] to live winit windows and
@@ -679,6 +681,8 @@ impl MultiWindowHost {
                 last_canvas_click: None,
                 last_text_click: None,
                 last_focused_text: None,
+                slider_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
+                color_undo_coalescer: crate::undo_coalesce::UndoCoalescer::new(),
             },
         );
     }

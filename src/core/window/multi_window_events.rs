@@ -172,7 +172,9 @@ impl MultiWindowHost {
                         state.widgets.clear_hover_immediately();
                         state.widgets.release_focused_button();
                         state.widgets.cancel_button_press();
-                        state.widgets.end_slider_drag();
+                        if let Some((id, value)) = state.widgets.end_slider_drag() {
+                            super::secondary_interactions::secondary_slider_release(state, id, value);
+                        }
                         state.widgets.end_split_pane_drag();
                         state.widgets.end_curve_drag();
                         state.widgets.end_gradient_drag();
@@ -183,6 +185,7 @@ impl MultiWindowHost {
                         state.last_text_click = None;
                         state.widgets.cancel_keyboard_drag();
                         state.widgets.cancel_timeline_drag();
+                        super::secondary_interactions::cancel_secondary_color_coalescer(state);
                         state.widgets.cancel_color_picker_drag();
                         state.widgets.cancel_pointer_drag();
                         state.widgets.invalidate_paint_cache();
@@ -319,7 +322,9 @@ impl MultiWindowHost {
                     state.widgets.clear_hover_immediately();
                     let _ = state.widgets.clear_inspector_pointer();
                     state.widgets.cancel_button_press();
-                    state.widgets.end_slider_drag();
+                    if let Some((id, value)) = state.widgets.end_slider_drag() {
+                        super::secondary_interactions::secondary_slider_release(state, id, value);
+                    }
                     state.widgets.end_split_pane_drag();
                     state.widgets.end_table_column_drag();
                     state.widgets.end_scrollbar_drag();
@@ -328,6 +333,7 @@ impl MultiWindowHost {
                     state.widgets.end_rating_drag();
                     state.widgets.cancel_keyboard_drag();
                     state.widgets.cancel_timeline_drag();
+                    super::secondary_interactions::cancel_secondary_color_coalescer(state);
                     state.widgets.cancel_color_picker_drag();
                     state.widgets.cancel_pointer_drag();
                     super::secondary_canvas::cancel_capture(state, app);
