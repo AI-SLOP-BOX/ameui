@@ -21,7 +21,7 @@ fn probe_text() -> String {
     "W".repeat(GLYPHS)
 }
 
-fn span(milli: Option<i16>, whole: Option<i16>) -> TextSpan {
+fn span(milli: Option<i32>, whole: Option<i16>) -> TextSpan {
     TextSpan {
         text: probe_text(),
         style: TextSpanStyle::Plain,

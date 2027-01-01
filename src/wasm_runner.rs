@@ -1092,9 +1092,16 @@ pub fn web_notification_permission() -> String {
         .unwrap_or_else(|| "unsupported".into())
 }
 
-/// Applies the hidden DOM ARIA mirror markup rendered by `AriaMirror`.
+/// Applies the hidden DOM ARIA mirror from `AriaMirror::to_hidden_dom_json`.
+///
+/// Nodes are built with `createElement`/`setAttribute` rather than assigned
+/// through `innerHTML`, so untrusted labels and ids can never become markup.
 #[wasm_bindgen]
-pub fn web_apply_aria_mirror(inner_html: &str) -> bool {
+pub fn web_apply_aria_mirror(nodes_json: &str) -> bool {
+    let Ok(nodes) = serde_json::from_str::<Vec<crate::web_host_bridge::AriaNode>>(nodes_json)
+    else {
+        return false;
+    };
     let Some(document) = web_prop(&web_global(), "document") else {
         return false;
     };
@@ -1116,9 +1123,62 @@ pub fn web_apply_aria_mirror(inner_html: &str) -> bool {
     );
     let _ = js_sys::Reflect::set(
         &element,
-        &JsValue::from_str("innerHTML"),
-        &JsValue::from_str(inner_html),
+        &JsValue::from_str("textContent"),
+        &JsValue::from_str(""),
     );
+    let set_attr = |node: &JsValue, name: &str, value: &str| {
+        let _ = web_call(
+            node,
+            "setAttribute",
+            &[JsValue::from_str(name), JsValue::from_str(value)],
+        );
+    };
+    let Some(mirror) = web_call(&document, "createElement", &[JsValue::from_str("div")]) else {
+        return false;
+    };
+    set_attr(&mirror, "id", "ameui-aria-mirror");
+    set_attr(&mirror, "aria-hidden", "false");
+    set_attr(
+        &mirror,
+        "style",
+        "position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;",
+    );
+    for node in nodes {
+        let Some(child) = web_call(&document, "createElement", &[JsValue::from_str("div")]) else {
+            return false;
+        };
+        set_attr(&child, "id", &node.id);
+        set_attr(&child, "role", &node.role);
+        set_attr(&child, "aria-label", &node.label);
+        let (x, y, w, h) = node.bounds;
+        set_attr(
+            &child,
+            "style",
+            &format!(
+                "position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px;"
+            ),
+        );
+        if let Some(value) = &node.value {
+            set_attr(&child, "aria-valuetext", value);
+        }
+        if node.disabled {
+            set_attr(&child, "aria-disabled", "true");
+        }
+        set_attr(
+            &child,
+            "tabindex",
+            if node.focused { "0" } else { "-1" },
+        );
+        if node.focused {
+            set_attr(&child, "aria-current", "true");
+        }
+        if web_call(&mirror, "appendChild", &[child]).is_none() {
+            return false;
+        }
+    }
+    if web_call(&element, "appendChild", &[mirror]).is_none() {
+        return false;
+    }
     if created {
         let Some(body) = web_prop(&document, "body") else {
             return false;

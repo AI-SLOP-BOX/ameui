@@ -8,7 +8,7 @@ use std::ops::Range;
 
 pub(super) fn build_plain_text_cache_signature(
     text: &str,
-    letter_spacing_milli: Option<i16>,
+    letter_spacing_milli: Option<i32>,
     font_family: Option<&str>,
     ellipsize: Option<Ellipsize>,
 ) -> String {

@@ -228,7 +228,7 @@ pub struct TextSpan {
     /// trees keep their exact shaping. Use [`tracking_for_font_size`] to pick
     /// a Linear-style value for a given font size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub letter_spacing_milli: Option<i16>,
+    pub letter_spacing_milli: Option<i32>,
     /// Optional registered or system font family for this span.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
