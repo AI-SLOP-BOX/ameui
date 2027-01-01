@@ -1,7 +1,7 @@
 # `.ame` Language Quickstart
 
 A scannable entry point for reading and writing `.ame` UI files before diving
-into the full 2,168-line specification in [docs/ame-language.md](ame-language.md).
+into the full specification in [docs/ame-language.md](ame-language.md).
 
 ## Minimal `.ame` app
 

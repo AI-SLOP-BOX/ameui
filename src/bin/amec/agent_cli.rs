@@ -47,7 +47,18 @@ pub(super) const MAX_AGENT_CLI_BYTES: u64 = 16 * 1024 * 1024;
 // ---------------------------------------------------------------------------
 
 /// `amec check FILE.ame... [--format json|text] [--dry-run] [--scenario F.json] [--translations F.ame] [--locales DIR] [--strict-locales]`
+pub fn check_usage() -> &'static str {
+    "usage: amec check FILE.ame... [options]\n\nStatically validates one or more .ame files.\n\n  --format json|text        structured or human diagnostics (default text)\n  --dry-run                 validate without emitting a tree\n  --scenario FILE.json      validate scenario targets with --dry-run\n  --translations FILE.ame   load an external .ame translation catalog\n  --locales DIR             load locale catalogs from DIR\n  --strict-locales          fail on locale parity mismatches\n  --strict                  fail on gui lint warnings\n  --lib                     accept component-only module fragments\n  --help, -h                show this help"
+}
+
 pub fn check_command(rest: &[String]) -> Result<(), String> {
+    if rest
+        .iter()
+        .any(|item| matches!(item.as_str(), "--help" | "-h"))
+    {
+        println!("{}", check_usage());
+        return Ok(());
+    }
     let format = parse_option(rest, "--format").unwrap_or_else(|| "text".to_owned());
     if format != "json" && format != "text" {
         return Err("--format must be json or text".to_owned());

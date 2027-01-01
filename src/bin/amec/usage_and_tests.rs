@@ -1,9 +1,10 @@
 pub(super) fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android|--ios|--web [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]  (batch compile + lower + bytecode + headless render + fmt check)\n  amec check FILE.ame... [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec lsp [--stdio]
+    "usage:\n  amec --version\n  amec new NAME --android|--ios|--web [--output DIR] [--capability NAME ...] [--package ID] [--display-name NAME] [--version-name V] [--version-code N]  (scaffold; see `amec new --help`)\n  amec fmt FILE.ame [--check]\n  amec doctor PATH... [--format json|text] [--strict-fmt] [--fix-fmt]  (batch compile + lower + bytecode + headless render + fmt check)\n  amec check FILE.ame... [--format json|text] [--dry-run --scenario FILE.json] [--translations FILE.ame] [--locales DIR] [--strict-locales] [--strict] [--lib]  (REQ-494: structured diagnostics / scenario validation; see `amec check --help`)\n  amec lsp [--stdio]
   amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)
   amec tree FILE.ame [--action NAME ...]
   amec semantic-tree FILE.ame [--scale F]
   amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)
+  amec record FILE.ame --out-dir DIR [--scenario FILE.json] [--fps N] [--frames N] [--width PX --height PX] [--transparent]  (headless PNG frame sequence; see `amec record --help`)
   amec suite CASES.json [--jobs N] [--format json|junit] [--artifacts DIR]  (matrix runner)
   amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)
   amec visual BASELINE.png ACTUAL.png [--width PX] [--per-channel N] [--max-changed-pixels N] [--ignore-alpha] [--case NAME] [--theme THEME] [--format json|text] [--output PATH]  (pixel diff; nonzero exit on regression)
@@ -44,11 +45,27 @@ Viewport and output:
   --scroll-x X --scroll-y Y  scroll into view before capture
   --output json|summary|compact|quiet  select output format or suppress stdout
   --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
+  --translations FILE.ame    load an external .ame translation catalog
+  --locales DIR              load locale catalogs from DIR
+  --assets DIR               resolve app assets from DIR
+  --threshold N              pixel comparison threshold (0..=255)
+  --baseline-mask SPEC       alias for --mask
+  --frame-count N            number of frames for --frames-dir output
+  --frame-fps N              frame rate for --frames-dir output
+  --frames-dir DIR           write per-frame PNGs to DIR
+  --inspect, --inspect-hud   include the layout inspector HUD in the report
 
 Interactions and assertions:
   --click LABEL|SELECTOR|at:X,Y  click a label, selector (role/name/action/binding/id), or coordinates
   --drag X1,Y1->X2,Y2[@N]    dispatch Down -> N x Move -> Up drag (optional @steps)
   --drag-steps N             default move steps for --drag without @N (1..=500)
+  --drag-canvas TARGET:DX,DY[@N]  drag on a Canvas by a relative delta
+  --drag-widget LABEL:DX,DY[@N]   drag a widget by a relative delta
+  --pointer X,Y              move the pointer to coordinates
+  --scroll X,Y,DX,DY         dispatch a wheel scroll event
+  --tab next|previous        dispatch a Tab or Shift+Tab press
+  --app-message TEXT         inject an app message
+  --canvas-image NAME=PATH   bind an image file to a named Canvas slot
   --scenario PATH            execute a JSON step scenario in order
   --scenario-dir DIR         save per-step PNGs and scenario_report.json
   --action NAME              dispatch a named action
@@ -56,7 +73,7 @@ Interactions and assertions:
   --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
   --assert-text TEXT|LABEL=TEXT / --assert-text-contains SUBSTRING|LABEL=SUBSTRING
                              match painted node label or accessibility name
-  --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
+  --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX / --assert-height-range LABEL=MIN,MAX
   --assert-region-color X,Y,W,H=#HEX[,TOL[,MIN_RATIO]]  verify region pixel color
   --assert-focused LABEL     expect a labeled node to hold focus
   --probe-focus-order        probe forward Tab and reverse Shift+Tab focus order
@@ -66,12 +83,21 @@ Interactions and assertions:
   --assert-visible LABEL[=true|false]
   --assert-focusable LABEL[=true|false]
   --assert-state NAME=VALUE  expect a bound state value
-  --assert-centered[-x|-y]   centered within viewport
+  --assert-centered[-x|-y]   centered within viewport (also --assert-centered-x and --assert-centered-y)
   --assert-aligned-x|--assert-aligned-y / --assert-gap-x|--assert-gap-y
+  --assert-visual-aligned-x|--assert-visual-aligned-y  pixel-aligned pair check
+  --assert-visual-center / --assert-visual-center-in-layout  visual centering check
+  --assert-ink-centered / --assert-ink-centered-in-layout      ink centering check
+  --assert-visual-changed / --min-changed-ratio R  require a visible change vs the previous frame
   --assert-no-overflow LABEL / --assert-no-clip LABEL / --assert-no-overlap FIRST::SECOND
                              (e.g. --assert-no-overlap Left::Right)
   --assert-stationary|--assert-motion|--assert-settled
-  --assert-window-title TEXT --assert-cursor LABEL --assert-ime-* ...
+  --track LABEL               record a label's state across interactions
+  --assert-window-title TEXT --assert-cursor LABEL
+  --assert-escape-delivery   verify Escape reaches the focused field
+  --ime-preedit FIELD=TEXT   set IME pre-edit text
+  --assert-ime-allowed true|false / --assert-ime-purpose normal|password
+  --assert-ime-cursor-area X,Y,W,H / --assert-ime-in-canvas ID|*
 
 Quality audits (results are also recorded in the JSON report):
   --assert-no-missing-glyphs    fail on `.notdef` / tofu glyphs
@@ -158,6 +184,49 @@ mod main_thread_tests {
     }
 
     #[test]
+    fn measure_help_documents_every_supported_measure_flag() {
+        let help = super::measure_usage();
+        let sources = [
+            include_str!("measure_args_parse.rs"),
+            include_str!("measure_args_parse/interactions.rs"),
+            include_str!("measure_args_parse/layout_assertions.rs"),
+            include_str!("measure_args.rs"),
+            include_str!("measure_ime_flags.rs"),
+            include_str!("measure/quality_audits.rs"),
+            include_str!("measure/theme_override.rs"),
+        ];
+        let mut flags: Vec<String> = Vec::new();
+        for source in sources {
+            let source = source.split("#[cfg(test)]").next().unwrap_or(source);
+            for (index, _) in source.match_indices("\"--") {
+                let rest = &source[index + 1..];
+                let Some(end) = rest.find('"') else { continue };
+                let flag = &rest[..end];
+                if flag.len() > 2
+                    && flag
+                        .chars()
+                        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+                {
+                    flags.push(flag.to_owned());
+                }
+            }
+        }
+        flags.sort();
+        flags.dedup();
+        assert!(
+            flags.len() >= 80,
+            "expected 80+ measure flags, parsed {}",
+            flags.len()
+        );
+        for flag in flags {
+            assert!(
+                help.contains(flag.as_str()),
+                "amec measure --help is missing {flag}"
+            );
+        }
+    }
+
+    #[test]
     fn native_window_commands_stay_on_the_main_thread() {
         assert!(runs_native_window(Some("run")));
         assert!(runs_native_window(Some("preview")));
@@ -203,5 +272,11 @@ mod drag_cli_tests {
         let global = super::usage();
         assert!(global.contains("amec verify-dump DUMP.json"));
         assert!(global.contains("amec pack FILE.ame"));
+        assert!(global.contains("amec record FILE.ame"));
+        assert!(global.contains("--capability NAME"));
+        assert!(global.contains("--translations FILE.ame"));
+        assert!(crate::agent_cli::check_usage().contains("--lib"));
+        assert!(crate::new_cmd::new_usage().contains("--display-name"));
+        assert!(crate::dev::usage().contains("amec dev FILE.ame"));
     }
 }

@@ -230,7 +230,18 @@ fn run() -> Result<(), String> {
     if matches!(args.peek().map(String::as_str), Some("--help" | "-h"))
         && !matches!(
             command.as_str(),
-            "measure" | "doctor" | "suite" | "visual" | "snapshot" | "trace" | "svg" | "lsp"
+            "measure"
+                | "doctor"
+                | "suite"
+                | "visual"
+                | "snapshot"
+                | "trace"
+                | "svg"
+                | "lsp"
+                | "record"
+                | "dev"
+                | "new"
+                | "check"
         )
     {
         println!("{}", usage());

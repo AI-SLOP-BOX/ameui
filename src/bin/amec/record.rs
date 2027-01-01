@@ -14,7 +14,8 @@ use ame_ui::{
 
 pub(crate) fn usage() -> &'static str {
     "amec record <app.ame> --out-dir <dir> [--scenario <script.json>] \
-     [--fps <n>] [--frames <n>] [--width <n>] [--height <n>] [--transparent]"
+     [--fps <n>] [--frames <n>] [--width <n>] [--height <n>] [--transparent] \
+     [--help]"
 }
 
 const MAX_RECORD_DIMENSION: u32 = 16_384;

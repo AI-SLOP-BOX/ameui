@@ -68,14 +68,20 @@ for file in examples/*.ame; do
         # window; measure cannot run without the host, so skip.
         continue
     fi
+    err_file="$(mktemp)"
     for args in "" "--width 400 --height 240"; do
-        out="$("$amec_path" measure "$file" $args 2>&1)"
-        if [ -z "$out" ] || ! printf '%s' "$out" | python3 -c 'import json, sys; d = json.load(sys.stdin); assert isinstance(d, dict); assert d.get("overflow_assertions_passed") and d.get("paint_clip_assertions_passed"), "layout-overflow regression at %s" % d.get("window_title")' 2>/dev/null; then
-            echo "amec measure failed (at $args): $file" >&2
-            printf '%s\n' "$out" >&2
-            measure_failed=$((measure_failed + 1))
+        out=""
+        if out="$("$amec_path" measure "$file" $args 2>"$err_file")" \
+            && [ -n "$out" ] \
+            && printf '%s' "$out" | python3 -c 'import json, sys; d = json.load(sys.stdin); assert isinstance(d, dict); assert d.get("overflow_assertions_passed") and d.get("paint_clip_assertions_passed"), "layout-overflow regression at %s" % d.get("window_title")' 2>/dev/null; then
+            continue
         fi
+        echo "amec measure failed (at $args): $file" >&2
+        printf '%s\n' "$out" >&2
+        cat "$err_file" >&2
+        measure_failed=$((measure_failed + 1))
     done
+    rm -f "$err_file"
 done
 if [ "$measure_failed" -ne 0 ]; then
     echo "$measure_failed example(s) failed amec measure"
