@@ -321,6 +321,10 @@ fn emit_bez_path(out: &mut String, path: &BezPath, page_height: f64) {
     }
 }
 
+/// Escapes text for a PDF literal string. Non-ASCII characters (CJK, accented
+/// Latin, symbols) are not representable with the built-in Type1 Helvetica
+/// font, so they are replaced with `?`. Unicode font embedding (CIDFont with a
+/// `ToUnicode` CMap) is tracked as a separate follow-up.
 fn escape_pdf_literal(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -336,6 +340,19 @@ fn escape_pdf_literal(input: &str) -> String {
         }
     }
     out
+}
+
+fn pdf_text_string(input: &str) -> String {
+    if input.is_ascii() {
+        format!("({})", escape_pdf_literal(input))
+    } else {
+        let mut out = String::from("<FEFF");
+        for unit in input.encode_utf16() {
+            out.push_str(&format!("{unit:04X}"));
+        }
+        out.push('>');
+        out
+    }
 }
 
 /// Multi-page vector PDF 1.4 document builder.
@@ -417,6 +434,18 @@ impl PdfDocument {
             buf.extend_from_slice(content_obj.as_bytes());
         }
 
+        let info_obj_id = 4 + 2 * page_count;
+        let mut trailer_info = String::new();
+        if let Some(title) = &self.title {
+            offsets.push(buf.len());
+            let info_obj = format!(
+                "{info_obj_id} 0 obj\n<< /Title {} /Producer (Ame UI) >>\nendobj\n",
+                pdf_text_string(title)
+            );
+            buf.extend_from_slice(info_obj.as_bytes());
+            trailer_info = format!(" /Info {info_obj_id} 0 R");
+        }
+
         let xref_offset = buf.len();
         let total_objs = offsets.len();
         writeln_bytes(&mut buf, &format!("xref\n0 {total_objs}"));
@@ -427,7 +456,7 @@ impl PdfDocument {
         }
 
         let trailer = format!(
-            "trailer\n<< /Size {total_objs} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
+            "trailer\n<< /Size {total_objs} /Root 1 0 R{trailer_info} >>\nstartxref\n{xref_offset}\n%%EOF\n"
         );
         buf.extend_from_slice(trailer.as_bytes());
         buf
@@ -463,8 +492,22 @@ mod tests {
         assert!(text.contains("/Type /Catalog"));
         assert!(text.contains("/Count 1"));
         assert!(text.contains("(Hello Ame UI \\(PDF\\)) Tj"));
-        assert!(text.contains("xref\n0 6\n"));
+        assert!(text.contains("/Title (Test)"), "{text}");
+        assert!(text.contains("/Info 6 0 R"), "{text}");
+        assert!(text.contains("xref\n0 7\n"));
         assert!(text.ends_with("%%EOF\n"));
+    }
+
+    #[test]
+    fn pdf_title_uses_utf16_hex_for_non_ascii_titles() {
+        let doc = PdfDocument::new().with_title("日本語タイトル");
+        let bytes = doc.encode();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("/Title <FEFF"), "{text}");
+        assert!(text.contains("/Info 4 0 R"), "{text}");
+
+        let plain = PdfDocument::new().encode();
+        assert!(!String::from_utf8_lossy(&plain).contains("/Info"));
     }
 
     #[test]
@@ -474,7 +517,11 @@ mod tests {
         assert_eq!(out, "1.00000 0.00000 0.00000 1.00000 10.000 -20.000 cm\n");
 
         let mut rotated = String::new();
-        emit_transform(&mut rotated, Affine::rotate(std::f64::consts::FRAC_PI_2), 100.0);
+        emit_transform(
+            &mut rotated,
+            Affine::rotate(std::f64::consts::FRAC_PI_2),
+            100.0,
+        );
         assert_eq!(
             rotated,
             "0.00000 -1.00000 1.00000 0.00000 -100.000 100.000 cm\n"

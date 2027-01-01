@@ -123,6 +123,17 @@ fn trace_snap(msg: &str) {
     let _ = stderr.flush();
 }
 
+fn snapshot_row_layout(width: u32) -> Result<(u32, u32), UiTestError> {
+    use vello::wgpu;
+    let row_bytes = width
+        .checked_mul(4)
+        .ok_or_else(|| UiTestError::Render("GPU readback row size overflowed u32".into()))?;
+    let padded = row_bytes
+        .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        .ok_or_else(|| UiTestError::Render("GPU readback padded row size overflowed u32".into()))?;
+    Ok((row_bytes, padded))
+}
+
 pub(crate) fn read_snapshot_texture(
     device: &vello::wgpu::Device,
     queue: &vello::wgpu::Queue,
@@ -131,9 +142,7 @@ pub(crate) fn read_snapshot_texture(
     height: u32,
 ) -> Result<image::RgbaImage, UiTestError> {
     use vello::wgpu;
-    let row_bytes = width * 4;
-    let padded =
-        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let (row_bytes, padded) = snapshot_row_layout(width)?;
     trace_snap("before create_buffer");
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Ame UI snapshot readback"),
@@ -178,8 +187,8 @@ pub(crate) fn read_snapshot_texture(
         .poll(wgpu::PollType::wait_indefinitely())
         .map_err(|error| UiTestError::Render(error.to_string()))?;
     receiver
-        .recv()
-        .map_err(|error| UiTestError::Render(error.to_string()))?
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .map_err(|error| UiTestError::Render(format!("GPU readback timed out: {error}")))?
         .map_err(|error| UiTestError::Render(error.to_string()))?;
     let mapped = slice
         .get_mapped_range()
@@ -211,6 +220,13 @@ pub(crate) fn read_snapshot_texture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshot_row_layout_rejects_overflowing_widths() {
+        assert_eq!(snapshot_row_layout(1).unwrap(), (4, 256));
+        assert!(snapshot_row_layout(u32::MAX).is_err());
+        assert!(snapshot_row_layout(u32::MAX / 2).is_err());
+    }
 
     #[test]
     fn save_snapshot_png_replaces_existing_file_without_leaving_temps() {

@@ -527,58 +527,13 @@ impl Listener {
 
 #[cfg(unix)]
 fn prepare_socket_path() -> io::Result<(std::path::PathBuf, std::path::PathBuf)> {
-    use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(std::path::PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join(format!("ameui-dnd-{}", std::process::id()));
-    let existing = match std::fs::symlink_metadata(&dir) {
-        Ok(metadata) => Some(metadata),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error),
-    };
-    match existing {
-        Some(metadata) => {
-            if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                return Err(io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    "DnD IPC socket directory is not a regular directory",
-                ));
-            }
-            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        }
-        None => {
-            let mut builder = std::fs::DirBuilder::new();
-            builder.mode(0o700);
-            match builder.create(&dir) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                    let metadata = std::fs::symlink_metadata(&dir)?;
-                    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                        return Err(io::Error::new(
-                            io::ErrorKind::AlreadyExists,
-                            "DnD IPC socket directory is not a regular directory",
-                        ));
-                    }
-                    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-                }
-                Err(error) => return Err(error),
-            }
-        }
-    }
+    let dir = crate::atomic_file::create_private_temp_dir(&base, "ameui-dnd-")?;
     let unique = SOCKET_COUNTER.fetch_add(1, Ordering::SeqCst);
     let path = dir.join(format!("dnd-{unique}.sock"));
-    if let Ok(metadata) = std::fs::symlink_metadata(&path) {
-        if metadata.file_type().is_socket() {
-            std::fs::remove_file(&path)?;
-        } else {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                "DnD IPC socket path exists and is not a socket",
-            ));
-        }
-    }
     Ok((dir, path))
 }
 
@@ -869,6 +824,27 @@ mod tests {
             DndIpcReply::Pointer { target, accepted },
             "unexpected pointer reply"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn socket_dir_is_private_and_not_pid_predictable() {
+        use std::os::unix::fs::PermissionsExt;
+        let server = DndIpcServer::start().expect("broker listens");
+        let DndIpcEndpoint::Unix(socket_path) = server.endpoint();
+        let dir = socket_path.parent().expect("socket parent");
+        let name = dir.file_name().unwrap().to_string_lossy();
+        assert!(
+            !name.contains(&std::process::id().to_string()),
+            "socket dir must not embed the pid: {name}"
+        );
+        assert_eq!(
+            std::fs::symlink_metadata(dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let dir_buf = dir.to_path_buf();
+        drop(server);
+        assert!(!dir_buf.exists(), "socket dir removed on shutdown");
     }
 
     fn wait_until(mut condition: impl FnMut() -> bool) -> bool {

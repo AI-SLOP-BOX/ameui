@@ -1,7 +1,7 @@
 use block2::StackBlock;
 use objc2::{rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSEvent, NSEventMask, NSEventSubtype, NSEventType, NSPointingDeviceType, NSView,
+    NSEvent, NSEventMask, NSEventSubtype, NSEventType, NSPointingDeviceType, NSView, NSWindow,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ptr::NonNull;
@@ -35,6 +35,8 @@ impl NativeStylusMonitor {
             .ok_or_else(|| "winit's AppKit view is not attached to a window".to_owned())?;
         // SAFETY: windowNumber is valid for this live AppKit window.
         let window_number = unsafe { native_window.windowNumber() };
+        let view_addr = view as *const NSView as usize;
+        let native_window_addr = (&*native_window as *const NSWindow) as usize;
 
         let mask = NSEventMask::LeftMouseDown
             | NSEventMask::LeftMouseUp
@@ -69,12 +71,26 @@ impl NativeStylusMonitor {
             let tilt = normalize_tilt(tilt.x, tilt.y);
             // SAFETY: uniqueID is available on NSEvent instances.
             let pointer_id = unsafe { event.uniqueID() };
+            // SAFETY: winit owns these live AppKit objects for at least as long
+            // as the window and this monitor.
+            let (x, y) = unsafe {
+                let view = &*(view_addr as *const NSView);
+                let native_window = &*(native_window_addr as *const NSWindow);
+                let content_height = view.bounds().size.height;
+                let scale = native_window.backingScaleFactor();
+                super::geometry::native_stylus_window_point_to_physical(
+                    location.x,
+                    location.y,
+                    content_height,
+                    scale,
+                )
+            };
             if proxy
                 .send_event(RuntimeEvent::NativeStylusPointer {
                     phase,
                     pointer_id,
-                    x: location.x,
-                    y: location.y,
+                    x,
+                    y,
                     button,
                     pressure,
                     tilt,

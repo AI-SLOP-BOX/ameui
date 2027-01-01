@@ -266,6 +266,31 @@ mod tests {
     }
 
     #[test]
+    fn expand_args_suffixes_every_per_theme_output_path() {
+        let base = s(&[
+            "--annotate",
+            "out/annot.png",
+            "--frames-dir=out/frames",
+            "--scenario-dir",
+            "out/scenario",
+            "--sweep-scroll-dir",
+            "out/sweep",
+        ]);
+        let light = expand_args_for_theme(&base, "light", true);
+        let joined = light.join(" ");
+        assert!(joined.contains("out/annot-light.png"), "{joined}");
+        assert!(joined.contains("--frames-dir=out/frames-light"), "{joined}");
+        assert!(joined.contains("out/scenario-light"), "{joined}");
+        assert!(joined.contains("out/sweep-light"), "{joined}");
+        let dark = expand_args_for_theme(&base, "dark", true);
+        let joined = dark.join(" ");
+        assert!(joined.contains("out/annot-dark.png"), "{joined}");
+        assert!(joined.contains("--frames-dir=out/frames-dark"), "{joined}");
+        assert!(joined.contains("out/scenario-dark"), "{joined}");
+        assert!(joined.contains("out/sweep-dark"), "{joined}");
+    }
+
+    #[test]
     fn expand_args_prepends_system_theme_and_suffixes_output_paths_when_both() {
         let base = s(&[
             "--snapshot",
