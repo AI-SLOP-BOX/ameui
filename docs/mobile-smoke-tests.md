@@ -68,5 +68,9 @@ cargo build --manifest-path examples/ios_app/rust/Cargo.toml \
 
 Note that CI's `mobile-cross-check` job only verifies that the library
 compiles for both targets and that `xcrun simctl list devices available`
-succeeds; it does not boot a simulator or device. Record simulator/device
-runs in the release notes with the simulator/device model and iOS version.
+succeeds; it does not boot a simulator or device. The
+`android-emulator-smoke` job (`scripts/android_emulator_smoke.sh`) covers the
+equivalent runtime check for Android: it builds the starter APK, boots a
+headless emulator, launches `MainActivity`, and fails when the process crashes
+or the activity never reaches the foreground. Record simulator/device runs in
+the release notes with the simulator/device model and iOS version.

@@ -155,7 +155,12 @@ cargo test --release --test perf_baselines -- --ignored --nocapture
   The macOS `verify` entry exercises `aarch64-apple-darwin`; the
   `mobile-cross-check` macOS entry cross-checks `aarch64-apple-ios` and runs
   `xcrun simctl list devices available`, which depends on the Xcode selected
-  by the hosted macOS image (it does not boot a simulator).
+  by the hosted macOS image (it does not boot a simulator). The
+  `android-emulator-smoke` job runs `scripts/android_emulator_smoke.sh`,
+  which builds the Android starter APK with `cargo-ndk` + the Gradle wrapper,
+  boots a headless `android-35` x86_64 emulator, installs and launches
+  `dev.ameui.starter/.MainActivity`, and fails on a crash or an activity that
+  does not reach the foreground. There is still no iOS simulator runtime job.
 - `.github/workflows/perf-baseline.yml` is the only self-hosted job, pinned to
   the `[self-hosted, linux, x64, ameui-perf]` label set. That runner must be
   provisioned with Rust stable, `pkg-config`, `libfontconfig1-dev`, the Linux
