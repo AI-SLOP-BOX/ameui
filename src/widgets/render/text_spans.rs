@@ -58,19 +58,26 @@ pub(super) fn build_text_cache_signature(
         signature.push_str(font);
     }
     if let Some(theme) = theme {
-        let accent = theme.accent.to_rgba8();
-        let secondary = theme.secondary_text.to_rgba8();
+        let role_colors = [
+            theme.text,
+            theme.secondary_text,
+            theme.placeholder_text,
+            theme.accent,
+        ]
+        .map(|color| color.to_rgba8());
+        signature.push_str("|theme:");
+        for color in role_colors {
+            let _ = write!(
+                signature,
+                "{},{},{},{};",
+                color.r, color.g, color.b, color.a
+            );
+        }
         let _ = write!(
             signature,
-            "|theme:{},{},{},{}:{},{},{},{}",
-            accent.r,
-            accent.g,
-            accent.b,
-            accent.a,
-            secondary.r,
-            secondary.g,
-            secondary.b,
-            secondary.a,
+            "|role_fs:{},{}",
+            theme.title_font_size.to_bits(),
+            theme.caption_font_size.to_bits(),
         );
     }
     if let Some(ellipsize) = ellipsize {
@@ -250,5 +257,70 @@ fn parse_span_hex_color(value: &str) -> Option<[u8; 4]> {
             u8::from_str_radix(&hex[6..8], 16).ok()?,
         ]),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod theme_signature_tests {
+    use super::*;
+
+    fn plain_span(role: TextRole) -> TextSpan {
+        TextSpan {
+            text: "hello".to_owned(),
+            style: TextSpanStyle::Plain,
+            role: Some(role),
+            target: None,
+            letter_spacing: None,
+            letter_spacing_milli: None,
+            font_family: None,
+            font_scale_per_mille: None,
+            font_feature: None,
+            color: None,
+        }
+    }
+
+    fn signature(spans: &[TextSpan], theme: &Theme) -> String {
+        build_text_cache_signature(spans, None, Some(theme), None, None)
+    }
+
+    #[test]
+    fn theme_role_colors_and_font_sizes_split_the_text_cache_signature() {
+        let span = [plain_span(TextRole::Low)];
+        let base = Theme::light();
+        let base_sig = signature(&span, &base);
+
+        let mut low_color = Theme::light();
+        low_color.placeholder_text = vello::peniko::Color::from_rgb8(1, 2, 3);
+        assert_ne!(
+            base_sig,
+            signature(&span, &low_color),
+            "placeholder_text paints TextRole::Low spans and must split the raster cache"
+        );
+
+        let mut body_color = Theme::light();
+        body_color.text = vello::peniko::Color::from_rgb8(4, 5, 6);
+        assert_ne!(
+            base_sig,
+            signature(&span, &body_color),
+            "text paints TextRole::Body/Title spans and must split the raster cache"
+        );
+
+        let caption = [plain_span(TextRole::Caption)];
+        let mut caption_size = Theme::light();
+        caption_size.caption_font_size = 22.0;
+        assert_ne!(
+            signature(&caption, &Theme::light()),
+            signature(&caption, &caption_size),
+            "caption_font_size changes role glyph size and must split the raster cache"
+        );
+
+        let title = [plain_span(TextRole::Title)];
+        let mut title_size = Theme::light();
+        title_size.title_font_size = 34.0;
+        assert_ne!(
+            signature(&title, &Theme::light()),
+            signature(&title, &title_size),
+            "title_font_size changes role glyph size and must split the raster cache"
+        );
     }
 }
