@@ -261,8 +261,9 @@ impl WidgetRenderer {
                 style: TextSpanStyle::Plain,
                 role: None,
                 target: None,
-                letter_spacing: (letter_spacing != 0.0).then_some(letter_spacing.round() as i16),
-                letter_spacing_milli: None,
+                letter_spacing: None,
+                letter_spacing_milli: (letter_spacing != 0.0)
+                    .then_some((letter_spacing * 1000.0).round() as i16),
                 font_family: None,
                 font_scale_per_mille: None,
                 font_feature: None,
@@ -308,6 +309,12 @@ impl WidgetRenderer {
                     if let Some(ls) = span.letter_spacing {
                         builder.push(
                             parley::style::StyleProperty::LetterSpacing(f32::from(ls)),
+                            range.clone(),
+                        );
+                    }
+                    if let Some(milli) = span.letter_spacing_milli {
+                        builder.push(
+                            parley::style::StyleProperty::LetterSpacing(f32::from(milli) / 1000.0),
                             range,
                         );
                     }
@@ -587,6 +594,27 @@ mod measurement_cache_regression_tests {
             small.0.to_bits(),
             large.0.to_bits(),
             "12.25px and 12.75px text must not share a rounded font-size cache key"
+        );
+    }
+}
+
+#[cfg(test)]
+mod font_profile_tracking_tests {
+    use super::*;
+
+    #[test]
+    fn font_profile_measurement_applies_subpixel_tracking() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_font_profile(Some(&crate::font::FontProfile::default()));
+        let plain = renderer
+            .measure_text_spaced("iiiiiiii", 13.0, 0.0, None, None)
+            .0;
+        let tracked = renderer
+            .measure_text_spaced("iiiiiiii", 13.0, 0.4, None, None)
+            .0;
+        assert!(
+            tracked > plain + 0.5,
+            "sub-pixel tracking was dropped by the font-profile measure path: plain={plain} tracked={tracked}"
         );
     }
 }

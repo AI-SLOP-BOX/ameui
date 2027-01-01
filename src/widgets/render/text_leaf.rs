@@ -301,7 +301,7 @@ impl WidgetRenderer {
                         font_size,
                         color,
                         wrap,
-                        line_height: None,
+                        line_height: text_line_height,
                         paint: Some(&paint),
                     });
                     if clip {
@@ -630,5 +630,56 @@ mod table_cell_center_tests {
     fn tall_or_invalid_input_is_a_noop() {
         assert_eq!(table_cell_y_offset(20.0, 34.0), 0.0);
         assert_eq!(table_cell_y_offset(f32::NAN, 21.0), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod decorated_line_height_tests {
+    use super::*;
+    use crate::view::View;
+
+    #[test]
+    fn decorated_text_honours_explicit_line_height() {
+        let tree = View::TextSized {
+            text: "decorated line height probe".to_owned(),
+            size: 16,
+            role: TextRole::Body,
+            line_height: Some(40),
+            decoration: Some(crate::view::TextDecoration {
+                gradient: Some(([255, 0, 0, 255], [0, 0, 255, 255])),
+                stroke: None,
+                shadow: None,
+                radial: false,
+            }),
+            text_overflow: None,
+            max_lines: None,
+            color: None,
+        }
+        .build()
+        .expect("decorated TextSized builds")
+        .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                crate::app::Viewport {
+                    width: 320,
+                    height: 80,
+                },
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("decorated TextSized paints");
+        assert!(
+            renderer
+                .text_images
+                .keys()
+                .any(|key| key.text.contains("|lh:")),
+            "decorated text dropped its explicit line_height from the layout cache key"
+        );
     }
 }
