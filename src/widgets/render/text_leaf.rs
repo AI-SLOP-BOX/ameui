@@ -488,6 +488,80 @@ impl WidgetRenderer {
                         line_height: text_line_height,
                         paint: None,
                     });
+                } else if let Some(run) = self.active_text_stagger {
+                    let chars: Vec<char> = text.chars().collect();
+                    let starts = crate::widgets::animated_number::stagger_delays(
+                        chars.len(),
+                        run.interval_ms,
+                        0,
+                    );
+                    let mut revealed = 0usize;
+                    let mut cursor_x = 0.0_f32;
+                    let slide = run.slide_px.max(0.0);
+                    for (index, ch) in chars.iter().enumerate() {
+                        let start = starts.get(index).copied().unwrap_or(u64::MAX);
+                        let alpha = if run.reduced_motion || (run.elapsed_ms >= start && run.duration_ms == 0) {
+                            1.0
+                        } else if run.elapsed_ms < start {
+                            0.0
+                        } else {
+                            let t = (run.elapsed_ms - start) as f64 / run.duration_ms as f64;
+                            t.clamp(0.0, 1.0) as f32
+                        };
+                        if alpha > 0.0 {
+                            revealed += 1;
+                        }
+                        let mut char_string = String::new();
+                        char_string.push(*ch);
+                        let char_width = self.measure_text(&char_string, font_size).0;
+                        if alpha > 0.0 {
+                            let offset_y = (1.0 - alpha) * slide;
+                            if alpha < 1.0 {
+                                let clip = Rect::new(
+                                    f64::from(x),
+                                    f64::from(y),
+                                    f64::from(x + bounds.size.width + char_width + 4.0),
+                                    f64::from(y + bounds.size.height + slide + 4.0),
+                                );
+                                scene.push_layer(
+                                    Fill::NonZero,
+                                    vello::peniko::BlendMode::default(),
+                                    alpha,
+                                    Affine::IDENTITY,
+                                    &clip,
+                                );
+                                self.draw_text(
+                                    scene,
+                                    &char_string,
+                                    x + 1.0 + cursor_x,
+                                    y + cell_y_offset + offset_y,
+                                    char_width + 2.0,
+                                    bounds.size.height,
+                                    font_size,
+                                    color,
+                                    Wrap::None,
+                                );
+                                scene.pop_layer();
+                            } else {
+                                self.draw_text(
+                                    scene,
+                                    &char_string,
+                                    x + 1.0 + cursor_x,
+                                    y + cell_y_offset,
+                                    char_width + 2.0,
+                                    bounds.size.height,
+                                    font_size,
+                                    color,
+                                    Wrap::None,
+                                );
+                            }
+                        }
+                        cursor_x += char_width;
+                    }
+                    if revealed < chars.len() {
+                        self.active_time_animations.set(true);
+                    }
+                    self.last_text_stagger_revealed = revealed;
                 } else {
                     let clip = text_overflow == Some(crate::view::TextOverflow::Clip);
                     if clip {

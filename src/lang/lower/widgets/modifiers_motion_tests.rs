@@ -341,6 +341,37 @@ fn feel_modifiers_lower_with_their_parameters() {
 }
 
 #[test]
+fn stagger_modifiers_lower_with_their_parameters() {
+    let stagger = lower_probe(".stagger(interval_ms: 80, duration_ms: 300, easing: ease_in, rise: 18)");
+    assert!(contains(&stagger.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::Stagger {
+                interval_ms: 80,
+                duration_ms: 300,
+                easing: crate::feel_modifiers::StaggerEase::EaseIn,
+                rise_px,
+            }
+        } if (*rise_px - 18.0).abs() < 1e-4
+    )));
+
+    let text = lower_probe(".text_stagger(interval_ms: 40, duration_ms: 160, slide: 6)");
+    assert!(contains(&text.root, &|kind: &ViewKind| matches!(
+        kind,
+        ViewKind::Feel {
+            spec: crate::feel_modifiers::FeelModifier::TextStagger {
+                interval_ms: 40,
+                duration_ms: 160,
+                slide_px,
+            }
+        } if (*slide_px - 6.0).abs() < 1e-4
+    )));
+
+    let bad = crate::lang::compile("bad.ame", r#"view { Text("x").stagger(easing: bounce) }"#);
+    assert!(bad.is_err(), "unknown ease must be rejected");
+}
+
+#[test]
 fn disabled_snap_and_marquee_are_transparent() {
     let snap = lower_probe(".snap_to_children(false)");
     assert!(!contains(&snap.root, &|kind: &ViewKind| matches!(

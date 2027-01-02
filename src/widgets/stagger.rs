@@ -15,11 +15,9 @@
 //! - [`eased_progress`] reshapes a linear progress value through one of the
 //!   named easing curves.
 //!
-//! This is the math-only slice. The view/DSL nodes, the per-item records held
-//! by the renderer, and the paint binding that consumes these values are all
-//! pending, so nothing in the renderer consults these helpers yet — only the
-//! unit tests below do.
-#![allow(dead_code)] // view / paint wiring pending; tests consume this today
+//! Wired: [`stagger_start`], [`phase_progress`] and [`eased_progress`] drive
+//! the `.stagger(...)` feel modifier paint arm (REQ-429), which records each
+//! child's eased entrance progress and paints opacity/vertical rise from it.
 
 /// Start time of item `index` on a stagger schedule.
 ///

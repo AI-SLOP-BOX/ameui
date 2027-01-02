@@ -15,6 +15,10 @@
 //! - [`FeelModifier::ScrollDriven`]: map an enclosing scroll view's offset to
 //!   a painted property.
 //! - [`FeelModifier::CaretMotionDuration`]: paint duration for caret glides.
+//! - [`FeelModifier::Stagger`]: sequential entrance of wrapped children
+//!   (REQ-429).
+//! - [`FeelModifier::TextStagger`]: per-character reveal of wrapped text
+//!   (REQ-438).
 //!
 //! The pure math lives in the `widgets::*` modules and `nudge`; this module
 //! only carries validated, serializable declarations.
@@ -51,6 +55,29 @@ pub enum DrivenProperty {
     TranslateX,
     TranslateY,
     Scale,
+}
+
+/// Named easing curve used by the stagger entrance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StaggerEase {
+    #[default]
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+}
+
+impl StaggerEase {
+    /// Curve name understood by [`crate::widgets::stagger::eased_progress`].
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Linear => "linear",
+            Self::EaseIn => "ease_in",
+            Self::EaseOut => "ease_out",
+            Self::EaseInOut => "ease_in_out",
+        }
+    }
 }
 
 /// One declarative feel modifier.
@@ -97,6 +124,19 @@ pub enum FeelModifier {
         decay_seconds: f32,
         max_velocity: f32,
     },
+    /// Stagger the wrapped children's entrance in sequence (REQ-429).
+    Stagger {
+        interval_ms: u64,
+        duration_ms: u64,
+        easing: StaggerEase,
+        rise_px: f32,
+    },
+    /// Stagger the characters of wrapped text (REQ-438).
+    TextStagger {
+        interval_ms: u64,
+        duration_ms: u64,
+        slide_px: f32,
+    },
 }
 
 impl FeelModifier {
@@ -108,6 +148,14 @@ impl FeelModifier {
     pub const DEFAULT_FLING_DECAY_SECONDS: f32 = 0.35;
     /// Default maximum fling velocity in logical pixels per second.
     pub const DEFAULT_FLING_MAX_VELOCITY: f32 = 5_000.0;
+    /// Default delay between consecutive staggered children.
+    pub const DEFAULT_STAGGER_INTERVAL_MS: u64 = 60;
+    /// Default entrance duration of one staggered child.
+    pub const DEFAULT_STAGGER_DURATION_MS: u64 = 240;
+    /// Default upward entrance travel of a staggered child.
+    pub const DEFAULT_STAGGER_RISE_PX: f32 = 12.0;
+    /// Default per-character slide of a text stagger.
+    pub const DEFAULT_TEXT_STAGGER_SLIDE_PX: f32 = 8.0;
 
     pub fn snap_to_children(threshold: f32, alignment: SnapAlignment) -> Self {
         Self::SnapToChildren {
@@ -144,6 +192,38 @@ impl FeelModifier {
         Self::ScrollFling {
             decay_seconds: decay,
             max_velocity,
+        }
+    }
+
+    pub fn stagger(
+        interval_ms: u64,
+        duration_ms: u64,
+        easing: StaggerEase,
+        rise_px: f32,
+    ) -> Self {
+        let rise_px = if rise_px.is_finite() {
+            rise_px.clamp(0.0, 200.0)
+        } else {
+            Self::DEFAULT_STAGGER_RISE_PX
+        };
+        Self::Stagger {
+            interval_ms: interval_ms.min(10_000),
+            duration_ms: duration_ms.min(10_000),
+            easing,
+            rise_px,
+        }
+    }
+
+    pub fn text_stagger(interval_ms: u64, duration_ms: u64, slide_px: f32) -> Self {
+        let slide_px = if slide_px.is_finite() {
+            slide_px.clamp(0.0, 200.0)
+        } else {
+            Self::DEFAULT_TEXT_STAGGER_SLIDE_PX
+        };
+        Self::TextStagger {
+            interval_ms: interval_ms.min(10_000),
+            duration_ms: duration_ms.min(10_000),
+            slide_px,
         }
     }
 

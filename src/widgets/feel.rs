@@ -3,6 +3,17 @@
 
 use crate::feel_modifiers::SnapAlignment;
 
+/// Active per-character stagger context while painting a `.text_stagger`
+/// wrapper (REQ-438).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TextStaggerRun {
+    pub(crate) elapsed_ms: u64,
+    pub(crate) interval_ms: u64,
+    pub(crate) duration_ms: u64,
+    pub(crate) slide_px: f32,
+    pub(crate) reduced_motion: bool,
+}
+
 /// Resolved per-scroll-view fling tuning from `.scroll_fling(...)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ScrollFlingSpec {
@@ -106,6 +117,23 @@ impl WidgetRenderer {
         let (snapped_x, snapped_y, guides) = self.snap_drag_point(x, y, threshold);
         self.active_snap_guides = guides.clone();
         (snapped_x, snapped_y, guides)
+    }
+
+    /// Eased per-child progress recorded by the last `.stagger` paint
+    /// (REQ-429). Empty when no staggered wrapper was painted.
+    pub fn last_stagger_progress(&self) -> &[f32] {
+        &self.last_stagger_progress
+    }
+
+    /// Characters revealed by the most recent `.text_stagger` text paint
+    /// (REQ-438).
+    pub fn last_text_stagger_revealed(&self) -> usize {
+        self.last_text_stagger_revealed
+    }
+
+    /// Fixed-width text painted by the last `.rolling_number` frame (REQ-438).
+    pub fn last_rolling_number_text(&self) -> Option<&str> {
+        self.last_rolling_number_text.as_deref()
     }
 
     /// Guides recorded by the last [`Self::apply_magnetic_snap`] call.

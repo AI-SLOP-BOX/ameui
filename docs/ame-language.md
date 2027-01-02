@@ -180,6 +180,8 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".nudge" ["(" ["step:" number] ["," "fine_step:" number] ["," "shift_multiplier:" number] ")"] // arrow-key nudge
                 | ".scroll_driven" "(" "start:" number "," "end:" number "," "property:" "opacity" | "translate_x" | "translate_y" | "scale" "," "from:" number "," "to:" number ")" // scroll-linked property
                 | ".caret_motion_duration" "(" integer ")" // caret glide duration in ms
+                | ".stagger" "(" "interval_ms:" integer "," "duration_ms:" integer "," "easing:" "linear" | "ease_in" | "ease_out" | "ease_in_out" "," "rise:" number ")" // sequential child entrance
+                | ".text_stagger" "(" "interval_ms:" integer "," "duration_ms:" integer "," "slide:" number ")" // per-character text reveal
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
                 | ".reveal" ["(" ["duration_ms:" integer] ")"] // left-to-right wipe
                 | ".haze" "(" ")" // heat-haze displacement
@@ -1781,6 +1783,11 @@ ramp as the `.ame` theme block without replacing the whole palette.
   the enclosing `ScrollView` offset to opacity, translation, or scale.
 - `.caret_motion_duration(120)` overrides the caret glide duration for text
   fields inside the subtree (0 jumps immediately).
+- `.stagger(interval_ms: 60, duration_ms: 240, easing: ease_out, rise: 12)`
+  reveals the wrapped children one after another with an eased opacity and
+  upward slide.
+- `.text_stagger(interval_ms: 60, duration_ms: 240, slide: 8)` reveals the
+  characters of wrapped text in sequence.
 - `.pendulum()` swings the subtree around its top edge like a hanging
   ornament: damped sinusoidal rotation that settles at rest. Defaults
   (1.1 Hz, 0.28 rad, 2.4 s damping). Tune with

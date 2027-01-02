@@ -237,7 +237,6 @@ pub(crate) type AssetDecodeJob = Box<dyn FnOnce() + Send + 'static>;
 pub(crate) struct DecodeCancellation(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
 impl DecodeCancellation {
-    #[cfg(test)]
     pub(crate) fn cancel(&self) {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }

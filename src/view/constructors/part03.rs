@@ -70,6 +70,31 @@ impl View {
         self.feel(crate::feel_modifiers::FeelModifier::CaretMotionDuration { duration_ms })
     }
 
+    /// Stagger the wrapped children's entrance in sequence (REQ-429).
+    pub fn stagger(
+        self,
+        interval_ms: u64,
+        duration_ms: u64,
+        easing: crate::feel_modifiers::StaggerEase,
+        rise_px: f32,
+    ) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::stagger(
+            interval_ms,
+            duration_ms,
+            easing,
+            rise_px,
+        ))
+    }
+
+    /// Stagger the characters of wrapped text (REQ-438).
+    pub fn text_stagger(self, interval_ms: u64, duration_ms: u64, slide_px: f32) -> Self {
+        self.feel(crate::feel_modifiers::FeelModifier::text_stagger(
+            interval_ms,
+            duration_ms,
+            slide_px,
+        ))
+    }
+
     /// Tactile tap spring-scale: the subtree sinks to `min_scale` while pressed
     /// and springs back on release.
     pub fn tactile_press_scale(self, min_scale: f32) -> Self {

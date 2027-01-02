@@ -388,6 +388,10 @@ impl WidgetRenderer {
                                     self.asset_decode_failures.insert(render_key.clone());
                                 } else {
                                     self.asset_decode_tokens.insert(render_key.clone(), token);
+                                    if let Some(owner) = self.current_virtual_item.clone() {
+                                        self.asset_decode_virtual_owners
+                                            .insert(render_key.clone(), owner);
+                                    }
                                 }
                             }
                             if self.asset_decode_failures.contains(&render_key) {

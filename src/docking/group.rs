@@ -1,9 +1,30 @@
 //! Shared multi-window docking workspace lifecycle and validation.
 
 use super::*;
-#[cfg(test)]
 use crate::widgets::pane_ops::PaneTree;
 use std::sync::atomic::Ordering;
+
+/// Project a docking tree into the pure `pane_ops` tree model (REQ-466).
+pub(crate) fn project_pane_tree(node: &DockNode) -> PaneTree {
+    match node {
+        DockNode::Tabs { id, .. } => PaneTree::Leaf(id.clone()),
+        DockNode::Split {
+            axis,
+            ratio,
+            first,
+            second,
+            ..
+        } => PaneTree::Split {
+            axis: match axis {
+                StackAxis::Horizontal => 'x',
+                StackAxis::Vertical => 'y',
+            },
+            ratio: *ratio,
+            first: Box::new(project_pane_tree(first)),
+            second: Box::new(project_pane_tree(second)),
+        },
+    }
+}
 
 impl DockWorkspaceGroup {
     /// Project a workspace's tab-group topology into the `pane_ops` tree model.
@@ -13,32 +34,10 @@ impl DockWorkspaceGroup {
     /// same axis and ratio. This is the bridge that lets the pure split/merge
     /// rewrites in `pane_ops` describe a real docking layout, so a headless
     /// drag-drop gesture can be pinned against the same tree model those
-    /// helpers rewrite (REQ-466). Consumed by the drag-drop pin; `allow`
-    /// keeps the non-test build warning-free until a renderer consumer lands.
-    #[cfg(test)]
-    pub(crate) fn pane_tree(&self, key: &str) -> Option<PaneTree> {
-        fn project(node: &DockNode) -> PaneTree {
-            match node {
-                DockNode::Tabs { id, .. } => PaneTree::Leaf(id.clone()),
-                DockNode::Split {
-                    axis,
-                    ratio,
-                    first,
-                    second,
-                    ..
-                } => PaneTree::Split {
-                    axis: match axis {
-                        StackAxis::Horizontal => 'x',
-                        StackAxis::Vertical => 'y',
-                    },
-                    ratio: *ratio,
-                    first: Box::new(project(first)),
-                    second: Box::new(project(second)),
-                },
-            }
-        }
+    /// helpers rewrite (REQ-466).
+    pub fn pane_tree(&self, key: &str) -> Option<PaneTree> {
         self.layouts
-            .with(|layouts| layouts.get(key).map(|layout| project(layout.root())))
+            .with(|layouts| layouts.get(key).map(|layout| project_pane_tree(layout.root())))
     }
 
     /// Creates shared, validated layouts keyed by managed-window key. Panel

@@ -27,6 +27,26 @@ fn default_ceiling() -> f32 {
     crate::level_meter::DEFAULT_CEILING
 }
 
+fn default_min_db() -> f32 {
+    crate::widgets::audio_meter::DB_FLOOR / 2.0
+}
+
+fn default_max_db() -> f32 {
+    0.0
+}
+
+/// How raw level amplitudes map onto the normalized meter range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeterScale {
+    /// Linear amplitude normalized directly by `ceiling`.
+    #[default]
+    Linear,
+    /// Convert amplitude to decibels via `audio_meter::linear_to_db` and map
+    /// `[min_db, max_db]` onto `0..=1` via `db_to_normalized` (REQ-467).
+    Decibel,
+}
+
 /// Wire-safe mirror of [`crate::level_meter::Orientation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +87,15 @@ pub struct LevelMeterSpec {
     /// Raw level considered full scale; must be finite and positive.
     #[serde(default = "default_ceiling")]
     pub ceiling: f32,
+    /// Linear amplitude or decibel scale mapping (REQ-467).
+    #[serde(default)]
+    pub scale: MeterScale,
+    /// Lower end of the decibel window (only used by `MeterScale::Decibel`).
+    #[serde(default = "default_min_db")]
+    pub min_db: f32,
+    /// Upper end of the decibel window (only used by `MeterScale::Decibel`).
+    #[serde(default = "default_max_db")]
+    pub max_db: f32,
     /// Caller-supplied raw levels, one per channel. Missing entries are zero.
     #[serde(default)]
     pub levels: Vec<f32>,
@@ -91,6 +120,9 @@ impl Default for LevelMeterSpec {
             ticks: default_ticks(),
             hold_ms: default_hold_ms(),
             ceiling: default_ceiling(),
+            scale: MeterScale::Linear,
+            min_db: default_min_db(),
+            max_db: default_max_db(),
             levels: Vec::new(),
             now: None,
             levels_binding: None,
@@ -136,6 +168,14 @@ impl LevelMeterSpec {
     /// Choose horizontal (left-to-right) channel layout.
     pub fn horizontal(mut self) -> Self {
         self.orientation = MeterOrientation::Horizontal;
+        self
+    }
+
+    /// Map amplitudes through decibels over `[min_db, max_db]` (REQ-467).
+    pub fn with_decibel_scale(mut self, min_db: f32, max_db: f32) -> Self {
+        self.scale = MeterScale::Decibel;
+        self.min_db = min_db;
+        self.max_db = max_db;
         self
     }
 
@@ -190,6 +230,11 @@ impl LevelMeterSpec {
         }
         if !self.ceiling.is_finite() || self.ceiling <= 0.0 {
             return Err("level meter ceiling must be finite and positive".to_owned());
+        }
+        if self.scale == MeterScale::Decibel
+            && (!self.min_db.is_finite() || !self.max_db.is_finite() || self.max_db <= self.min_db)
+        {
+            return Err("level meter decibel range must be finite with max_db > min_db".to_owned());
         }
         if self.levels.len() > self.channels {
             return Err("level meter has more levels than channels".to_owned());

@@ -19,11 +19,10 @@
 //! and traversal order is fixed (first, then second), so the output never
 //! depends on hash/map iteration. The caller keeps the original tree.
 //!
-//! This is the tree-only slice. The `.ame` DSL declarations, divider/corner
-//! drag hit-testing, tab-drop gesture, and renderer tree rebuild are all
-//! pending. Nothing in the renderer consults these helpers yet — only the
-//! unit tests below do.
-#![allow(dead_code)] // DSL/drag/tab-drop wiring pending; tests consume this today
+//! Wired: `DockLayout::validate` gates split ratios through [`is_valid_ratio`]
+//! and `DockLayout::apply_action` verifies real tab-drop split and close
+//! merges through [`split_leaf`] / [`merge_pane`] / [`collect_leaves`]. The
+//! `.ame` DSL pane declarations and divider hit-testing remain deferred.
 
 /// A binary tree of panes in one window.
 ///

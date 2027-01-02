@@ -4,6 +4,7 @@
 use super::*;
 use crate::feel_modifiers::{DrivenProperty, FeelModifier};
 use crate::scroll_driven::{DrivenValue, ScrollProgress};
+use crate::widgets::stagger::{eased_progress, phase_progress, stagger_start};
 
 impl WidgetRenderer {
     pub(super) fn paint_feel_children(
@@ -161,6 +162,149 @@ impl WidgetRenderer {
                     canvas,
                 );
                 self.caret_motion_duration_stack.pop();
+                result?;
+            }
+            FeelModifier::Stagger {
+                interval_ms,
+                duration_ms,
+                easing,
+                rise_px,
+            } => {
+                let now = self.animation_now();
+                let started = *self
+                    .feel_stagger_started
+                    .entry(node.identity.clone())
+                    .or_insert(now);
+                let elapsed_ms = now.saturating_duration_since(started).as_millis() as u64;
+                let mut container = node;
+                while container.children.len() == 1 {
+                    let child = &container.children[0];
+                    if child.children.is_empty()
+                        || !matches!(
+                            child.kind,
+                            crate::view::ViewKind::VStack
+                                | crate::view::ViewKind::HStack
+                                | crate::view::ViewKind::Stack { .. }
+                                | crate::view::ViewKind::AlignedStack { .. }
+                                | crate::view::ViewKind::Wrap { .. }
+                                | crate::view::ViewKind::ZStack
+                                | crate::view::ViewKind::Grid { .. }
+                                | crate::view::ViewKind::Frame { .. }
+                                | crate::view::ViewKind::RelativeFrame { .. }
+                                | crate::view::ViewKind::Center
+                                | crate::view::ViewKind::Padding { .. }
+                        )
+                    {
+                        break;
+                    }
+                    container = child;
+                }
+                let targets: &[crate::view::ViewNode] = &container.children;
+                let mut progress_values = Vec::with_capacity(targets.len());
+                for (index, child) in targets.iter().enumerate() {
+                    let start = stagger_start(index, *interval_ms, 0);
+                    let phase = if self.reduced_motion {
+                        1.0
+                    } else {
+                        phase_progress(elapsed_ms, start, *duration_ms)
+                    };
+                    let eased = eased_progress(phase, easing.as_str());
+                    progress_values.push(eased);
+                    if eased <= 0.0 {
+                        continue;
+                    }
+                    if eased < 1.0 {
+                        self.active_time_animations.set(true);
+                    }
+                    let rise = ((1.0 - eased) * *rise_px).max(0.0);
+                    let previous_transform = self.paint_transform;
+                    self.paint_transform = previous_transform
+                        * Affine::translate((0.0, f64::from(rise)));
+                    let painted = (|| -> Result<(), String> {
+                        if eased < 1.0 {
+                            let clip = Rect::new(
+                                f64::from(x - 64.0),
+                                f64::from(y - 64.0),
+                                f64::from(x + bounds.size.width + 64.0),
+                                f64::from(y + bounds.size.height + 64.0),
+                            );
+                            scene.push_layer(
+                                Fill::NonZero,
+                                vello::peniko::BlendMode::default(),
+                                eased,
+                                Affine::IDENTITY,
+                                &clip,
+                            );
+                            let result = self.paint_node(
+                                scene,
+                                layout,
+                                child,
+                                states,
+                                theme,
+                                assets,
+                                state_context,
+                                x,
+                                y,
+                                canvas,
+                            );
+                            scene.pop_layer();
+                            result.map(|_| ())
+                        } else {
+                            self.paint_node(
+                                scene,
+                                layout,
+                                child,
+                                states,
+                                theme,
+                                assets,
+                                state_context,
+                                x,
+                                y,
+                                canvas,
+                            )
+                            .map(|_| ())
+                        }
+                    })();
+                    self.paint_transform = previous_transform;
+                    painted?;
+                }
+                self.last_stagger_progress = progress_values;
+            }
+            FeelModifier::TextStagger {
+                interval_ms,
+                duration_ms,
+                slide_px,
+            } => {
+                let now = self.animation_now();
+                let started = *self
+                    .feel_text_stagger_started
+                    .entry(node.identity.clone())
+                    .or_insert(now);
+                let elapsed_ms = now.saturating_duration_since(started).as_millis() as u64;
+                let previous = self.active_text_stagger.replace(crate::widgets::feel::TextStaggerRun {
+                    elapsed_ms: if self.reduced_motion {
+                        u64::MAX
+                    } else {
+                        elapsed_ms
+                    },
+                    interval_ms: *interval_ms,
+                    duration_ms: *duration_ms,
+                    slide_px: *slide_px,
+                    reduced_motion: self.reduced_motion,
+                });
+                let result = self.paint_feel_children(
+                    scene,
+                    layout,
+                    node,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    x,
+                    y,
+                    canvas,
+                );
+                self.active_text_stagger = previous;
                 result?;
             }
             FeelModifier::ScrollDriven {

@@ -101,6 +101,7 @@ impl WidgetRenderer {
             // The job is finished; drop its cancellation handle so decoded
             // thumbnails do not accumulate tokens for the renderer lifetime.
             self.asset_decode_tokens.remove(&key);
+            self.asset_decode_virtual_owners.remove(&key);
             let asset_key = key.asset.clone();
             match result {
                 Ok(image) if active_assets.contains(&key.asset) => {

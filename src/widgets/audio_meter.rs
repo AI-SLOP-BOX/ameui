@@ -4,11 +4,12 @@
 //! `0.0..=1.0` meter range, and tracks a peak that holds for a configurable
 //! window before decaying linearly back to silence.
 //!
-//! This is the math slice only: nothing here is wired into a view, the paint
-//! pass, or a 60 fps tick loop yet, so no widget actually renders a meter from
-//! these values today. Only the unit tests below consume the API until that
-//! wiring lands.
-#![allow(dead_code)] // paint + 60 fps wiring pending; only tests consume these today
+//! Wired: [`linear_to_db`] and [`db_to_normalized`] map raw amplitudes for the
+//! `.ame` `LevelMeter(scale: db, min_db: ..., max_db: ...)` paint path
+//! (`widgets/render/media_dispatch.rs`). The DSP channel, waveform/spectrum
+//! meter and MIDI beat meter still need a host audio callback pipeline and are
+//! consumed only by tests today.
+#![allow(dead_code)] // DspMeterChannel / AudioVizMeter / MidiBeatMeter await host audio wiring
 
 /// Decibel floor. Zero, negative, and non-finite amplitudes collapse here, as
 /// do computed values quieter than -120 dB.
