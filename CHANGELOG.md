@@ -84,6 +84,13 @@ All notable changes to AmeUI are recorded here. The format follows
   `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
   and `bundle_plan/tests.rs` (#3360).
 
+### Removed
+
+- Scratch SVG dumps (`pref_step*.svg` iteration captures plus other debug
+  captures) removed from `examples/`, and the eight `*_repro.ame` cases moved
+  to `tests/fixtures/repro/` so `examples/` stays curated; the tests that pin
+  them (`cli_ime_escape`, `gp04`, `gp35`) now read the new paths (#3369).
+
 ### Documentation
 
 - Added this changelog and the v1 stability policy.

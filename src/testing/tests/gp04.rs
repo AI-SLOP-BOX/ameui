@@ -1,6 +1,6 @@
 #[test]
 fn harness_open_editor_button_flips_conditional_branch() {
-    let source = include_str!("../../../examples/click_latency_repro.ame");
+    let source = include_str!("../../../tests/fixtures/repro/click_latency_repro.ame");
     let runtime = crate::lang::compile("click_latency_repro.ame", source).expect("compiles");
     let mut harness = crate::testing::UiTestHarness::new(
         runtime,

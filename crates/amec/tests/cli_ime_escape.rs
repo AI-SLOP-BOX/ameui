@@ -9,7 +9,7 @@ fn amec_measure_asserts_ime_canvas_bounds_and_escape_delivery() {
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .args([
             "measure",
-            "examples/ime_focus_repro.ame",
+            "tests/fixtures/repro/ime_focus_repro.ame",
             "--type",
             "Search...=x",
             "--assert-ime-in-canvas",

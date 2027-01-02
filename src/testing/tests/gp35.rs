@@ -3,7 +3,7 @@ use super::*;
 fn harness() -> UiTestHarness<crate::lang::AmeRuntime> {
     let runtime = crate::lang::compile_file(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/examples/canvas_modifiers_repro.ame"
+        "/tests/fixtures/repro/canvas_modifiers_repro.ame"
     ))
     .expect("canvas modifier example compiles");
     UiTestHarness::new(
