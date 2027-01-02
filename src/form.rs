@@ -432,5 +432,4 @@ impl FormState {
 }
 
 #[cfg(test)]
-#[path = "form_tests.rs"]
 mod tests;

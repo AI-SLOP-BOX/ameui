@@ -329,5 +329,5 @@ fn smoke_checklist_documents_the_mobile_runtime_checks() {
         ],
         "docs/android.md",
     );
-    assert!(Path::new(&repo_root().join("src/platform/android_ime.rs")).exists());
+    assert!(Path::new(&repo_root().join("src/platform/host/android_ime.rs")).exists());
 }

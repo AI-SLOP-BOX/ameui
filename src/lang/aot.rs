@@ -31,7 +31,7 @@ use super::*;
 pub(crate) fn emit_static_view_tree_for_test(
     tree: &crate::view::ViewTree,
 ) -> Result<String, Diagnostic> {
-    let mut emitter = aot_emit::StaticViewEmitter::default();
+    let mut emitter = emit::StaticViewEmitter::default();
     emitter.emit_node(&tree.root)?;
     Ok(emitter.output)
 }
@@ -191,9 +191,8 @@ pub fn emit_static_view_rust(runtime: &AmeRuntime) -> Result<String, Diagnostic>
     ))
 }
 
-#[path = "aot_emit.rs"]
-mod aot_emit;
-use aot_emit::StaticViewEmitter;
+mod emit;
+use emit::StaticViewEmitter;
 
 /// REQ-204 phase 3: emit a first-class Rust app skeleton for an `.ame` static
 /// sample — Cargo.toml + src/main.rs that hosts the static `static_view()` as

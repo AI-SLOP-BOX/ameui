@@ -99,7 +99,7 @@ fn platform_objc_adapters_keep_raw_ownership_in_apple_objc_helpers() {
 
 #[test]
 fn apple_objc_helper_module_documents_its_invariants() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/platform/apple_objc.rs");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/platform/host/apple_objc.rs");
     let text = std::fs::read_to_string(&path).expect("apple_objc.rs readable");
     for helper in [
         "pub(crate) fn class(",

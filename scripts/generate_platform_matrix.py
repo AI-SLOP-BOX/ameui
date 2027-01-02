@@ -91,6 +91,19 @@ def is_test_file(rel: Path) -> bool:
     return "tests" in rel.parts or rel.name == "tests.rs" or rel.name.endswith("_tests.rs")
 
 
+def module_name(rel: Path) -> str:
+    """Top-level platform module named by a file path under `src/platform/`.
+
+    Files are grouped into domain subdirectories (`core/`, `media/`, ...), so
+    the leading group component is skipped; the next component names the
+    module and also covers nested part directories (`sensors/geolocation/...`).
+    """
+    head = rel.parts[0]
+    if not head.endswith(".rs"):
+        head = rel.parts[1] if len(rel.parts) > 1 else head
+    return head[:-3] if head.endswith(".rs") else head
+
+
 def module_sources(root: Path) -> dict[str, dict]:
     """Map module name -> combined production source text plus test evidence."""
     sources: dict[str, list[str]] = {}
@@ -101,8 +114,7 @@ def module_sources(root: Path) -> dict[str, dict]:
             continue
         for path in sorted(platform.rglob("*.rs")):
             rel = path.relative_to(platform)
-            head = rel.parts[0]
-            module = head[:-3] if head.endswith(".rs") else head
+            module = module_name(rel)
             if is_test_file(rel):
                 text = path.read_text(encoding="utf-8")
                 if "fn " in text:

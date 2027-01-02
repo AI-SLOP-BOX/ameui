@@ -807,7 +807,7 @@ pub(crate) fn inject_manifest_permissions(manifest: &str, permissions: &[&str]) 
 }
 
 #[cfg(test)]
-#[path = "new_cmd_capability_permission_tests.rs"]
+#[path = "new_cmd/capability_permission_tests.rs"]
 mod capability_permission_tests;
 
 fn resolve_ame_ui_path() -> Option<PathBuf> {

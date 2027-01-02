@@ -19,7 +19,7 @@ fn contains_all(haystack: &str, needles: &[&str], label: &str) {
 
 #[test]
 fn kotlin_adapter_externals_have_jni_exports() {
-    let exports = read("src/platform/android_mobile_bridges.rs");
+    let exports = read("src/platform/host/android_mobile_bridges.rs");
     for (class, file) in [
         ("AmeBarcodeScanner", "kotlin/android/AmeBarcodeScanner.kt"),
         ("AmeFoldableObserver", "kotlin/android/AmeFoldable.kt"),
@@ -86,7 +86,7 @@ fn android_keystore_contract_matches_bridge_signatures() {
         !kotlin.contains("catch (_: Throwable) {\n            \"\"\n        }"),
         "AmeKeystoreStore.get must not swallow decrypt failures as empty values"
     );
-    let rust = read("src/platform/secure_store.rs");
+    let rust = read("src/platform/security/secure_store.rs");
     contains_all(
         &rust,
         &[
@@ -299,7 +299,7 @@ fn swift_video_player_has_explicit_dispose_and_strict_track_ids() {
 
 #[test]
 fn objc2_sensors_use_the_matching_core_motion_selectors() {
-    let ios = read("src/platform/mobile_ios.rs");
+    let ios = read("src/platform/host/mobile_ios.rs");
     contains_all(
         &ios,
         &[
@@ -331,7 +331,7 @@ fn objc2_sensors_use_the_matching_core_motion_selectors() {
 
 #[test]
 fn android_media_picker_bounds_reads_limits_size_and_cleans_up() {
-    let picker = read("src/platform/media_picker.rs");
+    let picker = read("src/platform/dialogs/media_picker.rs");
     contains_all(
         &picker,
         &[
@@ -424,7 +424,7 @@ fn kotlin_keystore_get_reports_failures_and_rust_surfaces_them() {
         ],
         "AmeKeystoreStore.get",
     );
-    let rust = read("src/platform/secure_store.rs");
+    let rust = read("src/platform/security/secure_store.rs");
     contains_all(
         &rust,
         &[

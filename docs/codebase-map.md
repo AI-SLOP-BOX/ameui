@@ -63,7 +63,7 @@ flowchart LR
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | タスクの状態・キャンセル・有界ワーカー、編集履歴 | アプリ共通タスクやUndoを直すとき |
 | `src/testing.rs`、`src/testing/` | ヘッドレス操作ハーネス（`harness_*.rs`）、計測レポート、A11y/コントラスト監査、`snapshot.rs`のPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
 | `crates/amec/src/main.rs`、`crates/amec/src/amec/` | CLI。`measure*.rs`と`measure/`が計測、`frames/`がフレーム列QC、`svg.rs`がSVGベクタスナップショット、`dev.rs`・`bundle.rs`・`doctor.rs`・`new_cmd.rs`が開発補助 | `amec`コマンドや計測出力を追加するとき |
-| `src/bin/amec-lsp.rs`、`src/bin/amec-lsp/refactor.rs` | LSP入出力・文書管理・診断と安全なリファクタリング | エディタ補完・診断・リネームを直すとき |
+| `crates/amec/src/bin/amec-lsp.rs`、`crates/amec/src/bin/amec-lsp/refactor.rs` | LSP入出力・文書管理・診断と安全なリファクタリング | エディタ補完・診断・リネームを直すとき |
 | `src/main.rs` | Todoサンプルアプリ | フレームワークAPIの利用例。コア実装場所ではない |
 
 ## 新規トップレベル純粋モジュール（REQ-552..576）

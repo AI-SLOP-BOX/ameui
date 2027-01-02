@@ -48,16 +48,29 @@ fn struct_names(text: &str) -> Vec<&str> {
         .collect()
 }
 
-fn noop_only_modules(platform_dir: &Path) -> BTreeSet<String> {
-    let mut modules = BTreeSet::new();
-    for entry in std::fs::read_dir(platform_dir).expect("src/platform should be readable") {
+fn platform_module_name(relative: &Path) -> Option<String> {
+    let mut parts = relative
+        .components()
+        .filter_map(|component| component.as_os_str().to_str());
+    let first = parts.next()?;
+    let head = if first.ends_with(".rs") {
+        first
+    } else {
+        parts.next().unwrap_or(first)
+    };
+    Some(head.strip_suffix(".rs").unwrap_or(head).to_owned())
+}
+
+fn noop_only_modules(platform_dir: &Path, dir: &Path, modules: &mut BTreeSet<String>) {
+    for entry in std::fs::read_dir(dir).expect("src/platform should be readable") {
         let path = entry.expect("readable dir entry").path();
+        if path.is_dir() {
+            noop_only_modules(platform_dir, &path, modules);
+            continue;
+        }
         if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
             continue;
         }
-        let Some(name) = path.file_stem().and_then(|name| name.to_str()) else {
-            continue;
-        };
         let text = std::fs::read_to_string(&path).expect("platform source should be readable");
         if !text.contains("pub struct Noop") {
             continue;
@@ -65,11 +78,16 @@ fn noop_only_modules(platform_dir: &Path) -> BTreeSet<String> {
         let has_native_backend = struct_names(&text)
             .iter()
             .any(|name| name.contains("Native") || name.contains("Host"));
-        if !has_native_backend {
-            modules.insert(name.to_owned());
+        if has_native_backend {
+            continue;
+        }
+        let relative = path
+            .strip_prefix(platform_dir)
+            .expect("path under src/platform");
+        if let Some(name) = platform_module_name(relative) {
+            modules.insert(name);
         }
     }
-    modules
 }
 
 #[test]
@@ -95,7 +113,9 @@ fn roadmap_lists_every_noop_only_platform_module_by_tier() {
         assert!(!modules.is_empty(), "every tier should list modules");
         listed.extend(modules);
     }
-    let actual = noop_only_modules(&root.join("src/platform"));
+    let platform_dir = root.join("src/platform");
+    let mut actual = BTreeSet::new();
+    noop_only_modules(&platform_dir, &platform_dir, &mut actual);
     let undocumented: Vec<_> = actual.difference(&listed).collect();
     let stale: Vec<_> = listed.difference(&actual).collect();
     assert!(

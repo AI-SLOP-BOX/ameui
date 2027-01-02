@@ -637,5 +637,4 @@ pub fn semantic_tree_with_bounds(
 }
 
 #[cfg(test)]
-#[path = "semantic_export_tests.rs"]
 mod tests;

@@ -80,17 +80,27 @@ fn platform_sources() -> BTreeMap<String, String> {
                 if !defines_noop_backend(&text) {
                     continue;
                 }
-                let head = relative
-                    .components()
-                    .next()
-                    .and_then(|component| component.as_os_str().to_str())
-                    .expect("module component");
-                let module = head.strip_suffix(".rs").unwrap_or(head).to_owned();
-                modules.entry(module).or_default().push_str(&text);
+                modules
+                    .entry(platform_module_name(&relative))
+                    .or_default()
+                    .push_str(&text);
             }
         }
     }
     modules
+}
+
+fn platform_module_name(relative: &Path) -> String {
+    let mut parts = relative
+        .components()
+        .filter_map(|component| component.as_os_str().to_str());
+    let first = parts.next().expect("module component");
+    let head = if first.ends_with(".rs") {
+        first
+    } else {
+        parts.next().unwrap_or(first)
+    };
+    head.strip_suffix(".rs").unwrap_or(head).to_owned()
 }
 
 fn has_target_cfg(text: &str, target: &str) -> bool {
