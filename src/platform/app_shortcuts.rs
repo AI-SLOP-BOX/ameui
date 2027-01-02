@@ -344,7 +344,7 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                 unsafe { app.setShortcutItems(Some(&NSArray::new())) };
                 return Ok(());
             }
-            use objc2::ClassType;
+            use objc2::AnyThread;
             let items: Vec<_> = shortcuts
                 .iter()
                 .map(|s| {
@@ -363,7 +363,7 @@ impl AppShortcutBackend for NativeAppShortcutBackend {
                     }
                 })
                 .collect();
-            let array = NSArray::from_vec(items);
+            let array = NSArray::from_retained_slice(&items);
             // SAFETY: UIApplication shortcut updates run on the main thread.
             unsafe { app.setShortcutItems(Some(&array)) };
             Ok(())

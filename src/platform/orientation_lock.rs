@@ -127,7 +127,7 @@ pub(crate) fn require_ios_geometry_api(
 #[cfg(target_os = "ios")]
 fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
     use objc2::runtime::{AnyClass, NSObjectProtocol};
-    use objc2::{ClassType, sel};
+    use objc2::{AnyThread, sel};
     use objc2_foundation::MainThreadMarker;
     use objc2_ui_kit::{
         UIApplication, UIInterfaceOrientationMask, UIWindowSceneGeometryPreferencesIOS,
@@ -146,7 +146,7 @@ fn ios_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
         })
         .ok_or_else(|| "no connected UIWindowScene is available".to_string())?;
     require_ios_geometry_api(
-        AnyClass::get("UIWindowSceneGeometryPreferencesIOS").is_some(),
+        AnyClass::get(c"UIWindowSceneGeometryPreferencesIOS").is_some(),
         scene.respondsToSelector(sel!(requestGeometryUpdateWithPreferences:errorHandler:)),
     )?;
     let mask = match orientation {

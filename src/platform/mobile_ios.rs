@@ -8,7 +8,7 @@ use objc2::msg_send;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2_foundation::MainThreadMarker;
 
-fn class(name: &str) -> Option<&'static AnyClass> {
+fn class(name: &std::ffi::CStr) -> Option<&'static AnyClass> {
     AnyClass::get(name)
 }
 
@@ -105,7 +105,7 @@ pub(crate) mod sensors {
         if let Some(ptr) = *guard {
             return Some(ptr as *mut AnyObject);
         }
-        let cls = class("CMMotionManager")?;
+        let cls = class(c"CMMotionManager")?;
         // SAFETY: CMMotionManager is allocated/initialized on the calling thread.
         let manager: *mut AnyObject = unsafe { msg_send![cls, new] };
         if manager.is_null() {
@@ -126,7 +126,7 @@ pub(crate) mod sensors {
         let Some(manager) = manager_ptr() else {
             return Err(SensorError::Unsupported);
         };
-        let Some(queue_cls) = class("NSOperationQueue") else {
+        let Some(queue_cls) = class(c"NSOperationQueue") else {
             return Err(SensorError::Backend(
                 "NSOperationQueue unavailable".to_owned(),
             ));
@@ -301,7 +301,7 @@ pub(crate) mod speech {
         if let Some(task) = &task {
             let _: () = unsafe { msg_send![&**task, cancel] };
         }
-        if let Some(session_cls) = class("AVAudioSession") {
+        if let Some(session_cls) = class(c"AVAudioSession") {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let audio_session: *mut AnyObject = unsafe { msg_send![session_cls, sharedInstance] };
             if !audio_session.is_null() {
@@ -320,7 +320,7 @@ pub(crate) mod speech {
     }
 
     fn speech_status() -> i64 {
-        let Some(cls) = class("SFSpeechRecognizer") else {
+        let Some(cls) = class(c"SFSpeechRecognizer") else {
             return 0;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -328,7 +328,7 @@ pub(crate) mod speech {
     }
 
     fn microphone_status() -> i64 {
-        let Some(cls) = class("AVAudioSession") else {
+        let Some(cls) = class(c"AVAudioSession") else {
             return 0;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -388,7 +388,7 @@ pub(crate) mod speech {
         let (tx, rx) = mpsc::channel::<()>();
         let tx = std::sync::Arc::new(Mutex::new(tx));
         let mut pending = 0usize;
-        if let Some(cls) = class("SFSpeechRecognizer") {
+        if let Some(cls) = class(c"SFSpeechRecognizer") {
             let tx = std::sync::Arc::clone(&tx);
             let block = block2::RcBlock::new(move |_status: i64| {
                 if let Ok(sender) = tx.lock() {
@@ -401,7 +401,7 @@ pub(crate) mod speech {
             }
             pending += 1;
         }
-        if let Some(cls) = class("AVAudioSession") {
+        if let Some(cls) = class(c"AVAudioSession") {
             let tx = std::sync::Arc::clone(&tx);
             let block = block2::RcBlock::new(move |_granted: Bool| {
                 if let Ok(sender) = tx.lock() {
@@ -434,7 +434,7 @@ pub(crate) mod speech {
     }
 
     fn make_locale(identifier: &str) -> *mut AnyObject {
-        let Some(cls) = class("NSLocale") else {
+        let Some(cls) = class(c"NSLocale") else {
             return std::ptr::null_mut();
         };
         let ns = objc2_foundation::NSString::from_str(identifier);
@@ -448,7 +448,7 @@ pub(crate) mod speech {
             return Err(SpeechError::PermissionDenied);
         }
         let _ = stop();
-        let Some(recognizer_cls) = class("SFSpeechRecognizer") else {
+        let Some(recognizer_cls) = class(c"SFSpeechRecognizer") else {
             return Err(SpeechError::Unsupported);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -476,7 +476,7 @@ pub(crate) mod speech {
                 "speech recognizer is not available".to_owned(),
             ));
         }
-        let Some(request_cls) = class("SFSpeechAudioBufferRecognitionRequest") else {
+        let Some(request_cls) = class(c"SFSpeechAudioBufferRecognitionRequest") else {
             return Err(SpeechError::Unsupported);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -526,7 +526,7 @@ pub(crate) mod speech {
             Retained::retain(raw)
                 .ok_or(SpeechError::Backend("cannot start speech task".to_owned()))?
         };
-        let Some(engine_cls) = class("AVAudioEngine") else {
+        let Some(engine_cls) = class(c"AVAudioEngine") else {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let _: () = unsafe { msg_send![&*task, cancel] };
             return Err(SpeechError::Unsupported);
@@ -545,7 +545,7 @@ pub(crate) mod speech {
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
-            if let Some(session_cls) = class("AVAudioSession") {
+            if let Some(session_cls) = class(c"AVAudioSession") {
                 let session: *mut AnyObject = msg_send![session_cls, sharedInstance];
                 if !session.is_null() {
                     let category =
@@ -638,10 +638,10 @@ pub(crate) mod review {
     use super::*;
 
     fn foreground_window_scene() -> *mut AnyObject {
-        let Some(app_cls) = class("UIApplication") else {
+        let Some(app_cls) = class(c"UIApplication") else {
             return std::ptr::null_mut();
         };
-        let Some(scene_cls) = class("UIWindowScene") else {
+        let Some(scene_cls) = class(c"UIWindowScene") else {
             return std::ptr::null_mut();
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -682,7 +682,7 @@ pub(crate) mod review {
         if MainThreadMarker::new().is_none() {
             return false;
         }
-        let Some(cls) = class("SKStoreReviewController") else {
+        let Some(cls) = class(c"SKStoreReviewController") else {
             return false;
         };
         let scene = foreground_window_scene();

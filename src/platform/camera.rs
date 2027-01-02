@@ -151,10 +151,7 @@ mod ios {
     };
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
-    use objc2::{
-        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
-        ProtocolType,
-    };
+    use objc2::{ClassType, define_class, extern_protocol, msg_send};
     use objc2_foundation::NSString;
     use std::sync::mpsc::{SyncSender, sync_channel};
     use std::sync::Mutex;
@@ -183,8 +180,9 @@ mod ios {
         Mutex::new(None);
 
     extern_protocol!(
+        #[name = "AVCapturePhotoCaptureDelegate"]
         unsafe trait PhotoCaptureDelegateProtocol: NSObjectProtocol {
-            #[method(photoOutput:didFinishProcessingPhoto:error:)]
+            #[unsafe(method(photoOutput:didFinishProcessingPhoto:error:))]
             fn photo_output_did_finish_processing_photo(
                 &self,
                 output: &AnyObject,
@@ -192,25 +190,17 @@ mod ios {
                 error: &AnyObject,
             );
         }
-
-        unsafe impl ProtocolType for dyn PhotoCaptureDelegateProtocol {
-            const NAME: &'static str = "AVCapturePhotoCaptureDelegate";
-        }
     );
 
-    declare_class!(
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "AmeCameraPhotoDelegate"]
         struct AmePhotoDelegate;
 
-        unsafe impl ClassType for AmePhotoDelegate {
-            type Super = NSObject;
-            type Mutability = mutability::InteriorMutable;
-            const NAME: &'static str = "AmeCameraPhotoDelegate";
-        }
-
-        impl DeclaredClass for AmePhotoDelegate {}
+        unsafe impl NSObjectProtocol for AmePhotoDelegate {}
 
         unsafe impl PhotoCaptureDelegateProtocol for AmePhotoDelegate {
-            #[method(photoOutput:didFinishProcessingPhoto:error:)]
+            #[unsafe(method(photoOutput:didFinishProcessingPhoto:error:))]
             fn photo_output_did_finish_processing_photo(
                 &self,
                 _output: &AnyObject,
@@ -250,10 +240,8 @@ mod ios {
         }
     );
 
-    unsafe impl NSObjectProtocol for AmePhotoDelegate {}
-
     fn authorization_status() -> isize {
-        let Some(cls) = AnyClass::get("AVCaptureDevice") else {
+        let Some(cls) = AnyClass::get(c"AVCaptureDevice") else {
             return -1;
         };
         let media = NSString::from_str("vide");
@@ -262,7 +250,7 @@ mod ios {
     }
 
     fn find_device(facing: CameraFacing) -> Option<*mut AnyObject> {
-        let device_cls = AnyClass::get("AVCaptureDevice")?;
+        let device_cls = AnyClass::get(c"AVCaptureDevice")?;
         let media = NSString::from_str("vide");
         let devices: *mut AnyObject =
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -316,13 +304,13 @@ mod ios {
         let Some(device) = find_device(facing) else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(session_cls) = AnyClass::get("AVCaptureSession") else {
+        let Some(session_cls) = AnyClass::get(c"AVCaptureSession") else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(output_cls) = AnyClass::get("AVCapturePhotoOutput") else {
+        let Some(output_cls) = AnyClass::get(c"AVCapturePhotoOutput") else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(input_cls) = AnyClass::get("AVCaptureDeviceInput") else {
+        let Some(input_cls) = AnyClass::get(c"AVCaptureDeviceInput") else {
             return Err(CameraError::DeviceUnavailable);
         };
         let Some(session) = new_object(session_cls) else {
@@ -376,7 +364,7 @@ mod ios {
             .and_then(|slot| *slot)
             .map(|ptr| ptr as *mut AnyObject)
             .ok_or(CameraError::DeviceUnavailable)?;
-        let Some(settings_cls) = AnyClass::get("AVCapturePhotoSettings") else {
+        let Some(settings_cls) = AnyClass::get(c"AVCapturePhotoSettings") else {
             return Err(CameraError::DeviceUnavailable);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -385,7 +373,7 @@ mod ios {
             return Err(CameraError::DeviceUnavailable);
         }
         let _ = AmePhotoDelegate::class();
-        let Some(delegate_cls) = AnyClass::get("AmeCameraPhotoDelegate") else {
+        let Some(delegate_cls) = AnyClass::get(c"AmeCameraPhotoDelegate") else {
             return Err(CameraError::DeviceUnavailable);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.

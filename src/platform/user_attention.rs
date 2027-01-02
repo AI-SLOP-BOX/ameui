@@ -151,9 +151,9 @@ fn native_request_attention(
         }
         UserAttentionLevel::Informational | UserAttentionLevel::Critical => {
             let request_type = if level.is_critical() {
-                NSRequestUserAttentionType::NSCriticalRequest
+                NSRequestUserAttentionType::CriticalRequest
             } else {
-                NSRequestUserAttentionType::NSInformationalRequest
+                NSRequestUserAttentionType::InformationalRequest
             };
             let id = app.requestUserAttention(request_type);
             if let Ok(mut slot) = backend.request_id.lock() {

@@ -137,7 +137,7 @@ fn ios_set_category(category: AudioSessionCategory) -> Result<(), String> {
         AudioSessionCategory::Playback => "AVAudioSessionCategoryPlayback",
         AudioSessionCategory::PlayAndRecord => "AVAudioSessionCategoryPlayAndRecord",
     };
-    let Some(cls) = AnyClass::get("AVAudioSession") else {
+    let Some(cls) = AnyClass::get(c"AVAudioSession") else {
         return Err("AVAudioSession class unavailable".to_string());
     };
     // SAFETY: AVAudioSession is a process-wide singleton; the selector
