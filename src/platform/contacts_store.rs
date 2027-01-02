@@ -165,7 +165,7 @@ mod apple {
     unsafe extern "C" {}
 
     pub(super) fn status() -> ContactsAccessStatus {
-        let Some(cls) = AnyClass::get("CNContactStore") else {
+        let Some(cls) = AnyClass::get(c"CNContactStore") else {
             return ContactsAccessStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -177,7 +177,7 @@ mod apple {
         if status() != ContactsAccessStatus::NotDetermined {
             return status();
         }
-        let Some(cls) = AnyClass::get("CNContactStore") else {
+        let Some(cls) = AnyClass::get(c"CNContactStore") else {
             return ContactsAccessStatus::Denied;
         };
         let (tx, rx) = mpsc::sync_channel::<bool>(1);
@@ -274,7 +274,7 @@ mod apple {
         if !status().can_read() || limit == 0 {
             return Ok(Vec::new());
         }
-        let Some(cls) = AnyClass::get("CNContactStore") else {
+        let Some(cls) = AnyClass::get(c"CNContactStore") else {
             return Err("CNContactStore is unavailable".to_string());
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -297,9 +297,9 @@ mod apple {
         // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         .map(|key| unsafe { Retained::cast::<AnyObject>(NSString::from_str(key)) })
         .collect();
-        let keys_array = NSArray::from_vec(keys);
+        let keys_array = NSArray::from_retained_slice(&keys);
         if query.is_empty() {
-            let Some(request_cls) = AnyClass::get("CNContactFetchRequest") else {
+            let Some(request_cls) = AnyClass::get(c"CNContactFetchRequest") else {
                 return Err("CNContactFetchRequest is unavailable".to_string());
             };
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -350,7 +350,7 @@ mod apple {
                 .map(|guard| guard.clone())
                 .unwrap_or_default());
         }
-        let Some(contact_cls) = AnyClass::get("CNContact") else {
+        let Some(contact_cls) = AnyClass::get(c"CNContact") else {
             return Err("CNContact is unavailable".to_string());
         };
         let ns_query = NSString::from_str(query);

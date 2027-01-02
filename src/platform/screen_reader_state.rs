@@ -97,7 +97,7 @@ impl ScreenReaderBackend for NativeScreenReaderBackend {
             // SAFETY: UIAccessibilityIsVoiceOverRunning is a thread-safe
             // UIKit accessibility query with no preconditions.
             let active = unsafe { objc2_ui_kit::UIAccessibilityIsVoiceOverRunning() };
-            ScreenReaderState::from_bool(active.as_bool())
+            ScreenReaderState::from_bool(active)
         }
         #[cfg(target_os = "android")]
         {

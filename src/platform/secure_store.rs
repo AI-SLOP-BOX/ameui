@@ -343,7 +343,7 @@ mod ios_keychain {
         }
         // SAFETY: on success `result` is a +1 CFData reference owned by us.
         let data = unsafe { CFData::wrap_under_create_rule(result as CFDataRef) };
-        let mut scratch = data.bytes().to_vec();
+        let mut scratch = data.to_vec();
         let value = std::str::from_utf8(&scratch)
             .map(str::to_owned)
             .map_err(|_| "stored secure value is not valid UTF-8".to_string());

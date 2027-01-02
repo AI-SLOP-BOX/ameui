@@ -109,16 +109,16 @@ impl Drop for NativeHotkeyMonitor {
 #[cfg(target_os = "macos")]
 fn modifier_mask_from_flags(flags: NSEventModifierFlags) -> u16 {
     let mut mask = 0;
-    if flags.contains(NSEventModifierFlags::NSEventModifierFlagCommand) {
+    if flags.contains(NSEventModifierFlags::Command) {
         mask |= MOD_COMMAND;
     }
-    if flags.contains(NSEventModifierFlags::NSEventModifierFlagOption) {
+    if flags.contains(NSEventModifierFlags::Option) {
         mask |= MOD_OPTION;
     }
-    if flags.contains(NSEventModifierFlags::NSEventModifierFlagControl) {
+    if flags.contains(NSEventModifierFlags::Control) {
         mask |= MOD_CONTROL;
     }
-    if flags.contains(NSEventModifierFlags::NSEventModifierFlagShift) {
+    if flags.contains(NSEventModifierFlags::Shift) {
         mask |= MOD_SHIFT;
     }
     mask

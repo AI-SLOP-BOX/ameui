@@ -175,7 +175,7 @@ impl Clipboard {
                 return Ok(None);
             };
             validate_clipboard_byte_len("HTML", data.length() as usize, MAX_CLIPBOARD_HTML_BYTES)?;
-            let html = String::from_utf8(data.bytes().to_vec())
+            let html = String::from_utf8(data.to_vec())
                 .map_err(|error| format!("clipboard HTML decode failed: {error}"))?;
             Ok(Some(html))
         }
@@ -231,14 +231,13 @@ impl Clipboard {
             let text_key = NSString::from_str("public.utf8-plain-text");
             let html_data = NSData::from_vec(html.into_bytes());
             let text = NSString::from_str(&fallback);
-            let item = NSDictionary::from_vec(
+            let html_obj = unsafe { Retained::cast::<AnyObject>(html_data) };
+            let text_obj = unsafe { Retained::cast::<AnyObject>(text) };
+            let item = NSDictionary::from_retained_objects(
                 &[&*html_key, &*text_key],
-                // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-                vec![unsafe { Retained::cast::<AnyObject>(html_data) }, unsafe {
-                    Retained::cast::<AnyObject>(text)
-                }],
+                &[html_obj, text_obj],
             );
-            let items = NSArray::from_vec(vec![item]);
+            let items = NSArray::from_retained_slice(&[item]);
             // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
             unsafe { pasteboard.setItems(&items) };
             Ok(())
@@ -323,7 +322,7 @@ impl Clipboard {
                 data.length() as usize,
                 MAX_CLIPBOARD_IMAGE_BYTES,
             )?;
-            let bytes = data.bytes().to_vec();
+            let bytes = data.to_vec();
             Ok(Some(decode_clipboard_png(&bytes)?))
         }
         #[cfg(not(any(
