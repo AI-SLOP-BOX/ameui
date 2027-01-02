@@ -273,8 +273,12 @@ pub(crate) mod ios_backend {
                 if presented.is_null() {
                     break;
                 }
-                let retained: Retained<objc2_ui_kit::UIViewController> =
-                    Retained::retain(presented.cast()).unwrap();
+                let Some(retained) =
+                    Retained::<objc2_ui_kit::UIViewController>::retain(presented.cast())
+                else {
+                    send_error("presented view controller could not be retained");
+                    return;
+                };
                 host = retained;
             }
             let _: () = msg_send![

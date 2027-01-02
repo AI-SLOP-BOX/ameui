@@ -1,3 +1,5 @@
+// Tests moved out of ipc.rs so the production file stays
+// below the inline-test unwrap/clippy targets tracked by #3157.
 use super::*;
 use std::time::Instant;
 
@@ -7,6 +9,27 @@ fn expect_pointer(reply: DndIpcReply, target: Option<u64>, accepted: bool) {
         DndIpcReply::Pointer { target, accepted },
         "unexpected pointer reply"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn socket_dir_is_private_and_not_pid_predictable() {
+    use std::os::unix::fs::PermissionsExt;
+    let server = DndIpcServer::start().expect("broker listens");
+    let DndIpcEndpoint::Unix(socket_path) = server.endpoint();
+    let dir = socket_path.parent().expect("socket parent");
+    let name = dir.file_name().unwrap().to_string_lossy();
+    assert!(
+        !name.contains(&std::process::id().to_string()),
+        "socket dir must not embed the pid: {name}"
+    );
+    assert_eq!(
+        std::fs::symlink_metadata(dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let dir_buf = dir.to_path_buf();
+    drop(server);
+    assert!(!dir_buf.exists(), "socket dir removed on shutdown");
 }
 
 fn wait_until(mut condition: impl FnMut() -> bool) -> bool {

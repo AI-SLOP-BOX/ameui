@@ -331,8 +331,11 @@ impl Parser {
                 if children.len() != 1 {
                     return Err(self.error_here("AutoHide requires exactly one child widget"));
                 }
+                let Some(child) = children.into_iter().next() else {
+                    return Err(self.error_here("AutoHide requires exactly one child widget"));
+                };
                 Ok(Widget::AutoHide {
-                    child: Box::new(children.into_iter().next().unwrap()),
+                    child: Box::new(child),
                 })
             }
             "DeckSwitcher" => {

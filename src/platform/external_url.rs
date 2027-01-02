@@ -320,6 +320,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
     use objc2_foundation::{MainThreadMarker, NSString, NSURL};
     use objc2_ui_kit::UIApplication;
     let text = NSString::from_str(url);
+    // SAFETY: `text` is a live NSString; `URLWithString` returns an autoreleased NSURL or nil, checked by the `let ... else`.
     let Some(ns_url) = (unsafe { NSURL::URLWithString(&text) }) else {
         return Err("external URL could not be represented as an NSURL".to_string());
     };
@@ -328,6 +329,7 @@ fn native_open_url(url: &str) -> Result<(), String> {
     };
     let app = UIApplication::sharedApplication(mtm);
     #[allow(deprecated)]
+    // SAFETY: `app` and `ns_url` are live Objective-C objects and `openURL:` takes one argument matching the selector signature.
     let ok: bool = unsafe { objc2::msg_send![&*app, openURL: &*ns_url] };
     if ok {
         Ok(())
@@ -338,49 +340,46 @@ fn native_open_url(url: &str) -> Result<(), String> {
 
 #[cfg(target_os = "android")]
 fn native_open_url(url: &str) -> Result<(), String> {
-    use jni::objects::{JObject, JValue};
+    use jni::objects::JValue;
     use jni::{jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    let result = vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
-        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-        let parsed = (|| -> Result<(), jni::errors::Error> {
-            let uri_text = env.new_string(url)?;
-            let uri = env
-                .call_static_method(
-                    jni_str!("android/net/Uri"),
-                    jni_str!("parse"),
-                    jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
-                    &[JValue::Object(&uri_text)],
-                )?
-                .l()?;
-            let action = env.new_string("android.intent.action.VIEW")?;
-            let intent = env.new_object(
-                jni_str!("android/content/Intent"),
-                jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
-                &[JValue::Object(&action), JValue::Object(&uri)],
-            )?;
-            env.call_method(
-                &*activity,
-                jni_str!("startActivity"),
-                jni_sig!("(Landroid/content/Intent;)V"),
-                &[JValue::Object(&intent)],
-            )?;
+    };
+    let result =
+        vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
+            let parsed = (|| -> Result<(), jni::errors::Error> {
+                let uri_text = env.new_string(url)?;
+                let uri = env
+                    .call_static_method(
+                        jni_str!("android/net/Uri"),
+                        jni_str!("parse"),
+                        jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                        &[JValue::Object(&uri_text)],
+                    )?
+                    .l()?;
+                let action = env.new_string("android.intent.action.VIEW")?;
+                let intent = env.new_object(
+                    jni_str!("android/content/Intent"),
+                    jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
+                    &[JValue::Object(&action), JValue::Object(&uri)],
+                )?;
+                env.call_method(
+                    &*activity,
+                    jni_str!("startActivity"),
+                    jni_sig!("(Landroid/content/Intent;)V"),
+                    &[JValue::Object(&intent)],
+                )?;
+                Ok(())
+            })();
+            if parsed.is_err() {
+                let _ = crate::platform::clear_and_describe_exception(env);
+                return Err(jni::errors::Error::JavaException);
+            }
             Ok(())
-        })();
-        if parsed.is_err() {
-            let _ = crate::platform::clear_and_describe_exception(env);
-            return Err(jni::errors::Error::JavaException);
-        }
-        Ok(())
-    });
+        });
     result.map_err(|_| "could not launch the default URL handler".to_string())
 }
 

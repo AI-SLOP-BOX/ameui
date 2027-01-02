@@ -133,9 +133,7 @@ pub unsafe extern "C" fn ame_runtime_new_with_edition(
             return Err("source must not be null".to_owned());
         }
         // SAFETY: source must point to a valid NUL-terminated UTF-8 string.
-        let source = unsafe { CStr::from_ptr(source) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
+        let source = ffi_str(source).ok_or("string argument is not valid UTF-8")?;
         compile_with_edition("<embedded>", source, edition).map_err(|e| e.to_string())
     }));
     match result {
@@ -172,9 +170,7 @@ pub unsafe extern "C" fn ame_runtime_invoke(
     let result = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: non-null pointers are required to be live handles and C strings.
         let mut runtime = unsafe { lock_runtime(runtime) }.ok_or("runtime is unavailable")?;
-        let action = unsafe { CStr::from_ptr(action) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
+        let action = ffi_str(action).ok_or("string argument is not valid UTF-8")?;
         runtime.invoke_action(action).map_err(|e| e.to_string())
     }));
     match result {
@@ -212,12 +208,8 @@ pub unsafe extern "C" fn ame_runtime_emit_text_change(
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let action = unsafe { CStr::from_ptr(action) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
-        let value = unsafe { CStr::from_ptr(value) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
+        let action = ffi_str(action).ok_or("string argument is not valid UTF-8")?;
+        let value = ffi_str(value).ok_or("string argument is not valid UTF-8")?;
         // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
         unsafe { lock_runtime(runtime) }
             .ok_or("runtime is unavailable")?
@@ -277,10 +269,8 @@ pub unsafe extern "C" fn ame_runtime_emit_checkbox_change(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let action = unsafe { CStr::from_ptr(action) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
+        let action = ffi_str(action).ok_or("string argument is not valid UTF-8")?;
+        // SAFETY: callers provide a live runtime handle and the mutex serializes access.
         unsafe { lock_runtime(runtime) }
             .ok_or("runtime is unavailable")?
             .invoke_action_with_value(action, ActionValue::Checked(checked == 1))
@@ -322,10 +312,8 @@ pub unsafe extern "C" fn ame_runtime_emit_number_change(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let action = unsafe { CStr::from_ptr(action) }
-            .to_str()
-            .map_err(|e| e.to_string())?;
+        let action = ffi_str(action).ok_or("string argument is not valid UTF-8")?;
+        // SAFETY: callers provide a live runtime handle and the mutex serializes access.
         unsafe { lock_runtime(runtime) }
             .ok_or("runtime is unavailable")?
             .invoke_action_with_value(action, ActionValue::Number(value))
@@ -487,10 +475,9 @@ pub unsafe extern "C" fn ame_runtime_set_string(
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: caller provides live runtime and NUL-terminated UTF-8 strings.
-        let value = unsafe { CStr::from_ptr(value) }
-            .to_str()
-            .map(|value| Value::String(value.to_owned()))
-            .map_err(|error| error.to_string())?;
+        let value = ffi_str(value)
+            .ok_or("string argument is not valid UTF-8")
+            .map(|value| Value::String(value.to_owned()))?;
         // SAFETY: argument validity is checked by the shared FFI helper.
         Ok::<i32, String>(unsafe { set_binding_from_ffi(runtime, name, value, error_out) })
     }));

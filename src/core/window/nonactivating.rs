@@ -28,6 +28,7 @@ pub(crate) fn apply_nonactivating_window_style(
         return Ok(());
     };
     let ns_view_ptr = appkit.ns_view.as_ptr();
+    // SAFETY: `ns_view_ptr` is the raw NSView pointer from a live winit window handle, read on the main thread while the window is alive.
     unsafe {
         let ns_view = &*(ns_view_ptr as *const NSView);
         let Some(ns_window) = ns_view.window() else {
@@ -95,6 +96,7 @@ pub(crate) fn apply_nonactivating_window_style(
         return Ok(());
     };
     let hwnd = win32.hwnd.get() as *mut std::ffi::c_void;
+    // SAFETY: `hwnd` is the live Win32 window handle from the window's own `RawWindowHandle` and stays valid while the window exists.
     unsafe {
         SetLastError(0);
         let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);

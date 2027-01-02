@@ -427,3 +427,29 @@ app SafeAreaProbe {
         .is_some()
     );
 }
+
+#[test]
+fn auto_hide_rejects_wrong_child_count_with_a_diagnostic_instead_of_panicking() {
+    for source in [
+        r#"app EmptyAutoHide {
+  window { title: "AutoHide" size: 400, 300 min_size: 200, 160 }
+  view { AutoHide {} }
+}
+"#,
+        r#"app TwoAutoHide {
+  window { title: "AutoHide" size: 400, 300 min_size: 200, 160 }
+  view { AutoHide { Text("a") Text("b") } }
+}
+"#,
+    ] {
+        let error = compile("auto_hide.ame", source)
+            .expect_err("AutoHide must reject a child count other than one");
+        assert!(
+            error
+                .message
+                .contains("AutoHide requires exactly one child widget"),
+            "unexpected diagnostic: {}",
+            error.message
+        );
+    }
+}

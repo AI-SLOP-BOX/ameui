@@ -121,9 +121,8 @@ pub(crate) fn require_android_main_thread(on_main_thread: bool) -> Result<(), St
 
 #[cfg(target_os = "android")]
 fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
-    use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
 
     // WindowInsetsController appearance flags (API 30+).
     const APPEARANCE_LIGHT_STATUS_BARS: i32 = 1 << 3;
@@ -139,13 +138,9 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
 
     struct JniErr(String);
     impl From<jni::errors::Error> for JniErr {
@@ -158,8 +153,7 @@ fn android_set_style(style: SystemBarStyle) -> Result<(), String> {
         let on_main_thread =
             android_is_on_main_thread(env).map_err(|error| JniErr(error.to_string()))?;
         require_android_main_thread(on_main_thread).map_err(JniErr)?;
-        // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
-        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+        let activity = crate::platform::android::activity_ref(env, act_ptr);
         let window = env
             .call_method(
                 &*activity,

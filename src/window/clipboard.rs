@@ -492,21 +492,16 @@ pub(crate) fn require_android_clipboard_looper(has_looper: bool) -> Result<(), S
 #[cfg(target_os = "android")]
 mod android_jni {
     use jni::objects::{JObject, JString, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     fn with_clipboard_manager<T>(
         f: impl FnOnce(&mut Env<'_>, &JObject<'_>, &JObject<'_>) -> Result<T, String>,
     ) -> Result<T, String> {
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return Err("Android JVM or activity pointer is null".to_owned());
-        }
-        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {
             fn from(error: jni::errors::Error) -> Self {
@@ -517,8 +512,7 @@ mod android_jni {
             let result = (|| -> Result<T, JniErr> {
                 // `activity_as_ptr()` is a global ref owned by `AndroidApp`; wrap in
                 // `ManuallyDrop` so JNI local-ref Drop never calls `DeleteLocalRef` on it.
-                // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let current_looper = env
                     .call_static_method(
                         jni_str!("android/os/Looper"),

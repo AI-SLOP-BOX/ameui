@@ -297,15 +297,13 @@ fn platform_stop_scan() -> Result<(), BarcodeScannerError> {
 
 #[cfg(target_os = "android")]
 fn android_barcode_bridge(method: &str) -> bool {
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
     let Some(app) = crate::platform::android::android_app() else {
         return false;
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    if vm_ptr.is_null() {
+    let Some(vm) = crate::platform::android::java_vm(app) else {
         return false;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     let method = jni::strings::JNIString::from(method);
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, jni::errors::Error> {
         let class = env.find_class(jni_str!("ui/ame/AmeBarcodeScanner"))?;
@@ -320,23 +318,18 @@ fn android_barcode_bridge(method: &str) -> bool {
 #[cfg(target_os = "android")]
 fn android_start_scan(formats: &[BarcodeFormat]) -> Result<(), BarcodeScannerError> {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
 
     let app =
         crate::platform::android::android_app().ok_or(BarcodeScannerError::PermissionDenied)?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err(BarcodeScannerError::Unsupported);
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     let names: Vec<&str> = formats.iter().map(|f| format_mlkit_name(*f)).collect();
     let status = vm
         .attach_current_thread(|env: &mut Env<'_>| -> Result<i32, jni::errors::Error> {
             let class = env.find_class(jni_str!("ui/ame/AmeBarcodeScanner"))?;
-            let activity = std::mem::ManuallyDrop::new(unsafe {
-                jni::objects::JObject::from_raw(env, act_ptr)
-            });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let string_class = env.find_class(jni_str!("java/lang/String"))?;
             let array = env.new_object_array(
                 names.len() as i32,
@@ -392,6 +385,7 @@ pub extern "C" fn ame_barcode_push_result(format: i32, value: *const std::os::ra
         if value.is_null() {
             return;
         }
+        // SAFETY: `value` is non-null and, per the C-ABI caller contract, points to a NUL-terminated UTF-8 string valid for the duration of this call.
         let Ok(value) = unsafe { std::ffi::CStr::from_ptr(value) }.to_str() else {
             return;
         };

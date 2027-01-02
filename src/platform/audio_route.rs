@@ -245,21 +245,16 @@ fn platform_audio_route() -> Option<AudioOutputRoute> {
 #[cfg(target_os = "android")]
 fn android_current_route() -> Option<AudioOutputRoute> {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return None;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     vm.attach_current_thread(
         |env: &mut Env<'_>| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
             let result = (|| -> Result<Option<AudioOutputRoute>, jni::errors::Error> {
-                let activity =
-                    ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let audio: jni::objects::JObject = env.new_string("audio")?.into();
                 let manager = env
                     .call_method(

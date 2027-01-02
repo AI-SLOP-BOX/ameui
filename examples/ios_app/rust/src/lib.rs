@@ -128,6 +128,7 @@ impl PermissionBackend for IosPermissions {
         // The UIKit prompt is asynchronous; Swift calls
         // `ame_ios_set_permission_status` from the completion handler, so this
         // returns the last reported status until the system answers.
+        // SAFETY: the Swift shim fixes the exported permission-request ABI and takes only an integer code.
         unsafe { ame_ios_request_permission(permission_code(permission)) };
         permission_status(permission)
     }
@@ -139,6 +140,7 @@ impl BackgroundTaskBackend for IosBackgroundTask {
     fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
         let c_name = CString::new(name)
             .map_err(|_| "background task name contains an interior NUL".to_owned())?;
+        // SAFETY: `c_name` is a NUL-terminated CString that stays alive for the synchronous FFI call.
         let id = unsafe { ame_ios_begin_background_task(c_name.as_ptr()) };
         if id == 0 {
             return Err(format!(
@@ -158,6 +160,7 @@ impl BackgroundTaskBackend for IosBackgroundTask {
                 handle.id
             )
         })?;
+        // SAFETY: the exported end-task shim takes only the previously returned task identifier.
         unsafe { ame_ios_end_background_task(id) };
         Ok(())
     }
@@ -170,6 +173,7 @@ impl TalkBackBridge for IosVoiceOver {
         let Ok(c_text) = CString::new(text) else {
             return false;
         };
+        // SAFETY: `c_text` is a NUL-terminated CString alive for the synchronous FFI call.
         unsafe { ame_ios_accessibility_announce(c_text.as_ptr()) != 0 }
     }
 

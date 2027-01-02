@@ -346,6 +346,7 @@ mod tests {
 
     #[test]
     fn native_attention_validates_handles_and_clears_on_close() {
+        // SAFETY: handle 0 is intentionally invalid to exercise the backend's invalid-handle validation path.
         let bad = unsafe { NativeUserAttentionBackend::with_handle(0) };
         assert!(matches!(
             bad.request_user_attention(UserAttentionLevel::Informational),

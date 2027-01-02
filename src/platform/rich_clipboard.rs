@@ -375,7 +375,9 @@ fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
         let Some(_mtm) = MainThreadMarker::new() else {
             return Err("native RTF clipboard reads must run on the main thread".to_string());
         };
+        // SAFETY: `MainThreadMarker` proves main-thread affinity for NSPasteboard's shared singleton.
         let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
+        // SAFETY: `pasteboard` is a live singleton and `NSPasteboardTypeRTF` is a valid type constant; may return nil.
         let Some(data) = (unsafe { pasteboard.dataForType(NSPasteboardTypeRTF) }) else {
             return Ok(None);
         };
@@ -535,14 +537,18 @@ pub fn write_native_rtf(rtf: &str, plain_fallback: Option<&str>) -> Result<(), S
         let Some(_mtm) = MainThreadMarker::new() else {
             return Err("native RTF clipboard writes must run on the main thread".to_string());
         };
+        // SAFETY: `MainThreadMarker` proves main-thread affinity for NSPasteboard's shared singleton.
         let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
+        // SAFETY: `pasteboard` is a live singleton owned by the main thread.
         unsafe { pasteboard.clearContents() };
         let data = NSData::from_vec(rtf.as_bytes().to_vec());
+        // SAFETY: `pasteboard` and `data` are live objects and the type is a valid pasteboard type constant.
         if !unsafe { pasteboard.setData_forType(Some(&data), NSPasteboardTypeRTF) } {
             return Err("macOS pasteboard rejected the RTF payload".to_string());
         }
         if let Some(text) = plain_fallback {
             let string = NSString::from_str(text);
+            // SAFETY: `pasteboard` and `string` are live objects and the type is a valid pasteboard type constant.
             unsafe { pasteboard.setString_forType(&string, NSPasteboardTypeString) };
         }
         Ok(())

@@ -114,9 +114,8 @@ pub fn network_state_from_apple_reachability_flags(flags: u32) -> NetworkState {
 
 #[cfg(target_os = "android")]
 fn android_current_state() -> NetworkState {
-    use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
 
     const NET_CAPABILITY_NOT_METERED: i32 = 11;
     const NET_CAPABILITY_INTERNET: i32 = 12;
@@ -125,13 +124,9 @@ fn android_current_state() -> NetworkState {
     let Some(app) = crate::platform::android::android_app() else {
         return NetworkState::default();
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return NetworkState::default();
-    }
-    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -140,8 +135,7 @@ fn android_current_state() -> NetworkState {
     }
     let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<NetworkState, JniErr> {
         let outcome = (|| -> Result<NetworkState, JniErr> {
-            // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let service_name = env.new_string("connectivity")?;
             let manager = env
                 .call_method(

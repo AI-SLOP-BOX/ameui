@@ -183,6 +183,7 @@ pub extern "C" fn ame_share_push_text(text: *const std::os::raw::c_char) {
         if text.is_null() {
             return;
         }
+        // SAFETY: `text` is non-null and, per the C-ABI caller contract, points to a NUL-terminated string valid for this call; invalid UTF-8 is rejected by `to_str`.
         if let Ok(text) = unsafe { std::ffi::CStr::from_ptr(text) }.to_str()
             && let Some(item) = classify_shared_text(text)
         {
@@ -201,12 +202,14 @@ pub extern "C" fn ame_share_push_file(
         if path.is_null() {
             return;
         }
+        // SAFETY: `path` is non-null and, per the C-ABI caller contract, points to a NUL-terminated string valid for this call; invalid UTF-8 is rejected by `to_str`.
         let Ok(path) = unsafe { std::ffi::CStr::from_ptr(path) }.to_str() else {
             return;
         };
         let mime = if mime_type.is_null() {
             ""
         } else {
+            // SAFETY: `mime_type` was checked non-null and points to a NUL-terminated C string owned by the caller for this call.
             unsafe { std::ffi::CStr::from_ptr(mime_type) }
                 .to_str()
                 .unwrap_or("")

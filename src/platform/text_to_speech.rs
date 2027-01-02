@@ -250,18 +250,14 @@ static ANDROID_TTS: std::sync::OnceLock<
 fn android_with_text_to_speech<T>(
     f: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject<'_>) -> Result<T, String>,
 ) -> Result<T, String> {
-    use jni::objects::{JObject, JValue};
-    use jni::{JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr(String);
     impl From<jni::errors::Error> for JniErr {
         fn from(error: jni::errors::Error) -> Self {
@@ -270,7 +266,7 @@ fn android_with_text_to_speech<T>(
     }
     vm.attach_current_thread(|env| -> Result<T, JniErr> {
         let result = (|| -> Result<T, JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let slot = ANDROID_TTS.get_or_init(|| std::sync::Mutex::new(None));
             let mut guard = slot
                 .lock()

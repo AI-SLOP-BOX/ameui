@@ -1,6 +1,7 @@
 //! Small platform-specific pieces shared by the library and its example host.
 
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#![warn(clippy::unwrap_used)]
 use std::path::{Path, PathBuf};
 
 #[cfg(not(windows))]

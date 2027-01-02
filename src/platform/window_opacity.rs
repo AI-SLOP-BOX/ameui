@@ -177,6 +177,7 @@ fn native_set_opacity(target: NativeWindowTarget, alpha: f32) -> Result<(), Wind
             let app = NSApplication::sharedApplication(mtm);
             let window = app
                 .keyWindow()
+                // SAFETY: `mtm` proves main-thread affinity required for NSApplication's window list.
                 .or_else(|| unsafe { app.mainWindow() })
                 .ok_or_else(|| WindowOpacityError::Backend("no active window".to_string()))?;
             // SAFETY: AppKit window updates run on the main thread.
@@ -424,6 +425,7 @@ mod tests {
 
     #[test]
     fn native_backend_rejects_null_raw_handle() {
+        // SAFETY: handle 0 is intentionally invalid to exercise the backend's null-handle validation path.
         let backend = unsafe { NativeWindowOpacityBackend::with_handle(0) };
         match backend.set_window_opacity(0.5) {
             Err(WindowOpacityError::Backend(message)) => {
@@ -463,6 +465,7 @@ mod tests {
             Err(WindowOpacityError::Backend(_))
         ));
         assert!(matches!(
+            // SAFETY: handle 0 is intentionally invalid to exercise the backend's null-handle validation path.
             unsafe { NativeWindowOpacityBackend::with_handle(0) }.set_window_opacity(0.5),
             Err(WindowOpacityError::Backend(_))
         ));

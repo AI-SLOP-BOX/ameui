@@ -127,6 +127,7 @@ fn native_set_ignore(
             let app = NSApplication::sharedApplication(mtm);
             let window = app
                 .keyWindow()
+                // SAFETY: `mtm` proves we are on the main thread where NSApplication's window list is accessed.
                 .or_else(|| unsafe { app.mainWindow() })
                 .ok_or_else(|| CursorHittestError::Backend("no active window".to_string()))?;
             window.setIgnoresMouseEvents(ignore);
@@ -313,6 +314,7 @@ mod tests {
 
     #[test]
     fn native_hittest_backend_validates_handles_and_cleans_up_on_close() {
+        // SAFETY: handle 0 is intentionally invalid to exercise the backend's invalid-handle validation path.
         let bad = unsafe { NativeCursorHittestBackend::with_handle(0) };
         assert!(matches!(
             bad.set_ignore_cursor_events(true),

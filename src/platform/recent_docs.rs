@@ -3,6 +3,7 @@
 //! Covers Windows Jump List Recent (`SHAddToRecentDocs`), macOS Open Recent
 //! (`NSDocumentController`), and Linux `recently-used.xbel`.
 
+#![warn(clippy::unwrap_used)]
 use std::path::{Component, Path};
 
 const MAX_RECENT_STORE_BYTES: u64 = 2 * 1024 * 1024;
@@ -353,9 +354,11 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
                     "recent documents must be updated on the main thread".to_string(),
                 )
             })?;
+            // SAFETY: `NSString` is a live temporary and `fileURLWithPath` returns an autoreleased NSURL owned by the Objective-C autorelease pool.
             let url = unsafe {
                 NSURL::fileURLWithPath(&NSString::from_str(&normalized.to_string_lossy()))
             };
+            // SAFETY: `mtm` proves main-thread affinity required by NSDocumentController and `url` is a live NSURL for the call.
             unsafe {
                 NSDocumentController::sharedDocumentController(mtm).noteNewRecentDocumentURL(&url);
             }
@@ -396,6 +399,7 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
                     "recent documents must be cleared on the main thread".to_string(),
                 )
             })?;
+            // SAFETY: `mtm` proves main-thread affinity required by NSDocumentController's shared instance.
             unsafe {
                 NSDocumentController::sharedDocumentController(mtm).clearRecentDocuments(None);
             }
@@ -435,9 +439,11 @@ impl RecentDocsBackend for NativeRecentDocsBackend {
                 )
             })?;
             let urls =
+                // SAFETY: `mtm` proves main-thread affinity required by NSDocumentController; the returned URL array is autoreleased.
                 unsafe { NSDocumentController::sharedDocumentController(mtm).recentDocumentURLs() };
             Ok(urls
                 .iter()
+                // SAFETY: `url` is an element of the live autoreleased NSArray returned above and `path` returns an autoreleased NSString or nil.
                 .filter_map(|url| unsafe { url.path() })
                 .map(|path| std::path::PathBuf::from(path.to_string()))
                 .collect())

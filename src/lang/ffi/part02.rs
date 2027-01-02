@@ -25,12 +25,8 @@ pub unsafe extern "C" fn ame_runtime_set_binding_json(
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: caller provides live runtime and NUL-terminated UTF-8 strings.
-        let name = unsafe { CStr::from_ptr(name) }
-            .to_str()
-            .map_err(|error| error.to_string())?;
-        let json = unsafe { CStr::from_ptr(json) }
-            .to_str()
-            .map_err(|error| error.to_string())?;
+        let name = ffi_str(name).ok_or("string argument is not valid UTF-8")?;
+        let json = ffi_str(json).ok_or("string argument is not valid UTF-8")?;
         let parsed: serde_json::Value =
             serde_json::from_str(json).map_err(|error| error.to_string())?;
         let value = value_from_json(parsed)?;
@@ -68,9 +64,7 @@ pub(crate) unsafe fn set_binding_from_ffi(
             return Err("runtime and binding name must not be null".to_owned());
         }
         // SAFETY: caller provides a live mutable runtime and NUL-terminated UTF-8 name.
-        let name = unsafe { CStr::from_ptr(name) }
-            .to_str()
-            .map_err(|error| error.to_string())?;
+        let name = ffi_str(name).ok_or("string argument is not valid UTF-8")?;
         // SAFETY: caller provides a live mutable runtime handle.
         let mut runtime =
             unsafe { lock_runtime(runtime) }.ok_or_else(|| "runtime is unavailable".to_owned())?;
@@ -184,10 +178,12 @@ pub unsafe extern "C" fn ame_runtime_get_int(
         let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
             return -1;
         };
-        let name = unsafe { CStr::from_ptr(name) };
-        let Ok(name) = name.to_str() else { return -1 };
+        let Some(name) = ffi_str(name) else {
+            return -1;
+        };
         match runtime.state(name) {
             Some(super::Value::Int(value)) => {
+                // SAFETY: `output` is a non-null writable out-pointer validated at entry.
                 unsafe { *output = *value };
                 1
             }
@@ -219,10 +215,12 @@ pub unsafe extern "C" fn ame_runtime_get_float(
         let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
             return -1;
         };
-        let name = unsafe { CStr::from_ptr(name) };
-        let Ok(name) = name.to_str() else { return -1 };
+        let Some(name) = ffi_str(name) else {
+            return -1;
+        };
         match runtime.state(name) {
             Some(super::Value::Float(value)) => {
+                // SAFETY: `output` is a non-null writable out-pointer validated at entry.
                 unsafe { *output = *value };
                 1
             }
@@ -254,10 +252,12 @@ pub unsafe extern "C" fn ame_runtime_get_bool(
         let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
             return -1;
         };
-        let name = unsafe { CStr::from_ptr(name) };
-        let Ok(name) = name.to_str() else { return -1 };
+        let Some(name) = ffi_str(name) else {
+            return -1;
+        };
         match runtime.state(name) {
             Some(super::Value::Bool(value)) => {
+                // SAFETY: `output` is a non-null writable out-pointer validated at entry.
                 unsafe { *output = i32::from(*value) };
                 1
             }
@@ -287,8 +287,7 @@ pub unsafe extern "C" fn ame_runtime_get_string(
         let Some(runtime) = (unsafe { lock_runtime(runtime) }) else {
             return ptr::null_mut();
         };
-        let name = unsafe { CStr::from_ptr(name) };
-        let Ok(name) = name.to_str() else {
+        let Some(name) = ffi_str(name) else {
             return ptr::null_mut();
         };
         match runtime.state(name) {

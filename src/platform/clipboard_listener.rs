@@ -72,7 +72,9 @@ impl ClipboardListenerBackend for NativeClipboardListenerBackend {
 #[cfg(target_os = "macos")]
 fn platform_clipboard_change_count() -> Option<u64> {
     use objc2_app_kit::NSPasteboard;
+    // SAFETY: `generalPasteboard` returns the process-wide shared NSPasteboard singleton on the main thread.
     let pasteboard = unsafe { NSPasteboard::generalPasteboard() };
+    // SAFETY: `pasteboard` is a live NSPasteboard singleton and `changeCount` is a read-only integer property.
     Some(unsafe { pasteboard.changeCount() } as u64)
 }
 
@@ -91,6 +93,7 @@ fn platform_clipboard_change_count() -> Option<u64> {
 fn platform_clipboard_change_count() -> Option<u64> {
     use objc2::msg_send;
     use objc2_ui_kit::UIPasteboard;
+    // SAFETY: `generalPasteboard` returns the shared UIPasteboard singleton on the main thread.
     let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
     // SAFETY: `changeCount` is a read-only NSInteger property on UIPasteboard.
     let count: isize = unsafe { msg_send![&*pasteboard, changeCount] };
@@ -112,18 +115,14 @@ fn platform_clipboard_change_count() -> Option<u64> {
     use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
     use std::hash::{Hash, Hasher};
-    use std::mem::ManuallyDrop;
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return None;
-    }
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    };
     let text = vm
         .attach_current_thread(
             |env: &mut jni::Env<'_>| -> Result<String, jni::errors::Error> {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let service = env.new_string("clipboard")?;
                 let manager = env
                     .call_method(
