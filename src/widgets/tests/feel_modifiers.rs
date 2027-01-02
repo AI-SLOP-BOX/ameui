@@ -169,3 +169,107 @@ fn nudge_modifier_resolves_arrow_and_shift_deltas() {
 
     assert!(renderer.nudge_focused_item("KeyA", false, false).is_none());
 }
+
+#[test]
+fn stagger_modifier_advances_children_in_sequence() {
+    let tree = View::VStack(vec![
+        View::Text("one".to_owned()),
+        View::Text("two".to_owned()),
+        View::Text("three".to_owned()),
+    ])
+    .frame(Some(160), Some(160))
+    .stagger(100, 200, crate::feel_modifiers::StaggerEase::Linear, 12.0)
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = crate::wasm_time::Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    draw(&mut renderer, &mut states, &tree);
+    let at_start = renderer.last_stagger_progress().to_vec();
+    assert_eq!(at_start, vec![0.0, 0.0, 0.0]);
+
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(150),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    let midway = renderer.last_stagger_progress().to_vec();
+    assert_eq!(midway.len(), 3);
+    assert!((midway[0] - 0.75).abs() < 1e-3, "child 0 at 150/200: {midway:?}");
+    assert!((midway[1] - 0.25).abs() < 1e-3, "child 1 at 50/200: {midway:?}");
+    assert_eq!(midway[2], 0.0, "child 2 has not started yet");
+
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(600),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert!(renderer
+        .last_stagger_progress()
+        .iter()
+        .all(|p| (*p - 1.0).abs() < 1e-4));
+}
+
+#[test]
+fn text_stagger_modifier_reveals_characters_over_time() {
+    let tree = View::Text("hello".to_owned())
+        .frame(Some(200), Some(40))
+        .text_stagger(50, 100, 6.0)
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = crate::wasm_time::Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(renderer.last_text_stagger_revealed(), 0);
+
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(160),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    let revealed = renderer.last_text_stagger_revealed();
+    assert!(
+        (2..5).contains(&revealed),
+        "partial reveal expected at 160ms, got {revealed}"
+    );
+
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(600),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(renderer.last_text_stagger_revealed(), 5);
+}
+
+#[test]
+fn rolling_number_paints_fixed_width_animated_number_frames() {
+    let tree = View::Text("badge".to_owned())
+        .rolling_number(42)
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = crate::wasm_time::Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(
+        renderer.last_rolling_number_text(),
+        Some("00.0"),
+        "first frame is the padded start value"
+    );
+
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_secs(2),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(
+        renderer.last_rolling_number_text(),
+        Some("42.0"),
+        "settled roll shows the target value at fixed width"
+    );
+}

@@ -16,12 +16,12 @@
 //! arguments, and all arithmetic is guarded so no input can produce `NaN`,
 //! `inf`, or a wrapping timestamp.
 //!
-//! This is the data-only slice. The `AnimatedNumber` / `TextStagger` DSL nodes,
-//! the `tabular-nums` font feature binding, the clipped vertical-slide paint
-//! path (including pinning both old and new values inside the clip frame at
-//! intermediate frames), and the `.ame` modifiers are all pending, so nothing
-//! in the renderer consults these helpers yet — only the unit tests below do.
-#![allow(dead_code)] // DSL / paint / font-feature wiring pending; tests consume this today
+//! Wired: [`roll_digit_frames`] is consumed by the `RollingNumber` paint arm
+//! (REQ-438 fixed-width numeric roll) and [`stagger_delays`] drives the
+//! per-character schedule of the `.text_stagger(...)` feel modifier. The
+//! `tabular-nums` font-feature binding and a clipped digit-column slide paint
+//! over glyph cells remain deferred (font features are not exposed to Vello
+//! text drawing here).
 
 /// Upper bound on roll interpolation steps so a hostile step count cannot
 /// allocate an unbounded frame list (or overflow `steps as usize + 1` on

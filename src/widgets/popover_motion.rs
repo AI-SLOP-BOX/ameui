@@ -21,11 +21,9 @@
 //! (`expanded -> anchor`), which is what gives the "sucked back into the
 //! trigger" look.
 //!
-//! This is the math-only slice. The view/DSL nodes, the per-popover timing
-//! record, and the paint binding that consumes these values are all pending,
-//! so nothing in the renderer consults these helpers yet — only the unit
-//! tests below do.
-#![allow(dead_code)] // view / paint wiring pending; tests consume this today
+//! Wired: the select popover paint arm in `widgets/render/menu.rs` samples
+//! [`popover_phase`] from the opener timestamp and morphs its painted rounded
+//! rect from the trigger bounds to the expanded menu via [`interpolate_rect`].
 
 /// Linear progress through a morph's time window, in `[0, 1]`.
 ///

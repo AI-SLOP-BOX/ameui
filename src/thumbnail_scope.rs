@@ -9,14 +9,11 @@
 //! visible index ranges and a list of `(item_index, job_key)` pairs, compute
 //! exactly which jobs became stale. It does not own any pool or task state.
 //!
-//! Honest scope note: `AssetDecodePool` (`src/widgets/state_types.rs`) is a
-//! plain `mpsc` queue of `FnOnce` jobs with no cancellation/reference API, and
-//! the in-flight set is keyed by `AssetRenderKey` without a row index. The
-//! computed cancellation set is therefore **not applied** to real decode
-//! jobs yet; wiring a cancellable scope requires tagging jobs with their row
-//! index and giving the pool a cancel token. The pins below verify the
-//! decision logic only (REQ-526's cancellable-loader slice is pending).
-#![allow(dead_code)] // decision helper consumed by tests until the pool supports cancellation
+//! Wired: `WidgetRenderer::prepare_virtual_ranges` calls
+//! `cancel_scrolled_out_thumbnails` whenever a virtual list's visible range
+//! changes. In-flight decode jobs are tagged with their owning `(list, row)`
+//! in `asset_decode_virtual_owners`, so the pool's cancellation tokens are
+//! fired for every row that left the range (REQ-526).
 
 use std::collections::HashSet;
 use std::ops::Range;

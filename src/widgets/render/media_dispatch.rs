@@ -120,6 +120,15 @@ pub(crate) fn lottie_paint(spec: &LottieSpec) -> Option<LottiePaint> {
 pub(crate) fn level_meter_paint(spec: &LevelMeterSpec) -> LevelMeterPaint {
     let mut levels = spec.levels.clone();
     levels.resize(spec.channels.max(1), 0.0);
+    if spec.scale == crate::view::MeterScale::Decibel {
+        levels = levels
+            .into_iter()
+            .map(|amplitude| {
+                let db = crate::widgets::audio_meter::linear_to_db(amplitude);
+                crate::widgets::audio_meter::db_to_normalized(db, spec.min_db, spec.max_db)
+            })
+            .collect();
+    }
     LevelMeterPaint {
         config: MeterConfig::new(
             spec.orientation.to_core(),
@@ -567,5 +576,21 @@ mod tests {
             plain.encoding().draw_tags.len(),
             scene.encoding().draw_tags.len()
         );
+    }
+
+    #[test]
+    fn decibel_meter_scale_maps_amplitude_through_audio_meter() {
+        let spec = LevelMeterSpec::new(1)
+            .with_levels(vec![0.1, 0.0])
+            .with_decibel_scale(-60.0, 0.0);
+        let paint = level_meter_paint(&spec);
+        assert_eq!(paint.levels.len(), 1);
+        let expected = 1.0 + 20.0 * 0.1_f32.log10() / 60.0;
+        assert!(
+            (paint.levels[0] - expected).abs() < 1e-4,
+            "0.1 amplitude maps to {expected}, got {}",
+            paint.levels[0]
+        );
+        assert!((paint.levels[0] - 2.0 / 3.0).abs() < 1e-4);
     }
 }

@@ -544,6 +544,25 @@ pub struct WidgetRenderer {
     caret_motion_duration_stack: Vec<u64>,
     /// Last evaluated `.scroll_driven` value per wrapper identity (#3184).
     driven_scroll_values: HashMap<crate::view::NodePath, f32>,
+    /// Per-wrapper start timestamp for `.stagger` entrances (REQ-429).
+    feel_stagger_started: HashMap<crate::view::NodePath, Instant>,
+    /// Per-wrapper start timestamp for `.text_stagger` reveals (REQ-438).
+    feel_text_stagger_started: HashMap<crate::view::NodePath, Instant>,
+    /// Active per-character stagger while painting a `.text_stagger` subtree.
+    active_text_stagger: Option<feel::TextStaggerRun>,
+    /// Last per-child eased progress recorded by `.stagger` (REQ-429).
+    last_stagger_progress: Vec<f32>,
+    /// Characters revealed by the last `.text_stagger` text paint (REQ-438).
+    last_text_stagger_revealed: usize,
+    /// Text painted by the last `.rolling_number` frame (REQ-438).
+    last_rolling_number_text: Option<String>,
+    /// Per-wrapper start timestamp for `.rolling_number` rolls (REQ-438).
+    rolling_number_started: HashMap<crate::view::NodePath, Instant>,
+    /// Virtual-list item context while painting a virtual row (REQ-526).
+    virtual_item_base: Option<(crate::view::NodePath, usize)>,
+    current_virtual_item: Option<(crate::view::NodePath, usize)>,
+    /// Virtual-list ownership of in-flight thumbnail decodes (REQ-526).
+    asset_decode_virtual_owners: HashMap<AssetRenderKey, (crate::view::NodePath, usize)>,
     /// Alignment guides from the last magnetic snap (#3179).
     active_snap_guides: Vec<(f32, f32, f32, f32)>,
     /// Active marquee drag rectangle in window coordinates (#3180).

@@ -142,19 +142,29 @@ impl WidgetRenderer {
                 // curve, painted as an odometer-style pill badge in the
                 // top-right corner. A live binding source is not plumbed yet —
                 // `.ame` cannot express one, so the value is fixed per view.
-                static RN_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-                let epoch = RN_EPOCH.get_or_init(Instant::now);
-                let elapsed = self
-                    .animation_now()
-                    .saturating_duration_since(*epoch)
-                    .as_secs_f32()
-                    * 1000.0;
+                let now = self.animation_now();
+                let epoch = *self
+                    .rolling_number_started
+                    .entry(node.identity.clone())
+                    .or_insert(now);
+                let elapsed = now.saturating_duration_since(epoch).as_secs_f32() * 1000.0;
                 let progress: f32 = animation_progress(elapsed, *duration_ms);
-                let eased = f64::from(1.0 - (1.0 - progress).powi(3));
                 if progress < 1.0 {
                     self.active_time_animations.set(true);
                 }
-                let shown = ((*value as f64) * eased).round() as i64;
+                let steps = ((*duration_ms).saturating_div(16)).clamp(1, 60);
+                let frames = crate::widgets::animated_number::roll_digit_frames(
+                    0.0,
+                    *value as f64,
+                    steps,
+                );
+                let frame_index = ((progress.clamp(0.0, 1.0) * steps as f32).floor() as usize)
+                    .min(frames.len().saturating_sub(1));
+                let text = frames
+                    .get(frame_index)
+                    .cloned()
+                    .unwrap_or_else(|| format!("{:.1}", *value as f64));
+                self.last_rolling_number_text = Some(text.clone());
                 for child in &node.children {
                     self.paint_node(
                         scene,
@@ -187,7 +197,6 @@ impl WidgetRenderer {
                     None,
                     &pill,
                 );
-                let text = shown.to_string();
                 let (text_width, text_height) = self.measure_text(&text, 11.0);
                 let inset = (pill_width - text_width).max(2.0) * 0.5;
                 let text_x = pill_x as f32 + inset;

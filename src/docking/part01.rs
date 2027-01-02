@@ -261,6 +261,11 @@ impl DockLayout {
         &self.root
     }
 
+    /// Project this layout into the pure `pane_ops` tree model (REQ-466).
+    pub(crate) fn pane_tree(&self) -> crate::widgets::pane_ops::PaneTree {
+        super::group::project_pane_tree(&self.root)
+    }
+
     pub fn contains_panel(&self, panel: &str) -> bool {
         find_panel_group(&self.root, panel).is_some()
     }
@@ -363,7 +368,9 @@ impl DockLayout {
                     second,
                     ..
                 } => {
-                    if !ratio.is_finite() || !(MIN_SPLIT_RATIO..=MAX_SPLIT_RATIO).contains(ratio) {
+                    if !crate::widgets::pane_ops::is_valid_ratio(*ratio)
+                        || !(MIN_SPLIT_RATIO..=MAX_SPLIT_RATIO).contains(ratio)
+                    {
                         return Err(DockError::InvalidSplitRatio(id.clone()));
                     }
                     visit(first, depth + 1, count, node_ids, panel_ids)?;
@@ -460,7 +467,27 @@ impl DockLayout {
         match action {
             DockAction::ActivatePanel { tab_group, panel } => self.activate(&tab_group, &panel),
             DockAction::ResizeSplit { split, ratio } => self.resize_split(&split, ratio),
-            DockAction::ClosePanel { panel } => self.remove_panel(&panel),
+            DockAction::ClosePanel { panel } => {
+                let before = self.pane_tree();
+                let closing_group = find_panel_group(&self.root, &panel).map(str::to_owned);
+                let closing_group_single = closing_group.as_deref().is_some_and(|group| {
+                    matches!(find_tab_group(&self.root, group), Some(DockNode::Tabs { panels, .. }) if panels.len() == 1)
+                });
+                self.remove_panel(&panel)?;
+                if closing_group_single
+                    && panel_ids(&self.root).len() > 0
+                    && let Some(group) = closing_group
+                {
+                    let after = self.pane_tree();
+                    let expected = crate::widgets::pane_ops::merge_pane(&before, &group);
+                    if expected.as_ref() != Some(&after) {
+                        return Err(DockError::InvalidDocument(format!(
+                            "close of panel `{panel}` left a pane topology outside pane_ops merge"
+                        )));
+                    }
+                }
+                Ok(())
+            }
             DockAction::OpenPanel { tab_group, panel } => self.open_panel(&panel, &tab_group),
             DockAction::ToggleMaximizePanel { panel } => {
                 self.toggle_maximize_panel(&panel).map(|_| ())
@@ -477,6 +504,7 @@ impl DockLayout {
                 | DropPosition::Right
                 | DropPosition::Top
                 | DropPosition::Bottom => {
+                    let before = self.pane_tree();
                     let split_id = next_generated_node_id(&self.root, "dock_split");
                     let group_id = next_generated_node_id(&self.root, "dock_tabs");
                     let (axis, side) = match position {
@@ -490,7 +518,49 @@ impl DockLayout {
                         DropPosition::Right => (StackAxis::Horizontal, DockSide::After),
                         DropPosition::Inside => unreachable!(),
                     };
-                    self.split_group(&panel, &tab_group, axis, side, split_id, group_id)
+                    self.split_group(
+                        &panel,
+                        &tab_group,
+                        axis,
+                        side,
+                        split_id,
+                        group_id.clone(),
+                    )?;
+                    let axis_char = match axis {
+                        StackAxis::Horizontal => 'x',
+                        StackAxis::Vertical => 'y',
+                    };
+                    let expected = crate::widgets::pane_ops::split_leaf(
+                        &before,
+                        &tab_group,
+                        &group_id,
+                        axis_char,
+                        0.5,
+                    )
+                    .map(|tree| match side {
+                        DockSide::After => tree,
+                        DockSide::Before => match tree {
+                            crate::widgets::pane_ops::PaneTree::Split {
+                                axis,
+                                first,
+                                second,
+                                ratio,
+                            } => crate::widgets::pane_ops::PaneTree::Split {
+                                axis,
+                                first: second,
+                                second: first,
+                                ratio,
+                            },
+                            leaf => leaf,
+                        },
+                    });
+                    let after = self.pane_tree();
+                    if expected.as_ref() != Some(&after) {
+                        return Err(DockError::InvalidDocument(format!(
+                            "drop into `{tab_group}` produced a pane topology outside pane_ops split"
+                        )));
+                    }
+                    Ok(())
                 }
             },
         }

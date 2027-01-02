@@ -131,8 +131,14 @@ impl WidgetRenderer {
         scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
         self.active_clips.push(clip);
         self.active_scroll_paths.push(node.identity.clone());
-        for child in children {
-            self.paint_node(
+        let virtual_base = self.virtual_item_base.clone();
+        let previous_current = self.current_virtual_item.clone();
+        for (offset, child) in children.iter().enumerate() {
+            if let Some((list, base)) = virtual_base.as_ref() {
+                self.current_virtual_item =
+                    Some((list.clone(), base.saturating_add(offset)));
+            }
+            let painted = self.paint_node(
                 scene,
                 layout,
                 child,
@@ -143,7 +149,11 @@ impl WidgetRenderer {
                 child_x,
                 child_y,
                 canvas,
-            )?;
+            );
+            painted?;
+        }
+        if virtual_base.is_some() {
+            self.current_virtual_item = previous_current;
         }
         self.active_scroll_paths.pop();
         self.active_clips.pop();
@@ -204,7 +214,10 @@ impl WidgetRenderer {
             .unwrap_or(0..node.children.len().min(1));
         let start = range.start.min(node.children.len());
         let end = range.end.clamp(start, node.children.len());
-        self.paint_scroll_children(
+        let previous_virtual_base = self
+            .virtual_item_base
+            .replace((node.identity.clone(), start));
+        let painted = self.paint_scroll_children(
             scene,
             layout,
             node,
@@ -228,7 +241,9 @@ impl WidgetRenderer {
             },
             y,
             canvas,
-        )?;
+        );
+        self.virtual_item_base = previous_virtual_base;
+        painted?;
         if max_offset > 0.0 && bounds.size.width > 32.0 {
             let track_width = bounds.size.width - 10.0;
             let thumb_width = (track_width * bounds.size.width / content_width)
@@ -645,7 +660,10 @@ impl WidgetRenderer {
                     .unwrap_or(0..0);
                 let start = range.start.min(node.children.len());
                 let end = range.end.clamp(start, node.children.len());
-                self.paint_scroll_children(
+                let previous_virtual_base = self
+                    .virtual_item_base
+                    .replace((node.identity.clone(), start));
+                let painted = self.paint_scroll_children(
                     scene,
                     layout,
                     node,
@@ -665,7 +683,9 @@ impl WidgetRenderer {
                     x,
                     y - paint_offset,
                     canvas,
-                )?;
+                );
+                self.virtual_item_base = previous_virtual_base;
+                painted?;
                 if max_offset > 0.0 && bounds.size.height > 32.0 {
                     let track_top = y + 5.0;
                     let track_height = bounds.size.height - 10.0;

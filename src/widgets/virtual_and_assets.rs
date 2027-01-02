@@ -424,6 +424,10 @@ impl WidgetRenderer {
             self,
         )?;
         let changed = ranges != self.last_virtual_ranges;
+        if changed {
+            let previous = self.last_virtual_ranges.clone();
+            self.cancel_scrolled_out_thumbnails(&previous, &ranges);
+        }
         self.virtual_ranges = ranges.clone();
         self.last_virtual_ranges = ranges;
         self.requested_virtual_ranges = requested;

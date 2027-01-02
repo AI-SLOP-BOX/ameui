@@ -2,7 +2,7 @@
 //! #3182). Each modifier lowers to one transparent `Widget::Feel` wrapper.
 
 use super::*;
-use crate::feel_modifiers::{DrivenProperty, FeelModifier, SnapAlignment};
+use crate::feel_modifiers::{DrivenProperty, FeelModifier, SnapAlignment, StaggerEase};
 
 impl Parser {
     pub(super) fn parse_feel_modifier(
@@ -259,6 +259,117 @@ impl Parser {
                 }
                 FeelModifier::CaretMotionDuration { duration_ms }
             }
+            "stagger" => {
+                self.expect_symbol('(')?;
+                let mut interval_ms = FeelModifier::DEFAULT_STAGGER_INTERVAL_MS;
+                let mut duration_ms = FeelModifier::DEFAULT_STAGGER_DURATION_MS;
+                let mut easing = StaggerEase::EaseOut;
+                let mut rise_px = FeelModifier::DEFAULT_STAGGER_RISE_PX;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("stagger option")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "interval_ms" | "interval" => {
+                            interval_ms = self.take_u64("stagger interval")?;
+                            if interval_ms > 10_000 {
+                                return Err(self.error_here(
+                                    "stagger interval_ms must be <= 10000 ms",
+                                ));
+                            }
+                        }
+                        "duration_ms" | "duration" => {
+                            duration_ms = self.take_u64("stagger duration")?;
+                            if duration_ms > 10_000 {
+                                return Err(self.error_here(
+                                    "stagger duration_ms must be <= 10000 ms",
+                                ));
+                            }
+                        }
+                        "rise" | "rise_px" => {
+                            rise_px = self.take_f64("stagger rise")? as f32;
+                            if !rise_px.is_finite() || !(0.0..=200.0).contains(&rise_px) {
+                                return Err(self.error_here(
+                                    "stagger rise must be finite and in [0, 200]",
+                                ));
+                            }
+                        }
+                        "easing" => {
+                            let value = self.take_ease_ident_or_string()?;
+                            easing = match value.as_str() {
+                                "linear" => StaggerEase::Linear,
+                                "ease_in" | "in" => StaggerEase::EaseIn,
+                                "ease_out" | "out" => StaggerEase::EaseOut,
+                                "ease_in_out" | "in_out" => StaggerEase::EaseInOut,
+                                other => {
+                                    return Err(self.error_here(format!(
+                                        "unknown stagger easing `{other}` (expected linear, ease_in, ease_out, ease_in_out)"
+                                    )));
+                                }
+                            };
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown stagger option `{other}` (expected interval_ms, duration_ms, easing, rise)"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                FeelModifier::stagger(interval_ms, duration_ms, easing, rise_px)
+            }
+            "text_stagger" => {
+                self.expect_symbol('(')?;
+                let mut interval_ms = FeelModifier::DEFAULT_STAGGER_INTERVAL_MS;
+                let mut duration_ms = FeelModifier::DEFAULT_STAGGER_DURATION_MS;
+                let mut slide_px = FeelModifier::DEFAULT_TEXT_STAGGER_SLIDE_PX;
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("text_stagger option")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "interval_ms" | "interval" => {
+                            interval_ms = self.take_u64("text_stagger interval")?;
+                            if interval_ms > 10_000 {
+                                return Err(self.error_here(
+                                    "text_stagger interval_ms must be <= 10000 ms",
+                                ));
+                            }
+                        }
+                        "duration_ms" | "duration" => {
+                            duration_ms = self.take_u64("text_stagger duration")?;
+                            if duration_ms > 10_000 {
+                                return Err(self.error_here(
+                                    "text_stagger duration_ms must be <= 10000 ms",
+                                ));
+                            }
+                        }
+                        "slide" | "slide_px" => {
+                            slide_px = self.take_f64("text_stagger slide")? as f32;
+                            if !slide_px.is_finite() || !(0.0..=200.0).contains(&slide_px) {
+                                return Err(self.error_here(
+                                    "text_stagger slide must be finite and in [0, 200]",
+                                ));
+                            }
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown text_stagger option `{other}` (expected interval_ms, duration_ms, slide)"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                FeelModifier::text_stagger(interval_ms, duration_ms, slide_px)
+            }
             _ => return Ok(std::ops::ControlFlow::Continue(widget)),
         };
         Ok(std::ops::ControlFlow::Break(Widget::Feel {
@@ -276,6 +387,18 @@ impl Parser {
             }
             TokenKind::Ident(_) => self.take_ident("snap alignment"),
             _ => Err(self.error_here("expected snap alignment")),
+        }
+    }
+
+    fn take_ease_ident_or_string(&mut self) -> Result<String, Diagnostic> {
+        match &self.current().kind {
+            TokenKind::String(value) => {
+                let value = value.clone();
+                self.advance();
+                Ok(value)
+            }
+            TokenKind::Ident(_) => self.take_ident("stagger easing"),
+            _ => Err(self.error_here("expected stagger easing")),
         }
     }
 

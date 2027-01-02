@@ -16,7 +16,7 @@
 //! before the ordinary user-component lookup, just like `PaintEffect`.
 
 use super::*;
-use crate::view::{LevelMeterSpec, LottieSpec, MeterOrientation};
+use crate::view::{LevelMeterSpec, LottieSpec, MeterOrientation, MeterScale};
 
 /// Built-in component names that declare declarative media.
 const BUILTIN_NAMES: &[&str] = &["Lottie", "LottieView", "LevelMeter", "Meter"];
@@ -277,6 +277,15 @@ pub(super) fn meter_spec_from_arguments(
     spec.ticks = u64_argument(arguments, "ticks", spec.ticks as u64)? as usize;
     spec.hold_ms = u64_argument(arguments, "hold_ms", spec.hold_ms)?;
     spec.ceiling = number_argument(arguments, "ceiling", spec.ceiling as f64)? as f32;
+    if let Some(scale) = argument(arguments, "scale").and_then(literal_string) {
+        match scale.to_ascii_lowercase().as_str() {
+            "linear" => spec.scale = MeterScale::Linear,
+            "decibel" | "db" => spec.scale = MeterScale::Decibel,
+            other => return Err(format!("unknown meter scale `{other}` (expected linear, db)")),
+        }
+    }
+    spec.min_db = number_argument(arguments, "min_db", spec.min_db as f64)? as f32;
+    spec.max_db = number_argument(arguments, "max_db", spec.max_db as f64)? as f32;
 
     let levels_expression = argument(arguments, "levels");
     let levels = match levels_expression {

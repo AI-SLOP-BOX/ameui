@@ -93,7 +93,7 @@ impl WidgetRenderer {
             bounds.menu_filtered = filtered.clone();
         }
         let bottom = top + search_height + row_height * visible_count.max(1) as f32;
-        let menu = RoundedRect::new(
+        let _menu = RoundedRect::new(
             f64::from(menu_x),
             f64::from(top),
             f64::from(menu_x + menu_width),
@@ -122,29 +122,42 @@ impl WidgetRenderer {
         let duration_ms = if self.reduced_motion { 0 } else { 150 };
         let popover_p =
             crate::widgets::popover_motion::popover_phase(elapsed_ms, duration_ms, true);
+        let morph = crate::widgets::popover_motion::interpolate_rect(
+            [trig_x, trig_y, trig_w, trig_h],
+            [menu_x, top, menu_width, bottom - top],
+            popover_p,
+        );
+        let morph_menu = RoundedRect::new(
+            f64::from(morph[0]),
+            f64::from(morph[1]),
+            f64::from(morph[0] + morph[2]),
+            f64::from(morph[1] + morph[3]),
+            8.0,
+        );
         let needs_popover_layer = !self.reduced_motion && popover_p < 1.0;
         if needs_popover_layer {
             self.active_time_animations.set(true);
-            let scale_y = 0.94 + 0.06 * popover_p;
-            let anchor_y = menu.rect().y0;
-            let layer_transform = Affine::translate((0.0, anchor_y))
-                * Affine::scale_non_uniform(1.0, f64::from(scale_y))
-                * Affine::translate((0.0, -anchor_y));
             scene.push_layer(
                 vello::peniko::Fill::NonZero,
                 vello::peniko::Mix::Normal,
                 popover_p,
-                layer_transform,
-                &menu,
+                Affine::IDENTITY,
+                &morph_menu,
             );
         }
-        scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &menu);
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            theme.surface,
+            None,
+            &morph_menu,
+        );
         scene.stroke(
             &vello::kurbo::Stroke::new(1.0),
             Affine::IDENTITY,
             theme.surface_border,
             None,
-            &menu,
+            &morph_menu,
         );
         let font_size = theme.body_font_size * menu_scale;
         if select.searchable {
