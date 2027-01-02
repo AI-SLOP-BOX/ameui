@@ -394,5 +394,5 @@ pub(crate) fn scaled_canvas_font_size(font_size: f32, scale: f32) -> f32 {
 mod canvas_gpu;
 
 #[cfg(test)]
-#[path = "canvas_tests.rs"]
+#[path = "tests/canvas_tests.rs"]
 mod tests;

@@ -30,6 +30,7 @@ mod canvas_events;
 pub(crate) use canvas_events::canvas_button_action_at;
 mod canvas_text;
 #[cfg(test)]
+#[path = "tests/canvas_text_tests.rs"]
 mod canvas_text_tests;
 mod canvas_vector_text;
 mod config;

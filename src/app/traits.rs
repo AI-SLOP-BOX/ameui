@@ -767,5 +767,5 @@ pub trait App {
 }
 
 #[cfg(test)]
-#[path = "traits_tests.rs"]
+#[path = "tests/traits_tests.rs"]
 mod tests;

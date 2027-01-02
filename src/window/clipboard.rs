@@ -750,5 +750,5 @@ mod android_jni {
 }
 
 #[cfg(test)]
-#[path = "clipboard_tests.rs"]
+#[path = "tests/clipboard_tests.rs"]
 mod tests;

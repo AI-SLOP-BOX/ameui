@@ -397,5 +397,5 @@ impl WindowGraph {
 }
 
 #[cfg(test)]
-#[path = "multi_window_tests.rs"]
+#[path = "tests/multi_window_tests.rs"]
 mod tests;
