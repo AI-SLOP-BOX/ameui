@@ -259,7 +259,7 @@ impl Mpris2Adapter {
         if let Err(error) = super::cli_runner::CliCommand::new("gdbus")
             .args(args)
             .timeout(std::time::Duration::from_secs(5))
-            .run()
+            .run_checked()
         {
             eprintln!("MPRIS2 signal emission failed: {error}");
         }

@@ -9,6 +9,10 @@ starter="$repo/examples/ios_app"
 bundle_id="dev.ameui.starter"
 executable="AmeSmoke"
 target="${AME_IOS_SMOKE_TARGET:-aarch64-apple-ios-sim}"
+case "$target" in
+  x86_64-*) swift_arch="x86_64" ;;
+  *) swift_arch="arm64" ;;
+esac
 deployment_target="${AME_IOS_DEPLOYMENT_TARGET:-17.0}"
 sim_device="${AME_IOS_SMOKE_DEVICE:-}"
 settle="${AME_IOS_SMOKE_SETTLE_SECONDS:-20}"
@@ -26,8 +30,27 @@ target_dir="${AME_IOS_SMOKE_TARGET_DIR:-$repo/target}"
 
 crash_dir="$HOME/Library/Logs/DiagnosticReports"
 crash_before="$log_dir/crash-before.txt"
-ls "$crash_dir" 2>/dev/null | grep -i "^$executable" >"$crash_before" || true
+ls "$crash_dir" 2>/dev/null | grep -i "^$executable" | LC_ALL=C sort >"$crash_before" || true
 
+created_cargo_toml=0
+udid=""
+already_booted=0
+cleanup() {
+  if [ -n "$udid" ]; then
+    xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+    if [ "$already_booted" -eq 0 ]; then
+      xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+    fi
+  fi
+  if [ "$created_cargo_toml" -eq 1 ]; then
+    rm -f "$starter/rust/Cargo.toml"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$starter/rust/Cargo.toml" ]; then
+  created_cargo_toml=1
+fi
 cp "$starter/rust/Cargo.toml.template" "$starter/rust/Cargo.toml"
 CARGO_TARGET_DIR="$target_dir" cargo build \
   --manifest-path "$starter/rust/Cargo.toml" --target "$target" 2>&1 |
@@ -70,7 +93,7 @@ cat >"$app/Info.plist" <<'PLIST'
 PLIST
 
 xcrun --sdk iphonesimulator swiftc -sdk "$sdk" \
-  -target "arm64-apple-ios$deployment_target-simulator" \
+  -target "$swift_arch-apple-ios$deployment_target-simulator" \
   -parse-as-library -O \
   -framework UIKit -framework Foundation -framework CoreGraphics \
   -framework QuartzCore -framework Metal -framework CoreVideo \
@@ -106,19 +129,12 @@ if xcrun simctl list devices | grep -F "$udid" | grep -q "(Booted)"; then
   already_booted=1
 fi
 
-cleanup() {
-  xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
-  if [ "$already_booted" -eq 0 ]; then
-    xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
-  fi
-}
-trap cleanup EXIT INT TERM
-
 if [ "$already_booted" -eq 0 ]; then
   xcrun simctl boot "$udid"
 fi
 xcrun simctl bootstatus "$udid" -b >"$log_dir/boot.txt" 2>&1
 
+xcrun simctl uninstall "$udid" "$bundle_id" >/dev/null 2>&1 || true
 xcrun simctl install "$udid" "$app"
 if ! launch_out=$(xcrun simctl launch "$udid" "$bundle_id" 2>&1); then
   printf '%s\n' "$launch_out" >&2
@@ -159,11 +175,13 @@ cp "$markers"/ame-smoke-* "$log_dir/" 2>/dev/null || true
 
 if [ -d "$crash_dir" ]; then
   crash_after="$log_dir/crash-after.txt"
-  ls "$crash_dir" 2>/dev/null | grep -i "^$executable" >"$crash_after" || true
+  ls "$crash_dir" 2>/dev/null | grep -i "^$executable" | LC_ALL=C sort >"$crash_after" || true
   fresh=$(comm -13 "$crash_before" "$crash_after" 2>/dev/null || true)
   if [ -n "$fresh" ]; then
-    echo "crash report produced: $fresh" >&2
-    for name in $fresh; do
+    echo "crash report produced:" >&2
+    printf '%s\n' "$fresh" >&2
+    printf '%s\n' "$fresh" | while IFS= read -r name; do
+      [ -n "$name" ] || continue
       cp "$crash_dir/$name" "$log_dir/" 2>/dev/null || true
     done
     status=1

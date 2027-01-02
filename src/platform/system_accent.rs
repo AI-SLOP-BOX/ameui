@@ -72,7 +72,7 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     command
         .args(portal_accent_color_args())
         .timeout(std::time::Duration::from_secs(3));
-    let output = command.run().ok()?;
+    let output = command.run_checked().ok()?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     parse_portal_accent_color_response(&stdout)
 }
@@ -133,12 +133,11 @@ fn native_accent_color() -> Option<AccentColorRgba> {
     }
     // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let srgb_space: *mut AnyObject = unsafe { msg_send![space_class, sRGBColorSpace] };
-    let converted: *mut AnyObject = if srgb_space.is_null() {
-        color
-    } else {
-        // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        unsafe { msg_send![color, colorUsingColorSpace: srgb_space] }
-    };
+    if srgb_space.is_null() {
+        return None;
+    }
+    // SAFETY: Objective-C message send uses the validated receiver and selector types.
+    let converted: *mut AnyObject = unsafe { msg_send![color, colorUsingColorSpace: srgb_space] };
     if converted.is_null() {
         return None;
     }

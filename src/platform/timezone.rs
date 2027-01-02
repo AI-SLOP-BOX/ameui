@@ -186,16 +186,20 @@ pub fn resolve_timezone_name_from(
     localtime_target.and_then(iana_from_zoneinfo_path)
 }
 
+#[cfg(unix)]
 fn system_utc_offset_seconds() -> Option<i32> {
-    let output = std::process::Command::new("date")
+    let mut command = super::cli_runner::CliCommand::new("date");
+    command
         .arg("+%z")
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
+        .timeout(std::time::Duration::from_secs(3));
+    let output = command.run_checked().ok()?;
     let text = String::from_utf8_lossy(&output.stdout);
     parse_utc_offset(&text)
+}
+
+#[cfg(not(unix))]
+fn system_utc_offset_seconds() -> Option<i32> {
+    None
 }
 
 impl TimezoneBackend for SystemTimezoneBackend {

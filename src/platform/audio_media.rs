@@ -74,6 +74,18 @@ impl NativeAudioMediaBackend {
     }
 }
 
+fn has_uri_scheme(path: &str) -> bool {
+    let Some((scheme, _)) = path.split_once(':') else {
+        return false;
+    };
+    if scheme.len() <= 1 {
+        return false;
+    }
+    let mut chars = scheme.chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
 fn validate_audio_path(path: &str) -> Result<(), AudioError> {
     if path.trim().is_empty() {
         return Err(AudioError::Io("audio path must not be empty".to_string()));
@@ -81,6 +93,13 @@ fn validate_audio_path(path: &str) -> Result<(), AudioError> {
     if path.chars().any(char::is_control) {
         return Err(AudioError::Io(
             "audio path must not contain control characters".to_string(),
+        ));
+    }
+    // Reject FFmpeg protocol URIs (`http://`, `pipe:`, `concat:`, ...) while
+    // still allowing single-letter Windows drive prefixes such as `C:\`.
+    if path.contains("://") || has_uri_scheme(path) {
+        return Err(AudioError::Io(
+            "audio path must be a local file path".to_string(),
         ));
     }
     Ok(())
@@ -144,9 +163,11 @@ impl AudioMediaBackend for NativeAudioMediaBackend {
 
     fn play_file(&self, path: &str) -> Result<AudioSessionState, AudioError> {
         validate_audio_path(path)?;
-        if let Ok(mut slot) = self.playback.lock()
-            && let Some(mut previous) = slot.take()
-        {
+        let mut slot = self
+            .playback
+            .lock()
+            .map_err(|_| AudioError::Io("audio playback lock poisoned".to_string()))?;
+        if let Some(mut previous) = slot.take() {
             let _ = previous.kill();
             let _ = previous.wait();
         }
@@ -157,9 +178,7 @@ impl AudioMediaBackend for NativeAudioMediaBackend {
                 AudioError::Io(error.to_string())
             }
         })?;
-        if let Ok(mut slot) = self.playback.lock() {
-            *slot = Some(child);
-        }
+        *slot = Some(child);
         self.set_state(AudioSessionState::Playing);
         Ok(AudioSessionState::Playing)
     }
@@ -226,5 +245,28 @@ mod tests {
                 "-note.mp3"
             ]
         );
+    }
+
+    #[test]
+    fn rejects_protocol_uris_and_allows_local_paths() {
+        assert!(matches!(
+            validate_audio_path("http://example.com/a.mp3"),
+            Err(AudioError::Io(_))
+        ));
+        assert!(matches!(
+            validate_audio_path("https://example.com/a.mp3"),
+            Err(AudioError::Io(_))
+        ));
+        assert!(matches!(
+            validate_audio_path("pipe:0"),
+            Err(AudioError::Io(_))
+        ));
+        assert!(matches!(
+            validate_audio_path("concat:/tmp/a.mp3|/tmp/b.mp3"),
+            Err(AudioError::Io(_))
+        ));
+        assert!(validate_audio_path("/tmp/note.mp3").is_ok());
+        assert!(validate_audio_path("C:\\music\\note.mp3").is_ok());
+        assert!(validate_audio_path("-note.mp3").is_ok());
     }
 }
