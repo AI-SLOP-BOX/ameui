@@ -39,8 +39,8 @@ mod tests {
     #[test]
     fn fuzz_registry_rejects_duplicates_and_schedules_only_enabled() {
         let mut registry = FuzzTargetRegistry::known_targets();
-        assert_eq!(registry.targets().len(), 2);
-        assert_eq!(registry.scheduled().len(), 2);
+        assert_eq!(registry.targets().len(), 8);
+        assert_eq!(registry.scheduled().len(), 8);
 
         assert_eq!(
             registry.get("ame_source").map(FuzzTarget::name),
@@ -53,7 +53,7 @@ mod tests {
         assert!(registry.register(duplicate).is_err());
         assert_eq!(
             registry.targets().len(),
-            2,
+            8,
             "a duplicate must not be stored"
         );
         assert_eq!(
@@ -62,7 +62,34 @@ mod tests {
         );
 
         let names: Vec<_> = registry.scheduled().iter().map(|t| t.name()).collect();
-        assert_eq!(names, vec!["ame_source", "svg_markup"]);
+        assert_eq!(
+            names,
+            vec![
+                "ame_source",
+                "svg_markup",
+                "amec_pack",
+                "deep_link",
+                "rich_clipboard",
+                "locale_tags",
+                "incoming_share",
+                "pdf_info",
+            ]
+        );
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        for target in registry.targets() {
+            assert!(
+                root.join("fuzz/fuzz_targets")
+                    .join(format!("{}.rs", target.name()))
+                    .is_file(),
+                "registered fuzz target `{}` has no source file",
+                target.name()
+            );
+            assert!(
+                root.join(target.corpus()).is_dir(),
+                "registered fuzz target `{}` has no corpus directory",
+                target.name()
+            );
+        }
 
         // Disabling is reversible and preserves the description.
         let disabled = FuzzTarget::new("slow_proto", "fuzz/corpus/slow_proto", 300)
@@ -71,12 +98,12 @@ mod tests {
         registry.register(disabled).expect("unique name");
         assert_eq!(
             registry.scheduled().len(),
-            2,
+            8,
             "disabled target is not scheduled"
         );
         assert_eq!(
             registry.targets().len(),
-            3,
+            9,
             "disabled target stays registered"
         );
         assert!(!registry.get("slow_proto").unwrap().enabled());
@@ -230,7 +257,7 @@ mod tests {
         let green = gate().evaluate(80.0, &healthy_benches());
         assert!(green.passed(), "{:?}", green.blockers());
         assert!(green.blockers().is_empty());
-        assert_eq!(green.fuzz_target_count(), 2);
+        assert_eq!(green.fuzz_target_count(), 8);
         assert!(green.coverage().passed());
         assert_eq!(green.benches().len(), 2);
         assert!(green.benches().iter().all(BenchComparison::passed));

@@ -1,0 +1,1 @@
+https://example.com/share?id=42

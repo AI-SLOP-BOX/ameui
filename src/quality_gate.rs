@@ -126,16 +126,25 @@ impl FuzzTargetRegistry {
         Self::default()
     }
 
-    /// The two targets that actually exist under `fuzz/fuzz_targets/`. Both
-    /// start enabled; a host may disable one before evaluating the gate.
+    /// Every target that exists under `fuzz/fuzz_targets/`. All start
+    /// enabled; a host may disable one before evaluating the gate.
     pub fn known_targets() -> Self {
+        const TARGETS: [&str; 8] = [
+            "ame_source",
+            "svg_markup",
+            "amec_pack",
+            "deep_link",
+            "rich_clipboard",
+            "locale_tags",
+            "incoming_share",
+            "pdf_info",
+        ];
         let mut registry = Self::new();
-        registry
-            .register(FuzzTarget::new("ame_source", "fuzz/corpus/ame_source", 60).expect("valid"))
-            .expect("unique");
-        registry
-            .register(FuzzTarget::new("svg_markup", "fuzz/corpus/svg_markup", 60).expect("valid"))
-            .expect("unique");
+        for name in TARGETS {
+            registry
+                .register(FuzzTarget::new(name, format!("fuzz/corpus/{name}"), 60).expect("valid"))
+                .expect("unique");
+        }
         registry
     }
 

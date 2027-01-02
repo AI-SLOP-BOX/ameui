@@ -202,3 +202,54 @@ fn svg_rasterizer_never_panics_on_mutated_markup() {
     );
     println!("svg sweep: {rasterized} inputs, 0 panics");
 }
+
+#[test]
+fn untrusted_input_parsers_never_panic_on_mutated_input() {
+    let started = Instant::now();
+    let seeds: Vec<&[u8]> = vec![
+        b"ame://open/settings?tab=general",
+        b"AMEP\x00\x00\x00\x00",
+        b"{\\rtf1\\ansi Hello \\b world}",
+        b"<b>Hello &amp; <i>world</i></b>",
+        b"en-US,en;q=0.9,ja;q=0.8",
+        b"https://example.com/share?id=42",
+        b"/tmp/ameui-share/photo.png",
+        b"Pages:           4\nPage size:       595 x 842 pts (A4)\n",
+    ];
+    let mut rng = Rng(0x0DDB_A11B_0ACE_0003);
+    let mut iterations = 0u64;
+    while started.elapsed().as_millis() < 1_500 {
+        iterations += 1;
+        let seed = seeds[rng.below(seeds.len())];
+        let candidate = mutate(&mut rng, seed);
+        let probe = std::panic::catch_unwind(|| {
+            let _ = ame_ui::lang::decode_packed_amec(&candidate);
+            if let Ok(text) = std::str::from_utf8(&candidate) {
+                let _ = ame_ui::deep_link::parse_deep_link(text);
+                let _ = ame_ui::deep_link::validate_deep_link(text);
+                let _ = ame_ui::platform::html_to_plain_text(text);
+                let _ = ame_ui::platform::rtf_to_plain_text(text);
+                let _ = ame_ui::platform::validate_rich_clipboard_payload(
+                    ame_ui::platform::RichClipboardKind::Html,
+                    text,
+                );
+                let _ = ameui_locale::Locale::parse(text);
+                let _ = ameui_locale::parse_accept_language(text);
+                let _ = ameui_locale::parse_os_locale(text);
+                let _ = ame_ui::platform::classify_shared_text(text);
+                let _ = ame_ui::platform::validate_shared_file_path(text, None);
+                let _ = ame_ui::platform::parse_pdfinfo_page_count(text);
+                let _ = ame_ui::platform::parse_pdfinfo_page_size(text);
+            }
+        });
+        assert!(
+            probe.is_ok(),
+            "an untrusted-input parser panicked on mutated input"
+        );
+    }
+    assert!(
+        iterations > 200,
+        "untrusted-input sweep should exercise a meaningful budget, ran {iterations}"
+    );
+    println!("untrusted input sweep: {iterations} inputs, 0 panics");
+}

@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'benches/**'
       - 'examples/workspace_catalog.ame'
       - 'tests/perf_baselines.rs'
       - 'tests/fixtures/perf_baselines.json'
@@ -25,7 +26,7 @@ jobs:
     # Pinned self-hosted runner provisioned for performance baselines. See
     # docs/performance-baselines.md for the runner requirements.
     runs-on: [self-hosted, linux, x64, ameui-perf]
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -39,11 +40,40 @@ jobs:
           set -o pipefail
           cargo test --locked --release --test perf_baselines -- --ignored --nocapture 2>&1 | tee perf-report.txt
 
+      - name: Run criterion microbenchmark suite
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo bench --locked \
+            --bench parser --bench layout --bench retained_tree \
+            --bench paint_scene --bench text_shaping \
+            -- --save-baseline current 2>&1 | tee bench-report.txt
+
+      - name: Check benchmark regression thresholds
+        shell: bash
+        run: |
+          python3 scripts/bench_regression.py \
+            --criterion-dir target/criterion \
+            --baseline benches/baselines.json \
+            --out bench-report.json
+
       - name: Upload performance report
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ame-ui-perf-baseline-report
-          path: perf-report.txt
+          path: |
+            perf-report.txt
+            bench-report.txt
+            bench-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Upload criterion baseline estimates
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ame-ui-criterion-baseline
+          path: target/criterion/**/current/estimates.json
+          if-no-files-found: ignore
+          retention-days: 90

@@ -116,8 +116,10 @@ is written to the GitHub step summary and uploaded as an artifact.
 
 `tests/fuzz_smoke.rs` runs a deterministic bounded mutation sweep on every
 `cargo test` run. `.github/workflows/fuzz.yml` runs the `cargo-fuzz` targets
-`ame_source` and `svg_markup` for 45 seconds per target on pull requests that
-change parser/SVG/image code and for 300 seconds per target daily. Crash inputs
+`ame_source`, `svg_markup`, `amec_pack`, `deep_link`, `rich_clipboard`,
+`locale_tags`, `incoming_share`, and `pdf_info` for 45 seconds per target on
+pull requests that change parser/SVG/image/platform/locale code and for 300
+seconds per target daily. Crash inputs
 are uploaded as artifacts; reproduction and promotion steps are documented in
 `fuzz/README.md`.
 

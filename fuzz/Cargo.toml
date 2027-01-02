@@ -1,3 +1,5 @@
+[workspace]
+
 [package]
 name = "ame-ui-fuzz"
 version = "0.0.0"
@@ -10,6 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 ame_ui = { package = "ame-ui", path = ".." }
+ameui-locale = { path = "../crates/ameui-locale" }
 
 [[bin]]
 name = "ame_source"
@@ -21,6 +24,48 @@ bench = false
 [[bin]]
 name = "svg_markup"
 path = "fuzz_targets/svg_markup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "amec_pack"
+path = "fuzz_targets/amec_pack.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "deep_link"
+path = "fuzz_targets/deep_link.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rich_clipboard"
+path = "fuzz_targets/rich_clipboard.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "locale_tags"
+path = "fuzz_targets/locale_tags.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "incoming_share"
+path = "fuzz_targets/incoming_share.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pdf_info"
+path = "fuzz_targets/pdf_info.rs"
 test = false
 doc = false
 bench = false

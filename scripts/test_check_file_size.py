@@ -55,6 +55,23 @@ class FileSizeBudgetTests(unittest.TestCase):
             self.make_tree(root, {"src/over.rs": 1300})
             self.assertEqual(checker.main(["--root", str(root)]), 1)
 
+    def test_warning_ratchet_ceiling(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_tree(
+                root,
+                {"src/one.rs": 850, "src/two.rs": 900},
+            )
+            warnings, failures = checker.check(root, warn=800, fail=1200)
+            self.assertEqual(len(warnings), 2)
+            self.assertEqual(failures, [])
+            self.assertEqual(
+                checker.main(["--root", str(root), "--max-warnings", "2"]), 0
+            )
+            self.assertEqual(
+                checker.main(["--root", str(root), "--max-warnings", "1"]), 1
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,1449 @@
+{
+  "schema": "ameui.platform-capability-matrix.v1",
+  "generated_by": "scripts/generate_platform_matrix.py",
+  "statuses": {
+    "native": "direct native API (JNI / ObjC / Win32 / X11 / D-Bus / Wasm)",
+    "cli": "OS tooling fallback via Command::new",
+    "bridge": "host-registered adapter; explicit unsupported until registered",
+    "stub": "Noop*Backend only"
+  },
+  "targets": [
+    "linux",
+    "macos",
+    "windows",
+    "android",
+    "ios",
+    "wasm32"
+  ],
+  "modules": {
+    "android_system": {
+      "noop_backends": [
+        "NoopAndroidAccessibilityBackend",
+        "NoopOverlayWindowBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "app_badge": {
+      "noop_backends": [
+        "NoopAppBadgeBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "app_device_info": {
+      "noop_backends": [
+        "NoopDeviceInfoBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "app_settings": {
+      "noop_backends": [
+        "NoopAppSettingsBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "app_shortcuts": {
+      "noop_backends": [
+        "NoopAppShortcutBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "ar": {
+      "noop_backends": [
+        "NoopArSessionBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "audio_media": {
+      "noop_backends": [
+        "NoopAudioMediaBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "cli",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "audio_recorder": {
+      "noop_backends": [
+        "NoopAudioRecorderBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "audio_route": {
+      "noop_backends": [
+        "NoopAudioRouteBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "audio_session": {
+      "noop_backends": [
+        "NoopAudioSessionBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "auto_update": {
+      "noop_backends": [
+        "NoopAutoUpdateBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "autostart": {
+      "noop_backends": [
+        "NoopAutostartBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "cli",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "background_task": {
+      "noop_backends": [
+        "NoopBackgroundTaskBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "barcode_scanner": {
+      "noop_backends": [
+        "NoopBarcodeScannerBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "battery_status": {
+      "noop_backends": [
+        "NoopBatteryStatusBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "billing": {
+      "noop_backends": [
+        "NoopBillingBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "biometric": {
+      "noop_backends": [
+        "NoopBiometricBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "ble": {
+      "noop_backends": [
+        "NoopBleBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "calendar_store": {
+      "noop_backends": [
+        "NoopCalendarStoreBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "camera": {
+      "noop_backends": [
+        "NoopCameraBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "car_platform": {
+      "noop_backends": [
+        "NoopCarPlatformBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "clipboard_listener": {
+      "noop_backends": [
+        "NoopClipboardListenerBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "color_picker_dialog": {
+      "noop_backends": [
+        "NoopColorPickerDialogBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "contacts_store": {
+      "noop_backends": [
+        "NoopContactsStoreBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "content_protection": {
+      "noop_backends": [
+        "NoopContentProtectionBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "native",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "cursor_hittest": {
+      "noop_backends": [
+        "NoopCursorHittestBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "device_sensors": {
+      "noop_backends": [
+        "NoopDeviceSensorBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "display_capture": {
+      "noop_backends": [
+        "NoopDisplayCaptureBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "dock_menu": {
+      "noop_backends": [
+        "NoopDockMenuBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "external_url": {
+      "noop_backends": [
+        "NoopExternalUrlBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "cli",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "native"
+      },
+      "unit_tests": true
+    },
+    "file_association": {
+      "noop_backends": [
+        "NoopFileAssociationBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "cli",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "file_drag": {
+      "noop_backends": [
+        "NoopFileDragBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "frame_rate_hint": {
+      "noop_backends": [
+        "NoopFrameRateHintBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "gallery_save": {
+      "noop_backends": [
+        "NoopGallerySaveBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "gamepad_nav": {
+      "noop_backends": [
+        "NoopGamepadNavBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "geofence": {
+      "noop_backends": [
+        "NoopBackgroundLocationBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "geolocation": {
+      "noop_backends": [
+        "NoopGeolocationBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": false
+    },
+    "haptics": {
+      "noop_backends": [
+        "NoopHapticBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "native",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "health_data": {
+      "noop_backends": [
+        "NoopHealthBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "idle_time": {
+      "noop_backends": [
+        "NoopIdleTimeBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "native",
+        "windows": "native",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "image_cropper": {
+      "noop_backends": [
+        "NoopImageCropperBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "in_app_review": {
+      "noop_backends": [
+        "NoopInAppReviewBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "increased_contrast": {
+      "noop_backends": [
+        "NoopIncreasedContrastBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "ios_scene_lifecycle": {
+      "noop_backends": [
+        "NoopSceneLifecycleBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "jump_list": {
+      "noop_backends": [
+        "NoopJumpListBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "keep_awake": {
+      "noop_backends": [
+        "NoopKeepAwakeBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "native",
+        "windows": "native",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "native"
+      },
+      "unit_tests": true
+    },
+    "local_notification": {
+      "noop_backends": [
+        "NoopLocalNotificationBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": false
+    },
+    "locale": {
+      "noop_backends": [
+        "NoopLocaleBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "maps": {
+      "noop_backends": [
+        "NoopMapViewBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "media_controls": {
+      "noop_backends": [
+        "NoopMediaControlsBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "media_picker": {
+      "noop_backends": [
+        "NoopMediaPickerBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": false
+    },
+    "network_reachability": {
+      "noop_backends": [
+        "NoopNetworkReachabilityBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "nfc": {
+      "noop_backends": [
+        "NoopNfcBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "orientation_lock": {
+      "noop_backends": [
+        "NoopOrientationBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "pdf_render": {
+      "noop_backends": [
+        "NoopPdfRenderBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "cli",
+        "windows": "cli",
+        "android": "cli",
+        "ios": "cli",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "permissions": {
+      "noop_backends": [
+        "NoopPermissionBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "picture_in_picture": {
+      "noop_backends": [
+        "NoopPictureInPictureBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": false
+    },
+    "pointer_capture": {
+      "noop_backends": [
+        "NoopPointerCaptureBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "preferences": {
+      "noop_backends": [
+        "NoopPreferencesBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "print_dialog": {
+      "noop_backends": [
+        "NoopPrintBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "cli",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "push_notifications": {
+      "noop_backends": [
+        "NoopPushBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "quick_look": {
+      "noop_backends": [
+        "NoopQuickLookBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "cli",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "recent_docs": {
+      "noop_backends": [
+        "NoopRecentDocsBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "reveal_file": {
+      "noop_backends": [
+        "NoopRevealFileBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "screen_brightness": {
+      "noop_backends": [
+        "NoopScreenBrightnessBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "screen_capture_state": {
+      "noop_backends": [
+        "NoopScreenCaptureBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "screen_reader_state": {
+      "noop_backends": [
+        "NoopScreenReaderBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "screen_recording": {
+      "noop_backends": [
+        "NoopScreenRecordingBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "share_sheet": {
+      "noop_backends": [
+        "NoopShareSheetBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "cli",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "smart_home": {
+      "noop_backends": [
+        "NoopSmartHomeBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "speech_recognition": {
+      "noop_backends": [
+        "NoopSpeechRecognitionBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "spellcheck": {
+      "noop_backends": [
+        "NoopSpellcheckBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "splash_screen": {
+      "noop_backends": [
+        "NoopSplashScreenBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "sqlite": {
+      "noop_backends": [
+        "NoopSqliteBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "sso_auth": {
+      "noop_backends": [
+        "NoopSsoAuthBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "state_restoration": {
+      "noop_backends": [
+        "NoopStateRestorationBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "native"
+      },
+      "unit_tests": true
+    },
+    "system_accent": {
+      "noop_backends": [
+        "NoopSystemAccentBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "native",
+        "windows": "stub",
+        "android": "native",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "system_bars": {
+      "noop_backends": [
+        "NoopSystemBarsBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "system_fonts": {
+      "noop_backends": [
+        "NoopSystemFontBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "taskbar_progress": {
+      "noop_backends": [
+        "NoopTaskbarProgressBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "text_recognition": {
+      "noop_backends": [
+        "NoopTextRecognitionBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "text_to_speech": {
+      "noop_backends": [
+        "NoopTextToSpeechBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "native",
+        "ios": "native",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "timezone": {
+      "noop_backends": [
+        "NoopTimezoneBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "cli",
+        "windows": "cli",
+        "android": "cli",
+        "ios": "cli",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "tracking_transparency": {
+      "noop_backends": [
+        "NoopTrackingTransparencyBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "trash": {
+      "noop_backends": [
+        "NoopTrashBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "usb_serial": {
+      "noop_backends": [
+        "NoopUsbSerialBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "user_attention": {
+      "noop_backends": [
+        "NoopUserAttentionBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "video_player": {
+      "noop_backends": [
+        "NoopVideoPlayerBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "virtual_desktop": {
+      "noop_backends": [
+        "NoopVirtualDesktopBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "voip": {
+      "noop_backends": [
+        "NoopVoipCallBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "volume_controller": {
+      "noop_backends": [
+        "NoopVolumeControllerBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "vpn": {
+      "noop_backends": [
+        "NoopVpnBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "wallet_pass": {
+      "noop_backends": [
+        "NoopWalletPassBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "wallet_pay": {
+      "noop_backends": [
+        "NoopWalletPayBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "webauthn": {
+      "noop_backends": [
+        "NoopWebAuthnBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "webview": {
+      "noop_backends": [
+        "NoopWebViewBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "wide_gamut": {
+      "noop_backends": [
+        "NoopColorSpaceBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "wifi": {
+      "noop_backends": [
+        "NoopWifiControlBackend"
+      ],
+      "targets": {
+        "linux": "bridge",
+        "macos": "bridge",
+        "windows": "bridge",
+        "android": "bridge",
+        "ios": "bridge",
+        "wasm32": "bridge"
+      },
+      "unit_tests": true
+    },
+    "window_backdrop": {
+      "noop_backends": [
+        "NoopWindowBackdropBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "window_opacity": {
+      "noop_backends": [
+        "NoopWindowOpacityBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "native",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "window_shadow": {
+      "noop_backends": [
+        "NoopWindowShadowBackend"
+      ],
+      "targets": {
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    },
+    "xdg_portal": {
+      "noop_backends": [
+        "NoopXdgPortalBackend"
+      ],
+      "targets": {
+        "linux": "cli",
+        "macos": "cli",
+        "windows": "cli",
+        "android": "cli",
+        "ios": "cli",
+        "wasm32": "stub"
+      },
+      "unit_tests": true
+    }
+  }
+}
