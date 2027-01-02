@@ -530,5 +530,5 @@ pub fn connected_components_4(mask: &[bool], width: u32, height: u32) -> Vec<usi
 }
 
 #[cfg(test)]
-#[path = "sdf_tests.rs"]
+#[path = "sdf/tests.rs"]
 mod sdf_tests;

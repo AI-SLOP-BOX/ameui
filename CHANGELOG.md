@@ -34,6 +34,12 @@ All notable changes to AmeUI are recorded here. The format follows
   `cargo build -p amec --bin amec` / `cargo run -p amec -- <command>`; CLI
   integration tests now live in `crates/amec/tests/`. The binary name, flags,
   and output are unchanged.
+- GPU effect/overlay modules moved from `src/core/` to `src/render/`
+  (`alpha_mask_gpu`, `shader_effect_gpu`, `text_decoration_gpu`,
+  `gpu_timer`, `hdr_overlay`), with `src/core/` re-exporting them so
+  existing `ame_ui::core::*` module paths remain compatible. Stray
+  `sdf_tests.rs` and `atomic_file*_tests.rs` moved into module-local
+  test subdirectories.
 - Pure window/display policy contracts (`aspect_ratio`, `cursor_visibility`,
   `window_buttons`, `resize_increments`, `titlebar_action`, `window_shadow`,
   `font_scale`, `text_aa`, `refresh_rate`, `hdr_output`, `wide_gamut`,

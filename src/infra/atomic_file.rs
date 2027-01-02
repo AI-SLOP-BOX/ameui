@@ -348,7 +348,7 @@ fn open_read_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(test)]
-#[path = "atomic_file_tests.rs"]
+#[path = "atomic_file/tests.rs"]
 mod tests;
 
 /// Writes `bytes` to a sibling temporary file and atomically replaces `destination`.
@@ -358,5 +358,5 @@ pub fn atomic_write(destination: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "atomic_file_parallel_tests.rs"]
+#[path = "atomic_file/parallel_tests.rs"]
 mod atomic_write_parallel_tests;
