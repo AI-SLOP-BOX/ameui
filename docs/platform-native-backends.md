@@ -302,66 +302,50 @@ replacements; follow-up PRs should reference #2418:
 
 ## Native backend roadmap for Noop-only modules (#2448)
 
-Status verified on `main` @ `86d6a0d8`: 71 files in `src/platform/` define a
-`Noop*` type; 57 pair it with a native or host backend. The 14 Tier 1 / Tier 2
-modules below still ship only the trait contract, validators, and `Noop*`
-fallback (`media_controls.rs` and `auto_update.rs` gained host-wired backends,
-`HostMediaControlsBackend` and `HostAutoUpdateBackend`; all 14 Tier 3
-host-provided contracts — `biometric.rs`, `barcode_scanner.rs`,
-`home_widget.rs`, `camera.rs`, `video_player.rs`, `permissions.rs`,
-`background_task.rs`, `splash_screen.rs`, `android_talkback.rs`,
-`ios_scene_lifecycle.rs`, `webauthn.rs`, `picture_in_picture.rs`,
-`display_capture.rs`, and `gamepad_nav.rs` — gained `register_host_*` hooks
-with `Native*` forwarding backends, and are no longer Noop-only). Tier 1 and
-Tier 2 native backends should reuse
-`src/platform/cli_runner.rs` (#2418) wherever they shell out to a system
-helper, and must keep the `Noop*`/explicit-`Unsupported` fallback when the host
-lacks the capability. Track each module's PR against #2448 (one small, focused
-PR per module).
+Status verified on `main` @ `2ce5f37`: 80 files in `src/platform/` define a
+`Noop*` type; 73 pair it with a native or host backend. The seven modules
+below still ship only the trait contract, validators, and `Noop*` fallback.
+`src/platform/security/secure_store.rs` has iOS Keychain and Android Keystore
+backends in-file and a desktop `NativeSecureStore` in
+`src/platform/security/secure_store_native.rs`, but still falls back to
+`NoopSecureStore` on the remaining targets. The other six are host-provided
+contracts whose platform SDK bindings belong in host adapters or optional
+plugin crates (`ameui-maps`, `ameui-webview`). All previously listed Tier 1 /
+Tier 2 modules (`external_url`, `reveal_file`, `trash`, `text_to_speech`,
+`xdg_portal`, `window_backdrop`, and the rest) now ship `Native*` backends,
+and the Tier 3 mobile contracts gained `register_host_*` hooks with `Native*`
+forwarding backends, so they are no longer Noop-only. Tier 1 and Tier 2
+native backends should reuse `src/platform/core/cli_runner.rs` (#2418)
+wherever they shell out to a system helper, and must keep the
+`Noop*`/explicit-`Unsupported` fallback when the host lacks the capability.
+Track each module's PR against #2448 (one small, focused PR per module).
 
 ### Tier 1 — everyday desktop and accessibility impact
 
 | Module | Capability | Native target |
 | --- | --- | --- |
-| `src/platform/external_url.rs` | Open validated URLs | `open` / `xdg-open` / `ShellExecuteW` |
-| `src/platform/reveal_file.rs` | Reveal a file in the file manager | Finder / Explorer / FileManager1 |
-| `src/platform/trash.rs` | Move paths to Trash / Recycle Bin | `NSFileManager` trash / `SHFileOperationW` / XDG Trash |
-| `src/platform/screen_reader_state.rs` | Query active screen-reader state | VoiceOver / `SPI_GETSCREENREADER` / AT-SPI2 / Android `AccessibilityManager` |
-| `src/platform/increased_contrast.rs` | Query increased-contrast preference | `NSWorkspace` / `SPI_GETHIGHCONTRAST` / XDG portal |
-| `src/platform/keep_awake.rs` | Inhibit sleep/dimming | `IOPMAssertion` / `SetThreadExecutionState` / DBus `Inhibit` |
+| `src/platform/security/secure_store.rs` | Secure credential storage fallback | Keychain / Credential Manager / Secret Service |
+| `src/platform/core/app_device_info.rs` | Device and app package metadata | `UIDevice`/`Bundle.main` / `Build`/`PackageManager` / OS metadata |
+| `src/platform/core/timezone.rs` | IANA timezone name and UTC offset | `NSTimeZone` / `java.util.TimeZone` / `TZ` |
 
 ### Tier 2 — system integration and visual polish
 
 | Module | Capability | Native target |
 | --- | --- | --- |
-| `src/platform/secure_store.rs` | Secure credential storage | Keychain / Credential Manager / Secret Service |
-| `src/platform/text_to_speech.rs` | OS text-to-speech | `AVSpeechSynthesizer` / `SAPI` / Speech Dispatcher |
-| `src/platform/wide_gamut.rs` | Wide-gamut capability query | Display P3 / ICC profile APIs |
-| `src/platform/xdg_portal.rs` | Linux portal execution | `org.freedesktop.portal.*` D-Bus |
-| `src/platform/frame_rate_hint.rs` | ProMotion / VRR hints | `CADisplayLink` / `Surface.setFrameRate` |
-| `src/platform/system_accent.rs` | OS accent-color discovery | `NSColor.controlAccentColor` / `UISettings` / XDG portal |
-| `src/platform/window_backdrop.rs` | Native window backdrop material | `NSVisualEffectView` / DWM Mica / compositor blur |
-| `src/platform/window_shadow.rs` | Window drop-shadow toggle | `NSWindow.hasShadow` / `DwmExtendFrameIntoClientArea` |
+| `src/platform/media/audio_recorder.rs` | Microphone audio recording | `AVAudioRecorder` / `MediaRecorder` / host recorder |
+| `src/platform/dialogs/gallery_save.rs` | Save images/videos to the gallery | `PHPhotoLibrary` / `MediaStore` / pictures directory |
 
-### Tier 3 — host-provided contracts (now host-wired)
+### Tier 3 — host-provided contracts
 
 These modules remain host-provided contracts with no built-in OS backend
-planned, but each now exposes a `register_host_*` hook and a `Native*`
-forwarding backend (see the Tier 3 table above) so Swift/Kotlin shims can
-install adapters at startup. The `Noop*` types remain available for tests and
-hosts that deliberately want the fallback behavior.
+planned; concrete SDK bindings belong in host adapters or optional plugin
+crates. The `Noop*` types remain available for tests and hosts that
+deliberately want the fallback behavior.
 
 | Module | Contract |
 | --- | --- |
-| `src/platform/android_talkback.rs` | Android TalkBack accessibility bridge |
-| `src/platform/background_task.rs` | Bounded mobile background-task lease |
-| `src/platform/display_capture.rs` | Permission-aware display capture |
-| `src/platform/gamepad_nav.rs` | Gamepad focus navigation |
-| `src/platform/ios_scene_lifecycle.rs` | iOS `UIScene` lifecycle bridge |
-| `src/platform/permissions.rs` | Unified runtime permissions |
-| `src/platform/picture_in_picture.rs` | Picture-in-Picture lifecycle |
-| `src/platform/splash_screen.rs` | Mobile splash-screen hold/hide |
-| `src/platform/webauthn.rs` | Platform WebAuthn / passkey hook |
+| `src/platform/core/maps.rs` | Native map embedding (MapKit / Google Maps SDK) |
+| `src/platform/mobile/webview.rs` | Embedded WebView (`WKWebView` / Android `WebView` / WebView2 / WebKitGTK) |
 
 ## Plugin contracts (`smart_home.rs`, `car_platform.rs`, `wallet_pass.rs`, `tracking_transparency.rs`, `vpn.rs`)
 
