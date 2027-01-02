@@ -219,20 +219,10 @@ impl AudioRouteBackend for NativeAudioRouteBackend {
     }
 }
 
-#[cfg(target_os = "ios")]
-unsafe extern "C" {
-    fn ame_ios_audio_route() -> i32;
-}
-
 fn platform_audio_route() -> Option<AudioOutputRoute> {
     #[cfg(target_os = "ios")]
     {
-        // SAFETY: implemented by the Swift AVAudioSession helper.
-        let raw = unsafe { ame_ios_audio_route() };
-        if raw < 0 {
-            return None;
-        }
-        return route_from_u8(raw.clamp(0, 3) as u8);
+        return ios_current_route();
     }
     #[cfg(target_os = "android")]
     {
@@ -240,6 +230,60 @@ fn platform_audio_route() -> Option<AudioOutputRoute> {
     }
     #[allow(unreachable_code)]
     None
+}
+
+#[cfg(target_os = "ios")]
+fn ios_current_route() -> Option<AudioOutputRoute> {
+    use crate::platform::apple_objc::{class, string_from_obj};
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+
+    let session_class = class(c"AVAudioSession")?;
+    // SAFETY: AVAudioSession is a process-wide singleton and `sharedInstance`
+    // returns a borrowed instance treated as valid for this call.
+    let session: *mut AnyObject = unsafe { msg_send![session_class, sharedInstance] };
+    if session.is_null() {
+        return None;
+    }
+    // SAFETY: `session` is a live AVAudioSession object.
+    let route: *mut AnyObject = unsafe { msg_send![session, currentRoute] };
+    if route.is_null() {
+        return None;
+    }
+    // SAFETY: `route` is a live AVAudioSessionRouteDescription object.
+    let outputs: *mut AnyObject = unsafe { msg_send![route, outputs] };
+    if outputs.is_null() {
+        return None;
+    }
+    // SAFETY: `outputs` is an NSArray of AVAudioSessionPortDescription objects.
+    let count: usize = unsafe { msg_send![outputs, count] };
+    for index in 0..count {
+        // SAFETY: `index` is within the NSArray bounds from `count`.
+        let output: *mut AnyObject = unsafe { msg_send![outputs, objectAtIndex: index] };
+        if output.is_null() {
+            continue;
+        }
+        // SAFETY: `output` is a live AVAudioSessionPortDescription object.
+        let port_type: *mut AnyObject = unsafe { msg_send![output, portType] };
+        let Some(name) = string_from_obj(port_type) else {
+            continue;
+        };
+        if matches!(
+            name.as_str(),
+            "Speaker"
+                | "Receiver"
+                | "Headphones"
+                | "USBAudio"
+                | "BluetoothA2DP"
+                | "BluetoothHFP"
+                | "BluetoothLE"
+                | "HDMI"
+                | "AirPlay"
+        ) {
+            return Some(route_from_apple_port(&name));
+        }
+    }
+    Some(AudioOutputRoute::Speaker)
 }
 
 #[cfg(target_os = "android")]

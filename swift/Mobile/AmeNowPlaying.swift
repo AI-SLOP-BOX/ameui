@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS Now Playing / MediaSession adapter for AmeUI (#2606).
 //
 // Link with `MediaPlayer` and `AVFoundation`. `AppDelegate` should call
@@ -144,3 +145,4 @@ public final class AmeNowPlaying {
         }
     }
 }
+#endif

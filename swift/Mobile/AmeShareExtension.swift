@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS Share Extension handoff for AmeUI (#2612).
 //
 // The Share Extension writes pending items into the shared App Group
@@ -65,3 +66,4 @@ public enum AmeShareHandoff {
         return "application/octet-stream"
     }
 }
+#endif

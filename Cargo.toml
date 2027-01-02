@@ -184,7 +184,7 @@ objc2 = { workspace = true }
 block2 = { workspace = true }
 core-foundation = { workspace = true }
 core-foundation-sys = { workspace = true }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSValue", "block2"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSLocale", "NSNotification", "NSObject", "NSOperation", "NSString", "NSThread", "NSURL", "NSUserDefaults", "NSValue", "block2"] }
 objc2-user-notifications = { workspace = true, features = [
     "block2",
     "UNUserNotificationCenter",
@@ -197,6 +197,7 @@ objc2-ui-kit = { workspace = true, features = [
     "UIApplication",
     "UIDevice",
     "UIAccessibility",
+    "UIAccessibilityConstants",
     "UIApplicationShortcutItem",
     "UIFeedbackGenerator",
     "UIImpactFeedbackGenerator",
@@ -213,6 +214,7 @@ objc2-ui-kit = { workspace = true, features = [
     "UIViewController",
     "UIWindow",
     "UIWindowScene",
+    "UIFont",
     "UIWindowSceneGeometryPreferences",
     "UIWindowSceneGeometryPreferencesIOS",
 ] }

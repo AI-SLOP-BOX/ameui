@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS WidgetKit home-screen widget bridge for AmeUI (#2614).
 //
 // Backs `HomeWidgetBridge` with App Group `UserDefaults` and reloads widget
@@ -39,3 +40,4 @@ public final class AmeHomeWidgetBridge {
         }
     }
 }
+#endif

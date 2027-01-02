@@ -64,10 +64,14 @@ struct AmeApp: App {
 [`examples/ios_app/rust/src/lib.rs`](../examples/ios_app/rust/src/lib.rs) shows
 the full starter entry plus the C ABI (`ame_ios_set_scene_phase`,
 `ame_ios_set_permission_status`, and the Swift-provided
-`ame_ios_request_permission`, `ame_ios_begin_background_task`,
-`ame_ios_end_background_task`, `ame_ios_accessibility_announce`) that the
-reference Swift bridge in [`examples/ios_app/swift`](../examples/ios_app/swift)
-implements.
+`ame_ios_request_permission`) that the reference Swift bridge in
+[`examples/ios_app/swift`](../examples/ios_app/swift) implements. Background
+task leases and VoiceOver announcements are handled directly by the Rust
+runtime via `objc2`, so they no longer require Swift `@_cdecl` stubs.
+
+`amec new --ios` now scaffolds `ios/AmeHostBridge.swift` alongside the Rust
+crate. The Swift package in [`swift/`](../swift) also exposes an `AmeMobile`
+library product for the iOS-only reference adapters under `swift/Mobile/`.
 
 ### Minimal Xcode wiring
 
@@ -106,14 +110,13 @@ orientations it supports.
 [`examples/ios_app`](../examples/ios_app) is a minimal iOS starter mirroring
 the Android NativeActivity example. It embeds an Ame program, registers the
 `register_host_*` hooks an iOS app typically needs (scene lifecycle, splash
-screen, permissions, background tasks, VoiceOver announcements), and documents
+screen, permissions), and documents
 how Ame already handles safe areas and the software keyboard inset. The
 dependency-free Swift reference bridge in
 [`examples/ios_app/swift/AmeHostBridge.swift`](../examples/ios_app/swift/AmeHostBridge.swift)
-implements the UIKit side (scene phases, status bar, `AVCaptureDevice` /
+implements the UIKit side (scene phases, status bar, and `AVCaptureDevice` /
 `PHPhotoLibrary` / `CLLocationManager` / `UNUserNotificationCenter`
-permissions, `UIApplication.beginBackgroundTask`, and
-`UIAccessibility.post(.announcement)`); `AmeOptionalStarters.swift` carries
+permissions); `AmeOptionalStarters.swift` carries
 minimal StoreKit, CoreBluetooth, CoreLocation, and AuthenticationServices
 references for the optional contracts. Type-check both files against the iOS
 simulator SDK with:

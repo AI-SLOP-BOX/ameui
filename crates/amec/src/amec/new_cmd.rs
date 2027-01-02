@@ -264,6 +264,10 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             let contents = render_template(template);
             let contents = if relative == "app/src/main/AndroidManifest.xml" {
                 inject_manifest_permissions(&contents, &permissions)
+            } else if relative == "README.md" {
+                format!(
+                    "{contents}\n\n## Opt-in Kotlin adapters\n\nZero-extra-dependency `ui.ame` adapters are scaffolded under `app/src/main/java/ui/ame/`. Adapters that require third-party Gradle dependencies stay opt-in in the Ame UI checkout under `kotlin/android/` (`AmeFoldable.kt` — `androidx.window`, `AmeSplashScreen.kt` — `androidx.core:core-splashscreen`) and `kotlin/mobile/ame/` (`AmeInAppReview.kt` — Play Review, `AmePasskeys.kt` — AndroidX Credentials, `AmePlayBilling.kt` — Play Billing, `AmeVideoPlayer.kt` — Media3). Copy the ones you enable and add their dependencies to `app/build.gradle.kts`.\n"
+                )
             } else {
                 contents
             };
@@ -301,6 +305,72 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         ] {
             let destination = kotlin_directory.join(file_name);
             fs::write(&destination, render_template(template))
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        let adapter_directory = temp.join("app/src/main/java/ui/ame");
+        fs::create_dir_all(&adapter_directory)
+            .map_err(|error| format!("{}: {error}", adapter_directory.display()))?;
+        for (file_name, template) in [
+            (
+                "AmeAudioRoute.kt",
+                include_str!("../../../../kotlin/android/AmeAudioRoute.kt"),
+            ),
+            (
+                "AmeBackgroundTasks.kt",
+                include_str!("../../../../kotlin/android/AmeBackgroundTasks.kt"),
+            ),
+            (
+                "AmeBarcodeScanner.kt",
+                include_str!("../../../../kotlin/android/AmeBarcodeScanner.kt"),
+            ),
+            (
+                "AmeHomeWidget.kt",
+                include_str!("../../../../kotlin/android/AmeHomeWidget.kt"),
+            ),
+            (
+                "AmeKeystoreStore.kt",
+                include_str!("../../../../kotlin/android/AmeKeystoreStore.kt"),
+            ),
+            (
+                "AmeMediaSession.kt",
+                include_str!("../../../../kotlin/android/AmeMediaSession.kt"),
+            ),
+            (
+                "AmePiP.kt",
+                include_str!("../../../../kotlin/android/AmePiP.kt"),
+            ),
+            (
+                "AmePushNotifications.kt",
+                include_str!("../../../../kotlin/android/AmePushNotifications.kt"),
+            ),
+            (
+                "AmeShareIntent.kt",
+                include_str!("../../../../kotlin/android/AmeShareIntent.kt"),
+            ),
+            (
+                "AmeTextToSpeech.kt",
+                include_str!("../../../../kotlin/android/AmeTextToSpeech.kt"),
+            ),
+        ] {
+            let destination = adapter_directory.join(file_name);
+            fs::write(&destination, template)
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        let mobile_adapter_directory = adapter_directory.join("mobile");
+        fs::create_dir_all(&mobile_adapter_directory)
+            .map_err(|error| format!("{}: {error}", mobile_adapter_directory.display()))?;
+        for (file_name, template) in [
+            (
+                "AmeDeviceSensors.kt",
+                include_str!("../../../../kotlin/mobile/ame/AmeDeviceSensors.kt"),
+            ),
+            (
+                "AmeSpeechRecognition.kt",
+                include_str!("../../../../kotlin/mobile/ame/AmeSpeechRecognition.kt"),
+            ),
+        ] {
+            let destination = mobile_adapter_directory.join(file_name);
+            fs::write(&destination, template)
                 .map_err(|error| format!("{}: {error}", destination.display()))?;
         }
         fs::write(
@@ -550,6 +620,36 @@ mod tests {
                 path.display()
             );
         }
+        for name in [
+            "AmeAudioRoute.kt",
+            "AmeBackgroundTasks.kt",
+            "AmeHomeWidget.kt",
+            "AmeKeystoreStore.kt",
+            "AmeMediaSession.kt",
+            "AmePiP.kt",
+            "AmeShareIntent.kt",
+            "AmeTextToSpeech.kt",
+        ] {
+            let path = project.join("app/src/main/java/ui/ame").join(name);
+            assert!(
+                path.is_file(),
+                "missing scaffolded ui.ame adapter {}",
+                path.display()
+            );
+        }
+        assert!(
+            project
+                .join("app/src/main/java/ui/ame/mobile/AmeDeviceSensors.kt")
+                .is_file()
+        );
+        assert!(
+            !project
+                .join("app/src/main/java/ui/ame/AmeFoldable.kt")
+                .exists(),
+            "third-party adapters must stay opt-in"
+        );
+        let readme = std::fs::read_to_string(project.join("README.md")).unwrap();
+        assert!(readme.contains("Opt-in Kotlin adapters"), "{readme}");
         let main = std::fs::read_to_string(project.join("rust/src/main.ame")).unwrap();
         assert!(main.contains("app my_app {"), "{main}");
         ame_ui::lang::compile("scaffold_main.ame", &main).expect("scaffolded main.ame must parse");
@@ -670,6 +770,15 @@ mod tests {
             cargo.contains("ame-ui = { path = \"") || cargo.contains("ame-ui = \"0."),
             "{cargo}"
         );
+        let host = project.join("ios/AmeHostBridge.swift");
+        assert!(host.is_file(), "missing scaffolded Swift host bridge");
+        let host_text = std::fs::read_to_string(&host).unwrap();
+        assert!(
+            host_text.contains("@_cdecl(\"ame_ios_request_permission\")"),
+            "{host_text}"
+        );
+        let readme = std::fs::read_to_string(project.join("README.md")).unwrap();
+        assert!(readme.contains("AmeHostBridge.swift"), "{readme}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -808,7 +917,7 @@ fn scaffold_ios_project(
         .replace("ame_ios_starter", &format!("ame_ios_{slug}"))
         .replace("ame-ui = { path = \"../../..\" }", ame_ui_dependency);
     let readme = format!(
-        "# {name} (iOS)\n\nGenerated by `amec new --ios`.\n- Bundle ID: `{bundle_id}`\n- Version: `{version_name} ({build_number})`\n\n## Files\n\n- `ame.toml` + `rust/src/main.ame` — the embedded Ame program.\n- `rust/src/lib.rs` — host entry point registering the iOS adapters and running the program.\n- `rust/Cargo.toml` — crate manifest pointing at the Ame UI checkout used to generate this project.\n- `ios/Info.plist` — app manifest with bundle id, launch screen, and supported orientations.\n\n## Build\n\n```sh\nrustup target add aarch64-apple-ios aarch64-apple-ios-sim\ncargo build --manifest-path rust/Cargo.toml --target aarch64-apple-ios --release\n```\n\nLink the produced static library from an Xcode app target; see `docs/ios.md` in the Ame UI checkout.\n"
+        "# {name} (iOS)\n\nGenerated by `amec new --ios`.\n- Bundle ID: `{bundle_id}`\n- Version: `{version_name} ({build_number})`\n\n## Files\n\n- `ame.toml` + `rust/src/main.ame` — the embedded Ame program.\n- `rust/src/lib.rs` — host entry point registering the iOS adapters and running the program.\n- `rust/Cargo.toml` — crate manifest pointing at the Ame UI checkout used to generate this project.\n- `ios/Info.plist` — app manifest with bundle id, launch screen, and supported orientations.\n- `ios/AmeHostBridge.swift` — Swift host bridge with scene lifecycle, status bar, and permission callbacks. Add it to your Xcode app target; optional SwiftPM adapters are exposed by `swift/Package.swift` (products `AmeHost` and `AmeMobile`).\n\n## Build\n\n```sh\nrustup target add aarch64-apple-ios aarch64-apple-ios-sim\ncargo build --manifest-path rust/Cargo.toml --target aarch64-apple-ios --release\n```\n\nLink the produced static library from an Xcode app target alongside `ios/AmeHostBridge.swift`; see `docs/ios.md` in the Ame UI checkout.\n"
     );
     let files = [
         ("ame.toml", "[language]\nedition = \"2026\"\n".to_owned()),
@@ -820,6 +929,10 @@ fn scaffold_ios_project(
             include_str!("../../../../examples/ios_app/rust/src/lib.rs").to_owned(),
         ),
         ("rust/src/main.ame", main_ame),
+        (
+            "ios/AmeHostBridge.swift",
+            include_str!("../../../../examples/ios_app/swift/AmeHostBridge.swift").to_owned(),
+        ),
     ];
     fs::create_dir(temp).map_err(|error| format!("{}: {error}", temp.display()))?;
     let result = (|| {
@@ -852,8 +965,8 @@ fn scaffold_web_project(
     let main_ame = format!(
         "app {app_ident} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
     );
-    let index_html =
-        include_str!("../../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);
+    let index_html = include_str!("../../../../examples/web_starter/web/index.html")
+        .replace("AmeWebStarter", name);
     let readme =
         include_str!("../../../../examples/web_starter/README.md").replace("AmeWebStarter", name);
     let files = [

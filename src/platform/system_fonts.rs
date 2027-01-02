@@ -55,14 +55,61 @@ pub struct NativeSystemFontBackend;
 
 impl SystemFontBackend for NativeSystemFontBackend {
     fn font_families(&self) -> Vec<String> {
-        let mut font_cx = parley::FontContext::default();
-        crate::parley_raster::seed_fallback_font_if_empty(&mut font_cx);
-        font_cx
-            .collection
-            .family_names()
-            .map(str::to_owned)
-            .collect()
+        #[cfg(target_os = "ios")]
+        {
+            ios_font_families()
+        }
+        #[cfg(target_os = "android")]
+        {
+            android_backend_font_families()
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let mut font_cx = parley::FontContext::default();
+            crate::parley_raster::seed_fallback_font_if_empty(&mut font_cx);
+            font_cx
+                .collection
+                .family_names()
+                .map(str::to_owned)
+                .collect()
+        }
     }
+}
+
+/// Extracts an approximate font family name from an Android `/system/fonts`
+/// file name such as `Roboto-Regular.ttf` or `NotoSansCJK-Bold.otf`.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+pub(crate) fn android_font_family_from_file_name(file_name: &str) -> Option<String> {
+    let stem = file_name
+        .rsplit_once('.')
+        .map_or(file_name, |(stem, _)| stem);
+    let family = stem.split(['-', '_']).next().unwrap_or_default().trim();
+    (!family.is_empty()).then(|| family.to_string())
+}
+
+#[cfg(target_os = "android")]
+fn android_backend_font_families() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir("/system/fonts") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.ends_with(".ttf") || lower.ends_with(".otf") || lower.ends_with(".ttc")
+        })
+        .filter_map(|name| android_font_family_from_file_name(&name))
+        .collect()
+}
+
+#[cfg(target_os = "ios")]
+fn ios_font_families() -> Vec<String> {
+    use objc2_ui_kit::UIFont;
+    UIFont::familyNames()
+        .iter()
+        .map(|name| name.to_string())
+        .collect()
 }
 
 /// Lists sorted, deduplicated system font family names using the default platform backend.
@@ -87,6 +134,23 @@ mod tests {
         fn font_families(&self) -> Vec<String> {
             self.0.iter().map(|s| (*s).to_string()).collect()
         }
+    }
+
+    #[test]
+    fn extracts_android_font_family_names_from_file_names() {
+        assert_eq!(
+            android_font_family_from_file_name("Roboto-Regular.ttf"),
+            Some("Roboto".to_string())
+        );
+        assert_eq!(
+            android_font_family_from_file_name("NotoSansCJK-Bold.otf"),
+            Some("NotoSansCJK".to_string())
+        );
+        assert_eq!(
+            android_font_family_from_file_name("DroidSans_Bold.ttf"),
+            Some("DroidSans".to_string())
+        );
+        assert_eq!(android_font_family_from_file_name(".ttf"), None);
     }
 
     #[test]

@@ -57,10 +57,11 @@ let status = AmeHostBridge.shared.runStarter() // returns 0 on success
 ```
 
 Add `swift/AmeHostBridge.swift` to the target so the Swift half of the ABI
-(`ame_ios_request_permission`, `ame_ios_begin_background_task`,
-`ame_ios_end_background_task`, `ame_ios_accessibility_announce`) is present,
-and wire `AmeSceneDelegate` / `AmeRootViewController` as described in
-[`docs/ios.md`](../../docs/ios.md).
+(`ame_ios_request_permission`) is present, and wire `AmeSceneDelegate` /
+`AmeRootViewController` as described in
+[`docs/ios.md`](../../docs/ios.md). Background task leases and VoiceOver
+announcements are implemented directly in Rust (objc2), so they do not need
+Swift host stubs.
 
 ## Safe area and keyboard inset
 

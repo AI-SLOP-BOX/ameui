@@ -53,8 +53,8 @@
         "linux": "stub",
         "macos": "stub",
         "windows": "stub",
-        "android": "stub",
-        "ios": "stub",
+        "android": "native",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -67,8 +67,8 @@
         "linux": "stub",
         "macos": "stub",
         "windows": "stub",
-        "android": "stub",
-        "ios": "stub",
+        "android": "native",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -138,7 +138,7 @@
         "macos": "stub",
         "windows": "stub",
         "android": "native",
-        "ios": "stub",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -683,8 +683,8 @@
         "linux": "stub",
         "macos": "native",
         "windows": "stub",
-        "android": "stub",
-        "ios": "stub",
+        "android": "native",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -767,7 +767,7 @@
         "linux": "bridge",
         "macos": "bridge",
         "windows": "bridge",
-        "android": "bridge",
+        "android": "native",
         "ios": "native",
         "wasm32": "bridge"
       },
@@ -810,7 +810,7 @@
         "macos": "bridge",
         "windows": "bridge",
         "android": "native",
-        "ios": "bridge",
+        "ios": "native",
         "wasm32": "bridge"
       },
       "unit_tests": false
@@ -837,8 +837,8 @@
         "linux": "stub",
         "macos": "stub",
         "windows": "stub",
-        "android": "stub",
-        "ios": "stub",
+        "android": "native",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -1117,8 +1117,8 @@
         "linux": "stub",
         "macos": "stub",
         "windows": "stub",
-        "android": "stub",
-        "ios": "stub",
+        "android": "native",
+        "ios": "native",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -1285,7 +1285,7 @@
         "linux": "stub",
         "macos": "stub",
         "windows": "stub",
-        "android": "stub",
+        "android": "native",
         "ios": "stub",
         "wasm32": "stub"
       },

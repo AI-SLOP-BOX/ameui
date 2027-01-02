@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS LaunchScreen handoff adapter for AmeUI (#2615).
 //
 // Keeps a lightweight overlay matching `LaunchScreen.storyboard` visible until
@@ -49,3 +50,4 @@ public final class AmeSplashScreen {
         )
     }
 }
+#endif

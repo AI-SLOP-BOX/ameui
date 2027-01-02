@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS audio output route adapter for AmeUI (#2611).
 //
 // Link with `AVFAudio`. Observes `AVAudioSessionRouteChangeNotification` and
@@ -10,11 +11,6 @@ import Foundation
 
 @_silgen_name("ame_audio_report_route")
 func ame_audio_report_route(_ raw: Int32)
-
-@_cdecl("ame_ios_audio_route")
-public func ame_ios_audio_route() -> Int32 {
-    AmeAudioRoute.shared.currentRouteCode()
-}
 
 public final class AmeAudioRoute {
     public static let shared = AmeAudioRoute()
@@ -61,3 +57,4 @@ public final class AmeAudioRoute {
         return 0
     }
 }
+#endif

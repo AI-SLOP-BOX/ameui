@@ -75,12 +75,23 @@ fn ios_swift_bridge_and_rust_starter_agree_on_every_c_symbol() {
         "ame_ios_set_scene_phase",
         "ame_ios_set_permission_status",
     ];
-    let rust_imports = [
-        "ame_ios_request_permission",
+    // Background task leases and VoiceOver announcements moved to Rust objc2
+    // (#3316); only the delegate-driven permission prompt stays in Swift.
+    let rust_imports = ["ame_ios_request_permission"];
+    for symbol in [
         "ame_ios_begin_background_task",
         "ame_ios_end_background_task",
         "ame_ios_accessibility_announce",
-    ];
+    ] {
+        assert!(
+            !lib.contains(&format!("fn {symbol}")),
+            "Rust starter must not import the removed Swift symbol {symbol}"
+        );
+        assert!(
+            !swift.contains(&format!("@_cdecl(\"{symbol}\")")),
+            "Swift bridge must not export the removed symbol {symbol}"
+        );
+    }
 
     for symbol in rust_exports {
         contains_all(&lib, &[symbol], "Rust starter");

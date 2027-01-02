@@ -147,12 +147,59 @@ fn unix_locale_file_candidates() -> Vec<String> {
     Vec::new()
 }
 
-#[cfg(target_os = "macos")]
-fn macos_preferred_locale_candidates() -> Vec<String> {
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn apple_preferred_locale_candidates() -> Vec<String> {
     use objc2_foundation::NSLocale;
-    // SAFETY: NSLocale::preferredLanguages is a thread-safe class method.
-    let languages = unsafe { NSLocale::preferredLanguages() };
+    let languages = NSLocale::preferredLanguages();
     languages.iter().map(|tag| tag.to_string()).collect()
+}
+
+#[cfg(target_os = "android")]
+fn android_preferred_locale_candidates() -> Vec<String> {
+    use jni::objects::JString;
+    use jni::{Env, jni_sig, jni_str};
+
+    let Some(app) = crate::platform::android::android_app() else {
+        return Vec::new();
+    };
+    let Some(vm) = crate::platform::android::java_vm(app) else {
+        return Vec::new();
+    };
+    let result = vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Vec<String>, jni::errors::Error> {
+            let outcome = (|| -> Result<Vec<String>, jni::errors::Error> {
+                let locale = env
+                    .call_static_method(
+                        jni_str!("java/util/Locale"),
+                        jni_str!("getDefault"),
+                        jni_sig!("()Ljava/util/Locale;"),
+                        &[],
+                    )?
+                    .l()?;
+                if locale.is_null() {
+                    return Ok(Vec::new());
+                }
+                let tag = env
+                    .call_method(
+                        &locale,
+                        jni_str!("toLanguageTag"),
+                        jni_sig!("()Ljava/lang/String;"),
+                        &[],
+                    )?
+                    .l()?;
+                if tag.is_null() {
+                    return Ok(Vec::new());
+                }
+                let tag = JString::cast_local(env, tag)?.try_to_string(env)?;
+                Ok(vec![tag])
+            })();
+            if outcome.is_err() {
+                let _ = crate::platform::clear_and_describe_exception(env);
+            }
+            outcome
+        },
+    );
+    result.unwrap_or_default()
 }
 
 #[cfg(windows)]
@@ -195,15 +242,19 @@ fn windows_preferred_locale_candidates() -> Vec<String> {
 /// falls back to POSIX environment variables and Unix locale config files.
 fn native_preferred_locale_candidates() -> Vec<String> {
     let mut out = Vec::new();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
-        out.extend(macos_preferred_locale_candidates());
+        out.extend(apple_preferred_locale_candidates());
+    }
+    #[cfg(target_os = "android")]
+    {
+        out.extend(android_preferred_locale_candidates());
     }
     #[cfg(windows)]
     {
         out.extend(windows_preferred_locale_candidates());
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", windows)))]
     {
         out.extend(env_locale_candidates(|key| std::env::var(key).ok()));
         out.extend(unix_locale_file_candidates());
