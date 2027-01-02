@@ -506,6 +506,32 @@ jobs:
           path: ${{ runner.temp }}/android-smoke-logs
           if-no-files-found: ignore
 
+  ios-simulator-smoke:
+    name: iOS simulator runtime smoke
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run iOS simulator smoke
+        env:
+          AME_IOS_SMOKE_LOGS: ${{ runner.temp }}/ios-smoke-logs
+        run: ./scripts/ios_simulator_smoke.sh
+
+      - name: Upload iOS smoke logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-simulator-smoke-logs
+          path: ${{ runner.temp }}/ios-smoke-logs
+          if-no-files-found: ignore
+
   web-browser-smoke:
     name: WebGPU browser smoke (Chromium)
     runs-on: ubuntu-latest

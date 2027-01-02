@@ -160,7 +160,12 @@ cargo test --release --test perf_baselines -- --ignored --nocapture
   which builds the Android starter APK with `cargo-ndk` + the Gradle wrapper,
   boots a headless `android-35` x86_64 emulator, installs and launches
   `dev.ameui.starter/.MainActivity`, and fails on a crash or an activity that
-  does not reach the foreground. There is still no iOS simulator runtime job.
+  does not reach the foreground. The `ios-simulator-smoke` job runs
+  `scripts/ios_simulator_smoke.sh`, which builds the iOS starter static
+  library for `aarch64-apple-ios-sim`, assembles a minimal Swift host into a
+  simulator app bundle, boots an iPhone simulator, launches
+  `dev.ameui.starter`, and fails on a crash, an early runtime exit, or a
+  stopped heartbeat.
 - `.github/workflows/perf-baseline.yml` is the only self-hosted job, pinned to
   the `[self-hosted, linux, x64, ameui-perf]` label set. That runner must be
   provisioned with Rust stable, `pkg-config`, `libfontconfig1-dev`, the Linux
