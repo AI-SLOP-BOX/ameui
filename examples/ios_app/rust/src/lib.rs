@@ -23,7 +23,7 @@ unsafe extern "C" {
     fn ame_ios_accessibility_announce(text: *const c_char) -> i32;
 }
 
-const PERMISSION_COUNT: usize = 5;
+const PERMISSION_COUNT: usize = 7;
 
 fn permission_code(permission: Permission) -> i32 {
     match permission {
@@ -32,6 +32,8 @@ fn permission_code(permission: Permission) -> i32 {
         Permission::Photos => 2,
         Permission::Location => 3,
         Permission::Notifications => 4,
+        Permission::Contacts => 5,
+        Permission::Calendar => 6,
     }
 }
 
@@ -42,6 +44,8 @@ fn permission_from_code(code: i32) -> Option<Permission> {
         2 => Some(Permission::Photos),
         3 => Some(Permission::Location),
         4 => Some(Permission::Notifications),
+        5 => Some(Permission::Contacts),
+        6 => Some(Permission::Calendar),
         _ => None,
     }
 }
@@ -55,7 +59,7 @@ fn status_from_code(code: i32) -> PermissionStatus {
     }
 }
 
-fn code_from_status(status: PermissionStatus) -> i32 {
+const fn code_from_status(status: PermissionStatus) -> i32 {
     match status {
         PermissionStatus::Granted => 0,
         PermissionStatus::Denied => 1,
@@ -75,7 +79,7 @@ fn phase_from_code(code: i32) -> ScenePhase {
     }
 }
 
-fn code_from_phase(phase: ScenePhase) -> i32 {
+const fn code_from_phase(phase: ScenePhase) -> i32 {
     match phase {
         ScenePhase::WillConnect => 0,
         ScenePhase::DidBecomeActive => 1,
