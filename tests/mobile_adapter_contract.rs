@@ -8,6 +8,32 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"))
 }
 
+/// Reads a module file plus the split parts under its directory (for example
+/// `media_picker.rs` + `media_picker/part01.rs`) so assertions survive
+/// splitting a large module into parts.
+fn read_module(rel: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
+    let mut text =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {rel}: {error}"));
+    let parts_dir = path.with_extension("");
+    if parts_dir.is_dir() {
+        let mut parts: Vec<PathBuf> = std::fs::read_dir(&parts_dir)
+            .unwrap_or_else(|error| panic!("read {}: {error}", parts_dir.display()))
+            .map(|entry| entry.expect("readable dir entry").path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("rs"))
+            .collect();
+        parts.sort();
+        for part in parts {
+            text.push('\n');
+            text.push_str(
+                &std::fs::read_to_string(&part)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", part.display())),
+            );
+        }
+    }
+    text
+}
+
 fn contains_all(haystack: &str, needles: &[&str], label: &str) {
     let missing: Vec<&str> = needles
         .iter()
@@ -90,9 +116,12 @@ fn android_keystore_contract_matches_bridge_signatures() {
     contains_all(
         &rust,
         &[
-            "\"delete\" =>",
-            "\"(Ljava/lang/String;)Ljava/lang/String;\"",
-            "env.exception_clear();",
+            "pub struct AndroidKeystoreSecureStore",
+            "\"AES/GCM/NoPadding\"",
+            "jni_str!(\"remove\")",
+            "jni_sig!(\"(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;\")",
+            "jni_str!(\"commit\")",
+            "clear_and_describe_exception(env)",
         ],
         "secure_store.rs",
     );
@@ -324,14 +353,18 @@ fn objc2_sensors_use_the_matching_core_motion_selectors() {
     );
     contains_all(
         &ios,
-        &["release_object(engine)", "release_object(request)", "release_object(recognizer)"],
+        &[
+            "ObjcHandle::from_retained(engine)",
+            "ObjcHandle::from_retained(request)",
+            "ObjcHandle::from_retained(task)",
+        ],
         "mobile_ios.rs speech cleanup",
     );
 }
 
 #[test]
 fn android_media_picker_bounds_reads_limits_size_and_cleans_up() {
-    let picker = read("src/platform/dialogs/media_picker.rs");
+    let picker = read_module("src/platform/dialogs/media_picker.rs");
     contains_all(
         &picker,
         &[
@@ -339,7 +372,7 @@ fn android_media_picker_bounds_reads_limits_size_and_cleans_up() {
             "android_picker_transfer_exceeds_limit(",
             "MAX_ANDROID_PICKER_TRANSFER_BYTES",
             "std::fs::remove_file(&destination)",
-            "env.exception_clear();",
+            "clear_and_describe_exception(env)",
             "env.call_method(&stream, jni_str!(\"close\")",
         ],
         "media_picker.rs",
@@ -428,8 +461,9 @@ fn kotlin_keystore_get_reports_failures_and_rust_surfaces_them() {
     contains_all(
         &rust,
         &[
-            "ANDROID_KEYSTORE_ERROR_PREFIX",
-            "value.strip_prefix(ANDROID_KEYSTORE_ERROR_PREFIX)",
+            "\"secure_store payload is corrupted\"",
+            "clear_and_describe_exception(env)",
+            "discard(env, &prefs, &key_obj)",
         ],
         "secure_store.rs",
     );

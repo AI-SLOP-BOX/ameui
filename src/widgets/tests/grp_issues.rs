@@ -195,12 +195,15 @@ fn virtual_grid_trailing_spacer_reserves_partial_last_row() {
             1.0,
         )
         .unwrap();
-    assert_eq!(renderer.virtual_ranges[&vlist.tree.root.identity], 6..12);
+    // 600px viewport minus 48px chrome leaves 552px: (552 + 10) / (180 + 10)
+    // resolves 2 columns, so offset 100 (row 2) starts at item 4 and the
+    // 100px-tall list covers rows 2..4 (items 4..8).
+    assert_eq!(renderer.virtual_ranges[&vlist.tree.root.identity], 4..8);
     let trailing = renderer.virtual_trailing_nodes[&vlist.tree.root.identity];
     let trailing_height = renderer.layout_tree.layout(trailing).unwrap().size.height;
     assert!(
-        (trailing_height - 250.0).abs() < 0.5,
-        "9 trailing items in 2 columns occupy 5 rows (250px), got {trailing_height}"
+        (trailing_height - 350.0).abs() < 0.5,
+        "13 trailing items in 2 columns occupy 7 rows (350px), got {trailing_height}"
     );
 }
 
@@ -380,13 +383,10 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
     .build()
     .unwrap();
     let mut renderer = WidgetRenderer::new();
-    for idx in 0..100 {
-        renderer
-            .virtual_row_heights
-            .insert((vlist.tree.root.identity.clone(), idx), 40.0);
-    }
     let ctx = StateContext::default();
     let mut states = ctx.view_state_store();
+    // Settle the first-frame viewport/theme baseline; later frames keep the
+    // measured row heights seeded below instead of dropping them.
     renderer
         .draw(
             &mut Scene::new(),
@@ -400,7 +400,25 @@ fn variable_height_virtual_list_paint_uses_measured_row_heights_and_cache_sig_di
             1.0,
         )
         .unwrap();
-    // First 10 rows get measured at ~26px during draw, remaining 90 use 40.0 -> ~3660.0 (vs 1800.0 if uniform 20px)
+    for idx in 0..100 {
+        renderer
+            .virtual_row_heights
+            .insert((vlist.tree.root.identity.clone(), idx), 40.0);
+    }
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &vlist.tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    // Every seeded row measures 40px -> 4000 - 200 viewport = 3800.0 (vs 1800.0 if uniform 20px)
     assert!(
         renderer.scroll_bounds[0].max_offset > 3000.0,
         "expected variable_height max_offset > 3000.0, got {}",

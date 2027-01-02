@@ -27,11 +27,12 @@ fn listed_modules(segment: &str) -> BTreeSet<String> {
     while let Some(start) = rest.find("src/platform/") {
         rest = &rest[start + "src/platform/".len()..];
         let end = rest
-            .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '/' || ch == '.'))
             .unwrap_or(rest.len());
-        if rest[end..].starts_with(".rs") {
-            modules.insert(rest[..end].to_owned());
+        if let Some(name) = rest[..end].strip_suffix(".rs") {
+            modules.insert(name.rsplit('/').next().unwrap_or(name).to_owned());
         }
+        rest = &rest[end..];
     }
     modules
 }
