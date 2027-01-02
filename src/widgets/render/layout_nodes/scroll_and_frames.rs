@@ -233,6 +233,9 @@ impl WidgetRenderer {
                     && (width.is_some() || height.is_some())
                 {
                     layout.fill_frame_child(*child, width.is_some(), height.is_some())?;
+                    if let Some(frame_height) = height {
+                        layout.clamp_frame_child_height(*child, *frame_height as f32)?;
+                    }
                     if height.is_some()
                         && node
                             .children

@@ -146,6 +146,12 @@ impl From<CheckboxView> for View {
 }
 
 /// A controlled single-line text input declaration.
+///
+/// A text field reserves an intrinsic minimum height of 36 logical pixels
+/// (scaled by density, and taller on `Comfortable` density) so the line box
+/// and CJK ink never clip. Frame it with an unrestricted height (`None`) or at
+/// least 36px; an explicit frame shorter than that clamps the field to the
+/// frame height instead of reporting a `LayoutOverflow`.
 pub struct TextFieldView {
     pub(crate) value: String,
     pub(crate) placeholder: String,

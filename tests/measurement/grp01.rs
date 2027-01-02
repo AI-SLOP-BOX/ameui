@@ -174,6 +174,69 @@ fn layout_overflows_report_children_that_escape_their_parent() {
 }
 
 #[test]
+fn layout_overflows_include_nearest_action_id_label_and_kind() {
+    struct ActionOverflowApp;
+
+    impl App for ActionOverflowApp {
+        fn view(&mut self) -> View {
+            View::VStack(vec![
+                View::Button(Button("Overflowing action".to_owned()).action_id("overflow.action"))
+                    .frame(Some(240), None),
+            ])
+            .frame(Some(100), Some(100))
+        }
+    }
+
+    let harness = UiTestHarness::new(
+        ActionOverflowApp,
+        Viewport {
+            width: 320,
+            height: 200,
+        },
+    )
+    .unwrap();
+    let overflows = harness.layout_overflows();
+    assert_eq!(overflows.len(), 1, "{overflows:?}");
+    let overflow = &overflows[0];
+    assert_eq!(overflow.action_id.as_deref(), Some("overflow.action"));
+    assert!(
+        overflow
+            .label
+            .as_deref()
+            .is_some_and(|label| label.contains("Overflowing action")),
+        "{overflow:?}"
+    );
+    assert_eq!(overflow.kind.as_deref(), Some("Button"));
+}
+
+#[test]
+fn explicit_short_frame_clamps_text_field_instead_of_overflowing() {
+    struct FramedFieldApp;
+
+    impl App for FramedFieldApp {
+        fn view(&mut self) -> View {
+            View::VStack(vec![
+                View::from(TextFieldView::new("", "Name")).frame(Some(170), Some(32)),
+            ])
+        }
+    }
+
+    let harness = UiTestHarness::new(
+        FramedFieldApp,
+        Viewport {
+            width: 320,
+            height: 200,
+        },
+    )
+    .unwrap();
+    let overflows = harness.layout_overflows();
+    assert!(
+        overflows.is_empty(),
+        "a 32px frame must clamp the text field instead of overflowing: {overflows:?}"
+    );
+}
+
+#[test]
 fn paint_clips_report_nodes_hidden_behind_a_scroll_viewport() {
     let mut harness = UiTestHarness::new(
         ClippedApp,

@@ -392,31 +392,43 @@ mod windows_credential {
         }
         // SAFETY: on success `CredReadW` returns a valid credential owned by the API.
         let credential = unsafe { &*pointer };
-        let blob = if credential.credential_blob.is_null() || credential.credential_blob_size == 0 {
-            Vec::new()
-        } else {
-            // SAFETY: the blob pointer is valid for `credential_blob_size` bytes.
-            let bytes = unsafe {
-                std::slice::from_raw_parts(
-                    credential.credential_blob,
-                    credential.credential_blob_size as usize,
-                )
+        let decoded =
+            if credential.credential_blob.is_null() || credential.credential_blob_size == 0 {
+                Ok(Vec::new())
+            } else {
+                // SAFETY: the blob pointer is valid for `credential_blob_size` bytes.
+                let bytes = unsafe {
+                    std::slice::from_raw_parts(
+                        credential.credential_blob,
+                        credential.credential_blob_size as usize,
+                    )
+                };
+                if bytes.len() % 2 != 0 {
+                    Err("stored credential is not valid UTF-16".to_string())
+                } else {
+                    Ok(bytes
+                        .chunks_exact(2)
+                        .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
+                        .collect::<Vec<u16>>())
+                }
             };
-            bytes
-                .chunks_exact(2)
-                .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
-                .collect::<Vec<u16>>()
-        };
         // SAFETY: `pointer` came from `CredReadW` and is freed exactly once.
         unsafe { CredFree(pointer.cast()) };
-        if blob.is_empty() {
-            return Ok(None);
+        let mut blob = decoded?;
+        let result = if blob.is_empty() {
+            Ok(None)
+        } else {
+            match String::from_utf16(&blob) {
+                Ok(value) if value.is_empty() => Ok(None),
+                Ok(value) => Ok(Some(value)),
+                Err(_) => Err("stored credential is not valid UTF-16".to_string()),
+            }
+        };
+        for unit in blob.iter_mut() {
+            // SAFETY: `unit` is a valid uniquely borrowed element.
+            unsafe { std::ptr::write_volatile(unit, 0) };
         }
-        match String::from_utf16(&blob) {
-            Ok(value) if value.is_empty() => Ok(None),
-            Ok(value) => Ok(Some(value)),
-            Err(_) => Err("stored credential is not valid UTF-16".to_string()),
-        }
+        result
     }
 
     pub(super) fn set(service: &str, key: &str, value: &str) -> Result<(), String> {

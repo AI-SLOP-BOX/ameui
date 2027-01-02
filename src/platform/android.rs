@@ -83,6 +83,32 @@ pub(crate) fn content_rect_safe_area_insets() -> Option<EdgeInsets> {
     )
 }
 
+/// Returns whether the current JNI thread is the Android main (UI) thread.
+pub(crate) fn is_on_main_thread(env: &mut Env<'_>) -> Result<bool, jni::errors::Error> {
+    use jni::{jni_sig, jni_str};
+
+    let main_looper = env
+        .call_static_method(
+            jni_str!("android/os/Looper"),
+            jni_str!("getMainLooper"),
+            jni_sig!("()Landroid/os/Looper;"),
+            &[],
+        )?
+        .l()?;
+    let current_looper = env
+        .call_static_method(
+            jni_str!("android/os/Looper"),
+            jni_str!("myLooper"),
+            jni_sig!("()Landroid/os/Looper;"),
+            &[],
+        )?
+        .l()?;
+    if main_looper.is_null() || current_looper.is_null() {
+        return Ok(false);
+    }
+    env.is_same_object(&main_looper, &current_looper)
+}
+
 /// Clears a pending Java exception and returns a short description of it.
 ///
 /// Returns `None` when no exception is pending. The description is safe to

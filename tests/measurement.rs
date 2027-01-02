@@ -3,7 +3,7 @@ use ame_ui::{
     lang::compile,
     testing::UiTestHarness,
     theme::Theme,
-    view::{Button, View, ViewKind, ViewNode},
+    view::{Button, TextFieldView, View, ViewKind, ViewNode},
 };
 
 struct AlignmentApp;

@@ -158,10 +158,13 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     let output = request
         .run()
         .map_err(|_| "XDG portal Inhibit request failed".to_string())?;
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    if let Some(handle) = parse_portal_inhibitor_handle(&stdout) {
-        *slot = Some(handle);
+    if !output.status.success() {
+        return Err("XDG portal Inhibit request failed".to_string());
     }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let handle = parse_portal_inhibitor_handle(&stdout)
+        .ok_or_else(|| "XDG portal Inhibit request returned no inhibitor handle".to_string())?;
+    *slot = Some(handle);
     Ok(())
 }
 
@@ -206,8 +209,11 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         return Err("Android JVM or activity pointer is null".to_string());
     };
     vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
-        let activity = crate::platform::android::activity_ref(env, act_ptr);
         let result = (|| -> Result<(), jni::errors::Error> {
+            if !crate::platform::android::is_on_main_thread(env)? {
+                return Err(jni::errors::Error::JavaException);
+            }
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let window = env
                 .call_method(
                     &*activity,
@@ -216,6 +222,9 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
                     &[],
                 )?
                 .l()?;
+            if window.is_null() {
+                return Err(jni::errors::Error::JavaException);
+            }
             let method = if enabled {
                 jni_str!("addFlags")
             } else {
@@ -235,26 +244,80 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         }
         Ok(())
     })
-    .map_err(|_| "could not update FLAG_KEEP_SCREEN_ON".to_string())
+    .map_err(|_| {
+        "could not update FLAG_KEEP_SCREEN_ON on the Android main thread; hosts must apply it via Activity.runOnUiThread"
+            .to_string()
+    })
 }
 
 #[cfg(target_arch = "wasm32")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static ACTIVE: AtomicBool = AtomicBool::new(false);
-    if enabled == ACTIVE.load(Ordering::SeqCst) {
+    use std::cell::RefCell;
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+
+    thread_local! {
+        static SENTINEL: RefCell<Option<JsValue>> = const { RefCell::new(None) };
+    }
+
+    let sentinel_released = |sentinel: &JsValue| -> bool {
+        js_sys::Reflect::get(sentinel, &JsValue::from_str("released"))
+            .ok()
+            .and_then(|value| value.as_bool())
+            != Some(false)
+    };
+
+    if !enabled {
+        let sentinel = SENTINEL.with(|slot| slot.borrow_mut().take());
+        if let Some(sentinel) = sentinel {
+            let release = js_sys::Reflect::get(&sentinel, &JsValue::from_str("release"))
+                .ok()
+                .and_then(|value| value.dyn_into::<js_sys::Function>().ok());
+            if let Some(release) = release {
+                let _ = release.call0(&sentinel);
+            }
+        }
         return Ok(());
     }
-    let script = if enabled {
-        "window.__ameuiWakeLock = navigator.wakeLock && navigator.wakeLock.request('screen').catch(function(){}); true"
-    } else {
-        "if (window.__ameuiWakeLock && window.__ameuiWakeLock.then) { window.__ameuiWakeLock.then(function(s){ if (s) s.release(); }); } window.__ameuiWakeLock = null; true"
-    };
-    js_sys::eval(script)
-        .map(|_| {
-            ACTIVE.store(enabled, Ordering::SeqCst);
-        })
-        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())
+
+    let already_held = SENTINEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(|sentinel| !sentinel_released(sentinel))
+    });
+    if already_held {
+        return Ok(());
+    }
+
+    let window = web_sys::window().ok_or_else(|| "browser Window is unavailable".to_string())?;
+    let navigator = js_sys::Reflect::get(&window, &JsValue::from_str("navigator"))
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?;
+    let wake_lock = js_sys::Reflect::get(&navigator, &JsValue::from_str("wakeLock"))
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?;
+    if wake_lock.is_undefined() || wake_lock.is_null() {
+        return Err("Screen Wake Lock API is unavailable".to_string());
+    }
+    let request = js_sys::Reflect::get(&wake_lock, &JsValue::from_str("request"))
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?;
+    let promise = request
+        .call1(&wake_lock, &JsValue::from_str("screen"))
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?
+        .dyn_into::<js_sys::Promise>()
+        .map_err(|_| "Screen Wake Lock API is unavailable".to_string())?;
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Ok(sentinel) = JsFuture::from(promise).await {
+            let released = js_sys::Reflect::get(&sentinel, &JsValue::from_str("released"))
+                .ok()
+                .and_then(|value| value.as_bool())
+                == Some(true);
+            if !released {
+                SENTINEL.with(|slot| *slot.borrow_mut() = Some(sentinel));
+            }
+        }
+    });
+    Ok(())
 }
 
 #[cfg(not(any(

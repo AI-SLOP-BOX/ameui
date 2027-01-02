@@ -259,7 +259,7 @@ impl std::fmt::Display for UiTestError {
 impl std::error::Error for UiTestError {}
 
 /// A direct child whose computed box exceeds its parent's box.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LayoutOverflow {
     pub parent: ViewId,
     pub node: ViewId,
@@ -267,6 +267,15 @@ pub struct LayoutOverflow {
     pub vertical: bool,
     pub overflow_x: f32,
     pub overflow_y: f32,
+    /// Nearest action id on the overflowing node, its descendants, or its ancestors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_id: Option<String>,
+    /// Inspector label (accessible name, text, or placeholder) for the overflow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Widget kind of the identified overflow node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 /// Absolute layout measurements for a node and its direct parent.
