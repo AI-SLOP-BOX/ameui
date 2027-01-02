@@ -131,6 +131,10 @@ impl<A: App> AmeApplication<A> {
         );
         self.widgets.set_viewport_insets(insets);
         let frame_start = Instant::now();
+        if self.widgets.advance_scroll_animations(frame_start) {
+            self.widgets.invalidate_paint_cache();
+        }
+        self.widgets.advance_drag_autoscroll(frame_start);
         if self.pending_input_releases.started.is_some() {
             self.pending_input_releases.note_redraw_started();
         }

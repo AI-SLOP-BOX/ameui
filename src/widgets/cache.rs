@@ -228,6 +228,19 @@ pub(crate) fn collect_cacheable_scene_paths(
             // frame; a cached leaf would freeze frame one.
             return None;
         }
+        if matches!(
+            &node.kind,
+            ViewKind::Feel { spec }
+                if matches!(
+                    spec,
+                    crate::feel_modifiers::FeelModifier::TextStagger { .. }
+                )
+        ) {
+            // `.text_stagger` reveals characters inside the wrapped text leaf
+            // based on a time-varying context; caching that leaf would replay
+            // the first frame and freeze the reveal.
+            return None;
+        }
         // REQ-386: an explicit `static { ... }` subtree opts in to retained
         // scene reuse even for kinds the heuristic otherwise excludes (e.g.
         // Card/CardStyled interactive chrome). GIF/active-motion stays live.

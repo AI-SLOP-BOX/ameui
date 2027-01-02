@@ -496,6 +496,7 @@ impl WidgetRenderer {
                         0,
                     );
                     let mut revealed = 0usize;
+                    let mut animating = false;
                     let mut cursor_x = 0.0_f32;
                     let slide = run.slide_px.max(0.0);
                     for (index, ch) in chars.iter().enumerate() {
@@ -510,6 +511,9 @@ impl WidgetRenderer {
                         };
                         if alpha > 0.0 {
                             revealed += 1;
+                        }
+                        if alpha < 1.0 {
+                            animating = true;
                         }
                         let mut char_string = String::new();
                         char_string.push(*ch);
@@ -558,7 +562,7 @@ impl WidgetRenderer {
                         }
                         cursor_x += char_width;
                     }
-                    if revealed < chars.len() {
+                    if animating {
                         self.active_time_animations.set(true);
                     }
                     self.last_text_stagger_revealed = revealed;

@@ -210,17 +210,18 @@ impl WidgetRenderer {
                     };
                     let eased = eased_progress(phase, easing.as_str());
                     progress_values.push(eased);
-                    if eased <= 0.0 {
-                        continue;
-                    }
                     if eased < 1.0 {
                         self.active_time_animations.set(true);
                     }
+                    if eased <= 0.0 {
+                        continue;
+                    }
                     let rise = ((1.0 - eased) * *rise_px).max(0.0);
+                    let rise_transform = Affine::translate((0.0, f64::from(rise)));
                     let previous_transform = self.paint_transform;
-                    self.paint_transform = previous_transform
-                        * Affine::translate((0.0, f64::from(rise)));
+                    self.paint_transform = previous_transform * rise_transform;
                     let painted = (|| -> Result<(), String> {
+                        let mut child_scene = Scene::new();
                         if eased < 1.0 {
                             let clip = Rect::new(
                                 f64::from(x - 64.0),
@@ -235,8 +236,8 @@ impl WidgetRenderer {
                                 Affine::IDENTITY,
                                 &clip,
                             );
-                            let result = self.paint_node(
-                                scene,
+                            self.paint_node(
+                                &mut child_scene,
                                 layout,
                                 child,
                                 states,
@@ -246,12 +247,12 @@ impl WidgetRenderer {
                                 x,
                                 y,
                                 canvas,
-                            );
+                            )?;
+                            scene.append(&child_scene, Some(rise_transform));
                             scene.pop_layer();
-                            result.map(|_| ())
                         } else {
                             self.paint_node(
-                                scene,
+                                &mut child_scene,
                                 layout,
                                 child,
                                 states,
@@ -261,9 +262,10 @@ impl WidgetRenderer {
                                 x,
                                 y,
                                 canvas,
-                            )
-                            .map(|_| ())
+                            )?;
+                            scene.append(&child_scene, Some(rise_transform));
                         }
+                        Ok(())
                     })();
                     self.paint_transform = previous_transform;
                     painted?;
