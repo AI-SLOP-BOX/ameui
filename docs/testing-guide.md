@@ -57,12 +57,12 @@ explicitly because `--lib` does not cover binaries, examples, or integration
 tests:
 
 - `cargo test --locked --offline --lib`
-- `cargo test --locked --offline --bins`
+- `cargo test --locked --offline --workspace --bins`
 - `cargo test --locked --offline --examples`
 - `cargo test --locked --offline --test measurement`
-- `cargo test --locked --offline --test codegen_cli`
-- `cargo test --locked --offline --test cli_e2e`
-- `cargo test --locked --offline --test cli_ime_escape`
+- `cargo test --locked --offline -p amec --test codegen_cli`
+- `cargo test --locked --offline -p amec --test cli_e2e`
+- `cargo test --locked --offline -p amec --test cli_ime_escape`
 - `cargo test --locked --offline --test acceptance_dead_capability`
 
 ## 5. Visual snapshots, fuzzing, coverage and performance gates

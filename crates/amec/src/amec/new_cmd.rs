@@ -1,5 +1,8 @@
 use ame_ui::atomic_file::atomic_write;
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 pub(super) fn new_usage() -> &'static str {
     "usage: amec new NAME --android|--ios|--web [options]\n\nScaffolds a starter project for the selected target.\n\n  --android               Android NativeActivity project (Gradle + Rust crate)\n  --ios                   iOS app project (Info.plist + Rust crate)\n  --web                   browser/WASM starter project\n  --output DIR            destination directory (default: NAME)\n  --capability NAME       add an Android permission (network, camera, microphone,\n                          location, notifications, biometrics); repeatable\n  --package ID            Android package / iOS bundle identifier\n  --display-name NAME     user-visible app name\n  --version-name V        Android versionName / iOS short version (default 1.0)\n  --version-code N        Android versionCode / iOS build number (default 1)\n  --help, -h              show this help"
@@ -155,67 +158,67 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let files = [
         (
             "ame.toml",
-            include_str!("../../../../examples/android_native_activity/ame.toml"),
+            include_str!("../../templates/android_native_activity/ame.toml"),
         ),
         (
             "README.md",
-            include_str!("../../../../examples/android_native_activity/README.md"),
+            include_str!("../../templates/android_native_activity/README.md"),
         ),
         (
             "settings.gradle.kts",
-            include_str!("../../../../examples/android_native_activity/settings.gradle.kts"),
+            include_str!("../../templates/android_native_activity/settings.gradle.kts"),
         ),
         (
             "build.gradle.kts",
-            include_str!("../../../../examples/android_native_activity/build.gradle.kts"),
+            include_str!("../../templates/android_native_activity/build.gradle.kts"),
         ),
         (
             "gradle.properties",
-            include_str!("../../../../examples/android_native_activity/gradle.properties"),
+            include_str!("../../templates/android_native_activity/gradle.properties"),
         ),
         (
             "gradle/wrapper/gradle-wrapper.properties",
             include_str!(
-                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.properties"
+                "../../templates/android_native_activity/gradle/wrapper/gradle-wrapper.properties"
             ),
         ),
         (
             "gradle/wrapper/gradle-wrapper.jar.sha256",
             include_str!(
-                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar.sha256"
+                "../../templates/android_native_activity/gradle/wrapper/gradle-wrapper.jar.sha256"
             ),
         ),
         (
             "gradlew",
-            include_str!("../../../../examples/android_native_activity/gradlew"),
+            include_str!("../../templates/android_native_activity/gradlew"),
         ),
         (
             "gradlew.bat",
-            include_str!("../../../../examples/android_native_activity/gradlew.bat"),
+            include_str!("../../templates/android_native_activity/gradlew.bat"),
         ),
         (
             "app/build.gradle.kts",
-            include_str!("../../../../examples/android_native_activity/app/build.gradle.kts"),
+            include_str!("../../templates/android_native_activity/app/build.gradle.kts"),
         ),
         (
             "app/src/main/AndroidManifest.xml",
             include_str!(
-                "../../../../examples/android_native_activity/app/src/main/AndroidManifest.xml"
+                "../../templates/android_native_activity/app/src/main/AndroidManifest.xml"
             ),
         ),
         // Keep this as a template file: Cargo excludes nested package roots
         // from published crates, but `amec new` must embed the manifest.
         (
             "rust/Cargo.toml",
-            include_str!("../../../../examples/android_native_activity/rust/Cargo.toml.template"),
+            include_str!("../../templates/android_native_activity/rust/Cargo.toml.template"),
         ),
         (
             "rust/src/lib.rs",
-            include_str!("../../../../examples/android_native_activity/rust/src/lib.rs"),
+            include_str!("../../templates/android_native_activity/rust/src/lib.rs"),
         ),
         (
             "rust/src/main.ame",
-            include_str!("../../../../examples/android_native_activity/rust/src/main.ame"),
+            include_str!("../../templates/android_native_activity/rust/src/main.ame"),
         ),
     ];
     fs::create_dir(&temp).map_err(|error| format!("{}: {error}", temp.display()))?;
@@ -277,25 +280,25 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             (
                 "AmeHostBridge.kt",
                 include_str!(
-                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt"
+                    "../../templates/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt"
                 ),
             ),
             (
                 "AmeImeOverlay.kt",
                 include_str!(
-                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt"
+                    "../../templates/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt"
                 ),
             ),
             (
                 "AmeOptionalStarters.kt",
                 include_str!(
-                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt"
+                    "../../templates/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt"
                 ),
             ),
             (
                 "MainActivity.kt",
                 include_str!(
-                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/MainActivity.kt"
+                    "../../templates/android_native_activity/app/src/main/java/dev/ameui/starter/MainActivity.kt"
                 ),
             ),
         ] {
@@ -306,7 +309,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         fs::write(
             temp.join("gradle/wrapper/gradle-wrapper.jar"),
             include_bytes!(
-                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar"
+                "../../templates/android_native_activity/gradle/wrapper/gradle-wrapper.jar"
             ),
         )
         .map_err(|error| format!("{}: {error}", temp.display()))?;
@@ -638,6 +641,56 @@ mod tests {
     }
 
     #[test]
+    fn resolve_ame_ui_path_selects_the_ame_ui_crate_not_amec() {
+        let resolved = super::resolve_ame_ui_path().expect("workspace checkout has ame-ui");
+        let manifest = std::fs::read_to_string(resolved.join("Cargo.toml")).unwrap();
+        assert!(
+            manifest
+                .lines()
+                .any(|line| line.trim() == "name = \"ame-ui\""),
+            "resolved {} is not the ame-ui crate",
+            resolved.display()
+        );
+    }
+
+    #[test]
+    fn bundled_scaffold_templates_match_examples() {
+        fn collect(dir: &Path, root: &Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    collect(&path, root, out);
+                } else {
+                    out.push(path.strip_prefix(root).unwrap().to_path_buf());
+                }
+            }
+        }
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let examples_root = manifest_dir.join("../../examples");
+        if !examples_root.is_dir() {
+            return;
+        }
+        for tree in ["android_native_activity", "ios_app", "web_starter"] {
+            let bundled = manifest_dir.join("templates").join(tree);
+            let examples = examples_root.join(tree);
+            let (mut bundled_files, mut example_files) = (Vec::new(), Vec::new());
+            collect(&bundled, &bundled, &mut bundled_files);
+            collect(&examples, &examples, &mut example_files);
+            bundled_files.sort();
+            example_files.sort();
+            assert_eq!(bundled_files, example_files, "{tree} template file list");
+            for rel in bundled_files {
+                assert_eq!(
+                    std::fs::read(bundled.join(&rel)).unwrap(),
+                    std::fs::read(examples.join(&rel)).unwrap(),
+                    "{tree}/{} drifted from examples",
+                    rel.display()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn ame_ui_dependency_line_falls_back_to_published_version() {
         let published = super::ame_ui_dependency_line(None, "0.1.0").unwrap();
         assert_eq!(published, "ame-ui = \"0.1.0\"");
@@ -762,9 +815,17 @@ fn resolve_ame_ui_path() -> Option<PathBuf> {
     let from_manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     from_env
         .into_iter()
-        .chain(std::iter::once(from_manifest))
+        .chain(from_manifest.ancestors().map(Path::to_path_buf))
         .filter_map(|path| path.canonicalize().ok())
-        .find(|path| path.join("Cargo.toml").is_file())
+        .find(|path| is_ame_ui_crate(path))
+}
+
+fn is_ame_ui_crate(path: &Path) -> bool {
+    fs::read_to_string(path.join("Cargo.toml")).is_ok_and(|manifest| {
+        manifest
+            .lines()
+            .any(|line| line.trim() == "name = \"ame-ui\"")
+    })
 }
 
 fn ame_ui_dependency_line(
@@ -800,7 +861,7 @@ fn scaffold_ios_project(
         "app {app_ident} {{\n  window {{ title: \"{display_name}\" size: 390, 844 }}\n  view {{ Text(\"Hello from AmeUI on iOS\") }}\n}}\n"
     );
     let slug = name.to_ascii_lowercase().replace('-', "_");
-    let cargo = include_str!("../../../../examples/ios_app/rust/Cargo.toml.template")
+    let cargo = include_str!("../../templates/ios_app/rust/Cargo.toml.template")
         .replace(
             "ame-ios-starter",
             &format!("ame-ios-{}", slug.replace('_', "-")),
@@ -817,7 +878,7 @@ fn scaffold_ios_project(
         ("rust/Cargo.toml", cargo),
         (
             "rust/src/lib.rs",
-            include_str!("../../../../examples/ios_app/rust/src/lib.rs").to_owned(),
+            include_str!("../../templates/ios_app/rust/src/lib.rs").to_owned(),
         ),
         ("rust/src/main.ame", main_ame),
     ];
@@ -853,13 +914,13 @@ fn scaffold_web_project(
         "app {app_ident} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
     );
     let index_html =
-        include_str!("../../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);
+        include_str!("../../templates/web_starter/web/index.html").replace("AmeWebStarter", name);
     let readme =
-        include_str!("../../../../examples/web_starter/README.md").replace("AmeWebStarter", name);
+        include_str!("../../templates/web_starter/README.md").replace("AmeWebStarter", name);
     let files = [
         (
             "ame.toml",
-            include_str!("../../../../examples/web_starter/ame.toml").to_owned(),
+            include_str!("../../templates/web_starter/ame.toml").to_owned(),
         ),
         ("README.md", readme),
         ("web/index.html", index_html),
