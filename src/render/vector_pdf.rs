@@ -175,9 +175,29 @@ impl PdfPage {
         self.commands.push(PdfDrawCmd::PopClip);
     }
 
+    /// Distinct translucent alphas (0 < a < 1) used by draw commands, ascending.
+    fn alpha_gstates(&self) -> Vec<f32> {
+        let mut alphas: Vec<f32> = Vec::new();
+        for cmd in &self.commands {
+            let color = match cmd {
+                PdfDrawCmd::FillPath { color, .. }
+                | PdfDrawCmd::StrokePath { color, .. }
+                | PdfDrawCmd::DrawText { color, .. } => color,
+                _ => continue,
+            };
+            if color.a > 0.0 && color.a < 1.0 && !alphas.contains(&color.a) {
+                alphas.push(color.a);
+            }
+        }
+        alphas.sort_by(f32::total_cmp);
+        alphas
+    }
+
     fn to_content_stream(&self) -> String {
         let mut s = String::new();
         let h = self.height_pt;
+        let alphas = self.alpha_gstates();
+        let mut clip_depth = 0usize;
         for cmd in &self.commands {
             match cmd {
                 PdfDrawCmd::FillPath {
@@ -190,6 +210,9 @@ impl PdfPage {
                     }
                     let _ = writeln!(s, "q");
                     emit_transform(&mut s, *transform, h);
+                    if let Some(name) = gstate_name(&alphas, color.a) {
+                        let _ = writeln!(s, "{name} gs");
+                    }
                     let _ = writeln!(s, "{:.4} {:.4} {:.4} rg", color.r, color.g, color.b);
                     emit_bez_path(&mut s, path, h);
                     let _ = writeln!(s, "f\nQ");
@@ -205,6 +228,9 @@ impl PdfPage {
                     }
                     let _ = writeln!(s, "q");
                     emit_transform(&mut s, *transform, h);
+                    if let Some(name) = gstate_name(&alphas, color.a) {
+                        let _ = writeln!(s, "{name} gs");
+                    }
                     let _ = writeln!(s, "{:.4} {:.4} {:.4} RG", color.r, color.g, color.b);
                     let _ = writeln!(s, "{width:.3} w");
                     emit_bez_path(&mut s, path, h);
@@ -221,6 +247,11 @@ impl PdfPage {
                         continue;
                     }
                     let pdf_y = h - y - font_size * 0.8;
+                    let alpha = gstate_name(&alphas, color.a);
+                    if let Some(name) = &alpha {
+                        let _ = writeln!(s, "q");
+                        let _ = writeln!(s, "{name} gs");
+                    }
                     let _ = writeln!(s, "BT");
                     let _ = writeln!(s, "/F1 {font_size:.2} Tf");
                     let _ = writeln!(s, "{:.4} {:.4} {:.4} rg", color.r, color.g, color.b);
@@ -228,8 +259,12 @@ impl PdfPage {
                     let escaped = escape_pdf_literal(text);
                     let _ = writeln!(s, "({escaped}) Tj");
                     let _ = writeln!(s, "ET");
+                    if alpha.is_some() {
+                        let _ = writeln!(s, "Q");
+                    }
                 }
                 PdfDrawCmd::PushClip { rect } => {
+                    clip_depth += 1;
                     let pdf_y = h - rect.y1;
                     let _ = writeln!(
                         s,
@@ -241,12 +276,26 @@ impl PdfPage {
                     );
                 }
                 PdfDrawCmd::PopClip => {
-                    let _ = writeln!(s, "Q");
+                    if clip_depth > 0 {
+                        clip_depth -= 1;
+                        let _ = writeln!(s, "Q");
+                    }
                 }
             }
         }
+        while clip_depth > 0 {
+            clip_depth -= 1;
+            let _ = writeln!(s, "Q");
+        }
         s
     }
+}
+
+fn gstate_name(alphas: &[f32], alpha: f32) -> Option<String> {
+    alphas
+        .iter()
+        .position(|candidate| *candidate == alpha)
+        .map(|index| format!("/GS{}", index + 1))
 }
 
 fn emit_transform(out: &mut String, transform: Affine, page_height: f64) {
@@ -419,8 +468,26 @@ impl PdfDocument {
             let stream = page.to_content_stream();
 
             offsets.push(buf.len());
+            let ext_gstate = {
+                let alphas = page.alpha_gstates();
+                if alphas.is_empty() {
+                    String::new()
+                } else {
+                    let entries: Vec<String> = alphas
+                        .iter()
+                        .enumerate()
+                        .map(|(index, alpha)| {
+                            format!(
+                                "/GS{} << /Type /ExtGState /ca {alpha:.4} /CA {alpha:.4} >>",
+                                index + 1
+                            )
+                        })
+                        .collect();
+                    format!(" /ExtGState << {} >>", entries.join(" "))
+                }
+            };
             let page_obj = format!(
-                "{page_obj_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj_id} 0 R >>\nendobj\n",
+                "{page_obj_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 3 0 R >>{ext_gstate} >> /Contents {content_obj_id} 0 R >>\nendobj\n",
                 page.width_pt, page.height_pt
             );
             buf.extend_from_slice(page_obj.as_bytes());
@@ -562,5 +629,56 @@ mod tests {
             out,
             "0.000 100.000 m\n20.000 60.000 40.000 60.000 60.000 100.000 c\n"
         );
+    }
+
+    #[test]
+    fn translucent_colors_emit_ext_gstate_resources_and_gs_operators() {
+        let mut page = PdfPage::new(100.0, 100.0);
+        page.fill_rect(
+            Rect::new(0.0, 0.0, 50.0, 50.0),
+            PdfColor::from_rgba8(255, 0, 0, 128),
+        );
+        page.draw_text("fade", 4.0, 20.0, 12.0, PdfColor::from_rgba8(0, 0, 0, 64));
+        let mut doc = PdfDocument::new();
+        doc.add_page(page);
+        let text = String::from_utf8_lossy(&doc.encode()).into_owned();
+        assert!(
+            text.contains(
+                "/ExtGState << /GS1 << /Type /ExtGState /ca 0.2510 /CA 0.2510 >> /GS2 << /Type /ExtGState /ca 0.5020 /CA 0.5020 >> >>"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("/GS1 gs"), "{text}");
+        assert!(text.contains("/GS2 gs"), "{text}");
+    }
+
+    #[test]
+    fn opaque_draws_omit_ext_gstate_resources() {
+        let mut page = PdfPage::new(10.0, 10.0);
+        page.fill_rect(Rect::new(0.0, 0.0, 5.0, 5.0), PdfColor::WHITE);
+        let mut doc = PdfDocument::new();
+        doc.add_page(page);
+        let text = String::from_utf8_lossy(&doc.encode()).into_owned();
+        assert!(!text.contains("ExtGState"), "{text}");
+        assert!(!text.contains(" gs"), "{text}");
+    }
+
+    #[test]
+    fn unbalanced_clip_commands_never_emit_an_unmatched_q_or_q() {
+        let mut page = PdfPage::new(50.0, 50.0);
+        page.pop_clip();
+        page.push_clip(Rect::new(0.0, 0.0, 10.0, 10.0));
+        let stream = page.to_content_stream();
+        assert!(stream.starts_with("q\n"), "{stream}");
+        assert_eq!(
+            stream.matches("q\n").count(),
+            stream.matches("Q\n").count(),
+            "{stream}"
+        );
+
+        let mut orphan = PdfPage::new(50.0, 50.0);
+        orphan.pop_clip();
+        orphan.pop_clip();
+        assert_eq!(orphan.to_content_stream(), "");
     }
 }
