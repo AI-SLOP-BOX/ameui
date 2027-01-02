@@ -5,7 +5,7 @@
 set -u
 
 if command -v python3 >/dev/null 2>&1; then
-    python3 "$(dirname "$0")/../tools/lint_invariants.py" || exit 1
+    python3 "$(dirname "$0")/lint_invariants.py" || exit 1
 fi
 
 LINUX_HOST="${AMEUI_LINUX_HOST:-aislopbox@192.168.0.21}"

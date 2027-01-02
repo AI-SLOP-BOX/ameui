@@ -8,7 +8,7 @@
 | C1 | CI が緑 | Linux CI ログ | `UNIT TEST OK` かつ `done` |
 | C2 | 全ローカルテストが緑 | `cargo test --lib` / `measurement` / `codegen_cli` / `cli_e2e` / `cli_ime_escape` | すべて `0 failed` |
 | C3 | examples ゲートが緑 | `scripts/check_examples.sh` | `amec check` / `measure` / wasm / `cargo test --examples` すべて PASS |
-| C4 | 旗艦画面の実ピクセル E2E が緑 | `tools/*_e2e.py` 5 本 | `FILER` / `FILER_ACTIONS` / `VISUAL` / `STANDARD_VISUAL` / `CONTROL_CENTER_MAC` すべて PASS |
+| C4 | 旗艦画面の実ピクセル E2E が緑 | `scripts/e2e/*_e2e.py` 5 本 | `FILER` / `FILER_ACTIONS` / `VISUAL` / `STANDARD_VISUAL` / `CONTROL_CENTER_MAC` すべて PASS |
 | C5 | dead capability が無い | `tests/acceptance_dead_capability.rs` | 宣言した全機能がテスト・example・CLI のいずれかから到達可能 |
 | C6 | 800 行制約 | `wc -l` 走査 | 全 `.rs` が 800 行以下 |
 | C7 | 環境先回り | `scripts/preflight.sh` | 全ビルド/CI エントリポイントで先に実行され、容量・SSH・CI 異常を検知/是正する |

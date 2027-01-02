@@ -108,8 +108,8 @@ native runtime, with honest end-to-end tests:
 - **`cargo run --example filer`** — Ame Filer, a real filesystem browser with
   search, sort, selection, breadcrumb navigation, thumbnails/preview, and
   copy/move/rename/delete actions. Its behavior is driven by real key events
-  (no injected state) and covered by `tools/filer_e2e.py`,
-  `tools/filer_visual_e2e.py` (real pixels), and `tools/filer_actions_e2e.py`.
+  (no injected state) and covered by `scripts/e2e/filer_e2e.py`,
+  `scripts/e2e/filer_visual_e2e.py` (real pixels), and `scripts/e2e/filer_actions_e2e.py`.
 
 It uses the shared Linear-derived dark/light token ladder (modern azure
 accent `#02A5E7` dark / `#0277B5` light), optical negative tracking, and the 153-glyph built-in icon set. Run it
@@ -129,9 +129,9 @@ review PNG. Hosts can also call `ameui::effect_dispatch` /
 The pixel-faithful macOS Control Center recreation is
 `cargo run --example control_center_mac` — white circular icon chips with bold
 blue/purple glyphs, bright hairline-outlined pills, real two-pass frosted glass,
-and live sliders/toggles. `tools/control_center_mac_e2e.py` verifies its real
+and live sliders/toggles. `scripts/e2e/control_center_mac_e2e.py` verifies its real
 pixels (white chips, blue pigment, hairlines, no orange, repaint on toggle),
-and `tools/standard_visual_e2e.py` guards the pure-default `Theme::default()`
+and `scripts/e2e/standard_visual_e2e.py` guards the pure-default `Theme::default()`
 look against orange regressions.
 
 Run the general-purpose settings/search consumer separately with
@@ -226,7 +226,7 @@ scene (`paint_scene` through `WidgetRenderer::draw`), and presents through a
 real WebGPU device in headless Chromium. The verification log records
 `browser Compile -> WebGPU present now passes with no errors.`
 (`実ブラウザ WebGPU present 検証 PASS`, backend `BrowserWebGpu`, surface
-`480x240`; reproduction script `tools/webgpu_smoke.py`). That proves the
+`480x240`; reproduction script `scripts/e2e/webgpu_smoke.py`). That proves the
 compile → scene → WebGPU-present path, not full in-browser rendering: complete
 widget/text painting, hit-testing, and the rAF loop are still unverified.
 

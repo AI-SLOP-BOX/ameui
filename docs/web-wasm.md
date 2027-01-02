@@ -90,7 +90,7 @@ composition updates, or resizes produces one frame per animation tick.
 - `cargo test --lib` runs `src/dom_event_map.rs` unit tests for IME, pointer
   cancel, focus, wheel, and drag/drop mapping plus `src/testing/web_host_test.rs`
   static pins for the host-page wiring.
-- `python3 tools/webgpu_smoke.py` drives Chromium (or Firefox with `--gecko`)
+- `python3 scripts/e2e/webgpu_smoke.py` drives Chromium (or Firefox with `--gecko`)
   headlessly through WebGPU acquisition, compilation, pointer, keyboard, text
   input, IME commit, pointer cancel, blur, resize, and the page-level rAF
   redraw loop. It runs in CI as the `web-browser-smoke` job and requires

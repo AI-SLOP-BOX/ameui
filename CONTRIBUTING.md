@@ -28,7 +28,11 @@ verification gates enforced across `AI-SLOP-BOX/ameui`.
    Name new tests, examples, fixtures, and scripts after what they verify (for
    example `cli_ime_escape.rs`, `timeline_cli.ame`, `webgpu_smoke.py`), not
    by requirement ticket number.
-5. **Keep PRs focused and verify exact files**
+5. **Scripts live under `scripts/` only**
+   `scripts/` holds the gates and linters (`acceptance.sh`, `check_examples.sh`,
+   `check_*.py`, `lint_invariants.py`, ...); app E2E and browser smoke runners
+   live in `scripts/e2e/`. Do not add a parallel top-level `tools/` directory.
+6. **Keep PRs focused and verify exact files**
    Do not bundle unrelated `Cargo.lock` churn into docs or rename PRs.
 
 ## Verification before opening a PR

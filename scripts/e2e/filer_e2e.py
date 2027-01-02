@@ -7,8 +7,8 @@ actually REPAINTS (frame diff) and that keys reach the engine. Run ON the Linux
 host (DISPLAY=:99, xdotool + ImageMagick) or drive it over SSH.
 
 Usage:
-    DISPLAY=:99 python3 tools/filer_e2e.py
-    python3 tools/filer_e2e.py --ssh --binary ~/work/ameui-verify/target/debug/examples/filer
+    DISPLAY=:99 python3 scripts/e2e/filer_e2e.py
+    python3 scripts/e2e/filer_e2e.py --ssh --binary ~/work/ameui-verify/target/debug/examples/filer
 
 stdout lines are prefixed [PASS]/[FAIL]; final line is FILER_E2E: PASS|FAIL.
 Exit 0 on PASS, 1 on FAIL. Montage: /tmp/filer_e2e.png.
@@ -24,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "filer")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_DISPLAY = ":99"

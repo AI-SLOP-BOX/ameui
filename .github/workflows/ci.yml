@@ -569,4 +569,4 @@ jobs:
           python3 -m playwright install --with-deps chromium
 
       - name: Run WebGPU browser smoke test
-        run: python3 tools/webgpu_smoke.py
+        run: python3 scripts/e2e/webgpu_smoke.py

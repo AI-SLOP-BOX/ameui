@@ -10,9 +10,9 @@ filesystem state over SSH (`find`/`ls`).
 
 Usage:
     # on the Linux host (DISPLAY=:99)
-    python3 tools/filer_actions_e2e.py
+    python3 scripts/e2e/filer_actions_e2e.py
     # from macOS, driving the Linux host (binary path is the REMOTE path)
-    python3 tools/filer_actions_e2e.py --ssh \
+    python3 scripts/e2e/filer_actions_e2e.py --ssh \
         --binary ~/work/ameui-verify/target/debug/examples/filer
 
 stdout lines are prefixed [PASS]/[FAIL]; final line is
@@ -20,7 +20,7 @@ FILER_ACTIONS_E2E: PASS|FAIL. Exit 0 on PASS, 1 on FAIL.
 Montage: /tmp/filer_actions_e2e.png.
 
 Also asserts a REAL-Pixel preview thumbnail: after selecting a row the preview
-region must contain ink, using `is_ink` from tools/filer_visual_e2e.py (with an
+region must contain ink, using `is_ink` from scripts/e2e/filer_visual_e2e.py (with an
 ImageMagick threshold fallback when PIL is unavailable on the host).
 """
 
@@ -34,7 +34,7 @@ import sys
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "filer")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_DISPLAY = ":99"
