@@ -38,12 +38,12 @@ Run the gate matching what you changed:
 - **Rust library & integration targets**:
   ```sh
   cargo test --offline --lib
-  cargo test --offline --bins
+  cargo test --offline --workspace --bins
   cargo test --offline --examples
   cargo test --offline --test measurement
-  cargo test --offline --test codegen_cli
-  cargo test --offline --test cli_e2e
-  cargo test --offline --test cli_ime_escape
+  cargo test --offline -p amec --test codegen_cli
+  cargo test --offline -p amec --test cli_e2e
+  cargo test --offline -p amec --test cli_ime_escape
   cargo test --offline --test acceptance_dead_capability
   ```
   (See [docs/testing-guide.md](docs/testing-guide.md) for headless `amec`

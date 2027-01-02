@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AmeWebStarter</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d1117; color: #e6edf3;
+                 font-family: system-ui, sans-serif; }
+    #toolbar { padding: 8px; display: flex; gap: 8px; align-items: center; }
+    #status { font-size: 12px; opacity: 0.8; }
+    #stage { display: flex; justify-content: center; align-items: flex-start;
+             padding: 16px; }
+    canvas { width: 480px; height: 240px; max-width: 100%; background: #fff;
+             box-shadow: 0 8px 32px rgba(0,0,0,0.4); outline: none; touch-action: none; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <button id="run">Compile</button>
+    <span id="status">idle</span>
+  </div>
+  <div id="stage"><canvas id="ame-canvas" width="480" height="240" tabindex="0"></canvas></div>
+  <script type="module">
+    import init, { WebHost, js_resize_canvas } from './pkg/ame_ui.js';
+
+    const status = document.getElementById('status');
+    const run = document.getElementById('run');
+    const canvas = document.getElementById('ame-canvas');
+    const LOGICAL_WIDTH = 480;
+    const LOGICAL_HEIGHT = 240;
+
+    let rafId = 0;
+    let dirty = false;
+
+    function scheduleRedraw() {
+      if (!window.ameHost) return;
+      dirty = true;
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        if (!dirty || !window.ameHost) return;
+        dirty = false;
+        try {
+          const summary = window.ameHost.paint_scene(canvas);
+          status.textContent = `frame ${summary}`;
+        } catch (error) {
+          status.textContent = `render error: ${error}`;
+        }
+      });
+    }
+
+    function disposeHost() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      dirty = false;
+      if (window.ameHost) {
+        window.ameHost.dispose();
+        if (typeof window.ameHost.free === 'function') window.ameHost.free();
+        window.ameHost = null;
+      }
+    }
+
+    function fit() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const logicalW = Math.max(1, Math.round(rect.width || LOGICAL_WIDTH));
+      const logicalH = Math.max(1, Math.round(rect.height || LOGICAL_HEIGHT));
+      const physical = window.ameHost
+        ? window.ameHost.resize(canvas, logicalW, logicalH, dpr)
+        : js_resize_canvas(canvas, logicalW, logicalH, dpr);
+      status.textContent = `logical ${logicalW}x${logicalH} physical ${physical[0]}x${physical[1]} @${dpr}x`;
+      scheduleRedraw();
+      return physical;
+    }
+
+    function toLogical(event) {
+      const rect = canvas.getBoundingClientRect();
+      return window.ameHost.to_logical(event.clientX, event.clientY, rect.left, rect.top);
+    }
+
+    try {
+      await init();
+      fit();
+      window.addEventListener('resize', fit);
+      window.addEventListener('beforeunload', disposeHost);
+      window.addEventListener('pagehide', disposeHost);
+
+      canvas.addEventListener('pointerdown', (event) => {
+        if (!window.ameHost) return;
+        canvas.focus({ preventScroll: true });
+        try { canvas.setPointerCapture(event.pointerId); } catch {}
+        const [x, y] = toLogical(event);
+        if (window.ameHost.pointer(event.button, x, y, true)) event.preventDefault();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('pointermove', (event) => {
+        if (!window.ameHost) return;
+        const [x, y] = toLogical(event);
+        if (window.ameHost.pointer_move(x, y)) event.preventDefault();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('pointerup', (event) => {
+        if (!window.ameHost) return;
+        try { canvas.releasePointerCapture(event.pointerId); } catch {}
+        const [x, y] = toLogical(event);
+        if (window.ameHost.pointer(event.button, x, y, false)) event.preventDefault();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('pointercancel', (event) => {
+        if (!window.ameHost) return;
+        try { canvas.releasePointerCapture(event.pointerId); } catch {}
+        if (window.ameHost.pointer_cancel()) event.preventDefault();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('wheel', (event) => {
+        if (!window.ameHost) return;
+        const modeScale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1;
+        if (window.ameHost.wheel(event.deltaX * modeScale, event.deltaY * modeScale)) event.preventDefault();
+        scheduleRedraw();
+      }, { passive: false });
+      canvas.addEventListener('keydown', (event) => {
+        if (!window.ameHost) return;
+        if (window.ameHost.key_composed(
+          event.key, event.code, !!event.isComposing, true, !!event.repeat,
+          event.shiftKey, event.ctrlKey, event.altKey, event.metaKey)) {
+          event.preventDefault();
+        }
+        scheduleRedraw();
+      });
+      canvas.addEventListener('keyup', (event) => {
+        if (!window.ameHost) return;
+        if (window.ameHost.key_composed(
+          event.key, event.code, !!event.isComposing, false, !!event.repeat,
+          event.shiftKey, event.ctrlKey, event.altKey, event.metaKey)) {
+          event.preventDefault();
+        }
+        scheduleRedraw();
+      });
+      canvas.addEventListener('compositionstart', () => {
+        if (!window.ameHost) return;
+        window.ameHost.ime_preedit('', undefined, undefined);
+      });
+      canvas.addEventListener('compositionupdate', (event) => {
+        if (!window.ameHost) return;
+        window.ameHost.ime_preedit(event.data || '', undefined, undefined);
+        scheduleRedraw();
+      });
+      canvas.addEventListener('compositionend', (event) => {
+        if (!window.ameHost) return;
+        window.ameHost.ime_preedit('', undefined, undefined);
+        window.ameHost.ime_commit(event.data || '');
+        scheduleRedraw();
+      });
+      canvas.addEventListener('beforeinput', (event) => {
+        if (!window.ameHost || event.isComposing) return;
+        if (event.inputType === 'insertText' && event.data) {
+          if (window.ameHost.text_input(event.data)) event.preventDefault();
+          scheduleRedraw();
+        }
+      });
+      canvas.addEventListener('copy', (event) => {
+        if (!window.ameHost) return;
+        const text = window.ameHost.clipboard_copy();
+        if (text !== undefined && text !== null) {
+          event.clipboardData.setData('text/plain', text);
+          event.preventDefault();
+        }
+      });
+      canvas.addEventListener('cut', (event) => {
+        if (!window.ameHost) return;
+        const text = window.ameHost.clipboard_cut();
+        if (text !== undefined && text !== null) {
+          event.clipboardData.setData('text/plain', text);
+          event.preventDefault();
+          scheduleRedraw();
+        }
+      });
+      canvas.addEventListener('paste', (event) => {
+        if (!window.ameHost) return;
+        const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+        if (window.ameHost.clipboard_paste(text)) {
+          event.preventDefault();
+          scheduleRedraw();
+        }
+      });
+      canvas.addEventListener('blur', () => {
+        if (!window.ameHost) return;
+        if (window.ameHost.blur()) scheduleRedraw();
+      });
+      canvas.addEventListener('focus', () => {
+        if (!window.ameHost) return;
+        window.ameHost.focus();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('dragenter', (event) => {
+        if (!window.ameHost || !event.dataTransfer) return;
+        event.preventDefault();
+        const file = event.dataTransfer.files && event.dataTransfer.files[0];
+        if (file) {
+          const [x, y] = toLogical(event);
+          window.ameHost.file_drag_enter(file.name, x, y);
+          scheduleRedraw();
+        }
+      });
+      canvas.addEventListener('dragover', (event) => {
+        if (!window.ameHost) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      });
+      canvas.addEventListener('dragleave', () => {
+        if (!window.ameHost) return;
+        window.ameHost.file_drag_exit();
+        scheduleRedraw();
+      });
+      canvas.addEventListener('drop', (event) => {
+        if (!window.ameHost) return;
+        event.preventDefault();
+        const files = event.dataTransfer ? Array.from(event.dataTransfer.files) : [];
+        if (!files.length) return;
+        const [x, y] = toLogical(event);
+        for (const file of files) window.ameHost.file_drop(file.name, x, y);
+        scheduleRedraw();
+      });
+
+      run.addEventListener('click', async () => {
+        try {
+          disposeHost();
+          const source = await (await fetch('./main.ame')).text();
+          const host = new WebHost('main.ame', source, window.devicePixelRatio || 1);
+          window.ameHost = host;
+          fit();
+          const summary = await host.init_webgpu(canvas);
+          status.textContent = `webgpu ${summary}`;
+          scheduleRedraw();
+        } catch (error) {
+          disposeHost();
+          status.textContent = `error: ${error}`;
+        }
+      });
+    } catch (error) {
+      status.textContent = `wasm init failed: ${error}`;
+    }
+  </script>
+</body>
+</html>
