@@ -505,6 +505,23 @@ impl DockLayout {
                 | DropPosition::Top
                 | DropPosition::Bottom => {
                     let before = self.pane_tree();
+                    let source_group = find_panel_group(&self.root, &panel).map(str::to_owned);
+                    let source_group_single = source_group.as_deref().is_some_and(|group| {
+                        matches!(find_tab_group(&self.root, group), Some(DockNode::Tabs { panels, .. }) if panels.len() == 1)
+                    });
+                    let before = if source_group_single
+                        && source_group.as_deref() != Some(tab_group.as_str())
+                    {
+                        let removed = source_group
+                            .as_deref()
+                            .and_then(|group| crate::widgets::pane_ops::merge_pane(&before, group));
+                        match removed {
+                            Some(tree) => tree,
+                            None => before,
+                        }
+                    } else {
+                        before
+                    };
                     let split_id = next_generated_node_id(&self.root, "dock_split");
                     let group_id = next_generated_node_id(&self.root, "dock_tabs");
                     let (axis, side) = match position {
