@@ -1,5 +1,9 @@
 //! Haptic feedback hook (REQ-049 follow-through / リクエスト.md アニメーション一貫仕様).
 //!
+//! Ownership (#3288): this module queues interaction `HapticKind` events for a
+//! host to map. The mobile OS style contract lives in
+//! `crate::platform::haptics` (`src/platform/mobile/haptics.rs`).
+//!
 //! Hosts that ship on a touch-capable desktop (and future tablet APIs) can
 //! surface a small, deduplicated stream of interaction-completed haptics to
 //! the OS actuator. The runtime knows nothing about force feedback hardware;

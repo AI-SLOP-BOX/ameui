@@ -14,7 +14,7 @@ to the detailed guide for each target.
 | Other adapters (dotnet, Ruby, Zig) | `dotnet/`, `ruby/`, `zig/` | [host-adapters.md](host-adapters.md) |
 | iOS | winit iOS backend + Metal, Swift host adapter | [ios.md](ios.md) |
 | Android | winit Android backend, Kotlin host bridges | [android.md](android.md) |
-| Web / WASM | `src/wasm_runner.rs`, `WebHost` wasm exports | [web-wasm.md](web-wasm.md) |
+| Web / WASM | `src/web/wasm_runner/`, `WebHost` wasm exports | [web-wasm.md](web-wasm.md) |
 
 ## Rust embedding
 

@@ -1,4 +1,4 @@
-use super::canvas_text::{
+use super::text::{
     elide_canvas_text, elide_canvas_text_with_overflow, measure_canvas_text, rasterize_canvas_text,
 };
 

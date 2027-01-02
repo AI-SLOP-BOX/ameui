@@ -774,14 +774,11 @@ pub fn resize_canvas(
 }
 
 #[cfg(test)]
-#[path = "tests/wasm_runner_tests.rs"]
+#[path = "../tests/wasm_runner_tests.rs"]
 mod tests;
 
+mod web;
+pub use web::*;
 
-#[path = "wasm_runner_web.rs"]
-mod wasm_runner_web;
-pub use wasm_runner_web::*;
-
-#[path = "wasm_runner_gpu.rs"]
-mod wasm_runner_gpu;
-pub(super) use wasm_runner_gpu::*;
+mod gpu;
+pub(super) use gpu::*;

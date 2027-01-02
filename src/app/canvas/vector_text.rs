@@ -1,7 +1,7 @@
 //! REQ-689: first-class vector glyph text rendering for Canvas slots via Parley + Vello.
 
-use super::canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign};
-use super::canvas_text::canvas_text_system;
+use super::text::canvas_text_system;
+use super::{CanvasBounds, CanvasContext, CanvasTextVAlign};
 
 /// Horizontal alignment for vector text inside a canvas rect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -330,7 +330,7 @@ impl CanvasContext<'_> {
         font_size: f32,
         color: vello::peniko::Color,
         family: Option<&str>,
-        valign: super::canvas::CanvasTextVAlign,
+        valign: super::CanvasTextVAlign,
     ) {
         self.draw_text_glyphs_in_rect_with_overflow(
             scene,
@@ -362,7 +362,7 @@ impl CanvasContext<'_> {
         font_size: f32,
         color: vello::peniko::Color,
         family: Option<&str>,
-        valign: super::canvas::CanvasTextVAlign,
+        valign: super::CanvasTextVAlign,
         overflow: crate::view::TextOverflow,
     ) {
         let elided =
@@ -372,9 +372,9 @@ impl CanvasContext<'_> {
         }
         let line_height = f64::from(self.measure_text(&elided, font_size, bounds, family).1);
         let offset_y = match valign {
-            super::canvas::CanvasTextVAlign::Top => 0.0,
-            super::canvas::CanvasTextVAlign::Center => (height - line_height) / 2.0,
-            super::canvas::CanvasTextVAlign::Bottom => height - line_height,
+            super::CanvasTextVAlign::Top => 0.0,
+            super::CanvasTextVAlign::Center => (height - line_height) / 2.0,
+            super::CanvasTextVAlign::Bottom => height - line_height,
         };
         self.draw_text_glyphs(
             scene,

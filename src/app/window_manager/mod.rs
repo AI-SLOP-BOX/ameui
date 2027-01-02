@@ -761,13 +761,11 @@ impl WindowManager {
 }
 
 #[cfg(test)]
-#[path = "tests/window_manager_tests.rs"]
+#[path = "../tests/window_manager_tests.rs"]
 mod tests;
 
-#[path = "window_manager_platform.rs"]
-mod platform_handles;
-pub use platform_handles::{ChildViewBounds, EmbeddedChildView, PlatformWindowHandle};
+mod platform;
+pub use platform::{ChildViewBounds, EmbeddedChildView, PlatformWindowHandle};
 
-#[path = "window_manager_commands.rs"]
-mod window_manager_commands;
-pub use window_manager_commands::*;
+mod commands;
+pub use commands::*;

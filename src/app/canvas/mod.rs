@@ -1,6 +1,14 @@
 use super::*;
 
-use super::canvas_text::{
+pub(super) mod cursor;
+pub(super) mod events;
+mod gpu;
+pub(super) mod text;
+pub(super) mod vector_text;
+
+pub(crate) use events::canvas_button_action_at;
+
+use self::text::{
     canvas_text_system, elide_canvas_text_with_overflow, measure_canvas_text, rasterize_canvas_text,
 };
 
@@ -390,9 +398,10 @@ pub(crate) fn scaled_canvas_font_size(font_size: f32, scale: f32) -> f32 {
     (font_size * scale).round().max(1.0)
 }
 
-#[path = "canvas_gpu.rs"]
-mod canvas_gpu;
+#[cfg(test)]
+#[path = "../tests/canvas_tests.rs"]
+mod tests;
 
 #[cfg(test)]
-#[path = "tests/canvas_tests.rs"]
-mod tests;
+#[path = "../tests/canvas_text_tests.rs"]
+mod canvas_text_tests;

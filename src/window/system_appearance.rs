@@ -1,5 +1,8 @@
 //! Opt-in `SystemAppearance` parser and desktop-environment preset layer (`#605`).
 //!
+//! Ownership (#3288): this module is the pure host-fed parser/resolver; the OS
+//! accent-colour contract lives in `crate::platform::system_accent`.
+//!
 //! Parses inputs from `org.freedesktop.portal.Settings`, `XDG_CURRENT_DESKTOP`,
 //! and `/etc/os-release` without performing I/O or shelling out, so hosts and
 //! tests can feed live or mocked values into one deterministic resolver.

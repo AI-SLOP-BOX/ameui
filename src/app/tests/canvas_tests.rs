@@ -224,10 +224,10 @@ fn canvas_text_measure_and_draw_text_clipped_handles_mixed_cjk_ascii() {
         scale_factor: 1.0,
     };
     let text = "トラック01_日本語クリップClipName";
-    let (full_w, full_h) = super::canvas_text::measure_canvas_text(text, 14.0, None);
+    let (full_w, full_h) = super::text::measure_canvas_text(text, 14.0, None);
     assert!(full_w > 0 && full_h > 0);
     let half_w = (full_w as f32) * 0.5;
-    let elided = super::canvas_text::elide_canvas_text_with_overflow(
+    let elided = super::text::elide_canvas_text_with_overflow(
         text,
         half_w,
         14.0,
@@ -235,9 +235,9 @@ fn canvas_text_measure_and_draw_text_clipped_handles_mixed_cjk_ascii() {
         crate::view::TextOverflow::Ellipsis,
     );
     assert!(elided.ends_with('…'));
-    assert!(super::canvas_text::measure_canvas_text(&elided, 14.0, None).0 as f32 <= half_w + 1.0);
+    assert!(super::text::measure_canvas_text(&elided, 14.0, None).0 as f32 <= half_w + 1.0);
 
-    let clipped = super::canvas_text::elide_canvas_text_with_overflow(
+    let clipped = super::text::elide_canvas_text_with_overflow(
         text,
         half_w,
         14.0,
@@ -245,7 +245,7 @@ fn canvas_text_measure_and_draw_text_clipped_handles_mixed_cjk_ascii() {
         crate::view::TextOverflow::Clip,
     );
     assert!(!clipped.ends_with('…'));
-    assert!(super::canvas_text::measure_canvas_text(&clipped, 14.0, None).0 as f32 <= half_w + 1.0);
+    assert!(super::text::measure_canvas_text(&clipped, 14.0, None).0 as f32 <= half_w + 1.0);
     let _ = bounds;
 }
 

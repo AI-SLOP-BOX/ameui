@@ -1,5 +1,9 @@
 //! Priority-aware notification queue for host-rendered toasts.
 //!
+//! Ownership (#3288): this module is the in-app toast queue only. OS
+//! notification/channel and badge contracts live in `crate::platform`
+//! (`local_notification`, `push_notifications`, `app_badge`).
+//!
 //! The `.ame` runtime exposes `AmeEvent::ToastProposed` without tying the
 //! framework to any particular toast presentation style; this module is the
 //! matching **queue foundation** for hosts (native window, Android, iOS,
