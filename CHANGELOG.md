@@ -66,6 +66,18 @@ All notable changes to AmeUI are recorded here. The format follows
   `inspector/`, `state/`, `media/`) and the eight standalone `*_tests.rs`
   files moved into each module's local `tests/` directory. Module paths and
   public re-exports from `src/widgets.rs` are unchanged.
+- `src/app/` grouped by responsibility: `canvas*.rs` now live under
+  `src/app/canvas/` (`mod.rs`, `cursor.rs`, `dispatch.rs`, `events.rs`,
+  `gpu.rs`, `text.rs`, `vector_text.rs`) and `window_manager*.rs` under
+  `src/app/window_manager/` (`mod.rs`, `commands.rs`, `platform.rs`).
+  `src/app.rs` re-exports are unchanged.
+- `src/web/wasm_runner*` grouped under `src/web/wasm_runner/` (`mod.rs`,
+  `web.rs`, `gpu.rs`); `ame_ui::wasm_runner` and `ame_ui::web::wasm_runner`
+  keep their paths.
+- Documented the ownership boundary between `src/window/` (host-facing
+  in-process window/desktop state) and `src/platform/` (OS-specific contracts
+  and bridges slated for the `ameui-platform` split, #3288) for `clipboard`,
+  `haptics`, `notification`, and `system_appearance`.
 - `src/view/` family files grouped into subdirectories: `kind_a11y.rs`,
   `kind_types.rs`, and `kind_view.rs` moved under `kind/`;
   `validate_details.rs` and `validate_details_tail.rs` under `validate/`;

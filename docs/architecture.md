@@ -371,4 +371,21 @@ The crate root (`src/lib.rs`) keeps every public module path stable. Modules are
 - `src/infra/` — shared infrastructure (`atomic_file`, `backup`, `crash_recovery`, `async_guard`, `cap_policy`, `memory_budget`, `telemetry`, `persist`, `snapshot_policy`, `pkg_manager`, `feature_presets`, `host_contract`, `os_feature_matrix`).
 - `src/window/` — window/desktop state (`csd_window`, `window_lifecycle`, `workspace`, `deep_link`, `multi_window`, `cross_window_dnd`, `dynamic_tray`, `global_hotkey`, `haptics`, `auto_hide`, `clipboard`, `notification`, `outbound_drag`, `overlay_passthrough`, `overlay_transition`, `resident_lifecycle`, `system_appearance`, `tear_off`).
 
+- `src/app/` — `canvas/` (`mod.rs` core canvas context, `cursor.rs`, `dispatch.rs`, `events.rs`, `gpu.rs`, `text.rs`, `vector_text.rs`) and `window_manager/` (`mod.rs`, `commands.rs`, `platform.rs`); `src/app.rs` re-exports the same public items.
+- `src/web/` — `wasm_runner/` (`mod.rs` browser host, `web.rs`, `gpu.rs`), plus `dom_event_map`, `web_host_bridge`, and `wasm_time`.
+
+### `src/window/` vs `src/platform/` ownership (#3288 prep)
+
+`src/window/` holds host-facing, in-process window/desktop state that a host
+drives from its event loop; `src/platform/` holds the OS-specific contract and
+bridge types that are candidates for the `ameui-platform` crate split (#3288).
+The four overlapping concepts split as follows:
+
+| Concept | `src/window/` (host-facing state) | `src/platform/` (OS contract / bridge) |
+| --- | --- | --- |
+| Clipboard | `window::clipboard` — `Clipboard` text-clipboard wrapper over `arboard` (feature `clipboard`) | `platform::{rich_clipboard, clipboard_listener}` — rich payload validation and change-listener policy |
+| Haptics | `window::haptics` — queued `HapticKind` events emitted by runtime interactions for hosts to map | `platform::haptics` (`src/platform/mobile/haptics.rs`) — mobile impact-style contract (`UIImpactFeedbackGenerator` / `performHapticFeedback`) |
+| Notification | `window::notification` — in-app toast queue (priority, visibility limit, dedupe) | `platform::{local_notification, push_notifications, app_badge, share_sheet}` — OS notification/channel and badge contracts |
+| System appearance | `window::system_appearance` — pure parser/resolver for portal settings, `XDG_CURRENT_DESKTOP`, `/etc/os-release` | `platform::system_accent` — OS accent-colour contract |
+
 Module-level pins live next to their module as `<module>/tests.rs` (or `<module>_tests.rs` inside the domain directory) instead of loose `*_tests.rs` files at the crate root. The remaining crate-root modules (views, layout, DSL/lang, widgets, theme, canvas, form, etc.) stay where they are in this first pass; moving them follows the same pattern.

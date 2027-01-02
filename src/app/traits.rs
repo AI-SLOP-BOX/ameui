@@ -1,7 +1,7 @@
 use super::*;
 use crate::deep_link::DeepLink;
 
-#[path = "canvas_dispatch.rs"]
+#[path = "canvas/dispatch.rs"]
 mod canvas_dispatch;
 pub use canvas_dispatch::{
     CanvasSlotDispatch, ClosureCanvasDispatch, TextEditUndoAction, TextEditUndoRecord,

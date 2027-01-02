@@ -1,4 +1,8 @@
 //! Small, platform-backed text clipboard API for Ame host applications.
+//!
+//! Ownership (#3288): this module is the host-facing in-process wrapper over
+//! the OS text clipboard. Pure rich-payload validation and change-listener
+//! policy live in `crate::platform` (`rich_clipboard`, `clipboard_listener`).
 
 /// Accesses the operating system text clipboard.
 ///

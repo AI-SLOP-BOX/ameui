@@ -17,7 +17,6 @@ use crate::view::{View, ViewTree};
 
 pub use crate::state::{State, StateContext, StateStoreError, ViewStateStore};
 
-#[path = "app/window_manager.rs"]
 pub(crate) mod window_manager;
 
 pub use window_manager::{
@@ -25,14 +24,7 @@ pub use window_manager::{
 };
 
 mod canvas;
-mod canvas_cursor;
-mod canvas_events;
-pub(crate) use canvas_events::canvas_button_action_at;
-mod canvas_text;
-#[cfg(test)]
-#[path = "app/tests/canvas_text_tests.rs"]
-mod canvas_text_tests;
-mod canvas_vector_text;
+pub(crate) use canvas::canvas_button_action_at;
 mod config;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) use config::native_menu_accelerator;
@@ -41,15 +33,15 @@ mod locale;
 pub mod pointer_lock;
 mod traits;
 
-pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
-pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
-pub use canvas_events::{
+pub use canvas::cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
+pub use canvas::events::{
     CacheMetrics, CanvasAccessibilityAction, CanvasAccessibilityItem, CanvasCaret,
     CanvasGestureEvent, CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent,
     CanvasMoveCoalescer, CanvasPointerEvent, CanvasPointerKind, CanvasPointerPhase,
     CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
 };
-pub use canvas_vector_text::{CanvasTextAlign, CanvasTextStyle};
+pub use canvas::vector_text::{CanvasTextAlign, CanvasTextStyle};
+pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
 pub use config::{
     NativeMenu, NativeMenuItem, PresentModePreference, SystemTrayConfig, TrayMenuItem, Viewport,
     WindowConfig, WindowGeometry, WindowIcon, WindowPlacement, WindowRuntimeConfig,

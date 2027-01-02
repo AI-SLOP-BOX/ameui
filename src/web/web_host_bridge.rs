@@ -5,7 +5,7 @@
 //! `matchMedia` preferences, History API / deep-link sync, File System Access
 //! and Blob download fallbacks, Web Notifications) plus a hidden-DOM ARIA tree
 //! mirror synchronized with canvas rendering. The wasm bindings in
-//! `wasm_runner.rs` call into these helpers; every helper degrades cleanly to
+//! `web/wasm_runner/mod.rs` calls into these helpers; every helper degrades cleanly to
 //! an explicit fallback when the browser API is unavailable.
 
 use crate::platform::{

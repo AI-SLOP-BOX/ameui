@@ -1,6 +1,6 @@
 # Web (WASM) host
 
-Ame UI ships a browser host in `src/wasm_runner.rs` that compiles `.ame`
+Ame UI ships a browser host in `src/web/wasm_runner/` that compiles `.ame`
 sources with the shared compiler, records the widget scene through the shared
 `WidgetRenderer`, and presents it with Vello over WebGPU. The browser glue is
 built with `wasm-bindgen --target web`, so the host page imports plain ES

@@ -11,7 +11,7 @@ mod host_page_tests {
                 "host page must import/call wasm export `{export}`"
             );
         }
-        let source = include_str!("../web/wasm_runner.rs");
+        let source = include_str!("../web/wasm_runner/mod.rs");
         for export in [
             "pub fn compile_program",
             "pub fn js_canvas_size",
@@ -34,8 +34,8 @@ mod host_page_tests {
 
         let runner = format!(
             "{}{}",
-            include_str!("../web/wasm_runner.rs"),
-            include_str!("../web/wasm_runner_gpu.rs")
+            include_str!("../web/wasm_runner/mod.rs"),
+            include_str!("../web/wasm_runner/gpu.rs")
         );
         for marker in [
             "pub async fn init_webgpu(",
@@ -80,7 +80,7 @@ mod host_page_tests {
     /// and the presented canvas frame.
     #[test]
     fn full_widget_paint_is_wired_from_webgpu_init() {
-        let runner = include_str!("../web/wasm_runner.rs");
+        let runner = include_str!("../web/wasm_runner/mod.rs");
         for marker in [
             "pub fn paint_scene(",
             "pub fn register_font(",
@@ -122,7 +122,7 @@ mod host_page_tests {
     /// `tools/webgpu_smoke.py` rejects missing draws, blank canvases, and JS panics.
     #[test]
     fn web_host_resize_and_smoke_script_are_hardened() {
-        let runner = include_str!("../web/wasm_runner.rs");
+        let runner = include_str!("../web/wasm_runner/mod.rs");
         let resize_start = runner
             .find("pub fn resize(")
             .expect("WebHost::resize must exist");
@@ -152,7 +152,7 @@ mod host_page_tests {
     /// the clamped physical framebuffer size (#2931 leftovers).
     #[test]
     fn web_host_clamps_logical_viewport_extents() {
-        let runner = include_str!("../web/wasm_runner.rs");
+        let runner = include_str!("../web/wasm_runner/mod.rs");
         let resize_start = runner.find("pub fn resize(").expect("resize must exist");
         let resize_body = &runner[resize_start..];
         assert!(
@@ -223,7 +223,7 @@ mod host_page_tests {
             .expect("compositionend must commit the composition");
         assert!(clear < commit, "preedit must be cleared before ime_commit");
 
-        let runner = include_str!("../web/wasm_runner.rs");
+        let runner = include_str!("../web/wasm_runner/mod.rs");
         for marker in [
             "resize_should_write_css_style(",
             "self.renderer.edit_key(",
@@ -262,7 +262,7 @@ mod host_page_tests {
     #[test]
     fn web_starter_only_calls_exported_web_host_methods() {
         let starter = include_str!("../../examples/web_starter/web/index.html");
-        let runner = include_str!("../web/wasm_runner.rs");
+        let runner = include_str!("../web/wasm_runner/mod.rs");
         for method in [
             "dispose",
             "text_input",
