@@ -22,16 +22,16 @@ Release notes live in [CHANGELOG.md](CHANGELOG.md).
 The current `.ame` counter is headless and does not open a window:
 
 ```sh
-cargo run --bin amec -- check examples/host_bound_counter.ame
-cargo run --bin amec -- tree examples/host_bound_counter.ame
-cargo run --bin amec -- check examples/ame_capabilities.ame
-cargo run --bin amec -- check examples/ame_keyed_catalog.ame
-cargo run --bin amec -- check examples/workspace_catalog.ame
-cargo run --bin amec -- check examples/localized_settings.ame
-cargo run --bin amec -- check examples/file_drop_zone.ame
-cargo run --bin amec -- check examples/overlay_dialog.ame
-cargo run --bin amec -- check examples/ame_expressions.ame
-cargo run --bin amec -- check examples/raster_studio.ame
+cargo run -p amec -- check examples/host_bound_counter.ame
+cargo run -p amec -- tree examples/host_bound_counter.ame
+cargo run -p amec -- check examples/ame_capabilities.ame
+cargo run -p amec -- check examples/ame_keyed_catalog.ame
+cargo run -p amec -- check examples/workspace_catalog.ame
+cargo run -p amec -- check examples/localized_settings.ame
+cargo run -p amec -- check examples/file_drop_zone.ame
+cargo run -p amec -- check examples/overlay_dialog.ame
+cargo run -p amec -- check examples/ame_expressions.ame
+cargo run -p amec -- check examples/raster_studio.ame
 ```
 
 The same compiler/runtime is available as a Rust API (`ame_ui::lang::compile`)
@@ -166,7 +166,7 @@ Rust `App::native_menus()` declarations and stable menu-action callbacks on
 macOS and Windows. The current Linux winit backend cannot attach the GTK menu
 bar, so this example reports that limitation instead of drawing a fake menu.
 The corresponding language example can be syntax-checked with
-`cargo run --bin amec -- check examples/native_menu.ame` and uses `menu` blocks
+`cargo run -p amec -- check examples/native_menu.ame` and uses `menu` blocks
 to connect native commands to `.ame` actions.
 
 The desktop system-tray example is `cargo run --example system_tray`. Rust apps

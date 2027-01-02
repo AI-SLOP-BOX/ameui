@@ -120,9 +120,10 @@ impl<A: App> AmeApplication<A> {
             .set_text_direction(self.app.window_config().text_direction);
         self.widgets
             .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
-        self.widgets.set_high_contrast(
-            adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
-        );
+        self.widgets
+            .set_high_contrast(crate::system_appearance::effective_high_contrast(
+                adaptation.high_contrast,
+            ));
         self.widgets
             .set_layout_inspector_enabled(self.app.show_layout_inspector_overlay());
         let insets = crate::platform::runtime_viewport_insets_for_window(
@@ -131,6 +132,10 @@ impl<A: App> AmeApplication<A> {
         );
         self.widgets.set_viewport_insets(insets);
         let frame_start = Instant::now();
+        if self.widgets.advance_scroll_animations(frame_start) {
+            self.widgets.invalidate_paint_cache();
+        }
+        self.widgets.advance_drag_autoscroll(frame_start);
         if self.pending_input_releases.started.is_some() {
             self.pending_input_releases.note_redraw_started();
         }

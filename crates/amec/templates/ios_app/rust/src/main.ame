@@ -1,0 +1,14 @@
+app Starter {
+  window {
+    title: "Ame UI"
+    size: 390, 844
+    min_size: 320, 480
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Ame UI")
+      Text("Running on iOS through winit's UIKit backend.")
+    }
+  }
+}

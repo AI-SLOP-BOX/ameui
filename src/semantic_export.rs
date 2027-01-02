@@ -192,7 +192,9 @@ fn inferred_role(kind: &ViewKind) -> Option<&'static str> {
         ViewKind::TextField { .. } => "textfield",
         ViewKind::TextArea { .. } => "textarea",
         ViewKind::Select { .. } => "select",
-        ViewKind::Slider { .. } => "slider",
+        ViewKind::Slider { .. } | ViewKind::Knob { .. } => "slider",
+        ViewKind::SplitPane { .. } => "splitter",
+        ViewKind::PieMenu { .. } => "menu",
         ViewKind::Stepper { .. } => "stepper",
         ViewKind::ColorPicker { .. } => "colorpicker",
         ViewKind::DatePicker { .. } => "datepicker",
@@ -251,6 +253,11 @@ fn inferred_label(kind: &ViewKind) -> String {
             .find(|option| &option.id == selected)
             .map_or_else(String::new, |option| option.label.clone()),
         ViewKind::SelectionItem { key, .. } => key.clone(),
+        ViewKind::Knob { name, .. } => name.clone(),
+        ViewKind::SplitPane { .. } => "Split pane".to_owned(),
+        ViewKind::PieMenu { items, .. } => items
+            .first()
+            .map_or_else(String::new, |first| format!("Pie menu: {first}")),
         ViewKind::Badge { text, .. } => text.clone(),
         ViewKind::Accordion { header, .. } => header.clone(),
         ViewKind::Ledger { title, .. } => title.clone(),
@@ -503,6 +510,7 @@ fn semantic_actions(node: &ViewNode, role: &'static str) -> Vec<&'static str> {
             }
         }
         ViewKind::Slider { disabled, .. }
+        | ViewKind::Knob { disabled, .. }
         | ViewKind::Stepper { disabled, .. }
         | ViewKind::Timeline { disabled, .. } => {
             if !disabled {
@@ -515,9 +523,8 @@ fn semantic_actions(node: &ViewNode, role: &'static str) -> Vec<&'static str> {
         | ViewKind::GradientPicker { .. }
         | ViewKind::CurveEditor { .. }
         | ViewKind::FontPicker { .. }
-        | ViewKind::ColorPicker {
-            action_id: Some(_), ..
-        } => {
+        | ViewKind::ColorPicker { .. }
+        | ViewKind::SplitPane { .. } => {
             push_action(&mut actions, "focus");
             push_action(&mut actions, "increment");
             push_action(&mut actions, "decrement");
@@ -567,7 +574,15 @@ fn walk(
     if let Some(entry) = describe(node, effective, scale) {
         output.push(entry);
     }
-    for child in &node.children {
+    let mut children: Vec<&ViewNode> = node.children.iter().collect();
+    children.sort_by_key(|child| {
+        child
+            .accessibility
+            .as_ref()
+            .and_then(|properties| properties.reading_order)
+            .unwrap_or(u32::MAX)
+    });
+    for child in children {
         walk(child, scale, bounds, geometry, output);
     }
 }

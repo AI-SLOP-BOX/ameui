@@ -28,7 +28,9 @@ pub fn format_number(locale: &Locale, value: f64, grouping: bool, decimals: u8) 
         .map_or((rounded.as_str(), None), |(whole, fraction)| {
             (whole, Some(fraction))
         });
-    let negative = value.is_sign_negative() && whole.bytes().any(|digit| digit != b'0');
+    let rounds_to_zero = whole.bytes().all(|digit| digit == b'0')
+        && fraction.is_none_or(|fraction| fraction.bytes().all(|digit| digit == b'0'));
+    let negative = value.is_sign_negative() && !rounds_to_zero;
     let mut result = String::with_capacity(rounded.len() + usize::from(negative));
     if negative {
         result.push('-');
@@ -130,6 +132,9 @@ mod tests {
         assert_eq!(format_number(&en, 0.5, false, 0), "1");
         assert_eq!(format_number(&en, -0.001, false, 2), "0.00");
         assert_eq!(format_number(&en, -0.0, true, 0), "0");
+        assert_eq!(format_number(&en, -0.5, false, 1), "-0.5");
+        assert_eq!(format_number(&en, -0.04, false, 1), "0.0");
+        assert_eq!(format_number(&en, -0.999, false, 2), "-1.00");
     }
 
     #[test]

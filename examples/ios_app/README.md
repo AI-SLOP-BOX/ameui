@@ -89,8 +89,8 @@ usually needs at startup and shows the exact call sequence:
 | Scene lifecycle | `register_host_scene_lifecycle_backend` | `UISceneDelegate` phase callbacks |
 | Splash screen | `register_host_splash_screen_backend` | Launch storyboard splash view |
 | Runtime permissions | `register_host_permission_backend` | `AVCaptureDevice` / `PHPhotoLibrary` / `CLLocationManager` / `UNUserNotificationCenter` |
-| Background tasks | `register_host_background_task_backend` | `UIApplication.beginBackgroundTask` |
-| VoiceOver | `register_host_talkback_bridge` | `UIAccessibility.post(.announcement)` |
+| Background tasks | `register_host_background_task_backend` | Native Rust `objc2` (`UIApplication.beginBackgroundTask`) |
+| VoiceOver | `register_host_talkback_bridge` | Native Rust `objc2` (`UIAccessibility.post(.announcement)`) |
 
 `rust/src/lib.rs` already forwards these hooks to the Swift reference bridge
 through the C ABI described above; replace the placeholder splash adapter with
