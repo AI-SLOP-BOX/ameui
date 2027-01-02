@@ -20,6 +20,10 @@ All notable changes to AmeUI are recorded here. The format follows
 - `tests/docs_entry_point.rs` guards the entry point: every top-level guide is
   linked, relative links resolve, the widget catalog covers
   `RESERVED_WIDGET_NAMES`, and the changelog keeps an Unreleased section.
+- Quickstart READMEs with the exact smoke-test commands and version/stability
+  notes for the `dotnet/`, `go/`, `java/`, `javascript/`, `python/`, and `zig/`
+  host bindings, plus minimal build manifests: `dotnet/AmeUI.csproj` (the
+  smoke project now references it), `java/pom.xml`, and `zig/build.zig`.
 
 ### Changed
 
