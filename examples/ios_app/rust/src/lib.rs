@@ -3,24 +3,21 @@
 //! target (or the reference `AmeHostBridge.swift`) calls; the plugin adapters
 //! below forward to Swift shims. See `examples/ios_app/README.md`.
 
-use std::ffi::{CString, c_char};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ame_ui::platform::{
-    BackgroundTaskBackend, BackgroundTaskHandle, Permission, PermissionBackend, PermissionStatus,
-    SceneLifecycleBackend, ScenePhase, SplashScreenBackend, TalkBackAction, TalkBackBridge,
-    TalkBackNode, register_host_background_task_backend, register_host_permission_backend,
-    register_host_scene_lifecycle_backend, register_host_splash_screen_backend,
-    register_host_talkback_bridge,
+    Permission, PermissionBackend, PermissionStatus, SceneLifecycleBackend, ScenePhase,
+    SplashScreenBackend, register_host_permission_backend, register_host_scene_lifecycle_backend,
+    register_host_splash_screen_backend,
 };
 
 // C ABI provided by the Swift host (see `swift/AmeHostBridge.swift`).
+// Background task leases and VoiceOver announcements are implemented directly
+// in Rust (objc2) by the library, so only delegate-driven permission prompts
+// stay on the Swift host.
 unsafe extern "C" {
     fn ame_ios_request_permission(permission: i32);
-    fn ame_ios_begin_background_task(name: *const c_char) -> u32;
-    fn ame_ios_end_background_task(handle: u32);
-    fn ame_ios_accessibility_announce(text: *const c_char) -> i32;
 }
 
 const PERMISSION_COUNT: usize = 7;
@@ -138,65 +135,13 @@ impl PermissionBackend for IosPermissions {
     }
 }
 
-struct IosBackgroundTask;
-
-impl BackgroundTaskBackend for IosBackgroundTask {
-    fn begin_task(&self, name: &str) -> Result<BackgroundTaskHandle, String> {
-        let c_name = CString::new(name)
-            .map_err(|_| "background task name contains an interior NUL".to_owned())?;
-        // SAFETY: `c_name` is a NUL-terminated CString that stays alive for the synchronous FFI call.
-        let id = unsafe { ame_ios_begin_background_task(c_name.as_ptr()) };
-        if id == 0 {
-            return Err(format!(
-                "UIApplication.beginBackgroundTask rejected {name:?}"
-            ));
-        }
-        Ok(BackgroundTaskHandle {
-            id: u64::from(id),
-            name: name.to_owned(),
-        })
-    }
-
-    fn end_task(&self, handle: &BackgroundTaskHandle) -> Result<(), String> {
-        let id = u32::try_from(handle.id).map_err(|_| {
-            format!(
-                "background task id {} does not fit a UIBackgroundTaskIdentifier",
-                handle.id
-            )
-        })?;
-        // SAFETY: the exported end-task shim takes only the previously returned task identifier.
-        unsafe { ame_ios_end_background_task(id) };
-        Ok(())
-    }
-}
-
-struct IosVoiceOver;
-
-impl TalkBackBridge for IosVoiceOver {
-    fn announce(&self, text: &str) -> bool {
-        let Ok(c_text) = CString::new(text) else {
-            return false;
-        };
-        // SAFETY: `c_text` is a NUL-terminated CString alive for the synchronous FFI call.
-        unsafe { ame_ios_accessibility_announce(c_text.as_ptr()) != 0 }
-    }
-
-    fn update_nodes(&self, _nodes: &[TalkBackNode]) -> usize {
-        // VoiceOver reads the accesskit tree directly on iOS.
-        0
-    }
-
-    fn perform_action(&self, _node_id: u64, _action: TalkBackAction) -> bool {
-        false
-    }
-}
-
+// Background task leases and VoiceOver announcements are handled by the
+// library's native iOS backends (see `background_task.rs` and
+// `android_talkback.rs`).
 fn register_host_adapters() {
     register_host_scene_lifecycle_backend(Some(Arc::new(IosSceneLifecycle)));
     register_host_splash_screen_backend(Some(Arc::new(IosSplashScreen)));
     register_host_permission_backend(Some(Arc::new(IosPermissions)));
-    register_host_background_task_backend(Some(Arc::new(IosBackgroundTask)));
-    register_host_talkback_bridge(Some(Arc::new(IosVoiceOver)));
 }
 
 /// Registers the host adapters and runs the embedded starter program.

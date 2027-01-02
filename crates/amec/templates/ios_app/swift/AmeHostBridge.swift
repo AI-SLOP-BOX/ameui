@@ -2,11 +2,10 @@
 //
 // The Rust starter in `../rust/src/lib.rs` exports three C entry points
 // (`ame_ios_main`, `ame_ios_set_scene_phase`, `ame_ios_set_permission_status`)
-// and imports four Swift-supplied ones (`ame_ios_request_permission`,
-// `ame_ios_begin_background_task`, `ame_ios_end_background_task`,
-// `ame_ios_accessibility_announce`). This file supplies the Swift half:
-// scene lifecycle, status bar appearance, runtime permissions, background
-// task leases, and VoiceOver announcements.
+// and imports one Swift-supplied callback (`ame_ios_request_permission`).
+// Background task leases and VoiceOver announcements are implemented directly
+// in Rust (objc2); this file supplies only the delegate/callback surfaces:
+// scene lifecycle, status bar appearance, and runtime permission prompts.
 //
 // Link it into the Xcode app target next to `libame_ios_starter.a`. The
 // expected Info.plist keys (`UIViewControllerBasedStatusBarAppearance`,
@@ -63,8 +62,6 @@ public final class AmeHostBridge: NSObject, CLLocationManagerDelegate {
 
     private let locationManager = CLLocationManager()
     private var notificationStatus: AmePermissionStatus = .notDetermined
-    private var backgroundTasks: [UInt32: UIBackgroundTaskIdentifier] = [:]
-    private var nextBackgroundHandle: UInt32 = 1
 
     private override init() {
         super.init()
@@ -207,53 +204,6 @@ public final class AmeHostBridge: NSObject, CLLocationManagerDelegate {
         report(.location, AmeHostBridge.mapLocation(manager.authorizationStatus))
     }
 
-    // MARK: Background tasks
-
-    /// Wraps `UIApplication.beginBackgroundTask`; returns 0 on failure.
-    public func beginBackgroundTask(named name: String) -> UInt32 {
-        var handle: UInt32 = 0
-        onMainSync {
-            let identifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-                if handle != 0 {
-                    self?.endBackgroundTask(handle)
-                }
-            }
-            if identifier != .invalid {
-                handle = nextBackgroundHandle
-                nextBackgroundHandle &+= 1
-                backgroundTasks[handle] = identifier
-                if nextBackgroundHandle == 0 {
-                    nextBackgroundHandle = 1
-                }
-            }
-        }
-        return handle
-    }
-
-    /// Wraps `UIApplication.endBackgroundTask` and forgets the lease.
-    public func endBackgroundTask(_ handle: UInt32) {
-        onMainSync {
-            guard let identifier = backgroundTasks.removeValue(forKey: handle) else {
-                return
-            }
-            UIApplication.shared.endBackgroundTask(identifier)
-        }
-    }
-
-    // MARK: VoiceOver / accessibility
-
-    /// Posts a VoiceOver announcement; returns true when posted.
-    @discardableResult
-    public func announce(_ text: String) -> Bool {
-        guard !text.isEmpty else { return false }
-        onMain {
-            UIAccessibility.post(notification: .announcement, argument: text)
-        }
-        return true
-    }
-
-    // MARK: Main-thread helpers
-
     private func onMain(_ work: @escaping () -> Void) {
         if Thread.isMainThread {
             work()
@@ -262,13 +212,6 @@ public final class AmeHostBridge: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    private func onMainSync(_ work: () -> Void) {
-        if Thread.isMainThread {
-            work()
-        } else {
-            DispatchQueue.main.sync(execute: work)
-        }
-    }
 }
 
 /// `UIViewControllerBasedStatusBarAppearance = YES` host controller.
@@ -336,21 +279,4 @@ public final class AmeSceneDelegate: NSObject, UISceneDelegate {
 public func ameIosRequestPermission(_ permission: Int32) {
     guard let mapped = AmePermission(rawValue: permission) else { return }
     AmeHostBridge.shared.requestPermission(mapped)
-}
-
-@_cdecl("ame_ios_begin_background_task")
-public func ameIosBeginBackgroundTask(_ name: UnsafePointer<CChar>?) -> UInt32 {
-    let taskName = name.map { String(cString: $0) } ?? "ame.background"
-    return AmeHostBridge.shared.beginBackgroundTask(named: taskName)
-}
-
-@_cdecl("ame_ios_end_background_task")
-public func ameIosEndBackgroundTask(_ handle: UInt32) {
-    AmeHostBridge.shared.endBackgroundTask(handle)
-}
-
-@_cdecl("ame_ios_accessibility_announce")
-public func ameIosAccessibilityAnnounce(_ text: UnsafePointer<CChar>?) -> Int32 {
-    guard let text, text.pointee != 0 else { return 0 }
-    return AmeHostBridge.shared.announce(String(cString: text)) ? 1 : 0
 }

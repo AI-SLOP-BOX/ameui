@@ -198,6 +198,164 @@ pub fn desktop_settings_uri(target: AppSettingsTarget, is_macos: bool) -> Option
     Some(format!("ms-settings:{page}"))
 }
 
+/// Native settings-screen backend backed by Android `Intent` /
+/// `Activity.startActivity` or iOS `UIApplication.openURL:options:`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeAppSettingsBackend;
+
+impl AppSettingsBackend for NativeAppSettingsBackend {
+    fn open(&self, target: AppSettingsTarget) -> Result<(), AppSettingsError> {
+        #[cfg(target_os = "android")]
+        {
+            android_open_settings(target)
+        }
+        #[cfg(target_os = "ios")]
+        {
+            let url = ios_settings_url(target).ok_or(AppSettingsError::Unsupported)?;
+            ios_open_settings_url(url)
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let _ = target;
+            Err(AppSettingsError::Unsupported)
+        }
+    }
+
+    fn is_supported(&self, target: AppSettingsTarget) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            android_settings_intent(target, "dev.ameui.app").is_some()
+        }
+        #[cfg(target_os = "ios")]
+        {
+            ios_settings_url(target).is_some()
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let _ = target;
+            false
+        }
+    }
+}
+
+/// Opens `target` with the default platform backend.
+pub fn open_app_settings(target: AppSettingsTarget) -> Result<(), AppSettingsError> {
+    NativeAppSettingsBackend.open(target)
+}
+
+#[cfg(target_os = "android")]
+fn android_open_settings(target: AppSettingsTarget) -> Result<(), AppSettingsError> {
+    use jni::objects::{JString, JValue};
+    use jni::{Env, jni_sig, jni_str};
+
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| AppSettingsError::Backend("AndroidApp is not registered".to_string()))?;
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
+        return Err(AppSettingsError::Backend(
+            "Android JVM or activity pointer is null".to_string(),
+        ));
+    };
+    vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+        let outcome = (|| -> Result<(), JniErr> {
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
+            let package = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getPackageName"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            let package = if package.is_null() {
+                String::new()
+            } else {
+                JString::cast_local(env, package)?.try_to_string(env)?
+            };
+            let (action, data) = android_settings_intent(target, &package)
+                .ok_or_else(|| JniErr("invalid Android package identifier".to_string()))?;
+            let action_string = env.new_string(action)?;
+            let intent = env.new_object(
+                jni_str!("android/content/Intent"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&action_string)],
+            )?;
+            if !data.is_empty() {
+                let data_string = env.new_string(&data)?;
+                let uri = env
+                    .call_static_method(
+                        jni_str!("android/net/Uri"),
+                        jni_str!("parse"),
+                        jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                        &[JValue::Object(&data_string)],
+                    )?
+                    .l()?;
+                env.call_method(
+                    &intent,
+                    jni_str!("setData"),
+                    jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
+                    &[JValue::Object(&uri)],
+                )?;
+            }
+            if target == AppSettingsTarget::Notifications {
+                let extra = env.new_string("android.provider.extra.APP_PACKAGE")?;
+                let value = env.new_string(&package)?;
+                env.call_method(
+                    &intent,
+                    jni_str!("putExtra"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+                    &[JValue::Object(&extra), JValue::Object(&value)],
+                )?;
+            }
+            env.call_method(
+                &*activity,
+                jni_str!("startActivity"),
+                jni_sig!("(Landroid/content/Intent;)V"),
+                &[JValue::Object(&intent)],
+            )?;
+            Ok(())
+        })();
+        if outcome.is_err() {
+            let _ = crate::platform::clear_and_describe_exception(env);
+        }
+        outcome
+    })
+    .map_err(|error| AppSettingsError::Backend(error.0))
+}
+
+#[cfg(target_os = "ios")]
+fn ios_open_settings_url(url: &str) -> Result<(), AppSettingsError> {
+    use objc2_foundation::{MainThreadMarker, NSDictionary, NSString, NSURL};
+    use objc2_ui_kit::{UIApplication, UIApplicationOpenExternalURLOptionsKey};
+
+    let Some(marker) = MainThreadMarker::new() else {
+        return Err(AppSettingsError::Backend(
+            "settings screens must be opened on the main thread on iOS".to_string(),
+        ));
+    };
+    let text = NSString::from_str(url);
+    let Some(ns_url) = NSURL::URLWithString(&text) else {
+        return Err(AppSettingsError::Backend(
+            "settings URL could not be represented as an NSURL".to_string(),
+        ));
+    };
+    let app = UIApplication::sharedApplication(marker);
+    let options: objc2::rc::Retained<
+        NSDictionary<UIApplicationOpenExternalURLOptionsKey, objc2::runtime::AnyObject>,
+    > = NSDictionary::from_slices::<UIApplicationOpenExternalURLOptionsKey>(&[], &[]);
+    // SAFETY: the URL is valid, options is an empty NSDictionary, and no completion block is used.
+    unsafe {
+        app.openURL_options_completionHandler(&ns_url, &options, None);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +408,19 @@ mod tests {
             backend.open(AppSettingsTarget::Wifi),
             Err(AppSettingsError::Unsupported)
         );
+    }
+
+    #[test]
+    fn native_backend_is_explicit_about_platform_support() {
+        let backend = NativeAppSettingsBackend;
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            assert!(backend.is_supported(AppSettingsTarget::Wifi));
+        } else {
+            assert!(!backend.is_supported(AppSettingsTarget::Wifi));
+            assert_eq!(
+                backend.open(AppSettingsTarget::Wifi),
+                Err(AppSettingsError::Unsupported)
+            );
+        }
     }
 }

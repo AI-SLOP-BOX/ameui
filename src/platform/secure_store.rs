@@ -408,133 +408,451 @@ mod ios_keychain {
 /// Android Keystore-backed [`SecureStore`] (`AES/GCM/NoPadding` master key in
 /// `AndroidKeyStore`, ciphertext stored in private `SharedPreferences`).
 ///
-/// The Rust side validates key/value bounds and never logs or embeds secret
-/// material in errors. The Kotlin bridge lives in
-/// `kotlin/android/AmeKeystoreStore.kt` and is addressed through the
-/// `ui.ame.AmeKeystoreStore` static helpers.
+/// Implemented directly in Rust through JNI: no `ui.ame.AmeKeystoreStore`
+/// Kotlin class is required. The Rust side validates key/value bounds and
+/// never logs or embeds secret material in errors.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AndroidKeystoreSecureStore;
 
 impl SecureStore for AndroidKeystoreSecureStore {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         validate_secure_store_key(key)?;
-        let value = keystore_call("get", Some(key), None)?;
-        if let Some(error) = value.strip_prefix(ANDROID_KEYSTORE_ERROR_PREFIX) {
-            return Err(error.to_string());
+        #[cfg(target_os = "android")]
+        {
+            let value = android_keystore::get(key)?;
+            if let Some(value) = &value {
+                validate_secure_store_value(value)?;
+            }
+            Ok(value)
         }
-        if value.is_empty() {
-            return Ok(None);
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = key;
+            Err("secure_store is not connected on this platform".to_string())
         }
-        validate_secure_store_value(&value)?;
-        Ok(Some(value))
     }
 
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
         validate_secure_store_key(key)?;
         validate_secure_store_value(value)?;
-        let error = keystore_call("set", Some(key), Some(value))?;
-        if error.is_empty() { Ok(()) } else { Err(error) }
+        #[cfg(target_os = "android")]
+        {
+            android_keystore::set(key, value)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = value;
+            Err("secure_store is not connected on this platform".to_string())
+        }
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {
         validate_secure_store_key(key)?;
-        let error = keystore_call("delete", Some(key), None)?;
-        if error.is_empty() { Ok(()) } else { Err(error) }
+        #[cfg(target_os = "android")]
+        {
+            android_keystore::delete(key)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err("secure_store is not connected on this platform".to_string())
+        }
     }
 }
 
-/// Reference Kotlin class path for the Android Keystore bridge.
+/// Legacy Kotlin bridge class path kept for reference. The Rust JNI backend
+/// no longer looks this class up, so Android apps do not need to copy
+/// `AmeKeystoreStore.kt` into their package.
 pub const ANDROID_KEYSTORE_BRIDGE_CLASS: &str = "ui/ame/AmeKeystoreStore";
 
-/// Prefix the Kotlin `get` bridge uses to report storage/decryption failures
-/// instead of returning a value or an absent-key empty string.
+/// Legacy error prefix the Kotlin `get` bridge used to report storage or
+/// decryption failures instead of returning a value or an absent-key marker.
 pub const ANDROID_KEYSTORE_ERROR_PREFIX: &str = "error:";
 
 #[cfg(target_os = "android")]
-fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result<String, String> {
-    use jni::objects::{JString, JValue};
+mod android_keystore {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use jni::objects::{JByteArray, JObject, JString, JValue};
     use jni::{Env, jni_sig, jni_str};
 
-    let app = crate::platform::android::android_app()
-        .ok_or_else(|| "secure_store bridge is not connected".to_string())?;
-    let Some(vm) = crate::platform::android::java_vm(app) else {
-        return Err("secure_store bridge is not connected".to_string());
-    };
-    let key = key.map(str::to_owned);
-    let value = value.map(str::to_owned);
+    const KEYSTORE: &str = "AndroidKeyStore";
+    const KEY_ALIAS: &str = "ame_secure_store_master_key";
+    const PREFS: &str = "ame_secure_store";
+    const TRANSFORMATION: &str = "AES/GCM/NoPadding";
+    const GCM_TAG_BITS: i32 = 128;
+    const GCM_IV_BYTES: usize = 12;
+
     enum StoreError {
         Jni(jni::errors::Error),
         Message(String),
     }
+
     impl From<jni::errors::Error> for StoreError {
         fn from(error: jni::errors::Error) -> Self {
             Self::Jni(error)
         }
     }
-    let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, StoreError> {
-        let outcome = (|| -> Result<String, jni::errors::Error> {
-            let class = env.find_class(jni_str!("ui/ame/AmeKeystoreStore"))?;
-            let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
-            let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
-            let returned = match method {
-                "delete" => env
-                    .call_static_method(
-                        &class,
-                        jni_str!("delete"),
-                        jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&key_string)],
-                    )?
-                    .l()?,
-                "get" => env
-                    .call_static_method(
-                        &class,
-                        jni_str!("get"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                    )?
-                    .l()?,
-                "set" => env
-                    .call_static_method(
-                        &class,
-                        jni_str!("set"),
-                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                    )?
-                    .l()?,
-                _ => return Ok(String::new()),
-            };
-            if returned.is_null() {
-                return Ok(String::new());
-            }
-            let java_string = JString::cast_local(env, returned)?;
-            let text = java_string.try_to_string(env)?;
-            Ok(text)
-        })();
-        match outcome {
-            Ok(value) => Ok(value),
-            Err(error) => {
-                let exception = crate::platform::clear_and_describe_exception(env);
-                Err(StoreError::Message(match exception {
-                    Some(description) => format!("{error}: {description}"),
-                    None => error.to_string(),
-                }))
-            }
-        }
-    });
-    match result {
-        Ok(value) => Ok(value),
-        Err(StoreError::Jni(error)) => Err(format!("secure_store bridge call failed: {error}")),
-        Err(StoreError::Message(error)) => Err(format!("secure_store bridge call failed: {error}")),
-    }
-}
 
-#[cfg(not(target_os = "android"))]
-fn keystore_call(
-    _method: &str,
-    _key: Option<&str>,
-    _value: Option<&str>,
-) -> Result<String, String> {
-    Err("secure_store is not connected on this platform".to_string())
+    fn with_env<T>(
+        f: impl FnOnce(&mut Env<'_>, *mut jni::sys::_jobject) -> Result<T, StoreError>,
+    ) -> Result<T, String> {
+        let app = crate::platform::android::android_app()
+            .ok_or_else(|| "secure_store backend is not connected".to_string())?;
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
+            return Err("secure_store backend is not connected".to_string());
+        };
+        let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<T, StoreError> {
+            match f(env, act_ptr) {
+                Ok(value) => Ok(value),
+                Err(StoreError::Jni(error)) => {
+                    let exception = crate::platform::clear_and_describe_exception(env);
+                    Err(StoreError::Message(match exception {
+                        Some(description) => format!("{error}: {description}"),
+                        None => error.to_string(),
+                    }))
+                }
+                Err(StoreError::Message(message)) => {
+                    let _ = crate::platform::clear_and_describe_exception(env);
+                    Err(StoreError::Message(message))
+                }
+            }
+        });
+        match result {
+            Ok(value) => Ok(value),
+            Err(StoreError::Jni(error)) => Err(format!("secure_store JNI call failed: {error}")),
+            Err(StoreError::Message(error)) => Err(format!("secure_store call failed: {error}")),
+        }
+    }
+
+    fn prefs<'local>(
+        env: &mut Env<'local>,
+        act_ptr: *mut jni::sys::_jobject,
+    ) -> Result<JObject<'local>, StoreError> {
+        let activity = crate::platform::android::activity_ref(env, act_ptr);
+        let name = env.new_string(PREFS)?;
+        let prefs = env
+            .call_method(
+                &*activity,
+                jni_str!("getSharedPreferences"),
+                jni_sig!("(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
+                &[JValue::Object(&name), JValue::Int(0)],
+            )?
+            .l()?;
+        Ok(prefs)
+    }
+
+    fn jstring_text(env: &mut Env<'_>, value: JObject<'_>) -> Result<String, StoreError> {
+        Ok(JString::cast_local(env, value)?.try_to_string(env)?)
+    }
+
+    fn master_key<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, StoreError> {
+        let keystore_name = env.new_string(KEYSTORE)?;
+        let keystore = env
+            .call_static_method(
+                jni_str!("java/security/KeyStore"),
+                jni_str!("getInstance"),
+                jni_sig!("(Ljava/lang/String;)Ljava/security/KeyStore;"),
+                &[JValue::Object(&keystore_name)],
+            )?
+            .l()?;
+        let null_param = JObject::null();
+        env.call_method(
+            &keystore,
+            jni_str!("load"),
+            jni_sig!("(Ljava/security/KeyStore$LoadStoreParameter;)V"),
+            &[JValue::Object(&null_param)],
+        )?;
+        let alias = env.new_string(KEY_ALIAS)?;
+        let null_chars = JObject::null();
+        let key = env
+            .call_method(
+                &keystore,
+                jni_str!("getKey"),
+                jni_sig!("(Ljava/lang/String;[C)Ljava/security/Key;"),
+                &[JValue::Object(&alias), JValue::Object(&null_chars)],
+            )?
+            .l()?;
+        if !key.is_null() {
+            return Ok(key);
+        }
+
+        let aes = env.new_string("AES")?;
+        let store = env.new_string(KEYSTORE)?;
+        let generator = env
+            .call_static_method(
+                jni_str!("javax/crypto/KeyGenerator"),
+                jni_str!("getInstance"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;"),
+                &[JValue::Object(&aes), JValue::Object(&store)],
+            )?
+            .l()?;
+        // KeyProperties.PURPOSE_ENCRYPT (1) | KeyProperties.PURPOSE_DECRYPT (2).
+        let builder = env.new_object(
+            jni_str!("android/security/keystore/KeyGenParameterSpec$Builder"),
+            jni_sig!("(Ljava/lang/String;I)V"),
+            &[JValue::Object(&alias), JValue::Int(3)],
+        )?;
+        let modes = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+        let gcm = env.new_string("GCM")?;
+        modes.set_element(env, 0, &gcm)?;
+        let builder = env
+            .call_method(
+                &builder,
+                jni_str!("setBlockModes"),
+                jni_sig!(
+                    "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+                ),
+                &[JValue::Object(&modes)],
+            )?
+            .l()?;
+        let paddings = env.new_object_array(1, jni_str!("java/lang/String"), JObject::null())?;
+        let none = env.new_string("NoPadding")?;
+        paddings.set_element(env, 0, &none)?;
+        let builder = env
+            .call_method(
+                &builder,
+                jni_str!("setEncryptionPaddings"),
+                jni_sig!(
+                    "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"
+                ),
+                &[JValue::Object(&paddings)],
+            )?
+            .l()?;
+        let spec = env
+            .call_method(
+                &builder,
+                jni_str!("build"),
+                jni_sig!("()Landroid/security/keystore/KeyGenParameterSpec;"),
+                &[],
+            )?
+            .l()?;
+        env.call_method(
+            &generator,
+            jni_str!("init"),
+            jni_sig!("(Ljava/security/spec/AlgorithmParameterSpec;)V"),
+            &[JValue::Object(&spec)],
+        )?;
+        Ok(env
+            .call_method(
+                &generator,
+                jni_str!("generateKey"),
+                jni_sig!("()Ljavax/crypto/SecretKey;"),
+                &[],
+            )?
+            .l()?)
+    }
+
+    fn cipher<'local>(env: &mut Env<'local>) -> Result<JObject<'local>, StoreError> {
+        let transformation = env.new_string(TRANSFORMATION)?;
+        Ok(env
+            .call_static_method(
+                jni_str!("javax/crypto/Cipher"),
+                jni_str!("getInstance"),
+                jni_sig!("(Ljava/lang/String;)Ljavax/crypto/Cipher;"),
+                &[JValue::Object(&transformation)],
+            )?
+            .l()?)
+    }
+
+    fn discard(
+        env: &mut Env<'_>,
+        prefs: &JObject<'_>,
+        key: &JObject<'_>,
+    ) -> Result<(), StoreError> {
+        let editor = env
+            .call_method(
+                prefs,
+                jni_str!("edit"),
+                jni_sig!("()Landroid/content/SharedPreferences$Editor;"),
+                &[],
+            )?
+            .l()?;
+        let editor = env
+            .call_method(
+                &editor,
+                jni_str!("remove"),
+                jni_sig!("(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"),
+                &[JValue::Object(key)],
+            )?
+            .l()?;
+        env.call_method(&editor, jni_str!("commit"), jni_sig!("()Z"), &[])?;
+        Ok(())
+    }
+
+    pub(super) fn get(key: &str) -> Result<Option<String>, String> {
+        with_env(|env, act_ptr| {
+            let prefs = prefs(env, act_ptr)?;
+            let key_obj = env.new_string(key)?;
+            let null_default = JObject::null();
+            let stored = env
+                .call_method(
+                    &prefs,
+                    jni_str!("getString"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                    &[JValue::Object(&key_obj), JValue::Object(&null_default)],
+                )?
+                .l()?;
+            if stored.is_null() {
+                return Ok(None);
+            }
+            let stored = jstring_text(env, stored)?;
+            let Ok(payload) = STANDARD.decode(stored.as_bytes()) else {
+                let _ = discard(env, &prefs, &key_obj);
+                return Err(StoreError::Message(
+                    "secure_store payload is corrupted".to_string(),
+                ));
+            };
+            if payload.len() <= GCM_IV_BYTES {
+                let _ = discard(env, &prefs, &key_obj);
+                return Err(StoreError::Message(
+                    "secure_store payload is corrupted".to_string(),
+                ));
+            }
+            let (iv, ciphertext) = payload.split_at(GCM_IV_BYTES);
+
+            let decrypt = (|| -> Result<Vec<u8>, StoreError> {
+                let master = master_key(env)?;
+                let cipher = cipher(env)?;
+                let iv_bytes = env.byte_array_from_slice(iv)?;
+                let spec = env.new_object(
+                    jni_str!("javax/crypto/spec/GCMParameterSpec"),
+                    jni_sig!("(I[B)V"),
+                    &[JValue::Int(GCM_TAG_BITS), JValue::Object(&iv_bytes)],
+                )?;
+                env.call_method(
+                    &cipher,
+                    jni_str!("init"),
+                    jni_sig!("(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V"),
+                    &[
+                        JValue::Int(2),
+                        JValue::Object(&master),
+                        JValue::Object(&spec),
+                    ],
+                )?;
+                let ciphertext_bytes = env.byte_array_from_slice(ciphertext)?;
+                let plain_object = env
+                    .call_method(
+                        &cipher,
+                        jni_str!("doFinal"),
+                        jni_sig!("([B)[B"),
+                        &[JValue::Object(&ciphertext_bytes)],
+                    )?
+                    .l()?;
+                let plain_array = JByteArray::cast_local(env, plain_object)?;
+                Ok(env.convert_byte_array(&plain_array)?)
+            })();
+            let plain = match decrypt {
+                Ok(plain) => plain,
+                Err(_) => {
+                    let _ = crate::platform::clear_and_describe_exception(env);
+                    let _ = discard(env, &prefs, &key_obj);
+                    return Err(StoreError::Message(
+                        "secure_store payload is corrupted".to_string(),
+                    ));
+                }
+            };
+            match String::from_utf8(plain) {
+                Ok(value) => Ok(Some(value)),
+                Err(_) => {
+                    let _ = discard(env, &prefs, &key_obj);
+                    Err(StoreError::Message(
+                        "stored secure value is not valid UTF-8".to_string(),
+                    ))
+                }
+            }
+        })
+    }
+
+    pub(super) fn set(key: &str, value: &str) -> Result<(), String> {
+        with_env(|env, act_ptr| {
+            let prefs = prefs(env, act_ptr)?;
+            let key_obj = env.new_string(key)?;
+            let master = master_key(env)?;
+            let cipher = cipher(env)?;
+            env.call_method(
+                &cipher,
+                jni_str!("init"),
+                jni_sig!("(ILjava/security/Key;)V"),
+                &[JValue::Int(1), JValue::Object(&master)],
+            )?;
+            let iv_object = env
+                .call_method(&cipher, jni_str!("getIV"), jni_sig!("()[B"), &[])?
+                .l()?;
+            let iv_array = JByteArray::cast_local(env, iv_object)?;
+            let iv = env.convert_byte_array(&iv_array)?;
+            let plain_array = env.byte_array_from_slice(value.as_bytes())?;
+            let ciphertext_object = env
+                .call_method(
+                    &cipher,
+                    jni_str!("doFinal"),
+                    jni_sig!("([B)[B"),
+                    &[JValue::Object(&plain_array)],
+                )?
+                .l()?;
+            let ciphertext_array = JByteArray::cast_local(env, ciphertext_object)?;
+            let ciphertext = env.convert_byte_array(&ciphertext_array)?;
+            let mut payload = iv;
+            payload.extend_from_slice(&ciphertext);
+            let encoded = env.new_string(STANDARD.encode(payload))?;
+            let editor = env
+                .call_method(
+                    &prefs,
+                    jni_str!("edit"),
+                    jni_sig!("()Landroid/content/SharedPreferences$Editor;"),
+                    &[],
+                )?
+                .l()?;
+            let editor = env
+                .call_method(
+                    &editor,
+                    jni_str!("putString"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"),
+                    &[JValue::Object(&key_obj), JValue::Object(&encoded)],
+                )?
+                .l()?;
+            let committed = env
+                .call_method(&editor, jni_str!("commit"), jni_sig!("()Z"), &[])?
+                .z()?;
+            if committed {
+                Ok(())
+            } else {
+                Err(StoreError::Message("secure_store write failed".to_string()))
+            }
+        })
+    }
+
+    pub(super) fn delete(key: &str) -> Result<(), String> {
+        with_env(|env, act_ptr| {
+            let prefs = prefs(env, act_ptr)?;
+            let key_obj = env.new_string(key)?;
+            let editor = env
+                .call_method(
+                    &prefs,
+                    jni_str!("edit"),
+                    jni_sig!("()Landroid/content/SharedPreferences$Editor;"),
+                    &[],
+                )?
+                .l()?;
+            let editor = env
+                .call_method(
+                    &editor,
+                    jni_str!("remove"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"),
+                    &[JValue::Object(&key_obj)],
+                )?
+                .l()?;
+            let committed = env
+                .call_method(&editor, jni_str!("commit"), jni_sig!("()Z"), &[])?
+                .z()?;
+            if committed {
+                Ok(())
+            } else {
+                Err(StoreError::Message(
+                    "secure_store delete failed".to_string(),
+                ))
+            }
+        })
+    }
 }
 
 /// Validates that a secure store key is a non-empty identifier without

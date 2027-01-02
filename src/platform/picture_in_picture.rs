@@ -307,17 +307,32 @@ impl PictureInPictureBackend for NativePictureInPictureBackend {
 
 #[cfg(target_os = "ios")]
 unsafe extern "C" {
-    fn ame_ios_pip_is_supported() -> bool;
     fn ame_ios_pip_enter(width: u32, height: u32) -> bool;
     fn ame_ios_pip_exit() -> bool;
     fn ame_ios_pip_set_auto_enter(enabled: bool);
 }
 
+#[cfg(target_os = "ios")]
+fn ios_pip_supported() -> bool {
+    use crate::platform::apple_objc::{class, class_responds_to};
+    use objc2::runtime::Bool;
+
+    let Some(cls) = class(c"AVPictureInPictureController") else {
+        return false;
+    };
+    let selector = objc2::sel!(isPictureInPictureSupported);
+    if !class_responds_to(cls, selector) {
+        return false;
+    }
+    // SAFETY: the selector check above confirms the class implements it.
+    let supported: Bool = unsafe { objc2::msg_send![cls, isPictureInPictureSupported] };
+    supported.as_bool()
+}
+
 fn platform_pip_supported() -> bool {
     #[cfg(target_os = "ios")]
     {
-        // SAFETY: implemented by the Swift helper linked into the iOS host app.
-        return unsafe { ame_ios_pip_is_supported() };
+        return ios_pip_supported();
     }
     #[cfg(target_os = "android")]
     {
