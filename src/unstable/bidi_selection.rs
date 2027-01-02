@@ -4,7 +4,7 @@
 //! given the shaped runs of a line, map a caret / selection boundary between
 //! the **logical** byte offsets a text buffer stores and the **visual** offsets
 //! glyphs are painted at, and expose the fold points where a selection must be
-//! split across direction runs. The live `src/widgets/bidi.rs` already moves a
+//! split across direction runs. The live `src/widgets/text/bidi.rs` already moves a
 //! caret through cosmic-text's shaped glyph edges; this module is the
 //! dependency-free, deterministic model that such a caller can reason about
 //! without a font system or a GPU.

@@ -1,15 +1,15 @@
 use super::*;
 
 // Live-paint dispatch and frame-stage modules; declaring them here keeps `widgets.rs` untouched.
-#[path = "render/anim_active_override.rs"]
+#[path = "../render/anim_active_override.rs"]
 mod anim_active_override;
 #[path = "draw_frame_prep.rs"]
 mod draw_frame_prep;
 #[path = "draw_post_paint.rs"]
 mod draw_post_paint;
-#[path = "render/effect_dispatch/mod.rs"]
+#[path = "../render/effect_dispatch/mod.rs"]
 pub mod effect_dispatch;
-#[path = "render/media_dispatch.rs"]
+#[path = "../render/media_dispatch.rs"]
 pub mod media_dispatch;
 
 /// Maps one recorded clip rectangle into the coordinate space of the node
@@ -834,13 +834,13 @@ impl WidgetRenderer {
 }
 
 #[cfg(test)]
-#[path = "draw_pipeline_rtl_layout_tests.rs"]
+#[path = "tests/draw_pipeline_rtl_layout_tests.rs"]
 mod rtl_layout_tests;
 
 #[cfg(test)]
-#[path = "draw_pipeline_clip_transform_tests.rs"]
+#[path = "tests/draw_pipeline_clip_transform_tests.rs"]
 mod clip_transform_tests;
 
 #[cfg(test)]
-#[path = "draw_pipeline_tests.rs"]
+#[path = "tests/draw_pipeline_tests.rs"]
 mod view_state_pruning_tests;

@@ -50,6 +50,11 @@ All notable changes to AmeUI are recorded here. The format follows
   `image_cropper`). `ame_ui::platform` re-exports every module (path and glob)
   unchanged, and the moved unit tests now run under
   `cargo test -p ameui-platform-contracts`.
+- `src/widgets/` flat modules grouped into domain subdirectories (`a11y/`,
+  `animation/`, `draw/`, `interaction/`, `overlays/`, `timeline/`, `text/`,
+  `inspector/`, `state/`, `media/`) and the eight standalone `*_tests.rs`
+  files moved into each module's local `tests/` directory. Module paths and
+  public re-exports from `src/widgets.rs` are unchanged.
 - `docs/web.md` content merged into [docs/web-wasm.md](docs/web-wasm.md);
   the duplicate page was removed.
 - Historical `docs/mvp-0.1.md`–`docs/mvp-0.8.md` snapshots moved under

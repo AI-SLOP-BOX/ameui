@@ -385,17 +385,17 @@ pub(crate) fn decode_synthetic_accessibility_target(
 }
 
 #[cfg(test)]
-#[path = "accessibility_a11y_label_fallback_tests.rs"]
+#[path = "tests/accessibility_a11y_label_fallback_tests.rs"]
 mod a11y_label_fallback_tests;
 
 #[cfg(test)]
-#[path = "accessibility_a11y_bridge_wiring_tests.rs"]
+#[path = "tests/accessibility_a11y_bridge_wiring_tests.rs"]
 mod a11y_bridge_wiring_tests;
 
 #[cfg(test)]
-#[path = "accessibility_synthetic_accessibility_id_tests.rs"]
+#[path = "tests/accessibility_synthetic_accessibility_id_tests.rs"]
 mod synthetic_accessibility_id_tests;
 
 #[cfg(test)]
-#[path = "accessibility_tests.rs"]
+#[path = "tests/accessibility_tests.rs"]
 mod slider_like_widget_a11y_tests;
