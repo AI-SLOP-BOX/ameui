@@ -83,6 +83,11 @@ All notable changes to AmeUI are recorded here. The format follows
   into `measure/run_inner.rs`, and the inline test modules moved to
   `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
   and `bundle_plan/tests.rs` (#3360).
+- `crates/ameui-platform-contracts/src/` flat modules grouped into domain
+  subdirectories (`window/`, `display/`, `input/`, `mobile/`, `network/`,
+  `media/`, `system/`). `lib.rs` re-exports every module at the crate root,
+  so `ameui_platform_contracts::<module>` and `ame_ui::platform` paths are
+  unchanged (#3372).
 
 ### Documentation
 

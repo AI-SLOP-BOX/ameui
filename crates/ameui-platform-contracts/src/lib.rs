@@ -2,63 +2,22 @@
 //!
 //! These modules hold platform policy state and validation that depend only on
 //! `std`, keeping headless tests and tools free of OS windowing dependencies.
+//!
+//! Modules are grouped into domain subdirectories and re-exported at the crate
+//! root, so `ameui_platform_contracts::<module>` paths are unchanged.
 
-pub mod aspect_ratio;
-pub mod cursor_visibility;
-pub mod window_buttons;
-pub mod resize_increments;
-pub mod titlebar_action;
-pub mod window_shadow;
-pub mod font_scale;
-pub mod text_aa;
-pub mod refresh_rate;
-pub mod hdr_output;
-pub mod wide_gamut;
-pub mod window_backdrop;
-pub mod window_tabbing;
-pub mod window_placement;
-pub mod window_ownership;
-pub mod skip_taskbar;
-pub mod system_proxy;
-pub mod gpu_recovery;
-pub mod gamepad_nav;
-pub mod native_surface;
-pub mod display_events;
-pub mod increased_contrast;
-pub mod frame_rate_hint;
-pub mod document_proxy;
-pub mod keyboard_layout;
-pub mod font_fallback;
-pub mod opentype_config;
-pub mod carousel_snap;
-pub mod memory_warning;
-pub mod os_dirs;
-pub mod app_menu;
-pub mod dock_menu;
-pub mod wifi;
-pub mod usb_serial;
-pub mod geofence;
-pub mod thermal_state;
-pub mod device_plugin;
-pub mod vpn;
-pub mod webauthn;
-pub mod sso_auth;
-pub mod lock_keys;
-pub mod wallet_pay;
-pub mod wallet_pass;
-pub mod nfc;
-pub mod health_data;
-pub mod ar;
-pub mod tracking_transparency;
-pub mod pull_to_refresh;
-pub mod predictive_back;
-pub mod car_platform;
-pub mod home_widget;
-pub mod splash_screen;
-pub mod live_activity;
-pub mod webrtc;
-pub mod text_recognition;
-pub mod voip;
-pub mod screen_recording;
-pub mod video_player;
-pub mod image_cropper;
+mod display;
+mod input;
+mod media;
+mod mobile;
+mod network;
+mod system;
+mod window;
+
+pub use display::*;
+pub use input::*;
+pub use media::*;
+pub use mobile::*;
+pub use network::*;
+pub use system::*;
+pub use window::*;
