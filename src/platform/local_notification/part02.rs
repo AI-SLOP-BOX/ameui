@@ -3,7 +3,7 @@ pub(crate) mod ios_backend {
     use super::super::{
         LocalNotification, LocalNotificationPermission, local_notification_status_from_raw,
     };
-    use crate::platform::apple_objc::{class, owned, string_from_obj};
+    use crate::platform::apple_objc::{alloc_init, class, string_from_obj};
     use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
     use std::sync::mpsc;
