@@ -402,6 +402,7 @@ pub fn fetch_http_image(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchE
 
 /// Runs the redirect-validated fetch without the address blocklist; only
 /// tests may call this with a loopback fixture server.
+#[cfg(test)]
 fn fetch_http_image_unchecked(request: &HttpImageRequest) -> Result<Vec<u8>, NetFetchError> {
     fetch_with_validator(request, |url, time_left| {
         let (host, port) = parse_http_authority(url).ok_or(NetFetchError::Transport)?;
