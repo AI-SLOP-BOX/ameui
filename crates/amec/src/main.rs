@@ -8,10 +8,8 @@ mod agent_cli;
 mod baseline_mask;
 #[path = "amec/build_cmd.rs"]
 mod build_cmd;
-// REQ-508: pure build-profile resolver. It lives beside the library sources but
-// is compiled into the binary so its only consumer (the `build` command) can
-// stay in this file; no library module wiring is required.
-#[path = "../build_profile.rs"]
+// REQ-508: pure build-profile resolver. It lives beside the CLI sources because
+// its only consumer is the `build` command.
 mod build_profile;
 #[path = "amec/bundle.rs"]
 mod bundle;

@@ -34,7 +34,7 @@ modules must justify a root slot; internal pure-slice modules belong under
 
 ## 2. SemVer for the Rust crate
 
-From 1.0.0 onward the workspace crates (`ame-ui`, `ameui-color`,
+From 1.0.0 onward the workspace crates (`amec`, `ame-ui`, `ameui-color`,
 `ameui-locale`, `ameui-motion`, `ameui-platform-contracts`, `ameui-resident`)
 follow Cargo SemVer:
 
@@ -85,7 +85,7 @@ the documented per-capability feature names.
 - `.ame` changes are additive where possible; existing examples and fixtures
   must pass `scripts/check_examples.sh`.
 - `amec` subcommands and flags are documented in [cli-reference.md](cli-reference.md)
-  and pinned by `src/bin/amec/usage_and_tests.rs`.
+  and pinned by `crates/amec/src/amec/usage_and_tests.rs`.
 
 ## 5. Deprecation process
 
@@ -127,7 +127,7 @@ the documented per-capability feature names.
 | `tests/docs_entry_point.rs` | Single docs entry point, link integrity, widget-catalog sync with `RESERVED_WIDGET_NAMES`, CHANGELOG shape. |
 | `scripts/check_adapter_versions.py` | `ViewTree` schema, host protocol, and host adapter versions. |
 | `src/view/tests.rs`, `src/view/tests/grp01.rs` | Schema file validity and `ame-view-tree.schema.json` ↔ versioned snapshot parity. |
-| `src/bin/amec/usage_and_tests.rs` | `amec` help text stays aligned with supported flags. |
+| `crates/amec/src/amec/usage_and_tests.rs` | `amec` help text stays aligned with supported flags. |
 | `scripts/check_file_size.py` | Source file size budgets. |
 | `scripts/check_examples.sh` | Examples and `.ame` sources keep compiling and measuring. |
 

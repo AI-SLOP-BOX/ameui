@@ -68,11 +68,11 @@ run_cargo 'cargo test --offline -j 2 --lib -q' >/dev/null 2>&1
 record $? "lib"
 run_cargo 'cargo test --offline -j 2 --test measurement -q' >/dev/null 2>&1
 record $? "measurement"
-run_cargo 'cargo test --offline -j 2 --test codegen_cli -q' >/dev/null 2>&1
+run_cargo 'cargo test --offline -j 2 -p amec --test codegen_cli -q' >/dev/null 2>&1
 record $? "codegen_cli"
-run_cargo 'cargo test --offline -j 2 --test cli_e2e -q' >/dev/null 2>&1
+run_cargo 'cargo test --offline -j 2 -p amec --test cli_e2e -q' >/dev/null 2>&1
 record $? "cli_e2e"
-run_cargo 'cargo test --offline -j 2 --test cli_ime_escape -q' >/dev/null 2>&1
+run_cargo 'cargo test --offline -j 2 -p amec --test cli_ime_escape -q' >/dev/null 2>&1
 record $? "cli_ime_escape"
 run_cargo 'cargo test --offline -j 2 --test acceptance_dead_capability -q' >/dev/null 2>&1
 record $? "dead capability pin"

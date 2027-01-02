@@ -1,4 +1,12 @@
+use std::path::Path;
 use std::process::Command;
+
+fn workspace_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+}
 
 #[test]
 fn amec_semantic_tree_emits_role_label_enabled_and_bounds() {
@@ -68,6 +76,7 @@ fn amec_check_accepts_utf8_bom() {
 #[test]
 fn amec_measure_output_quiet_suppresses_stdout() {
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args(["measure", "examples/action_const.ame", "--output", "quiet"])
         .output()
         .expect("amec measure runs");
@@ -91,6 +100,7 @@ fn amec_build_rust_emits_valid_scroll_table_and_window_config() {
 
     let table_rs = dir.join("table.rs");
     let out_table = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args([
             "build",
             "examples/table.ame",
@@ -114,6 +124,7 @@ fn amec_build_rust_emits_valid_scroll_table_and_window_config() {
 
     let scroll_rs = dir.join("scroll.rs");
     let out_scroll = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args([
             "build",
             "examples/chat_scroll.ame",
@@ -137,6 +148,7 @@ fn amec_build_rust_emits_valid_scroll_table_and_window_config() {
 
     let app_dir = dir.join("emit_app");
     let out_app = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args([
             "build",
             "examples/action_const.ame",

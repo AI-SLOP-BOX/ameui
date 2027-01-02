@@ -47,7 +47,7 @@ if printf '%s\n' "$installed_targets" | grep -qx "x86_64-pc-windows-gnu"; then
   if [ -n "$WINE_BIN" ] && command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
     CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR="$WIN_TDIR" \
       CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
-      cargo build --bin amec --target x86_64-pc-windows-gnu
+      cargo build -p amec --bin amec --target x86_64-pc-windows-gnu
     AMEC_EXE="$(find "$WIN_TDIR/x86_64-pc-windows-gnu" -name "amec.exe" | head -n 1)"
     WINE_DIR="$(mktemp -d /tmp/ameui-wine.XXXXXX)"
     cat << 'EOF' > "$WINE_DIR/bcryptprimitives.c"

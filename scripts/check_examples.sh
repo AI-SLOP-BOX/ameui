@@ -24,10 +24,10 @@ else
     amec_path="$(cargo metadata --no-deps --format-version 1 2>/dev/null \
         | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"] + "/debug/amec")' \
         || echo target/debug/amec)"
-    if cargo build --locked --offline --bin amec >/dev/null 2>&1; then
-        cargo build --locked --offline --bin amec
-    elif cargo build --locked --bin amec >/dev/null 2>&1; then
-        cargo build --locked --bin amec
+    if cargo build --locked --offline -p amec --bin amec >/dev/null 2>&1; then
+        cargo build --locked --offline -p amec --bin amec
+    elif cargo build --locked -p amec --bin amec >/dev/null 2>&1; then
+        cargo build --locked -p amec --bin amec
     else
         echo "check_examples.sh: could not build amec; set AMEC=/path/to/amec" >&2
         exit 1
@@ -154,10 +154,11 @@ if ! cargo test --locked --offline --examples >/dev/null 2>&1; then
 fi
 echo "cargo test --examples passed"
 
-# The six `#[cfg(test)]` modules under src/bin (34 tests as of REQ-716) are
-# neither `--lib` nor `--examples`, so without this gate they never run in CI.
-if ! cargo test --locked --offline --bins >/dev/null 2>&1; then
-    if ! cargo test --locked --bins; then
+# The six `#[cfg(test)]` modules under src/bin (34 tests as of REQ-716) and
+# the `amec` binary crate's unit tests are neither `--lib` nor `--examples`,
+# so without this gate they never run in CI.
+if ! cargo test --locked --offline --workspace --bins >/dev/null 2>&1; then
+    if ! cargo test --locked --workspace --bins; then
         echo "cargo test --bins failed" >&2
         exit 1
     fi
@@ -168,10 +169,18 @@ echo "cargo test --bins passed"
 # struct field addition (TextSpan.color) broke `measurement` for weeks while
 # CI stayed green. C2 in ACCEPTANCE.md names these targets explicitly; run the
 # same set here so push and acceptance cannot disagree.
-for test_target in measurement codegen_cli cli_e2e cli_ime_escape acceptance_dead_capability; do
+for test_target in measurement acceptance_dead_capability; do
     if ! cargo test --locked --offline --test "$test_target" >/dev/null 2>&1; then
         if ! cargo test --locked --test "$test_target"; then
             echo "cargo test --test $test_target failed" >&2
+            exit 1
+        fi
+    fi
+done
+for test_target in codegen_cli cli_e2e cli_ime_escape; do
+    if ! cargo test --locked --offline -p amec --test "$test_target" >/dev/null 2>&1; then
+        if ! cargo test --locked -p amec --test "$test_target"; then
+            echo "cargo test -p amec --test $test_target failed" >&2
             exit 1
         fi
     fi

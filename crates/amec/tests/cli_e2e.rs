@@ -15,9 +15,16 @@ use serde_json::Value;
 
 static TEMP_SEQ: AtomicUsize = AtomicUsize::new(0);
 
+fn workspace_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+}
+
 #[test]
 fn measure_click_dispatches_timeline_scrub_and_marker_delete() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/timeline_cli.ame");
+    let source = workspace_root().join("tests/fixtures/timeline_cli.ame");
     let output = amec(&[
         "measure",
         path_str(&source),
@@ -75,6 +82,14 @@ fn amec(args: &[&str]) -> Output {
         .expect("amec binary runs")
 }
 
+fn amec_in_root(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
+        .args(args)
+        .output()
+        .expect("amec binary runs")
+}
+
 fn out_text(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
@@ -119,7 +134,7 @@ fn painted_node_count(svg: &str) -> usize {
 fn amec_svg_writes_svg_markup_with_painted_nodes() {
     let dir = TempDir::new("svg");
     let destination = dir.join("snapshot.svg");
-    let output = amec(&[
+    let output = amec_in_root(&[
         "svg",
         "examples/badge.ame",
         "--output",
@@ -140,7 +155,7 @@ fn amec_svg_writes_svg_markup_with_painted_nodes() {
 
 #[test]
 fn amec_svg_honors_viewport_flags_on_stdout() {
-    let output = amec(&[
+    let output = amec_in_root(&[
         "svg",
         "examples/badge.ame",
         "--width",
@@ -553,7 +568,7 @@ fn amec_semantic_tree_outputs_measured_bounds_and_labels() {
 
 #[test]
 fn amec_doctor_accepts_declarative_docking_example() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/declarative_docking.ame");
+    let source = workspace_root().join("examples/declarative_docking.ame");
     let output = amec(&[
         "doctor",
         path_str(&source),
@@ -637,7 +652,7 @@ fn amec_measure_touch_targets_respect_density_and_min_override() {
 
 #[test]
 fn amec_measure_tactile_motion_example_passes_touch_targets() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tactile_motion.ame");
+    let source = workspace_root().join("examples/tactile_motion.ame");
     let output = amec(&[
         "measure",
         path_str(&source),

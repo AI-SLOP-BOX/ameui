@@ -7,9 +7,9 @@ editor setup, and verification scripts (`scripts/check_examples.sh`,
 ## Building `amec`
 
 ```sh
-cargo build --locked --offline --bin amec
+cargo build --locked --offline -p amec --bin amec
 # or release build for editor LSP:
-cargo build --release --bin amec
+cargo build --release -p amec --bin amec
 ```
 
 ## Subcommands
@@ -105,5 +105,5 @@ Run `target/debug/amec frames --help` for the full option list and thresholds.
 
 ### `amec lsp [--stdio]`
 Run the built-in Language Server Protocol server over stdio
-(`src/bin/amec/lsp.rs` → `ame_ui::lsp_server::run_stdio()`). Editor configs
+(`crates/amec/src/amec/lsp.rs` → `ame_ui::lsp_server::run_stdio()`). Editor configs
 live in [../editors/README.md](../editors/README.md).

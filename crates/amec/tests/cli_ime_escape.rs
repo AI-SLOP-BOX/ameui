@@ -1,11 +1,12 @@
 //! REQ-547: headless CLI assertions for IME canvas bounds and Escape delivery.
 
+use std::path::Path;
 use std::process::Command;
 
 #[test]
 fn amec_measure_asserts_ime_canvas_bounds_and_escape_delivery() {
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .args([
             "measure",
             "examples/ime_focus_repro.ame",

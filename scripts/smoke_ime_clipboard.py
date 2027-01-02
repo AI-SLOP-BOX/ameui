@@ -81,11 +81,14 @@ def main() -> int:
     env.setdefault("AMEUI_PLATFORM_SMOKE", "1")
 
     if not args.no_build:
-        build = ["cargo", "build", "--locked", "--bin", "amec", "--example", "clipboard_smoke"]
-        print("$", " ".join(build), flush=True)
-        if subprocess.run(build, cwd=repo_root, check=False).returncode != 0:
-            print("cargo build failed", file=sys.stderr)
-            return 1
+        for build in (
+            ["cargo", "build", "--locked", "-p", "amec", "--bin", "amec"],
+            ["cargo", "build", "--locked", "--example", "clipboard_smoke"],
+        ):
+            print("$", " ".join(build), flush=True)
+            if subprocess.run(build, cwd=repo_root, check=False).returncode != 0:
+                print("cargo build failed", file=sys.stderr)
+                return 1
 
     target_root = Path(os.environ.get("CARGO_TARGET_DIR") or (repo_root / "target"))
     if not target_root.is_absolute():

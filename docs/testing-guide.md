@@ -10,7 +10,7 @@ This guide mirrors the exact checks run by `scripts/check_examples.sh` and
 Build `amec` once (or pass `AMEC=/path/to/amec` to `scripts/check_examples.sh`):
 
 ```sh
-cargo build --locked --offline --bin amec
+cargo build --locked --offline -p amec --bin amec
 ```
 
 Basic syntax/type check and headless layout measurement (authored viewport and

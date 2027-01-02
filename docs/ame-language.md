@@ -1904,11 +1904,11 @@ thread. Smaller snippets stay on the calling thread.
 ## Try the current implementation
 
 ```sh
-cargo run --bin amec -- new MyApp --android
-cargo run --bin amec -- check examples/host_bound_counter.ame
-cargo run --bin amec -- tree examples/host_bound_counter.ame
-cargo run --bin amec -- check examples/ame_capabilities.ame
-cargo run --bin amec -- check examples/ame_keyed_catalog.ame
+cargo run -p amec -- new MyApp --android
+cargo run -p amec -- check examples/host_bound_counter.ame
+cargo run -p amec -- tree examples/host_bound_counter.ame
+cargo run -p amec -- check examples/ame_capabilities.ame
+cargo run -p amec -- check examples/ame_keyed_catalog.ame
 cargo run --example rust_ame_hybrid
 ```
 
@@ -1919,7 +1919,7 @@ site), and whole-document formatting. Point any LSP client at
 `target/debug/amec-lsp` with `.ame` files to get editor integration:
 
 ```sh
-cargo build --bin amec
+cargo build -p amec --bin amec
 # or the standalone wrapper:
 cargo build --bin amec-lsp
 ```
@@ -1943,7 +1943,7 @@ and drag/drop DOM events into the wasm `WebHost` and repaints on
 the Playwright smoke test.
 
 For a native visual preview of a source file, run
-`cargo run --bin amec -- preview path/to/app.ame`. Add `--watch` to recompile
+`cargo run -p amec -- preview path/to/app.ame`. Add `--watch` to recompile
 on save and update the open window without restarting it. A failed compile is
 shown in the terminal while the last valid preview remains on screen. The
 watcher listens for native filesystem notifications on the source directory
@@ -1981,7 +1981,7 @@ only; respects reduced motion; existing `accessibility { layout_motion: true }`
 the same gate can be declared in the app source).
 `amec run path/to/app.ame` remains the non-watching launch command.
 
-Format a source file in place with `cargo run --bin amec -- fmt path/to/app.ame`.
+Format a source file in place with `cargo run -p amec -- fmt path/to/app.ame`.
 Use `--check` to report formatting drift without changing the file. The current
 formatter normalizes indentation and surrounding whitespace while preserving
 the source's declarations and string contents.

@@ -51,7 +51,7 @@ jobs:
       - name: Build amec (release)
         env:
           CARGO_INCREMENTAL: "0"
-        run: cargo build --release --locked --bin amec --target ${{ matrix.target }}
+        run: cargo build --release --locked -p amec --bin amec --target ${{ matrix.target }}
 
       - name: Package binary (Unix)
         if: matrix.archive == 'tar.gz'

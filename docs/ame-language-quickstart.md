@@ -20,9 +20,9 @@ app AssertTextProbe {
 Validate and inspect it headlessly:
 
 ```sh
-cargo run --bin amec -- check app.ame
-cargo run --bin amec -- tree app.ame
-cargo run --bin amec -- measure app.ame
+cargo run -p amec -- check app.ame
+cargo run -p amec -- tree app.ame
+cargo run -p amec -- measure app.ame
 ```
 
 ## Notes on selected widgets & layout (verified in repo docs)

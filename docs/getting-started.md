@@ -15,16 +15,16 @@ for the 1.0 product boundary, see [docs/mvp-1.0.md](mvp-1.0.md).
 Check an example `.ame` source and dump its lowered `ViewTree`:
 
 ```sh
-cargo run --bin amec -- check examples/host_bound_counter.ame
-cargo run --bin amec -- tree examples/host_bound_counter.ame
+cargo run -p amec -- check examples/host_bound_counter.ame
+cargo run -p amec -- tree examples/host_bound_counter.ame
 ```
 
 Run headless layout measurement (checks overflow/clip assertions and can emit
 JSON reports):
 
 ```sh
-cargo run --bin amec -- measure examples/slider_style.ame --assert-a11y-complete
-cargo run --bin amec -- measure examples/table_column_widths.ame --sweep-scroll --assert-no-jitter
+cargo run -p amec -- measure examples/slider_style.ame --assert-a11y-complete
+cargo run -p amec -- measure examples/table_column_widths.ame --sweep-scroll --assert-no-jitter
 ```
 
 Other starter `.ame` examples you can inspect with `amec check`:
@@ -51,7 +51,7 @@ Other starter `.ame` examples you can inspect with `amec check`:
 AmeUI ships a stdio LSP server built into `amec`:
 
 ```sh
-cargo build --release --bin amec
+cargo build --release -p amec --bin amec
 # binary: target/release/amec
 ```
 

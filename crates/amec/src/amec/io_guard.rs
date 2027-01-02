@@ -1,6 +1,6 @@
 //! Shared bounded I/O, image decoding, and private temp-dir helpers for `amec`.
 //!
-//! Production code in `src/bin/amec/` must route file reads, image decodes,
+//! Production code in `src/amec/` must route file reads, image decodes,
 //! and temporary directory creation through these helpers so that every call
 //! site shares the same size limits and private-permission guarantees.
 

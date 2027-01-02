@@ -178,7 +178,7 @@ mod main_thread_tests {
     #[test]
     fn measure_help_documents_every_quality_audit_flag() {
         let help = super::measure_usage();
-        let source = include_str!("measure/quality_audits.rs");
+        let source = include_str!("measure/quality_audits_flags.rs");
         let mut flags: Vec<&str> = source
             .match_indices("\"--")
             .filter_map(|(index, _)| {

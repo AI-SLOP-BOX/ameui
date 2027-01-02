@@ -1,7 +1,16 @@
+use std::path::Path;
 use std::process::Command;
+
+fn workspace_root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+}
 
 fn generate(target: &str) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args([
             "codegen",
             "--target",
@@ -38,6 +47,7 @@ fn amec_tree_handles_lazy_virtual_list_examples() {
         "examples/lazy_horizontal_virtual_list.ame",
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+            .current_dir(workspace_root())
             .args(["tree", path])
             .output()
             .expect("amec tree runs");
@@ -91,6 +101,7 @@ fn amec_check_json_reports_missing_file_as_json() {
 #[test]
 fn amec_trace_rejects_excessive_frame_count() {
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args(["trace", "examples/table.ame", "--frames", "100000"])
         .output()
         .expect("amec trace runs");
@@ -111,6 +122,7 @@ fn amec_export_assets_extracts_svg_files() {
     let _ = std::fs::remove_dir_all(&temp_dir);
 
     let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(workspace_root())
         .args([
             "export-assets",
             "examples/test_modal.ame",
@@ -427,7 +439,7 @@ fn notebook_app_ame_compiles_and_measures() {
     let _ = std::fs::remove_file(&snapshot);
 
     let check = Command::new(env!("CARGO_BIN_EXE_amec"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .current_dir(workspace_root())
         .args(["check", "examples/notebook_app.ame"])
         .output()
         .expect("amec check runs");
@@ -438,7 +450,7 @@ fn notebook_app_ame_compiles_and_measures() {
     );
 
     let measure = Command::new(env!("CARGO_BIN_EXE_amec"))
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .current_dir(workspace_root())
         .args([
             "measure",
             "examples/notebook_app.ame",

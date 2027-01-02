@@ -62,7 +62,7 @@ flowchart LR
 | `src/motion_tokens.rs`、`crates/ameui-motion` | モーショントークンとスプリング／イージング等のモーション基盤 | アニメーションの物理やトークンを直すとき |
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | タスクの状態・キャンセル・有界ワーカー、編集履歴 | アプリ共通タスクやUndoを直すとき |
 | `src/testing.rs`、`src/testing/` | ヘッドレス操作ハーネス（`harness_*.rs`）、計測レポート、A11y/コントラスト監査、`snapshot.rs`のPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
-| `src/bin/amec.rs`、`src/bin/amec/` | CLI。`measure*.rs`と`measure/`が計測、`frames/`がフレーム列QC、`svg.rs`がSVGベクタスナップショット、`dev.rs`・`bundle.rs`・`doctor.rs`・`new_cmd.rs`が開発補助 | `amec`コマンドや計測出力を追加するとき |
+| `crates/amec/src/main.rs`、`crates/amec/src/amec/` | CLI。`measure*.rs`と`measure/`が計測、`frames/`がフレーム列QC、`svg.rs`がSVGベクタスナップショット、`dev.rs`・`bundle.rs`・`doctor.rs`・`new_cmd.rs`が開発補助 | `amec`コマンドや計測出力を追加するとき |
 | `src/bin/amec-lsp.rs`、`src/bin/amec-lsp/refactor.rs` | LSP入出力・文書管理・診断と安全なリファクタリング | エディタ補完・診断・リネームを直すとき |
 | `src/main.rs` | Todoサンプルアプリ | フレームワークAPIの利用例。コア実装場所ではない |
 
@@ -138,7 +138,7 @@ flowchart LR
 
 ### 見た目や速度を計測
 
-ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、SVGベクタスナップショットは`amec svg`（`src/bin/amec/svg.rs`）、複数サイズの視覚確認とPNG出力は`amec measure --snapshot`、要素のレイアウト・文字の位置・アニメーション計測は`src/bin/amec/measure.rs`と`src/bin/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
+ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、SVGベクタスナップショットは`amec svg`（`crates/amec/src/amec/svg.rs`）、複数サイズの視覚確認とPNG出力は`amec measure --snapshot`、要素のレイアウト・文字の位置・アニメーション計測は`crates/amec/src/amec/measure.rs`と`crates/amec/src/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
 
 ## いまの分割状態について
 

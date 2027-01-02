@@ -224,6 +224,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "amec"
+version = "0.1.0"
+dependencies = [
+ "ame-ui",
+ "base64 0.22.1",
+ "getrandom",
+ "image",
+ "serde",
+ "serde_json",
+ "vello",
+]
+
+[[package]]
 name = "ameui-color"
 version = "0.1.0"
 dependencies = [

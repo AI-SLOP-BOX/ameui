@@ -50,7 +50,7 @@ AmeUI にはアプリ作成・構文解析・コード生成・プレビュー�
 `.ame` 言語のビルド、検証、コード生成、アセット抽出、ネイティブプレビューを行う中心コマンドです。
 
 ```bash
-cargo run --bin amec -- <COMMAND> [OPTIONS]
+cargo run -p amec -- <COMMAND> [OPTIONS]
 # またはインストール済みの場合: amec <COMMAND> [OPTIONS]
 ```
 
