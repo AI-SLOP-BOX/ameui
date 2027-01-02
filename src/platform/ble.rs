@@ -387,8 +387,9 @@ mod ios {
         BleAdapterState, BleDevice, BleError, BleEvent, ble_adapter_state_from_cb_raw,
         ble_scan_error_for_state,
     };
+    use crate::platform::apple_objc::{alloc_init, class, new_object, owned, string_from_obj};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
+    use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
     use objc2::{ClassType, define_class, extern_protocol, msg_send};
     use objc2_foundation::NSString;
     use std::collections::VecDeque;
@@ -465,19 +466,9 @@ mod ios {
                     // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { msg_send![uuid, UUIDString] }
                 };
-                let id = if uuid_string.is_null() {
-                    String::new()
-                } else {
-                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
-                    unsafe { (*uuid_string).to_string() }
-                };
-                let name: *mut NSString = unsafe { msg_send![peripheral, name] };
-                let name = if name.is_null() {
-                    None
-                } else {
-                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
-                    Some(unsafe { (*name).to_string() })
-                };
+                let id = string_from_obj(uuid_string.cast()).unwrap_or_default();
+                let name: *mut AnyObject = unsafe { msg_send![peripheral, name] };
+                let name = string_from_obj(name);
                 let rssi_value: isize = unsafe { msg_send![rssi, integerValue] };
                 let device = BleDevice {
                     id,
@@ -518,14 +509,13 @@ mod ios {
             let ctx = &mut *(context as *mut CreateContext);
             ctx.result = 0;
             ctx.delegate = 0;
-            let Some(delegate_cls) = AnyClass::get(c"AmeBleCentralDelegate") else {
+            let Some(delegate_cls) = class(c"AmeBleCentralDelegate") else {
                 return;
             };
-            let delegate_raw: *mut AnyObject = msg_send![delegate_cls, new];
-            let Some(delegate) = Retained::from_raw(delegate_raw) else {
+            let Some(delegate) = new_object(delegate_cls) else {
                 return;
             };
-            let Some(central_cls) = AnyClass::get(c"CBCentralManager") else {
+            let Some(central_cls) = class(c"CBCentralManager") else {
                 return;
             };
             let allocated: *mut AnyObject = msg_send![central_cls, alloc];
@@ -535,7 +525,7 @@ mod ios {
                 queue: std::ptr::null_mut::<AnyObject>(),
                 options: std::ptr::null_mut::<AnyObject>()
             ];
-            let Some(central) = Retained::from_raw(central) else {
+            let Some(central) = owned(central) else {
                 return;
             };
             ctx.delegate = Retained::into_raw(delegate) as usize;
@@ -569,9 +559,9 @@ mod ios {
         if ctx.result == 0 {
             return None;
         }
-        // SAFETY: the Objective-C pointer is a +1 reference that Rust now owns.
-        let new_central = unsafe { Retained::from_raw(ctx.result as *mut AnyObject) };
-        let new_delegate = unsafe { Retained::from_raw(ctx.delegate as *mut AnyObject) };
+        // The create context hands over +1 references owned by the wrapped handles.
+        let new_central = owned(ctx.result as *mut AnyObject);
+        let new_delegate = owned(ctx.delegate as *mut AnyObject);
         let mut slot = CENTRAL
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -611,26 +601,22 @@ mod ios {
         let services = if service_uuids.is_empty() {
             None
         } else {
-            match (
-                AnyClass::get(c"NSMutableArray"),
-                AnyClass::get(c"CBUUID"),
-            ) {
-                // SAFETY: Objective-C message send uses the validated receiver and selector types.
-                (Some(array_cls), Some(uuid_cls)) => unsafe {
-                    let raw: *mut AnyObject = msg_send![array_cls, alloc];
-                    let raw: *mut AnyObject = msg_send![raw, init];
-                    Retained::from_raw(raw).map(|array| {
+            match (class(c"NSMutableArray"), class(c"CBUUID")) {
+                (Some(array_cls), Some(uuid_cls)) => {
+                    alloc_init(array_cls).map(|array| {
                         for uuid in service_uuids {
                             let text = NSString::from_str(uuid);
+                            // SAFETY: Objective-C message send uses the validated receiver and selector types.
                             let cb_uuid: *mut AnyObject =
-                                msg_send![uuid_cls, UUIDWithString: &*text];
+                                unsafe { msg_send![uuid_cls, UUIDWithString: &*text] };
                             if !cb_uuid.is_null() {
-                                let _: () = msg_send![&*array, addObject: cb_uuid];
+                                // SAFETY: Objective-C message send uses the validated receiver and selector types.
+                                let _: () = unsafe { msg_send![&*array, addObject: cb_uuid] };
                             }
                         }
                         array
                     })
-                },
+                }
                 _ => None,
             }
         };

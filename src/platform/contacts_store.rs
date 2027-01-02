@@ -142,8 +142,9 @@ impl ContactsStoreBackend for NativeContactsStoreBackend {
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple {
     use super::{ContactSummary, ContactsAccessStatus, contacts_status_from_raw};
+    use crate::platform::apple_objc::{alloc_init, class, owned, string_from_obj};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::{NSArray, NSString};
 
     fn error_description(error: *mut AnyObject) -> Option<String> {
@@ -151,12 +152,8 @@ mod apple {
             return None;
         }
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let text: *mut NSString = unsafe { objc2::msg_send![error, localizedDescription] };
-        if text.is_null() {
-            return None;
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        Some(unsafe { (*text).to_string() })
+        let text: *mut AnyObject = unsafe { objc2::msg_send![error, localizedDescription] };
+        string_from_obj(text)
     }
     use std::sync::mpsc;
     use std::time::Duration;
@@ -165,7 +162,7 @@ mod apple {
     unsafe extern "C" {}
 
     pub(super) fn status() -> ContactsAccessStatus {
-        let Some(cls) = AnyClass::get(c"CNContactStore") else {
+        let Some(cls) = class(c"CNContactStore") else {
             return ContactsAccessStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -177,7 +174,7 @@ mod apple {
         if status() != ContactsAccessStatus::NotDetermined {
             return status();
         }
-        let Some(cls) = AnyClass::get(c"CNContactStore") else {
+        let Some(cls) = class(c"CNContactStore") else {
             return ContactsAccessStatus::Denied;
         };
         let (tx, rx) = mpsc::sync_channel::<bool>(1);
@@ -201,12 +198,7 @@ mod apple {
     }
 
     fn string_of(obj: *mut AnyObject) -> String {
-        if obj.is_null() {
-            return String::new();
-        }
-        let ptr: *mut NSString = obj.cast();
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        unsafe { (*ptr).to_string() }
+        string_from_obj(obj).unwrap_or_default()
     }
 
     fn first_labeled_value(array: *mut AnyObject) -> Option<*mut AnyObject> {
@@ -274,18 +266,11 @@ mod apple {
         if !status().can_read() || limit == 0 {
             return Ok(Vec::new());
         }
-        let Some(cls) = AnyClass::get(c"CNContactStore") else {
+        let Some(cls) = class(c"CNContactStore") else {
             return Err("CNContactStore is unavailable".to_string());
         };
-        // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let store: Retained<AnyObject> = unsafe {
-            let raw: *mut AnyObject = objc2::msg_send![cls, alloc];
-            let raw: *mut AnyObject = objc2::msg_send![raw, init];
-            match Retained::from_raw(raw) {
-                Some(store) => store,
-                None => return Err("could not create CNContactStore".to_string()),
-            }
-        };
+        let store: Retained<AnyObject> =
+            alloc_init(cls).ok_or_else(|| "could not create CNContactStore".to_string())?;
         let keys: Vec<Retained<AnyObject>> = [
             "identifier",
             "givenName",
@@ -299,7 +284,7 @@ mod apple {
         .collect();
         let keys_array = NSArray::from_retained_slice(&keys);
         if query.is_empty() {
-            let Some(request_cls) = AnyClass::get(c"CNContactFetchRequest") else {
+            let Some(request_cls) = class(c"CNContactFetchRequest") else {
                 return Err("CNContactFetchRequest is unavailable".to_string());
             };
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -307,11 +292,9 @@ mod apple {
                 let alloc: *mut AnyObject = objc2::msg_send![request_cls, alloc];
                 let raw: *mut AnyObject =
                     objc2::msg_send![alloc, initWithKeysToFetch: &*keys_array];
-                match Retained::from_raw(raw) {
-                    Some(request) => request,
-                    None => return Err("could not create CNContactFetchRequest".to_string()),
-                }
-            };
+                owned(raw)
+            }
+            .ok_or_else(|| "could not create CNContactFetchRequest".to_string())?;
             let contacts: std::sync::Arc<std::sync::Mutex<Vec<ContactSummary>>> =
                 std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
             let collected = std::sync::Arc::clone(&contacts);
@@ -350,7 +333,7 @@ mod apple {
                 .map(|guard| guard.clone())
                 .unwrap_or_default());
         }
-        let Some(contact_cls) = AnyClass::get(c"CNContact") else {
+        let Some(contact_cls) = class(c"CNContact") else {
             return Err("CNContact is unavailable".to_string());
         };
         let ns_query = NSString::from_str(query);

@@ -332,6 +332,8 @@ pub use ameui_platform_contracts::titlebar_action::{self, *};
 pub use ameui_platform_contracts::refresh_rate::{self, *};
 mod audio_route;
 pub use audio_route::*;
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) mod apple_objc;
 mod calendar_store;
 pub use calendar_store::*;
 mod contacts_store;

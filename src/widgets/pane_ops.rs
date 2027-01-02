@@ -19,10 +19,15 @@
 //! and traversal order is fixed (first, then second), so the output never
 //! depends on hash/map iteration. The caller keeps the original tree.
 //!
-//! Wired: `DockLayout::validate` gates split ratios through [`is_valid_ratio`]
-//! and `DockLayout::apply_action` verifies real tab-drop split and close
-//! merges through [`split_leaf`] / [`merge_pane`] / [`collect_leaves`]. The
-//! `.ame` DSL pane declarations and divider hit-testing remain deferred.
+//! Wired: `DockLayout::validate` gates split ratios through [`is_valid_ratio`],
+//! `DockLayout::apply_action` verifies real tab-drop split and close merges
+//! through [`split_leaf`] / [`merge_pane`] / [`collect_leaves`], and
+//! `DockLayout::divider_at` locates a split divider with [`hit_test_divider`].
+//! The `.ame` `DockWorkspace` / `DockPane` / `DockTabs` / `DockSplit` pane
+//! declarations lower into the same `DockLayout` tree (`lang/lower/widgets/dock.rs`),
+//! so their topology is validated against these rewrites too.
+
+use crate::workspace::Rect;
 
 /// A binary tree of panes in one window.
 ///
@@ -184,6 +189,147 @@ pub(crate) fn collect_leaves(tree: &PaneTree) -> Vec<String> {
     }
 }
 
+/// The split divider under a pointer in a pane tree laid out over a rectangle.
+#[allow(dead_code)] // host-facing divider hit-test API (tested here, wired via DockLayout::divider_at)
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PaneDividerHit {
+    /// Steps from the root to the hit split: `0` enters `first`, `1` enters
+    /// `second`. Empty means the root split itself.
+    pub(crate) path: Vec<u8>,
+    /// Axis of the hit split (`'x'` for a left/right split, `'y'` for top/bottom).
+    pub(crate) axis: char,
+    /// Ratio that moves the hit divider to the pointer position, clamped to
+    /// the same `0.05..=0.95` window the interactive split drag uses.
+    pub(crate) ratio: f32,
+}
+
+#[allow(dead_code)]
+const DIVIDER_RATIO_MIN: f32 = 0.05;
+#[allow(dead_code)]
+const DIVIDER_RATIO_MAX: f32 = 0.95;
+
+/// Split `rect` for a pane tree node, repairing a non-finite ratio to `0.5`.
+#[allow(dead_code)]
+fn split_pane_rect(rect: Rect, axis: char, ratio: f32) -> (Rect, Rect) {
+    let ratio = if is_valid_ratio(ratio) { ratio } else { 0.5 };
+    let ratio = ratio.clamp(DIVIDER_RATIO_MIN, DIVIDER_RATIO_MAX);
+    if axis == 'y' {
+        let top = rect.height * ratio;
+        (
+            Rect::new(rect.x, rect.y, rect.width, top),
+            Rect::new(rect.x, rect.y + top, rect.width, rect.height - top),
+        )
+    } else {
+        let left = rect.width * ratio;
+        (
+            Rect::new(rect.x, rect.y, left, rect.height),
+            Rect::new(rect.x + left, rect.y, rect.width - left, rect.height),
+        )
+    }
+}
+
+#[allow(dead_code)]
+fn divider_hit_in(
+    rect: Rect,
+    tree: &PaneTree,
+    x: f32,
+    y: f32,
+    tolerance: f32,
+    path: &mut Vec<u8>,
+    out: &mut Option<PaneDividerHit>,
+) {
+    let PaneTree::Split {
+        axis,
+        first,
+        second,
+        ratio,
+    } = tree
+    else {
+        return;
+    };
+    let (first_rect, second_rect) = split_pane_rect(rect, *axis, *ratio);
+    // Prefer the deepest divider under the pointer: recurse first, then test
+    // this node so a nested split wins over an enclosing one.
+    path.push(0);
+    divider_hit_in(first_rect, first.as_ref(), x, y, tolerance, path, out);
+    path.pop();
+    if out.is_some() {
+        return;
+    }
+    path.push(1);
+    divider_hit_in(second_rect, second.as_ref(), x, y, tolerance, path, out);
+    path.pop();
+    if out.is_some() {
+        return;
+    }
+    if *axis == 'y' {
+        if rect.height <= 0.0 || rect.width <= 0.0 {
+            return;
+        }
+        let divider_y = rect.y + rect.height * ratio.clamp(DIVIDER_RATIO_MIN, DIVIDER_RATIO_MAX);
+        if x >= rect.x - tolerance
+            && x <= rect.right() + tolerance
+            && (y - divider_y).abs() <= tolerance
+        {
+            let new_ratio =
+                ((y - rect.y) / rect.height).clamp(DIVIDER_RATIO_MIN, DIVIDER_RATIO_MAX);
+            *out = Some(PaneDividerHit {
+                path: path.clone(),
+                axis: 'y',
+                ratio: new_ratio,
+            });
+        }
+    } else {
+        if rect.width <= 0.0 || rect.height <= 0.0 {
+            return;
+        }
+        let divider_x = rect.x + rect.width * ratio.clamp(DIVIDER_RATIO_MIN, DIVIDER_RATIO_MAX);
+        if y >= rect.y - tolerance
+            && y <= rect.bottom() + tolerance
+            && (x - divider_x).abs() <= tolerance
+        {
+            let new_ratio = ((x - rect.x) / rect.width).clamp(DIVIDER_RATIO_MIN, DIVIDER_RATIO_MAX);
+            *out = Some(PaneDividerHit {
+                path: path.clone(),
+                axis: 'x',
+                ratio: new_ratio,
+            });
+        }
+    }
+}
+
+/// Locate the split divider nearest to `(x, y)` inside `rect` within `tolerance`.
+///
+/// The tree is walked depth-first in [`collect_leaves`] order, so when two
+/// dividers both fall under the tolerance the deepest (smallest) split wins.
+/// Returns `None` for non-finite or non-positive tolerance/coordinates, a
+/// lone leaf, or a pointer that misses every divider.
+#[allow(dead_code)] // host-facing divider hit-test API
+pub(crate) fn hit_test_divider(
+    rect: Rect,
+    tree: &PaneTree,
+    x: f32,
+    y: f32,
+    tolerance: f32,
+) -> Option<PaneDividerHit> {
+    if !x.is_finite() || !y.is_finite() || !tolerance.is_finite() || tolerance <= 0.0 {
+        return None;
+    }
+    if !(rect.x.is_finite()
+        && rect.y.is_finite()
+        && rect.width.is_finite()
+        && rect.height.is_finite()
+        && rect.width > 0.0
+        && rect.height > 0.0)
+    {
+        return None;
+    }
+    let mut path = Vec::new();
+    let mut out = None;
+    divider_hit_in(rect, tree, x, y, tolerance, &mut path, &mut out);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,5 +416,43 @@ mod tests {
         assert!(split_leaf(&tree, "a", "a", 'x', 0.5).is_none());
         let two = split_leaf(&tree, "a", "b", 'x', 0.5).unwrap();
         assert!(split_leaf(&two, "a", "b", 'y', 0.5).is_none());
+    }
+
+    /// PIN (REQ-466): divider hit-testing finds the split under the pointer
+    /// and reports the ratio that moves it to the pointer position.
+    #[test]
+    fn divider_hit_test_reports_split_and_ratio() {
+        let root = Rect::new(0.0, 0.0, 200.0, 100.0);
+        let mut tree = leaf("a");
+        tree = split_leaf(&tree, "a", "b", 'x', 0.5).unwrap();
+        let hit = hit_test_divider(root, &tree, 101.0, 50.0, 4.0).expect("divider at x=100");
+        assert!(hit.path.is_empty());
+        assert_eq!(hit.axis, 'x');
+        assert!((hit.ratio - 0.505).abs() < 1e-4, "ratio {}", hit.ratio);
+        assert!(hit_test_divider(root, &tree, 50.0, 50.0, 4.0).is_none());
+        assert!(hit_test_divider(root, &tree, 104.0, 50.0, 2.0).is_none());
+        assert!(hit_test_divider(root, &leaf("a"), 100.0, 50.0, 4.0).is_none());
+        assert!(hit_test_divider(root, &tree, f32::NAN, 50.0, 4.0).is_none());
+        assert!(hit_test_divider(root, &tree, 100.0, 50.0, 0.0).is_none());
+    }
+
+    /// PIN (REQ-466): a nested divider is reported with its path, and both
+    /// axes clamp the new ratio to the interactive drag window.
+    #[test]
+    fn divider_hit_test_finds_nested_split_and_clamps_ratio() {
+        let root = Rect::new(0.0, 0.0, 400.0, 200.0);
+        let mut tree = leaf("a");
+        tree = split_leaf(&tree, "a", "b", 'x', 0.5).unwrap();
+        tree = split_leaf(&tree, "b", "c", 'y', 0.5).unwrap();
+        // Second half is x in [200, 400]; the nested y split runs at y = 100.
+        let hit = hit_test_divider(root, &tree, 300.0, 98.0, 3.0).expect("nested divider");
+        assert_eq!(hit.path, vec![1]);
+        assert_eq!(hit.axis, 'y');
+        assert!((hit.ratio - 0.49).abs() < 1e-4, "ratio {}", hit.ratio);
+        // Dragging past the edge clamps into the 0.05..=0.95 window.
+        let mut wide = leaf("a");
+        wide = split_leaf(&wide, "a", "b", 'x', 0.94).unwrap();
+        let edge = hit_test_divider(root, &wide, 399.0, 100.0, 30.0).expect("root divider");
+        assert!((edge.ratio - 0.95).abs() < 1e-4, "ratio {}", edge.ratio);
     }
 }

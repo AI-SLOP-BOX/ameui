@@ -18,7 +18,6 @@
 //! and the `.marquee` modifier's live drag path (`begin_marquee_drag` /
 //! `update_marquee_drag` / `finish_marquee_drag`), painting the rubber band as
 //! a translucent accent rectangle.
-#![allow(dead_code)] // pure helpers consumed by renderer/tests
 
 /// Canonicalize the two corners of a drag into `[x, y, width, height]`.
 ///

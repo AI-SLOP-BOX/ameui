@@ -392,6 +392,7 @@ impl WidgetRenderer {
         viewport_height: f32,
     ) {
         let Some(open) = self.open_context_menu.clone() else {
+            self.context_popover_opened_at = None;
             return;
         };
         let width = open
@@ -432,15 +433,51 @@ impl WidgetRenderer {
                 .min(open.items.len().saturating_sub(visible_rows));
         }
 
+        let now = self.animation_now();
+        let opened_at = match &self.context_popover_opened_at {
+            Some((id, ts)) if id == &open.identity => *ts,
+            _ => {
+                self.context_popover_opened_at = Some((open.identity.clone(), now));
+                now
+            }
+        };
+        let elapsed_ms = now.saturating_duration_since(opened_at).as_millis() as u64;
+        let duration_ms = if self.reduced_motion { 0 } else { 140 };
+        let popover_p =
+            crate::widgets::popover_motion::popover_phase(elapsed_ms, duration_ms, true);
+        let morph = crate::widgets::popover_motion::interpolate_rect(
+            [open.anchor_x, open.anchor_y, 0.0, 0.0],
+            [x, y, width, height],
+            popover_p,
+        );
         let ctx_shadow = crate::view::SoftShadowSpec::new([0.0, 4.0], 14.0, 42, 26.0, 20);
-        shadow_paint::paint_soft_shadow(scene, &ctx_shadow, x, y, width, height, 8.0);
-        let panel = RoundedRect::new(
-            f64::from(x),
-            f64::from(y),
-            f64::from(x + width),
-            f64::from(y + height),
+        shadow_paint::paint_soft_shadow(
+            scene,
+            &ctx_shadow,
+            morph[0],
+            morph[1],
+            morph[2],
+            morph[3],
             8.0,
         );
+        let panel = RoundedRect::new(
+            f64::from(morph[0]),
+            f64::from(morph[1]),
+            f64::from(morph[0] + morph[2]),
+            f64::from(morph[1] + morph[3]),
+            8.0,
+        );
+        let needs_popover_layer = !self.reduced_motion && popover_p < 1.0;
+        if needs_popover_layer {
+            self.active_time_animations.set(true);
+            scene.push_layer(
+                vello::peniko::Fill::NonZero,
+                vello::peniko::Mix::Normal,
+                popover_p,
+                Affine::IDENTITY,
+                &panel,
+            );
+        }
         scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &panel);
         scene.stroke(
             &vello::kurbo::Stroke::new(1.0),
@@ -520,6 +557,9 @@ impl WidgetRenderer {
                 },
                 Wrap::None,
             );
+        }
+        if needs_popover_layer {
+            scene.pop_layer();
         }
     }
 }

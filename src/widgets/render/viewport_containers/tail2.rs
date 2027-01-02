@@ -153,18 +153,14 @@ impl WidgetRenderer {
                     self.active_time_animations.set(true);
                 }
                 let steps = ((*duration_ms).saturating_div(16)).clamp(1, 60);
-                let frames = crate::widgets::animated_number::roll_digit_frames(
-                    0.0,
-                    *value as f64,
-                    steps,
-                );
+                let frames =
+                    crate::widgets::animated_number::roll_digit_frames(0.0, *value as f64, steps);
                 let frame_index = ((progress.clamp(0.0, 1.0) * steps as f32).floor() as usize)
                     .min(frames.len().saturating_sub(1));
                 let text = frames
                     .get(frame_index)
                     .cloned()
                     .unwrap_or_else(|| format!("{:.1}", *value as f64));
-                self.last_rolling_number_text = Some(text.clone());
                 for child in &node.children {
                     self.paint_node(
                         scene,
@@ -197,21 +193,89 @@ impl WidgetRenderer {
                     None,
                     &pill,
                 );
-                let (text_width, text_height) = self.measure_text(&text, 11.0);
-                let inset = (pill_width - text_width).max(2.0) * 0.5;
+                let previous_text = if frame_index > 0 {
+                    frames
+                        .get(frame_index - 1)
+                        .cloned()
+                        .unwrap_or_else(|| text.clone())
+                } else {
+                    text.clone()
+                };
+                let scaled = progress.clamp(0.0, 1.0) * steps as f32;
+                let segment = if frame_index + 1 >= frames.len() {
+                    1.0
+                } else {
+                    (scaled - frame_index as f32).clamp(0.0, 1.0)
+                };
+                self.last_rolling_number_text = Some(text.clone());
+                let columns = crate::widgets::animated_number::glyph_columns(&previous_text, &text);
+                let slides = crate::widgets::animated_number::column_slide_progress(
+                    &previous_text,
+                    &text,
+                    segment,
+                );
+                let (col_width, text_height) = self.measure_text("0", 11.0);
+                let col_width = col_width.max(1.0);
+                let total_width = col_width * columns.len() as f32;
+                let inset = (pill_width - total_width).max(2.0) * 0.5;
                 let text_x = pill_x as f32 + inset;
                 let text_y = pill_y as f32 + (pill_height - text_height).max(0.0) * 0.5;
-                self.draw_text(
-                    scene,
-                    &text,
-                    text_x,
-                    text_y,
-                    text_width + 2.0,
-                    pill_height,
-                    11.0,
-                    Color::from_rgba8(140, 235, 185, 255),
-                    Wrap::None,
-                );
+                let color = Color::from_rgba8(140, 235, 185, 255);
+                for (index, (column, slide)) in columns.iter().zip(slides.iter()).enumerate() {
+                    let cell_x = text_x + index as f32 * col_width;
+                    let after = column.after.to_string();
+                    if column.before == column.after || (*slide - 1.0).abs() < f32::EPSILON {
+                        self.draw_text(
+                            scene,
+                            &after,
+                            cell_x,
+                            text_y,
+                            col_width + 1.0,
+                            pill_height,
+                            11.0,
+                            color,
+                            Wrap::None,
+                        );
+                        continue;
+                    }
+                    let before = column.before.to_string();
+                    let cell = vello::kurbo::Rect::new(
+                        f64::from(cell_x),
+                        pill_y + 2.0,
+                        f64::from(cell_x + col_width),
+                        pill_y + f64::from(pill_height) - 2.0,
+                    );
+                    scene.push_layer(
+                        Fill::NonZero,
+                        vello::peniko::Mix::Normal,
+                        1.0,
+                        Affine::IDENTITY,
+                        &cell,
+                    );
+                    self.draw_text(
+                        scene,
+                        &before,
+                        cell_x,
+                        text_y - slide * pill_height,
+                        col_width + 1.0,
+                        pill_height,
+                        11.0,
+                        color,
+                        Wrap::None,
+                    );
+                    self.draw_text(
+                        scene,
+                        &after,
+                        cell_x,
+                        text_y + (1.0 - slide) * pill_height,
+                        col_width + 1.0,
+                        pill_height,
+                        11.0,
+                        color,
+                        Wrap::None,
+                    );
+                    scene.pop_layer();
+                }
                 Ok(true)
             }
             ViewKind::ChartLine { duration_ms } => {

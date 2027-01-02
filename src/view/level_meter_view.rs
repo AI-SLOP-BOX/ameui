@@ -68,6 +68,19 @@ impl MeterOrientation {
     }
 }
 
+/// Where a level meter reads its channel levels from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeterSource {
+    /// Levels are supplied by the view declaration (`levels` / its binding).
+    #[default]
+    Static,
+    /// Levels come from the host audio callback pipeline
+    /// (`audio::meter_pipeline::live_audio_snapshot`), published by
+    /// `AudioMeterPipeline::publish` (REQ-467, #3178).
+    Live,
+}
+
 /// Serializable level-meter payload carried by `ViewKind::LevelMeter`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +103,9 @@ pub struct LevelMeterSpec {
     /// Linear amplitude or decibel scale mapping (REQ-467).
     #[serde(default)]
     pub scale: MeterScale,
+    /// Host audio callback source (`source: live`) or static declared levels.
+    #[serde(default)]
+    pub source: MeterSource,
     /// Lower end of the decibel window (only used by `MeterScale::Decibel`).
     #[serde(default = "default_min_db")]
     pub min_db: f32,
@@ -121,6 +137,7 @@ impl Default for LevelMeterSpec {
             hold_ms: default_hold_ms(),
             ceiling: default_ceiling(),
             scale: MeterScale::Linear,
+            source: MeterSource::Static,
             min_db: default_min_db(),
             max_db: default_max_db(),
             levels: Vec::new(),

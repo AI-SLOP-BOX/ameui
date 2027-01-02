@@ -147,6 +147,7 @@ impl CameraBackend for NoopCameraBackend {
 #[cfg(target_os = "ios")]
 mod ios {
     use super::{CameraError, CameraFacing, CameraState, ios_capture_position_for_facing};
+    use crate::platform::apple_objc::{alloc_init, class, owned, string_from_obj};
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{ClassType, define_class, extern_protocol, msg_send};
@@ -163,12 +164,8 @@ mod ios {
             return None;
         }
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let text: *mut NSString = unsafe { msg_send![error, localizedDescription] };
-        if text.is_null() {
-            return None;
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        Some(unsafe { (*text).to_string() })
+        let text: *mut AnyObject = unsafe { msg_send![error, localizedDescription] };
+        string_from_obj(text)
     }
 
     static SESSION: Mutex<Option<usize>> = Mutex::new(None);
@@ -226,11 +223,7 @@ mod ios {
                         }
                     }
                 };
-                if let Some(sender) = PHOTO_SENDER
-                    .lock()
-                    .ok()
-                    .and_then(|mut slot| slot.take())
-                {
+                if let Some(sender) = PHOTO_SENDER.lock().ok().and_then(|mut slot| slot.take()) {
                     let _ = sender.send(result);
                 }
             }
@@ -238,7 +231,7 @@ mod ios {
     );
 
     fn authorization_status() -> isize {
-        let Some(cls) = AnyClass::get(c"AVCaptureDevice") else {
+        let Some(cls) = class(c"AVCaptureDevice") else {
             return -1;
         };
         let media = NSString::from_str("vide");
@@ -247,7 +240,7 @@ mod ios {
     }
 
     fn find_device(facing: CameraFacing) -> Option<*mut AnyObject> {
-        let device_cls = AnyClass::get(c"AVCaptureDevice")?;
+        let device_cls = class(c"AVCaptureDevice")?;
         let media = NSString::from_str("vide");
         let devices: *mut AnyObject =
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -283,12 +276,7 @@ mod ios {
     }
 
     fn new_object(cls: &AnyClass) -> Option<Retained<AnyObject>> {
-        // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        unsafe {
-            let raw: *mut AnyObject = msg_send![cls, alloc];
-            let raw: *mut AnyObject = msg_send![raw, init];
-            Retained::from_raw(raw)
-        }
+        alloc_init(cls)
     }
 
     pub(super) fn start_preview(facing: CameraFacing) -> Result<CameraState, CameraError> {
@@ -301,13 +289,13 @@ mod ios {
         let Some(device) = find_device(facing) else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(session_cls) = AnyClass::get(c"AVCaptureSession") else {
+        let Some(session_cls) = class(c"AVCaptureSession") else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(output_cls) = AnyClass::get(c"AVCapturePhotoOutput") else {
+        let Some(output_cls) = class(c"AVCapturePhotoOutput") else {
             return Err(CameraError::DeviceUnavailable);
         };
-        let Some(input_cls) = AnyClass::get(c"AVCaptureDeviceInput") else {
+        let Some(input_cls) = class(c"AVCaptureDeviceInput") else {
             return Err(CameraError::DeviceUnavailable);
         };
         let Some(session) = new_object(session_cls) else {
@@ -360,7 +348,7 @@ mod ios {
             .and_then(|slot| *slot)
             .map(|ptr| ptr as *mut AnyObject)
             .ok_or(CameraError::DeviceUnavailable)?;
-        let Some(settings_cls) = AnyClass::get(c"AVCapturePhotoSettings") else {
+        let Some(settings_cls) = class(c"AVCapturePhotoSettings") else {
             return Err(CameraError::DeviceUnavailable);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -369,7 +357,7 @@ mod ios {
             return Err(CameraError::DeviceUnavailable);
         }
         let _ = AmePhotoDelegate::class();
-        let Some(delegate_cls) = AnyClass::get(c"AmeCameraPhotoDelegate") else {
+        let Some(delegate_cls) = class(c"AmeCameraPhotoDelegate") else {
             return Err(CameraError::DeviceUnavailable);
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -420,16 +408,11 @@ mod ios {
             .map(|ptr| ptr as *mut AnyObject);
         if let Some(session) = session {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
-            unsafe {
-                let _: () = msg_send![session, stopRunning];
-                drop(Retained::from_raw(session));
-            }
+            let _: () = unsafe { msg_send![session, stopRunning] };
+            drop(owned(session));
         }
         if let Some(output) = output {
-            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-            unsafe {
-                drop(Retained::from_raw(output));
-            }
+            drop(owned(output));
         }
         CameraState::Stopped
     }

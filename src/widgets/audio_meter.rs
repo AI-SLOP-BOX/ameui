@@ -7,9 +7,9 @@
 //! Wired: [`linear_to_db`] and [`db_to_normalized`] map raw amplitudes for the
 //! `.ame` `LevelMeter(scale: db, min_db: ..., max_db: ...)` paint path
 //! (`widgets/render/media_dispatch.rs`). The DSP channel, waveform/spectrum
-//! meter and MIDI beat meter still need a host audio callback pipeline and are
-//! consumed only by tests today.
-#![allow(dead_code)] // DspMeterChannel / AudioVizMeter / MidiBeatMeter await host audio wiring
+//! meter and MIDI beat meter are driven by the host audio callback pipeline in
+//! `audio::meter_pipeline::AudioMeterPipeline`, whose published snapshot the
+//! `LevelMeter(source: live)` paint arm reads (REQ-467, #3178).
 
 /// Decibel floor. Zero, negative, and non-finite amplitudes collapse here, as
 /// do computed values quieter than -120 dB.

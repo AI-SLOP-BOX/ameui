@@ -64,6 +64,7 @@ impl Default for WidgetRenderer {
             control_press_tweens: HashMap::new(),
             control_value_tweens: HashMap::new(),
             select_popover_opened_at: None,
+            context_popover_opened_at: None,
             overlay_transition_states: HashMap::new(),
             button_state_motions: HashMap::new(),
             switch_thumb_motions: HashMap::new(),

@@ -18,10 +18,13 @@
 //!
 //! Wired: [`roll_digit_frames`] is consumed by the `RollingNumber` paint arm
 //! (REQ-438 fixed-width numeric roll) and [`stagger_delays`] drives the
-//! per-character schedule of the `.text_stagger(...)` feel modifier. The
-//! `tabular-nums` font-feature binding and a clipped digit-column slide paint
-//! over glyph cells remain deferred (font features are not exposed to Vello
-//! text drawing here).
+//! per-character schedule of the `.text_stagger(...)` feel modifier. The paint
+//! arm also consumes [`glyph_columns`] / [`column_slide_progress`] to draw the
+//! roll as a clipped, per-column vertical glyph slide: every column is painted
+//! inside a fixed-width clip and only the columns whose digit changed slide
+//! from the previous glyph to the next one. Fixed-width columns are the
+//! data-side analogue of `tabular-nums` (Vello text drawing does not expose
+//! OpenType font features here).
 
 /// Upper bound on roll interpolation steps so a hostile step count cannot
 /// allocate an unbounded frame list (or overflow `steps as usize + 1` on
@@ -96,6 +99,68 @@ pub(crate) fn roll_digit_frames(from: f64, to: f64, steps: u32) -> Vec<String> {
 pub(crate) fn stagger_delays(count: usize, interval_ms: u64, start_ms: u64) -> Vec<u64> {
     (0..count)
         .map(|i| start_ms.saturating_add((i as u64).saturating_mul(interval_ms)))
+        .collect()
+}
+
+/// One fixed-width glyph column of a numeric roll: the glyph shown before the
+/// roll segment and the glyph it slides to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GlyphColumn {
+    pub(crate) before: char,
+    pub(crate) after: char,
+}
+
+/// Split two same-width roll frames into their fixed-width glyph columns.
+///
+/// Frames from [`roll_digit_frames`] share one byte width, so zipping their
+/// characters lines up the columns that never move sideways while they slide.
+/// If the frames differ in length (caller-supplied strings), the shorter side
+/// repeats its last character so every column still has a `before`/`after`
+/// pair.
+pub(crate) fn glyph_columns(before: &str, after: &str) -> Vec<GlyphColumn> {
+    let before_chars: Vec<char> = before.chars().collect();
+    let after_chars: Vec<char> = after.chars().collect();
+    let columns = before_chars.len().max(after_chars.len());
+    let fallback = |chars: &[char]| chars.last().copied().unwrap_or(' ');
+    let mut out = Vec::with_capacity(columns);
+    for index in 0..columns {
+        let b = before_chars
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| fallback(&before_chars));
+        let a = after_chars
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| fallback(&after_chars));
+        out.push(GlyphColumn {
+            before: b,
+            after: a,
+        });
+    }
+    out
+}
+
+/// Per-column vertical slide progress for one roll segment.
+///
+/// Each column maps to `1.0` when the glyph did not change (the paint arm
+/// draws it statically) and to the clamped `progress` otherwise. Non-finite
+/// progress resolves to `1.0` so a bad clock lands on the final frame rather
+/// than leaving a column mid-slide.
+pub(crate) fn column_slide_progress(before: &str, after: &str, progress: f32) -> Vec<f32> {
+    let p = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    glyph_columns(before, after)
+        .into_iter()
+        .map(|column| {
+            if column.before == column.after {
+                1.0
+            } else {
+                p
+            }
+        })
         .collect()
 }
 
@@ -232,5 +297,51 @@ mod tests {
         let saturated = stagger_delays(3, u64::MAX, 10);
         assert_eq!(saturated, vec![10, u64::MAX, u64::MAX]);
         assert!(saturated.windows(2).all(|w| w[0] <= w[1]));
+    }
+
+    /// PIN (REQ-438): fixed-width roll frames align into glyph columns, and
+    /// only the columns whose glyph changed slide with the segment progress.
+    #[test]
+    fn glyph_columns_align_frames_and_slide_only_changed_columns() {
+        let columns = glyph_columns("12.0", "13.0");
+        assert_eq!(
+            columns,
+            vec![
+                GlyphColumn {
+                    before: '1',
+                    after: '1'
+                },
+                GlyphColumn {
+                    before: '2',
+                    after: '3'
+                },
+                GlyphColumn {
+                    before: '.',
+                    after: '.'
+                },
+                GlyphColumn {
+                    before: '0',
+                    after: '0'
+                },
+            ]
+        );
+        let slides = column_slide_progress("12.0", "13.0", 0.25);
+        assert_eq!(slides, vec![1.0, 0.25, 1.0, 1.0]);
+
+        // Every frame from the roll shares one width, so columns line up.
+        let frames = roll_digit_frames(8.0, 1234.0, 3);
+        let cols = glyph_columns(&frames[0], &frames[3]);
+        assert_eq!(cols.len(), frames[0].chars().count());
+
+        // Mismatched lengths pad with the last glyph instead of panicking.
+        let padded = glyph_columns("12", "1");
+        assert_eq!(padded.len(), 2);
+        assert_eq!(padded[1].after, '1');
+
+        // Non-finite / out-of-range progress clamps into a valid slide.
+        assert_eq!(column_slide_progress("1", "2", f32::NAN), vec![1.0]);
+        assert_eq!(column_slide_progress("1", "2", -1.0), vec![0.0]);
+        assert_eq!(column_slide_progress("1", "2", 4.0), vec![1.0]);
+        assert!(glyph_columns("", "").is_empty());
     }
 }
