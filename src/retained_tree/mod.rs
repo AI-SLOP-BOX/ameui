@@ -8,12 +8,14 @@
 
 #![forbid(unsafe_code)]
 
-use crate::view::{NodePath, NodePathSegment, ViewId, ViewKind, ViewNode};
+use crate::view::{
+    AccessibilityProperties, ModifierBag, NodePath, NodePathSegment, ViewId, ViewKind, ViewNode,
+};
 use crate::wasm_time::Instant;
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 // ---------------------------------------------------------------------------
@@ -291,23 +293,6 @@ fn view_kind_tag(kind: &ViewKind) -> u16 {
     (hasher.finish() & 0xFFFF) as u16
 }
 
-fn view_kind_fingerprint(node: &ViewNode) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    std::mem::discriminant(&node.kind).hash(&mut hasher);
-    if let Ok(bytes) = serde_json::to_vec(&node.kind) {
-        bytes.hash(&mut hasher);
-    }
-    if let Some(modifiers) = &node.modifiers
-        && let Ok(bytes) = serde_json::to_vec(modifiers.as_ref())
-    {
-        bytes.hash(&mut hasher);
-    }
-    if let Ok(bytes) = serde_json::to_vec(&node.accessibility) {
-        bytes.hash(&mut hasher);
-    }
-    hasher.finish()
-}
-
 fn is_relayout_boundary(kind: &ViewKind) -> bool {
     matches!(
         kind,
@@ -395,7 +380,9 @@ pub struct RetainedNode {
     pub local_id: LocalIdentity,
     pub children: Vec<RetainedNodeId>,
     child_lookup: HashMap<LocalIdentity, RetainedNodeId>,
-    pub props_fingerprint: u64,
+    pub props_kind: ViewKind,
+    pub props_modifiers: Option<std::sync::Arc<ModifierBag>>,
+    pub props_accessibility: Option<AccessibilityProperties>,
     pub seen_epoch: u64,
     pub exit_grace: Option<Duration>,
     pub exiting_until: Option<Instant>,

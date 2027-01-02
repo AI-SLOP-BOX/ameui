@@ -1,20 +1,20 @@
 {
   "runner": "linux x86_64 builder (16-core); refresh on the pinned ameui-perf runner",
-  "tolerance_ratio": 0.5,
+  "tolerance_ratio": 0.25,
   "budgets_ns": {
-    "layout_deep_nested_flex_grid": 12408,
-    "layout_flat_list_1000": 128090,
-    "layout_incremental_single_dirty": 447846,
-    "paint_scene/build_scene_mixed_tree": 407882,
-    "paint_scene/dirty_region/64_rects": 5014,
-    "parser/multi_file_medium": 432610,
-    "parser/single_file/large": 3448226,
-    "parser/single_file/medium": 695314,
-    "parser/single_file/small": 229352,
-    "retained_tree/reconcile_100pct": 8899152,
-    "retained_tree/reconcile_10pct": 8233784,
-    "retained_tree/reconcile_1pct": 10542436,
-    "text_shaping/cache_hit_repeated_draw": 89524,
-    "text_shaping/cold_cache_unique_text": 20698560
+    "layout/deep_nested_flex_grid": 406837,
+    "layout/flat_list_1000": 222828,
+    "layout/incremental_single_dirty": 224150,
+    "paint_scene/build_scene_mixed_tree": 100093,
+    "paint_scene/dirty_region/64_rects": 2283,
+    "parser/multi_file_medium": 197256,
+    "parser/single_file/large": 1582649,
+    "parser/single_file/medium": 327815,
+    "parser/single_file/small": 113668,
+    "retained_tree/reconcile_100pct": 2564263,
+    "retained_tree/reconcile_10pct": 2006315,
+    "retained_tree/reconcile_1pct": 1943032,
+    "text_shaping/cache_hit_repeated_draw": 22152,
+    "text_shaping/cold_cache_unique_text": 10360853
   }
 }
