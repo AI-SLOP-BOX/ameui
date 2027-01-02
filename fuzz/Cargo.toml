@@ -12,6 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 ame_ui = { package = "ame-ui", path = ".." }
+amec = { path = "../crates/amec" }
 ameui-locale = { path = "../crates/ameui-locale" }
 
 [[bin]]
@@ -66,6 +67,27 @@ bench = false
 [[bin]]
 name = "pdf_info"
 path = "fuzz_targets/pdf_info.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markdown_lite"
+path = "fuzz_targets/markdown_lite.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rich_text_html"
+path = "fuzz_targets/rich_text_html.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gradle_kts"
+path = "fuzz_targets/gradle_kts.rs"
 test = false
 doc = false
 bench = false

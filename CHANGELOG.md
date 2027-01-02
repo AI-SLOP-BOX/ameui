@@ -9,6 +9,12 @@ All notable changes to AmeUI are recorded here. The format follows
 
 ### Added
 
+- Three new `cargo-fuzz` targets: `markdown_lite` and `rich_text_html` cover
+  the unstable Markdown and rich-text HTML parsers, and `gradle_kts` covers
+  the direct-APK `app/build.gradle.kts` and `AndroidManifest.xml` config
+  readers (exposed through a small `amec` library module). Each has a seed
+  corpus under `fuzz/corpus/`, a deterministic mutation sweep in the
+  fuzz smoke tests, and a slot in the fuzz registry and CI matrix.
 - Single v1 documentation entry point: [docs/README.md](docs/README.md) now
   routes every guide through eight canonical topics (Quickstart, Architecture,
   Widget Catalog, Layout & Motion, Canvas & Gestures, Testing with `amec`,

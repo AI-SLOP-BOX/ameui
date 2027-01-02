@@ -10,8 +10,7 @@
 //! Third-party Maven dependencies, AAR resource merging and AAB bundles stay
 //! out of scope; projects that need them keep using the Gradle template.
 
-#[path = "direct_apk/config.rs"]
-mod config;
+pub(crate) use amec::direct_apk_config as config;
 #[path = "direct_apk/pipeline.rs"]
 mod pipeline;
 #[path = "direct_apk/tools.rs"]

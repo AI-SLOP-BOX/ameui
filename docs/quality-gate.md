@@ -33,7 +33,8 @@ cause.
 1. **Fuzz rotation** — `FuzzTargetRegistry`. `FuzzTargetRegistry::known_targets()`
    registers every target that actually exists under `fuzz/fuzz_targets/`
    (`ame_source`, `svg_markup`, `amec_pack`, `deep_link`, `rich_clipboard`,
-   `locale_tags`, `incoming_share`, `pdf_info`), each with a 60-second budget
+   `locale_tags`, `incoming_share`, `pdf_info`, `markdown_lite`,
+   `rich_text_html`, `gradle_kts`), each with a 60-second budget
    and its corpus path. Registration is by unique name; `scheduled()` returns only enabled
    targets in registration order.
 2. **Coverage floor** — `CoverageBaseline::new(baseline_pct, tolerance_pp)`.

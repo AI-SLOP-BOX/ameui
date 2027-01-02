@@ -208,8 +208,22 @@ name = "ame-ui-fuzz"
 version = "0.0.0"
 dependencies = [
  "ame-ui",
+ "amec",
  "ameui-locale",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "amec"
+version = "0.1.0"
+dependencies = [
+ "ame-ui",
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "image",
+ "serde",
+ "serde_json",
+ "vello",
 ]
 
 [[package]]

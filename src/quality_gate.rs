@@ -129,7 +129,7 @@ impl FuzzTargetRegistry {
     /// Every target that exists under `fuzz/fuzz_targets/`. All start
     /// enabled; a host may disable one before evaluating the gate.
     pub fn known_targets() -> Self {
-        const TARGETS: [&str; 8] = [
+        const TARGETS: [&str; 11] = [
             "ame_source",
             "svg_markup",
             "amec_pack",
@@ -138,6 +138,9 @@ impl FuzzTargetRegistry {
             "locale_tags",
             "incoming_share",
             "pdf_info",
+            "markdown_lite",
+            "rich_text_html",
+            "gradle_kts",
         ];
         let mut registry = Self::new();
         for name in TARGETS {
