@@ -7,6 +7,9 @@ on:
       - 'src/lang/**'
       - 'src/svg/**'
       - 'src/image/**'
+      - 'src/platform/**'
+      - 'src/window/**'
+      - 'crates/ameui-locale/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/fuzz.yml'
@@ -26,7 +29,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [ame_source, svg_markup]
+        target:
+          - ame_source
+          - svg_markup
+          - amec_pack
+          - deep_link
+          - rich_clipboard
+          - locale_tags
+          - incoming_share
+          - pdf_info
     steps:
       - uses: actions/checkout@v7
 

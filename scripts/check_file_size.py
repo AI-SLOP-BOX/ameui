@@ -15,6 +15,9 @@ from pathlib import Path
 
 DEFAULT_WARN = 800
 DEFAULT_FAIL = 1200
+# Ratcheted ceiling (#3291): initialized from the 25 warnings on main.
+# Lower it whenever files are split; new PRs may not raise it.
+DEFAULT_MAX_WARNINGS = 25
 SCAN_ROOTS = ("src", "crates")
 
 
@@ -59,6 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", default=".", help="repository root to scan")
     parser.add_argument("--warn", type=int, default=DEFAULT_WARN)
     parser.add_argument("--fail", type=int, default=DEFAULT_FAIL)
+    parser.add_argument(
+        "--max-warnings",
+        type=int,
+        default=DEFAULT_MAX_WARNINGS,
+        help="ratcheted ceiling for files over the soft budget (default: %(default)s)",
+    )
     args = parser.parse_args(argv)
 
     warnings, failures = check(Path(args.root), args.warn, args.fail)
@@ -72,9 +81,17 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    if len(warnings) > args.max_warnings:
+        print(
+            f"file-size ratchet: FAIL {len(warnings)} warning(s) over {args.warn} lines "
+            f"exceeds ratcheted ceiling {args.max_warnings}; split files instead of "
+            "growing the warning count",
+            file=sys.stderr,
+        )
+        return 1
     print(
         f"file-size budget: PASS ({len(warnings)} warning(s) over {args.warn} lines, "
-        f"hard limit {args.fail})"
+        f"ceiling {args.max_warnings}, hard limit {args.fail})"
     )
     return 0
 

@@ -378,3 +378,37 @@ Measured on Rust 1.100.1 with `--release --locked --target wasm32-unknown-unknow
 - Both `minimal` (`aot-runtime`) and `studio` compile cleanly on `wasm32-unknown-unknown` with zero errors.
 - `desktop` and `studio` are nearly identical on `wasm32` because `notify` (`watch`) and `ameui-motion/morph-fx` (`motion-fx`) add negligible wasm code; `compiler` (`toml_edit`) and `svg` (`resvg`) account for the ~2.4 MiB delta.
 - Native release binary size measurements and remaining module-level `#[cfg(feature = ...)]` gating remain tracked in #590.
+
+## Criterion microbenchmark suite (#3290)
+
+`benches/` is the deterministic regression suite for frame-budget hot paths.
+It uses `criterion` with plotting disabled and runs without a GPU or window
+system:
+
+| Bench target | Hot path |
+| --- | --- |
+| `benches/parser.rs` | `.ame` compile for small/medium/large single-file apps and a multi-file import |
+| `benches/layout.rs` | Taffy flat 1,000-node list, deeply nested flex/grid tree, incremental relayout after one dirty node |
+| `benches/retained_tree.rs` | `RetainedTree::reconcile` on a 10,000-node tree with 1% / 10% / 100% churn |
+| `benches/paint_scene.rs` | CPU `vello::Scene` construction for a mixed text/button tree plus dirty-region union |
+| `benches/text_shaping.rs` | Parley text shaping: repeated cache-hit draws vs cold-cache unique text |
+
+Run everything locally:
+
+```sh
+cargo bench --no-run
+cargo bench
+```
+
+`.github/workflows/perf-baseline.yml` runs the suite on the pinned
+`[self-hosted, linux, x64, ameui-perf]` runner and checks each measurement
+against `benches/baselines.json` with the configured tolerance through
+`scripts/bench_regression.py`. It uploads the consolidated `bench-report.json`
+and the criterion estimates as artifacts. After an intentional performance
+change, re-record the budgets on the same runner and commit the diff:
+
+```sh
+cargo bench -- --save-baseline current
+python3 scripts/bench_regression.py --update \
+  --criterion-dir target/criterion --baseline benches/baselines.json
+```

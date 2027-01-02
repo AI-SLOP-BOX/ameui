@@ -259,6 +259,9 @@ js-sys = { workspace = true }
 web-sys = { workspace = true }
 
 [dev-dependencies]
+# Microbenchmark harness for benches/ (#3290). Plotting is disabled; the
+# regression gate consumes the JSON estimates instead.
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 # Local-only schema validation; resolve-http/resolve-file are
 # unsupported on wasm and unused (we never fetch remote refs).
 jsonschema = { workspace = true }
@@ -271,6 +274,26 @@ png = { workspace = true }
 [[example]]
 name = "filer"
 path = "examples/filer.rs"
+
+[[bench]]
+name = "parser"
+harness = false
+
+[[bench]]
+name = "layout"
+harness = false
+
+[[bench]]
+name = "retained_tree"
+harness = false
+
+[[bench]]
+name = "paint_scene"
+harness = false
+
+[[bench]]
+name = "text_shaping"
+harness = false
 
 [profile.dev]
 opt-level = 1

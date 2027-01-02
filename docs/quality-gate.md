@@ -31,9 +31,10 @@ cause.
 ## The three inputs
 
 1. **Fuzz rotation** — `FuzzTargetRegistry`. `FuzzTargetRegistry::known_targets()`
-   registers the two targets that actually exist under `fuzz/fuzz_targets/`
-   (`ame_source`, `svg_markup`), each with a 60-second budget and its corpus
-   path. Registration is by unique name; `scheduled()` returns only enabled
+   registers every target that actually exists under `fuzz/fuzz_targets/`
+   (`ame_source`, `svg_markup`, `amec_pack`, `deep_link`, `rich_clipboard`,
+   `locale_tags`, `incoming_share`, `pdf_info`), each with a 60-second budget
+   and its corpus path. Registration is by unique name; `scheduled()` returns only enabled
    targets in registration order.
 2. **Coverage floor** — `CoverageBaseline::new(baseline_pct, tolerance_pp)`.
    The tolerance is in **percentage points**, not relative percent: a baseline

@@ -1,8 +1,21 @@
 # Ame input fuzz targets
 
-These `cargo-fuzz` targets exercise `.ame` parsing/compilation and bounded SVG
-rasterization with arbitrary UTF-8 input. The checked-in corpora provide valid
-and adversarial starting examples.
+These `cargo-fuzz` targets exercise every untrusted-input boundary with
+arbitrary bytes/UTF-8 input:
+
+| Target | Boundary |
+| --- | --- |
+| `ame_source` | `.ame` parsing and compilation |
+| `svg_markup` | SVG parsing and bounded rasterization |
+| `amec_pack` | `.amec` binary package decoder and embedded path validation |
+| `deep_link` | deep-link URL parser and validator |
+| `rich_clipboard` | HTML/RTF plain-text extraction and payload validation |
+| `locale_tags` | locale tag parsing and `Accept-Language` headers |
+| `incoming_share` | shared text classification and shared file path validation |
+| `pdf_info` | untrusted `pdfinfo` process output parsing |
+
+The checked-in corpora under `fuzz/corpus/<target>/` provide valid and
+adversarial starting examples.
 
 Requires a nightly Rust toolchain and `cargo-fuzz`:
 
@@ -10,11 +23,17 @@ Requires a nightly Rust toolchain and `cargo-fuzz`:
 cargo +nightly install cargo-fuzz
 cargo +nightly fuzz run ame_source -- -max_total_time=60
 cargo +nightly fuzz run svg_markup -- -max_total_time=60
+cargo +nightly fuzz run amec_pack -- -max_total_time=60
+cargo +nightly fuzz run deep_link -- -max_total_time=60
+cargo +nightly fuzz run rich_clipboard -- -max_total_time=60
+cargo +nightly fuzz run locale_tags -- -max_total_time=60
+cargo +nightly fuzz run incoming_share -- -max_total_time=60
+cargo +nightly fuzz run pdf_info -- -max_total_time=60
 ```
 
 ## Continuous CI
 
-`.github/workflows/fuzz.yml` runs both targets in two modes:
+`.github/workflows/fuzz.yml` runs every target in the matrix in two modes:
 
 - **Pull-request smoke** (also `workflow_dispatch`): 45 seconds per target when
   `fuzz/`, the `.ame` parser/lowering, SVG, or image code changes, or the
