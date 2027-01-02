@@ -377,9 +377,9 @@ fn write_json_atomically_versioned<T: Serialize>(
 }
 
 #[cfg(test)]
-#[path = "persistence_tests.rs"]
+#[path = "tests/persistence_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "persistence_envelope_tests.rs"]
+#[path = "tests/persistence_envelope_tests.rs"]
 mod envelope_detection_tests;

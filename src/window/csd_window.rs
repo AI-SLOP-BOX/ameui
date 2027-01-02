@@ -640,5 +640,5 @@ pub fn resize_edge_at(x: f32, y: f32, width: f32, height: f32, border: f32) -> O
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
-#[path = "csd_window_tests.rs"]
+#[path = "tests/csd_window_tests.rs"]
 mod csd_window_tests;

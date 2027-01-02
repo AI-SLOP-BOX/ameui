@@ -761,7 +761,7 @@ impl WindowManager {
 }
 
 #[cfg(test)]
-#[path = "window_manager_tests.rs"]
+#[path = "tests/window_manager_tests.rs"]
 mod tests;
 
 #[path = "window_manager_platform.rs"]

@@ -774,7 +774,7 @@ pub fn resize_canvas(
 }
 
 #[cfg(test)]
-#[path = "wasm_runner_tests.rs"]
+#[path = "tests/wasm_runner_tests.rs"]
 mod tests;
 
 
