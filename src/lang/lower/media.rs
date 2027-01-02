@@ -281,7 +281,22 @@ pub(super) fn meter_spec_from_arguments(
         match scale.to_ascii_lowercase().as_str() {
             "linear" => spec.scale = MeterScale::Linear,
             "decibel" | "db" => spec.scale = MeterScale::Decibel,
-            other => return Err(format!("unknown meter scale `{other}` (expected linear, db)")),
+            other => {
+                return Err(format!(
+                    "unknown meter scale `{other}` (expected linear, db)"
+                ));
+            }
+        }
+    }
+    if let Some(source) = argument(arguments, "source").and_then(literal_string) {
+        match source.to_ascii_lowercase().as_str() {
+            "static" => spec.source = crate::view::MeterSource::Static,
+            "live" | "host" => spec.source = crate::view::MeterSource::Live,
+            other => {
+                return Err(format!(
+                    "unknown meter source `{other}` (expected static, live)"
+                ));
+            }
         }
     }
     spec.min_db = number_argument(arguments, "min_db", spec.min_db as f64)? as f32;

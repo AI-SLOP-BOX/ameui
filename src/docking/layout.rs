@@ -132,6 +132,23 @@ impl DockLayout {
         self.panel_rects(viewport).remove(panel)
     }
 
+    /// Hit-test the split divider under `(x, y)` in viewport coordinates.
+    ///
+    /// Returns the split path, axis and the ratio that would move that divider
+    /// to the pointer position (clamped to the interactive drag window), using
+    /// the pure `pane_ops` divider hit-testing (REQ-466).
+    #[allow(dead_code)] // host-facing divider hit-test API
+    pub(crate) fn divider_at(
+        &self,
+        viewport: Viewport,
+        x: f32,
+        y: f32,
+        tolerance: f32,
+    ) -> Option<crate::widgets::pane_ops::PaneDividerHit> {
+        let root = Rect::new(viewport.x, viewport.y, viewport.width, viewport.height);
+        crate::widgets::pane_ops::hit_test_divider(root, &self.pane_tree(), x, y, tolerance)
+    }
+
     /// Resolves this layout into an observable named [`WorkspaceSnapshot`],
     /// applying `policy` after viewport clamping.
     pub fn workspace_snapshot_with_policy(

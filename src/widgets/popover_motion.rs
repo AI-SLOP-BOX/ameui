@@ -21,9 +21,11 @@
 //! (`expanded -> anchor`), which is what gives the "sucked back into the
 //! trigger" look.
 //!
-//! Wired: the select popover paint arm in `widgets/render/menu.rs` samples
-//! [`popover_phase`] from the opener timestamp and morphs its painted rounded
-//! rect from the trigger bounds to the expanded menu via [`interpolate_rect`].
+//! Wired: both popover paint arms in `widgets/render/menu.rs` — the select
+//! menu and the context menu — sample [`popover_phase`] from their opener
+//! timestamp and morph their painted rounded rect from the anchor to the
+//! expanded popover via [`interpolate_rect`] (the context menu anchors on the
+//! pointer position that opened it).
 
 /// Linear progress through a morph's time window, in `[0, 1]`.
 ///

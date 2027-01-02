@@ -4,8 +4,9 @@ pub(crate) mod ios_backend {
         MediaPickerRequest, PickerFilterKind, ios_extension_for_type_identifier,
         phpicker_filter_kind,
     };
+    use crate::platform::apple_objc::{alloc_init, class, owned};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
+    use objc2::runtime::{AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{ClassType, define_class, extern_protocol, msg_send};
     use objc2_foundation::{MainThreadMarker, NSString};
     use objc2_ui_kit::UIApplication;
@@ -74,13 +75,8 @@ pub(crate) mod ios_backend {
         }
     }
 
-    unsafe fn string_from_nsstring(value: *mut AnyObject) -> Option<String> {
-        if value.is_null() {
-            return None;
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let text: &NSString = unsafe { &*(value as *mut NSString) };
-        Some(text.to_string())
+    fn string_from_nsstring(value: *mut AnyObject) -> Option<String> {
+        crate::platform::apple_objc::string_from_obj(value)
     }
 
     fn handle_results(results: &AnyObject) {
@@ -229,17 +225,15 @@ pub(crate) mod ios_backend {
                 send_error("PHPicker must be presented on the main thread");
                 return;
             };
-            let Some(config_cls) = AnyClass::get(c"PHPickerConfiguration") else {
+            let Some(config_cls) = class(c"PHPickerConfiguration") else {
                 send_error("PHPickerConfiguration is unavailable");
                 return;
             };
-            let Some(picker_cls) = AnyClass::get(c"PHPickerViewController") else {
+            let Some(picker_cls) = class(c"PHPickerViewController") else {
                 send_error("PHPickerViewController is unavailable");
                 return;
             };
-            let config: *mut AnyObject = msg_send![config_cls, alloc];
-            let config: *mut AnyObject = msg_send![config, init];
-            let Some(config) = Retained::<AnyObject>::from_raw(config) else {
+            let Some(config) = alloc_init(config_cls) else {
                 send_error("failed to create PHPickerConfiguration");
                 return;
             };
@@ -251,7 +245,7 @@ pub(crate) mod ios_backend {
             let _: () = msg_send![&*config, setSelectionLimit: limit];
             let picker: *mut AnyObject = msg_send![picker_cls, alloc];
             let picker: *mut AnyObject = msg_send![picker, initWithConfiguration: &*config];
-            let Some(picker) = Retained::<AnyObject>::from_raw(picker) else {
+            let Some(picker) = owned(picker) else {
                 send_error("failed to create PHPickerViewController");
                 return;
             };
@@ -291,7 +285,7 @@ pub(crate) mod ios_backend {
     }
 
     fn build_filter(kind: PickerFilterKind) -> *mut AnyObject {
-        let Some(filter_cls) = AnyClass::get(c"PHPickerFilter") else {
+        let Some(filter_cls) = class(c"PHPickerFilter") else {
             return std::ptr::null_mut();
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -302,16 +296,14 @@ pub(crate) mod ios_backend {
             PickerFilterKind::Images => images,
             PickerFilterKind::Videos => videos,
             PickerFilterKind::Both => {
-                let Some(array_cls) = AnyClass::get(c"NSMutableArray") else {
+                let Some(array_cls) = class(c"NSMutableArray") else {
+                    return std::ptr::null_mut();
+                };
+                let Some(array) = alloc_init(array_cls) else {
                     return std::ptr::null_mut();
                 };
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe {
-                    let array: *mut AnyObject = msg_send![array_cls, alloc];
-                    let array: *mut AnyObject = msg_send![array, init];
-                    let Some(array) = Retained::<AnyObject>::from_raw(array) else {
-                        return std::ptr::null_mut();
-                    };
                     let _: () = msg_send![&*array, addObject: images];
                     let _: () = msg_send![&*array, addObject: videos];
                     let combined: *mut AnyObject = msg_send![

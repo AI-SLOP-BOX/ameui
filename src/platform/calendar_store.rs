@@ -160,8 +160,9 @@ impl CalendarStoreBackend for NativeCalendarStoreBackend {
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple {
     use super::{CalendarAccessStatus, CalendarEventDraft, calendar_status_from_raw};
+    use crate::platform::apple_objc::{alloc_init, class, string_from_obj};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
 
     fn error_description(error: *mut AnyObject) -> Option<String> {
@@ -169,12 +170,8 @@ mod apple {
             return None;
         }
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let text: *mut NSString = unsafe { objc2::msg_send![error, localizedDescription] };
-        if text.is_null() {
-            return None;
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        Some(unsafe { (*text).to_string() })
+        let text: *mut AnyObject = unsafe { objc2::msg_send![error, localizedDescription] };
+        string_from_obj(text)
     }
     use std::sync::mpsc;
     use std::time::Duration;
@@ -183,7 +180,7 @@ mod apple {
     unsafe extern "C" {}
 
     pub(super) fn status() -> CalendarAccessStatus {
-        let Some(cls) = AnyClass::get(c"EKEventStore") else {
+        let Some(cls) = class(c"EKEventStore") else {
             return CalendarAccessStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -192,13 +189,7 @@ mod apple {
     }
 
     fn new_store() -> Option<Retained<AnyObject>> {
-        let cls = AnyClass::get(c"EKEventStore")?;
-        // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        unsafe {
-            let store: *mut AnyObject = objc2::msg_send![cls, alloc];
-            let store: *mut AnyObject = objc2::msg_send![store, init];
-            Retained::from_raw(store)
-        }
+        alloc_init(class(c"EKEventStore")?)
     }
 
     pub(super) fn request() -> CalendarAccessStatus {
@@ -243,7 +234,7 @@ mod apple {
     }
 
     fn ns_date(epoch_ms: i64) -> *mut AnyObject {
-        let Some(cls) = AnyClass::get(c"NSDate") else {
+        let Some(cls) = class(c"NSDate") else {
             return std::ptr::null_mut();
         };
         let seconds = epoch_ms as f64 / 1000.0;
@@ -255,7 +246,7 @@ mod apple {
         let Some(store) = new_store() else {
             return Err("EKEventStore is unavailable".to_string());
         };
-        let Some(event_cls) = AnyClass::get(c"EKEvent") else {
+        let Some(event_cls) = class(c"EKEvent") else {
             return Err("EKEvent is unavailable".to_string());
         };
         let event: *mut AnyObject =
@@ -302,13 +293,7 @@ mod apple {
         }
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let identifier: *mut AnyObject = unsafe { objc2::msg_send![event, eventIdentifier] };
-        if identifier.is_null() {
-            Ok("saved".to_string())
-        } else {
-            let ptr: *mut NSString = identifier.cast();
-            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-            Ok(unsafe { (*ptr).to_string() })
-        }
+        Ok(string_from_obj(identifier).unwrap_or_else(|| "saved".to_string()))
     }
 
     pub(super) fn list(
@@ -355,13 +340,7 @@ mod apple {
             }
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let title_obj: *mut AnyObject = unsafe { objc2::msg_send![event, title] };
-            let title = if title_obj.is_null() {
-                String::new()
-            } else {
-                let ptr: *mut NSString = title_obj.cast();
-                // SAFETY: Objective-C message send uses the validated receiver and selector types.
-                unsafe { (*ptr).to_string() }
-            };
+            let title = string_from_obj(title_obj).unwrap_or_default();
             let start_obj: *mut AnyObject = unsafe { objc2::msg_send![event, startDate] };
             let end_obj: *mut AnyObject = unsafe { objc2::msg_send![event, endDate] };
             // SAFETY: Objective-C message send uses the validated receiver and selector types.

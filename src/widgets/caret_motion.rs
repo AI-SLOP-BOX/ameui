@@ -9,7 +9,6 @@
 //! The `TextField` / `TextArea` paint path in `input_controls` samples this
 //! type for the painted caret bar; `.caret_motion_duration(ms)` overrides the
 //! glide duration and `reduced_motion` disables it.
-#![allow(dead_code)] // helpers shared with tab indicator; tests consume this today
 
 /// Time-parameterized easing of a single caret x coordinate.
 ///

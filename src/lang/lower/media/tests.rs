@@ -137,3 +137,25 @@ app BadMeter {
     );
     assert!(result.is_err(), "too many levels must fail compilation");
 }
+
+#[test]
+fn ame_level_meter_accepts_live_source() {
+    let tree = compile_view(
+        r##"
+app LiveMeterProbe {
+  window { title: "Live Meter" size: 480, 320 min_size: 320, 240 }
+  view {
+LevelMeter(channels: 2, source: live) {
+  Text("Live")
+}
+  }
+}
+"##,
+    );
+    tree.validate().expect("tree validates");
+    let ViewKind::LevelMeter { spec } = &tree.root.kind else {
+        panic!("expected LevelMeter kind, got {:?}", tree.root.kind);
+    };
+    assert_eq!(spec.source, crate::view::MeterSource::Live);
+    assert_eq!(spec.channels, 2);
+}

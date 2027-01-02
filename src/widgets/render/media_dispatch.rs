@@ -118,7 +118,15 @@ pub(crate) fn lottie_paint(spec: &LottieSpec) -> Option<LottiePaint> {
 /// Build the meter payload (the evaluator constructs the real geometry once it
 /// knows the node's scene-space bounds).
 pub(crate) fn level_meter_paint(spec: &LevelMeterSpec) -> LevelMeterPaint {
-    let mut levels = spec.levels.clone();
+    let live = if spec.source == crate::view::MeterSource::Live {
+        crate::audio::meter_pipeline::live_audio_snapshot()
+    } else {
+        None
+    };
+    let mut levels = live
+        .as_ref()
+        .map(|snapshot| snapshot.levels.clone())
+        .unwrap_or_else(|| spec.levels.clone());
     levels.resize(spec.channels.max(1), 0.0);
     if spec.scale == crate::view::MeterScale::Decibel {
         levels = levels
@@ -137,7 +145,10 @@ pub(crate) fn level_meter_paint(spec: &LevelMeterSpec) -> LevelMeterPaint {
             spec.ceiling,
         ),
         levels,
-        now: spec.now.unwrap_or(0),
+        now: spec
+            .now
+            .or_else(|| live.as_ref().map(|snapshot| snapshot.now_ms))
+            .unwrap_or(0),
     }
 }
 
@@ -410,6 +421,25 @@ mod tests {
         ViewMedia::LevelMeter(level_meter_paint(
             &LevelMeterSpec::new(2).with_levels(levels.to_vec()),
         ))
+    }
+
+    #[test]
+    fn live_meter_source_reads_the_published_audio_snapshot() {
+        let mut live_spec = LevelMeterSpec::new(2);
+        live_spec.source = crate::view::MeterSource::Live;
+        // Static spec stays on its declared levels regardless of the snapshot.
+        let block = [0.9_f32; 256];
+        crate::audio::meter_pipeline::publish_audio_block(&block, 2, 48_000.0, 77);
+        let live = level_meter_paint(&live_spec);
+        assert_ne!(live.levels, vec![0.0, 0.0]);
+        assert_eq!(live.now, 77);
+        let static_paint = meter_media(&[0.25, 0.5]);
+        let ViewMedia::LevelMeter(static_paint) = static_paint else {
+            panic!("expected level meter media");
+        };
+        assert_eq!(static_paint.levels, vec![0.25, 0.5]);
+        crate::audio::meter_pipeline::clear_live_audio_snapshot();
+        assert_eq!(level_meter_paint(&live_spec).levels, vec![0.0, 0.0]);
     }
 
     #[test]

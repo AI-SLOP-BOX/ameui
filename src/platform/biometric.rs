@@ -109,20 +109,20 @@ fn android_biometric_capability_from_status(status: i32) -> BiometricCapability 
 
 #[cfg(target_os = "ios")]
 fn ios_biometric_capability() -> BiometricCapability {
+    use crate::platform::apple_objc::{class, new_object};
     use objc2::msg_send;
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSInteger;
     #[link(name = "LocalAuthentication", kind = "framework")]
     unsafe extern "C" {}
-    let Some(cls) = AnyClass::get(c"LAContext") else {
+    let Some(cls) = class(c"LAContext") else {
+        return BiometricCapability::Unavailable;
+    };
+    let Some(ctx) = new_object(cls) else {
         return BiometricCapability::Unavailable;
     };
     // SAFETY: LAContext canEvaluatePolicy is safe to call from any thread.
     unsafe {
-        let Some(ctx) = Retained::<AnyObject>::from_raw(msg_send![cls, new]) else {
-            return BiometricCapability::Unavailable;
-        };
         let mut error: *mut AnyObject = std::ptr::null_mut();
         let ok: Bool = msg_send![&*ctx, canEvaluatePolicy: 1isize, error: &mut error];
         let code: NSInteger = if error.is_null() {
@@ -136,9 +136,9 @@ fn ios_biometric_capability() -> BiometricCapability {
 
 #[cfg(target_os = "ios")]
 fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
+    use crate::platform::apple_objc::{class, new_object};
     use objc2::msg_send;
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::{MainThreadMarker, NSInteger, NSString};
     #[link(name = "LocalAuthentication", kind = "framework")]
     unsafe extern "C" {}
@@ -150,7 +150,7 @@ fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
         // deadlock UI prompt delivery.
         return BiometricOutcome::Failed;
     }
-    let Some(cls) = AnyClass::get(c"LAContext") else {
+    let Some(cls) = class(c"LAContext") else {
         return BiometricOutcome::Unavailable;
     };
     let (tx, rx) = std::sync::mpsc::channel();
@@ -163,8 +163,7 @@ fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
         };
         let _ = tx.send(ios_biometric_outcome(success.as_bool(), code as i64));
     });
-    // SAFETY: LAContext evaluatePolicy invokes the reply block on a system queue.
-    let Some(ctx) = (unsafe { Retained::<AnyObject>::from_raw(msg_send![cls, new]) }) else {
+    let Some(ctx) = new_object(cls) else {
         return BiometricOutcome::Unavailable;
     };
     let invoked = unsafe {

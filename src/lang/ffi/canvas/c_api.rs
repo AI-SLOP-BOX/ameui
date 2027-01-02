@@ -1,6 +1,97 @@
+//! C ABI for the fixed-size software canvas.
+//!
+//! Every raw pointer conversion goes through the small audited helpers at the
+//! top of this file (#3157), so the exported `extern "C"` bodies contain no
+//! `unsafe` blocks and each helper documents its pointer invariants once.
+
 use super::{AmeDrawCmd, FfiCanvas, checked_rgba_len, unpack_rgba};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+
+/// Borrow a live canvas handle as `&mut FfiCanvas`.
+///
+/// # Safety invariant
+/// The caller of the C entry point guarantees `canvas` is either null or a
+/// live handle from `ame_canvas_new` that is not aliased for this call.
+fn canvas_mut<'a>(canvas: *mut FfiCanvas) -> Option<&'a mut FfiCanvas> {
+    if canvas.is_null() {
+        return None;
+    }
+    // SAFETY: the FFI caller provides a live, uniquely borrowed canvas handle.
+    Some(unsafe { &mut *canvas })
+}
+
+/// Borrow a live canvas handle as `&FfiCanvas`.
+///
+/// # Safety invariant
+/// Same handle contract as [`canvas_mut`], without mutation.
+fn canvas_ref<'a>(canvas: *const FfiCanvas) -> Option<&'a FfiCanvas> {
+    if canvas.is_null() {
+        return None;
+    }
+    // SAFETY: the FFI caller provides a live canvas handle valid for this call.
+    Some(unsafe { &*canvas })
+}
+
+/// Reclaim an owned canvas allocation from its handle.
+///
+/// # Safety invariant
+/// A non-null handle came from `Box::into_raw` in `ame_canvas_new` and is
+/// freed exactly once.
+fn canvas_boxed(canvas: *mut FfiCanvas) -> Option<Box<FfiCanvas>> {
+    if canvas.is_null() {
+        return None;
+    }
+    // SAFETY: handle was allocated by ame_canvas_new and is freed once.
+    Some(unsafe { Box::from_raw(canvas) })
+}
+
+/// Borrow a caller-provided read-only byte buffer.
+///
+/// # Safety invariant
+/// A non-null pointer is readable for `len` bytes for the duration of the call.
+fn input_bytes<'a>(ptr: *const u8, len: usize) -> Option<&'a [u8]> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the FFI caller guarantees `ptr` is readable for `len` bytes.
+    Some(unsafe { std::slice::from_raw_parts(ptr, len) })
+}
+
+/// Borrow a caller-provided writable byte buffer.
+///
+/// # Safety invariant
+/// A non-null pointer is writable for `len` bytes for the duration of the call.
+fn output_bytes<'a>(ptr: *mut u8, len: usize) -> Option<&'a mut [u8]> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: the FFI caller guarantees `ptr` is writable for `len` bytes.
+    Some(unsafe { std::slice::from_raw_parts_mut(ptr, len) })
+}
+
+/// Borrow a caller-provided draw-command array.
+///
+/// # Safety invariant
+/// A non-null, aligned pointer is readable for `count` `AmeDrawCmd` items.
+fn command_slice<'a>(cmds: *const AmeDrawCmd, count: usize) -> Option<&'a [AmeDrawCmd]> {
+    if count == 0 || cmds.is_null() {
+        return None;
+    }
+    // SAFETY: the FFI caller guarantees `cmds` is readable for `count` items.
+    Some(unsafe { std::slice::from_raw_parts(cmds, count) })
+}
+
+/// Write an out-parameter when the caller supplied a non-null pointer.
+///
+/// # Safety invariant
+/// A non-null pointer is writable for one `T`.
+fn write_out<T>(out: *mut T, value: T) {
+    if !out.is_null() {
+        // SAFETY: the FFI caller guarantees non-null out-pointers are writable.
+        unsafe { *out = value };
+    }
+}
 
 fn clipped_axis(dst: i32, len: u32, clip_min: i32, clip_max: i32) -> Option<(u32, u32)> {
     let start = i64::from(dst);
@@ -31,10 +122,7 @@ pub extern "C" fn ame_canvas_new(width: u32, height: u32) -> *mut FfiCanvas {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_canvas_free(canvas: *mut FfiCanvas) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if !canvas.is_null() {
-            // SAFETY: handle was allocated by ame_canvas_new and is freed once.
-            drop(unsafe { Box::from_raw(canvas) });
-        }
+        drop(canvas_boxed(canvas));
     }));
 }
 
@@ -46,14 +134,12 @@ pub unsafe extern "C" fn ame_canvas_free(canvas: *mut FfiCanvas) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_canvas_resize(canvas: *mut FfiCanvas, width: u32, height: u32) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
+        };
         let Some(len) = checked_rgba_len(width, height) else {
             return 0;
         };
-        // SAFETY: caller provides a live mutable canvas handle.
-        let canvas = unsafe { &mut *canvas };
         canvas.width = width;
         canvas.height = height;
         canvas.rgba.clear();
@@ -71,11 +157,9 @@ pub unsafe extern "C" fn ame_canvas_resize(canvas: *mut FfiCanvas, width: u32, h
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_canvas_clear(canvas: *mut FfiCanvas, color_rgba: u32) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
-        // SAFETY: caller provides a live mutable canvas handle.
-        let canvas = unsafe { &mut *canvas };
+        };
         let px = unpack_rgba(color_rgba);
         for chunk in canvas.rgba.as_chunks_mut::<4>().0 {
             chunk.copy_from_slice(&px);
@@ -101,18 +185,18 @@ pub unsafe extern "C" fn ame_canvas_set_rgba(
     byte_len: usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() || pixels.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
+        };
         let Some(expected) = checked_rgba_len(width, height) else {
             return 0;
         };
         if byte_len != expected {
             return 0;
         }
-        // SAFETY: caller guarantees `pixels` is readable for `byte_len` bytes.
-        let slice = unsafe { std::slice::from_raw_parts(pixels, byte_len) };
-        let canvas = unsafe { &mut *canvas };
+        let Some(slice) = input_bytes(pixels, byte_len) else {
+            return 0;
+        };
         canvas.width = width;
         canvas.height = height;
         canvas.rgba.resize(expected, 0);
@@ -141,18 +225,18 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba(
     src_byte_len: usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() || src_pixels.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
+        };
         let Some(expected) = checked_rgba_len(src_w, src_h) else {
             return 0;
         };
         if src_byte_len != expected {
             return 0;
         }
-        // SAFETY: caller guarantees `src_pixels` is readable for `src_byte_len` bytes.
-        let src = unsafe { std::slice::from_raw_parts(src_pixels, src_byte_len) };
-        let canvas = unsafe { &mut *canvas };
+        let Some(src) = input_bytes(src_pixels, src_byte_len) else {
+            return 0;
+        };
         let clip = canvas.full_clip();
         let Some((sy0, sy1)) = clipped_axis(dst_y, src_h, clip.y0, clip.y1) else {
             return 1;
@@ -208,9 +292,9 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba_region(
     dst_h: u32,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() || src_pixels.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
+        };
         if region_w == 0 || region_h == 0 || dst_w == 0 || dst_h == 0 {
             return 0;
         }
@@ -228,9 +312,9 @@ pub unsafe extern "C" fn ame_canvas_blit_rgba_region(
         if src_x_end > src_w || src_y_end > src_h {
             return 0;
         }
-        // SAFETY: caller guarantees `src_pixels` is readable for `src_byte_len` bytes.
-        let src = unsafe { std::slice::from_raw_parts(src_pixels, src_byte_len) };
-        let canvas = unsafe { &mut *canvas };
+        let Some(src) = input_bytes(src_pixels, src_byte_len) else {
+            return 0;
+        };
         let clip = canvas.full_clip();
         let sw = src_w as usize;
         let rw = u64::from(region_w);
@@ -276,16 +360,15 @@ pub unsafe extern "C" fn ame_canvas_copy_rgba(
     out_byte_len: usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() || out_pixels.is_null() {
+        let Some(canvas) = canvas_ref(canvas) else {
             return 0;
-        }
-        // SAFETY: caller guarantees `canvas` is live and `out_pixels` is writable for `out_byte_len`.
-        let canvas = unsafe { &*canvas };
+        };
         if out_byte_len < canvas.rgba.len() {
             return 0;
         }
-        // SAFETY: the buffer and length describe initialized memory within the same allocation.
-        let dst = unsafe { std::slice::from_raw_parts_mut(out_pixels, canvas.rgba.len()) };
+        let Some(dst) = output_bytes(out_pixels, canvas.rgba.len()) else {
+            return 0;
+        };
         dst.copy_from_slice(&canvas.rgba);
         1
     }))
@@ -305,9 +388,9 @@ pub unsafe extern "C" fn ame_canvas_submit_commands(
     count: usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() {
+        let Some(canvas) = canvas_mut(canvas) else {
             return 0;
-        }
+        };
         if count > 0 && cmds.is_null() {
             return 0;
         }
@@ -317,13 +400,13 @@ pub unsafe extern "C" fn ame_canvas_submit_commands(
         if byte_len > isize::MAX as usize || (count > 0 && !cmds.is_aligned()) {
             return 0;
         }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let canvas = unsafe { &mut *canvas };
         let slice = if count == 0 {
             &[]
         } else {
-            // SAFETY: caller guarantees `cmds` is readable for `count` items.
-            unsafe { std::slice::from_raw_parts(cmds, count) }
+            let Some(slice) = command_slice(cmds, count) else {
+                return 0;
+            };
+            slice
         };
         canvas.execute(slice);
         1
@@ -344,21 +427,12 @@ pub unsafe extern "C" fn ame_canvas_rgba_ptr(
     out_byte_len: *mut usize,
 ) -> *const u8 {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() {
+        let Some(canvas) = canvas_ref(canvas) else {
             return ptr::null();
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        let canvas = unsafe { &*canvas };
-        if !out_width.is_null() {
-            unsafe { *out_width = canvas.width };
-        }
-        if !out_height.is_null() {
-            // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-            unsafe { *out_height = canvas.height };
-        }
-        if !out_byte_len.is_null() {
-            unsafe { *out_byte_len = canvas.rgba.len() };
-        }
+        };
+        write_out(out_width, canvas.width);
+        write_out(out_height, canvas.height);
+        write_out(out_byte_len, canvas.rgba.len());
         canvas.rgba.as_ptr()
     }))
     .unwrap_or(ptr::null())
@@ -371,11 +445,7 @@ pub unsafe extern "C" fn ame_canvas_rgba_ptr(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ame_canvas_command_count(canvas: *const FfiCanvas) -> usize {
     catch_unwind(AssertUnwindSafe(|| {
-        if canvas.is_null() {
-            return 0;
-        }
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        unsafe { (*canvas).last_command_count }
+        canvas_ref(canvas).map_or(0, |canvas| canvas.last_command_count)
     }))
     .unwrap_or(0)
 }

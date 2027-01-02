@@ -10,7 +10,6 @@
 //! The `.scroll_driven(...)` modifier in `.ame`/`View` reads the enclosing
 //! `ScrollView` offset every frame and applies the driven opacity / transform
 //! / scale property during paint (see `widgets::render::feel_paint`).
-#![allow(dead_code)] // pure helpers consumed by renderer/tests
 
 /// Normalized scroll progress of `offset` within `[start, end]`.
 ///
@@ -27,6 +26,7 @@
 ///   endpoints cannot overflow to `inf` and poison the result with NaN.
 ///
 /// This is a pure function: no state, no rendering, no view-tree mutation.
+#[allow(dead_code)] // pure helper retained for hosts/tests; the modifier reads the same math inline
 pub(crate) fn scroll_progress(offset: f32, start: f32, end: f32) -> f32 {
     if !offset.is_finite() || !start.is_finite() || !end.is_finite() || start == end {
         return 0.0;

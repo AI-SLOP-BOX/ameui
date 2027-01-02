@@ -3,8 +3,8 @@ pub(crate) mod ios_backend {
     use super::super::{
         LocalNotification, LocalNotificationPermission, local_notification_status_from_raw,
     };
-    use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use crate::platform::apple_objc::{class, owned, string_from_obj};
+    use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
     use std::sync::mpsc;
     use std::time::Duration;
@@ -13,7 +13,7 @@ pub(crate) mod ios_backend {
     unsafe extern "C" {}
 
     fn center() -> Option<*mut AnyObject> {
-        let cls = AnyClass::get(c"UNUserNotificationCenter")?;
+        let cls = class(c"UNUserNotificationCenter")?;
         // SAFETY: `UNUserNotificationCenter` is a valid framework class and `currentNotificationCenter` returns its shared singleton, checked non-null.
         let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         (!center.is_null()).then_some(center)
@@ -76,21 +76,19 @@ pub(crate) mod ios_backend {
     pub(crate) fn send(notification: &LocalNotification) -> Result<(), String> {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
-        let content_cls = AnyClass::get(c"UNMutableNotificationContent")
+        let content_cls = class(c"UNMutableNotificationContent")
             .ok_or_else(|| "UNMutableNotificationContent is unavailable".to_string())?;
-        let request_cls = AnyClass::get(c"UNNotificationRequest")
+        let request_cls = class(c"UNNotificationRequest")
             .ok_or_else(|| "UNNotificationRequest is unavailable".to_string())?;
         let identifier = NSString::from_str(&notification.id);
         let title = NSString::from_str(&notification.title);
         let body = NSString::from_str(&notification.body);
         let (tx, rx) = mpsc::sync_channel::<Option<String>>(1);
-        // SAFETY: `content_cls` is a valid class; alloc/init returns a +1 object immediately wrapped in `Retained::from_raw` after a null check.
+        let Some(content) = alloc_init(content_cls) else {
+            return Err("failed to create UNMutableNotificationContent".to_string());
+        };
+        // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
-            let content: *mut AnyObject = objc2::msg_send![content_cls, alloc];
-            let content: *mut AnyObject = objc2::msg_send![content, init];
-            let Some(content) = Retained::<AnyObject>::from_raw(content) else {
-                return Err("failed to create UNMutableNotificationContent".to_string());
-            };
             let _: () = objc2::msg_send![&*content, setTitle: &*title];
             let _: () = objc2::msg_send![&*content, setBody: &*body];
             let request: *mut AnyObject = objc2::msg_send![
@@ -106,12 +104,10 @@ pub(crate) mod ios_backend {
                 let message = if error.is_null() {
                     None
                 } else {
-                    let text: *mut NSString = objc2::msg_send![error, localizedDescription];
-                    if text.is_null() {
-                        Some("UNUserNotificationCenter rejected the notification".to_string())
-                    } else {
-                        Some((*text).to_string())
-                    }
+                    let text: *mut AnyObject = objc2::msg_send![error, localizedDescription];
+                    Some(string_from_obj(text).unwrap_or_else(|| {
+                        "UNUserNotificationCenter rejected the notification".to_string()
+                    }))
                 };
                 let _ = tx.send(message);
             });
@@ -132,8 +128,7 @@ pub(crate) mod ios_backend {
     pub(crate) fn cancel(id: &str) -> Result<(), String> {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
-        let array_cls =
-            AnyClass::get(c"NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
+        let array_cls = class(c"NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
         let identifier = NSString::from_str(id);
         // SAFETY: `arrayWithObject` returns a valid autoreleased NSArray and `center` is a live non-null singleton.
         unsafe {

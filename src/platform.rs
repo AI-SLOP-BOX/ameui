@@ -344,6 +344,8 @@ mod refresh_rate;
 pub use refresh_rate::*;
 mod audio_route;
 pub use audio_route::*;
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) mod apple_objc;
 mod calendar_store;
 pub use calendar_store::*;
 mod contacts_store;

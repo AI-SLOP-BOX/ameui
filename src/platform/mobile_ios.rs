@@ -3,20 +3,18 @@
 //! Uses dynamic Objective-C dispatch through `objc2` so the crate keeps a
 //! single iOS dependency set without pulling additional binding crates. Every
 //! entry point is compiled only for `target_os = "ios"`.
+//!
+//! Manual retain/release has been migrated onto `Retained` / `Retained::from_raw`
+//! (now routed through the audited helpers in `platform::apple_objc`) and the
+//! session's stored `+1` references are type-safe `ObjcHandle`s (#3157).
 
+use crate::platform::apple_objc::{
+    ObjcHandle, class, class_responds_to, is_kind_of, new_object, ns_string, owned, retained,
+    string_from_obj,
+};
 use objc2::msg_send;
-use objc2::runtime::{AnyClass, AnyObject, Bool};
+use objc2::runtime::{AnyObject, Bool};
 use objc2_foundation::MainThreadMarker;
-
-fn class(name: &std::ffi::CStr) -> Option<&'static AnyClass> {
-    AnyClass::get(name)
-}
-
-fn responds_to(obj: *mut AnyObject, selector: objc2::runtime::Sel) -> bool {
-    // SAFETY: Objective-C message send uses the validated receiver and selector types.
-    let responds: Bool = unsafe { msg_send![obj, respondsToSelector: selector] };
-    responds.as_bool()
-}
 
 pub(crate) mod sensors {
     //! `CoreMotion` accelerometer/gyroscope/magnetometer backend.
@@ -71,7 +69,7 @@ pub(crate) mod sensors {
     }
 
     static READINGS: Mutex<Vec<(SensorKind, SensorReading)>> = Mutex::new(Vec::new());
-    static MANAGER: Mutex<Option<usize>> = Mutex::new(None);
+    static MANAGER: Mutex<Option<ObjcHandle>> = Mutex::new(None);
 
     fn cm_acceleration(data: *mut AnyObject) -> CmAcceleration {
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -102,17 +100,15 @@ pub(crate) mod sensors {
         let Ok(mut guard) = MANAGER.lock() else {
             return None;
         };
-        if let Some(ptr) = *guard {
-            return Some(ptr as *mut AnyObject);
+        if let Some(handle) = guard.as_ref() {
+            return Some(handle.as_ptr());
         }
         let cls = class(c"CMMotionManager")?;
-        // SAFETY: CMMotionManager is allocated/initialized on the calling thread.
-        let manager: *mut AnyObject = unsafe { msg_send![cls, new] };
-        if manager.is_null() {
-            return None;
-        }
-        *guard = Some(manager as usize);
-        Some(manager)
+        // `new` returns a +1 CMMotionManager owned by the static handle.
+        let handle = ObjcHandle::from_retained(new_object(cls)?);
+        let ptr = handle.as_ptr();
+        *guard = Some(handle);
+        Some(ptr)
     }
 
     const UPDATE_INTERVAL_SECS: f64 = 1.0 / 60.0;
@@ -276,21 +272,22 @@ pub(crate) mod speech {
     static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
     struct Session {
-        engine: usize,
-        request: usize,
-        task: usize,
+        engine: ObjcHandle,
+        request: ObjcHandle,
+        task: ObjcHandle,
     }
 
     fn stop_session(session: Session) {
-        // SAFETY: the Objective-C pointer is a +1 reference that Rust now owns.
-        let engine = unsafe { Retained::from_raw(session.engine as *mut AnyObject) };
-        let request = unsafe { Retained::from_raw(session.request as *mut AnyObject) };
-        let task = unsafe { Retained::from_raw(session.task as *mut AnyObject) };
+        let engine = session.engine.into_retained();
+        let request = session.request.into_retained();
+        let task = session.task.into_retained();
         if let Some(engine) = &engine {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let _: () = unsafe { msg_send![&**engine, stop] };
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let input: *mut AnyObject = unsafe { msg_send![&**engine, inputNode] };
             if !input.is_null() {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let _: () = unsafe { msg_send![input, removeTapOnBus: 0u32] };
             }
         }
@@ -299,6 +296,7 @@ pub(crate) mod speech {
             let _: () = unsafe { msg_send![&**request, endAudio] };
         }
         if let Some(task) = &task {
+            // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let _: () = unsafe { msg_send![&**task, cancel] };
         }
         if let Some(session_cls) = class(c"AVAudioSession") {
@@ -306,8 +304,8 @@ pub(crate) mod speech {
             let audio_session: *mut AnyObject = unsafe { msg_send![session_cls, sharedInstance] };
             if !audio_session.is_null() {
                 let mut error: *mut AnyObject = std::ptr::null_mut();
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let _: Bool =
-                    // SAFETY: Objective-C message send uses the validated receiver and selector types.
                     unsafe { msg_send![audio_session, setActive: Bool::NO, error: &mut error] };
             }
         }
@@ -437,22 +435,17 @@ pub(crate) mod speech {
         let Some(cls) = class(c"NSLocale") else {
             return std::ptr::null_mut();
         };
-        let ns = objc2_foundation::NSString::from_str(identifier);
+        let ns = ns_string(identifier);
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe { msg_send![cls, localeWithLocaleIdentifier: &*ns] }
     }
 
-    /// Starts a streaming recognition session.
-    pub(crate) fn start(locale: Option<&str>) -> Result<(), SpeechError> {
-        if !permission_status().is_granted() {
-            return Err(SpeechError::PermissionDenied);
-        }
-        let _ = stop();
-        let Some(recognizer_cls) = class(c"SFSpeechRecognizer") else {
-            return Err(SpeechError::Unsupported);
-        };
+    fn create_recognizer(
+        recognizer_cls: &objc2::runtime::AnyClass,
+        locale: Option<&str>,
+    ) -> Option<Retained<AnyObject>> {
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let recognizer: Retained<AnyObject> = unsafe {
+        unsafe {
             let alloc: *mut AnyObject = msg_send![recognizer_cls, alloc];
             let raw: *mut AnyObject = match locale.filter(|value| !value.trim().is_empty()) {
                 Some(identifier) => {
@@ -465,10 +458,22 @@ pub(crate) mod speech {
                 }
                 None => msg_send![alloc, init],
             };
-            Retained::from_raw(raw).ok_or(SpeechError::Backend(
-                "SFSpeechRecognizer unavailable".to_owned(),
-            ))?
+            owned(raw)
+        }
+    }
+
+    /// Starts a streaming recognition session.
+    pub(crate) fn start(locale: Option<&str>) -> Result<(), SpeechError> {
+        if !permission_status().is_granted() {
+            return Err(SpeechError::PermissionDenied);
+        }
+        let _ = stop();
+        let Some(recognizer_cls) = class(c"SFSpeechRecognizer") else {
+            return Err(SpeechError::Unsupported);
         };
+        let recognizer = create_recognizer(recognizer_cls, locale).ok_or(SpeechError::Backend(
+            "SFSpeechRecognizer unavailable".to_owned(),
+        ))?;
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         let available: Bool = unsafe { msg_send![&*recognizer, isAvailable] };
         if !available.as_bool() {
@@ -479,12 +484,9 @@ pub(crate) mod speech {
         let Some(request_cls) = class(c"SFSpeechAudioBufferRecognitionRequest") else {
             return Err(SpeechError::Unsupported);
         };
-        // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let request: Retained<AnyObject> = unsafe {
-            let raw: *mut AnyObject = msg_send![request_cls, new];
-            Retained::from_raw(raw)
-                .ok_or(SpeechError::Backend("cannot create speech request".to_owned()))?
-        };
+        let request: Retained<AnyObject> = new_object(request_cls).ok_or(SpeechError::Backend(
+            "cannot create speech request".to_owned(),
+        ))?;
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let _: () = msg_send![&*request, setShouldReportPartialResults: Bool::YES];
@@ -504,10 +506,9 @@ pub(crate) mod speech {
                     return;
                 }
                 let formatted: *mut AnyObject = msg_send![transcription, formattedString];
-                if formatted.is_null() {
+                let Some(text) = string_from_obj(formatted) else {
                     return;
-                }
-                let text = (*(formatted as *const objc2_foundation::NSString)).to_string();
+                };
                 let is_final: Bool = msg_send![result, isFinal];
                 if is_final.as_bool() {
                     push_event(SpeechEvent::FinalTranscript(text));
@@ -523,24 +524,21 @@ pub(crate) mod speech {
                 recognitionTaskWithRequest: &*request,
                 resultHandler: &*handler
             ];
-            Retained::retain(raw)
-                .ok_or(SpeechError::Backend("cannot start speech task".to_owned()))?
+            retained(raw).ok_or(SpeechError::Backend("cannot start speech task".to_owned()))?
         };
         let Some(engine_cls) = class(c"AVAudioEngine") else {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let _: () = unsafe { msg_send![&*task, cancel] };
             return Err(SpeechError::Unsupported);
         };
-        let engine: Retained<AnyObject> = unsafe {
-            let raw: *mut AnyObject = msg_send![engine_cls, new];
-            match Retained::from_raw(raw) {
-                Some(engine) => engine,
-                None => {
-                    let _: () = msg_send![&*task, cancel];
-                    return Err(SpeechError::Backend(
-                        "cannot create audio engine".to_owned(),
-                    ));
-                }
+        let engine: Retained<AnyObject> = match new_object(engine_cls) {
+            Some(engine) => engine,
+            None => {
+                // SAFETY: Objective-C message send uses the validated receiver and selector types.
+                let _: () = unsafe { msg_send![&*task, cancel] };
+                return Err(SpeechError::Backend(
+                    "cannot create audio engine".to_owned(),
+                ));
             }
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -548,8 +546,7 @@ pub(crate) mod speech {
             if let Some(session_cls) = class(c"AVAudioSession") {
                 let session: *mut AnyObject = msg_send![session_cls, sharedInstance];
                 if !session.is_null() {
-                    let category =
-                        objc2_foundation::NSString::from_str("AVAudioSessionCategoryPlayAndRecord");
+                    let category = ns_string("AVAudioSessionCategoryPlayAndRecord");
                     let mut error: *mut AnyObject = std::ptr::null_mut();
                     let _: Bool = msg_send![session, setCategory: &*category, error: &mut error];
                     let _: Bool = msg_send![session, setActive: Bool::YES, error: &mut error];
@@ -590,9 +587,9 @@ pub(crate) mod speech {
             }
         }
         let session = Session {
-            engine: Retained::into_raw(engine) as usize,
-            request: Retained::into_raw(request) as usize,
-            task: Retained::into_raw(task) as usize,
+            engine: ObjcHandle::from_retained(engine),
+            request: ObjcHandle::from_retained(request),
+            task: ObjcHandle::from_retained(task),
         };
         let mut guard = SESSION
             .lock()
@@ -663,8 +660,7 @@ pub(crate) mod review {
                 if scene.is_null() {
                     return std::ptr::null_mut();
                 }
-                let is_scene: Bool = msg_send![scene, isKindOfClass: scene_cls as *const AnyClass as *const AnyObject];
-                if !is_scene.as_bool() {
+                if !is_kind_of(scene, scene_cls) {
                     continue;
                 }
                 let state: i64 = msg_send![scene, activationState];
@@ -687,21 +683,16 @@ pub(crate) mod review {
         };
         let scene = foreground_window_scene();
         let scene_selector = objc2::sel!(requestReviewInScene:);
-        // SAFETY: the FFI call satisfies the surrounding module pointer and lifetime invariants.
-        unsafe {
-            if !scene.is_null() {
-                let cls_obj: *mut AnyObject = cls as *const AnyClass as *mut AnyObject;
-                if responds_to(cls_obj, scene_selector) {
-                    let _: () = msg_send![cls, requestReviewInScene: scene];
-                    return true;
-                }
-            }
-            let legacy_selector = objc2::sel!(requestReview);
-            let cls_obj: *mut AnyObject = cls as *const AnyClass as *mut AnyObject;
-            if responds_to(cls_obj, legacy_selector) {
-                let _: () = msg_send![cls, requestReview];
-                return true;
-            }
+        if !scene.is_null() && class_responds_to(cls, scene_selector) {
+            // SAFETY: the selector check above confirms the class implements it.
+            let _: () = unsafe { msg_send![cls, requestReviewInScene: scene] };
+            return true;
+        }
+        let legacy_selector = objc2::sel!(requestReview);
+        if class_responds_to(cls, legacy_selector) {
+            // SAFETY: the selector check above confirms the class implements it.
+            let _: () = unsafe { msg_send![cls, requestReview] };
+            return true;
         }
         false
     }
