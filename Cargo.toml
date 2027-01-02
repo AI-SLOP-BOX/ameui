@@ -11,7 +11,7 @@ ameui-resident = { path = "crates/ameui-resident", version = "0.1.0" }
 accesskit = "0.25"
 accesskit_winit = "0.34"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
-base64 = "0.22"
+base64 = "0.23"
 block2 = "0.6.2"
 core-foundation = "0.9"
 core-foundation-sys = "0.8"
