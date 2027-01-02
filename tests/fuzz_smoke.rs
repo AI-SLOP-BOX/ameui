@@ -215,6 +215,8 @@ fn untrusted_input_parsers_never_panic_on_mutated_input() {
         b"https://example.com/share?id=42",
         b"/tmp/ameui-share/photo.png",
         b"Pages:           4\nPage size:       595 x 842 pts (A4)\n",
+        b"# Title\n\nA **bold** point with `code` and [a link](https://example.com).\n",
+        b"<b>Hello</b> <em>world</em> &amp; <a href=\"https://example.com\">link</a><br><code>x &lt; y</code>",
     ];
     let mut rng = Rng(0x0DDB_A11B_0ACE_0003);
     let mut iterations = 0u64;
@@ -240,6 +242,14 @@ fn untrusted_input_parsers_never_panic_on_mutated_input() {
                 let _ = ame_ui::platform::validate_shared_file_path(text, None);
                 let _ = ame_ui::platform::parse_pdfinfo_page_count(text);
                 let _ = ame_ui::platform::parse_pdfinfo_page_size(text);
+                let _ = ame_ui::unstable::markdown_lite::parse_markdown(text);
+                let _ = ame_ui::unstable::markdown_lite::parse_inline(text);
+                if let Ok(spans) =
+                    ame_ui::unstable::rich_text_html::spans_from_html(text)
+                {
+                    let html = ame_ui::unstable::rich_text_html::spans_to_html(&spans);
+                    let _ = ame_ui::unstable::rich_text_html::spans_from_html(&html);
+                }
             }
         });
         assert!(

@@ -13,6 +13,9 @@ arbitrary bytes/UTF-8 input:
 | `locale_tags` | locale tag parsing and `Accept-Language` headers |
 | `incoming_share` | shared text classification and shared file path validation |
 | `pdf_info` | untrusted `pdfinfo` process output parsing |
+| `markdown_lite` | lightweight Markdown block and inline parsing |
+| `rich_text_html` | rich-text HTML parsing and HTML round-trip rendering |
+| `gradle_kts` | `app/build.gradle.kts` and `AndroidManifest.xml` config parsing |
 
 The checked-in corpora under `fuzz/corpus/<target>/` provide valid and
 adversarial starting examples.
@@ -29,6 +32,9 @@ cargo +nightly fuzz run rich_clipboard -- -max_total_time=60
 cargo +nightly fuzz run locale_tags -- -max_total_time=60
 cargo +nightly fuzz run incoming_share -- -max_total_time=60
 cargo +nightly fuzz run pdf_info -- -max_total_time=60
+cargo +nightly fuzz run markdown_lite -- -max_total_time=60
+cargo +nightly fuzz run rich_text_html -- -max_total_time=60
+cargo +nightly fuzz run gradle_kts -- -max_total_time=60
 ```
 
 ## Continuous CI

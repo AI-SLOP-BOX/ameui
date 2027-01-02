@@ -39,8 +39,8 @@ mod tests {
     #[test]
     fn fuzz_registry_rejects_duplicates_and_schedules_only_enabled() {
         let mut registry = FuzzTargetRegistry::known_targets();
-        assert_eq!(registry.targets().len(), 8);
-        assert_eq!(registry.scheduled().len(), 8);
+        assert_eq!(registry.targets().len(), 11);
+        assert_eq!(registry.scheduled().len(), 11);
 
         assert_eq!(
             registry.get("ame_source").map(FuzzTarget::name),
@@ -53,7 +53,7 @@ mod tests {
         assert!(registry.register(duplicate).is_err());
         assert_eq!(
             registry.targets().len(),
-            8,
+            11,
             "a duplicate must not be stored"
         );
         assert_eq!(
@@ -73,6 +73,9 @@ mod tests {
                 "locale_tags",
                 "incoming_share",
                 "pdf_info",
+                "markdown_lite",
+                "rich_text_html",
+                "gradle_kts",
             ]
         );
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -98,12 +101,12 @@ mod tests {
         registry.register(disabled).expect("unique name");
         assert_eq!(
             registry.scheduled().len(),
-            8,
+            11,
             "disabled target is not scheduled"
         );
         assert_eq!(
             registry.targets().len(),
-            9,
+            12,
             "disabled target stays registered"
         );
         assert!(!registry.get("slow_proto").unwrap().enabled());
@@ -257,7 +260,7 @@ mod tests {
         let green = gate().evaluate(80.0, &healthy_benches());
         assert!(green.passed(), "{:?}", green.blockers());
         assert!(green.blockers().is_empty());
-        assert_eq!(green.fuzz_target_count(), 8);
+        assert_eq!(green.fuzz_target_count(), 11);
         assert!(green.coverage().passed());
         assert_eq!(green.benches().len(), 2);
         assert!(green.benches().iter().all(BenchComparison::passed));

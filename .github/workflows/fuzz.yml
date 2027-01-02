@@ -8,7 +8,9 @@ on:
       - 'src/svg/**'
       - 'src/image/**'
       - 'src/platform/**'
+      - 'src/unstable/**'
       - 'src/window/**'
+      - 'crates/amec/**'
       - 'crates/ameui-locale/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -38,6 +40,9 @@ jobs:
           - locale_tags
           - incoming_share
           - pdf_info
+          - markdown_lite
+          - rich_text_html
+          - gradle_kts
     steps:
       - uses: actions/checkout@v7
 
