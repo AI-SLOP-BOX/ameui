@@ -75,6 +75,11 @@ All notable changes to AmeUI are recorded here. The format follows
 
 - Added this changelog and the v1 stability policy.
 
+### Removed
+
+- Local AI-assistant session notes under `.workbuddy-ai/memory/` are no longer
+  tracked; `.workbuddy-ai/` is gitignored so the directory stays local (#3373).
+
 ## [0.1.0] - in development
 
 Pre-1.0 baseline. The crate version is `0.1.0` and no stable 1.0.0 artifact has

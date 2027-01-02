@@ -16,3 +16,5 @@ __pycache__/
 python/build/
 client-dist/
 bdist-*
+# Local AI-assistant working memory (not project documentation).
+.workbuddy-ai/
