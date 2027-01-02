@@ -1,10 +1,11 @@
 [workspace]
-members = [".", "crates/ameui-color", "crates/ameui-locale", "crates/ameui-motion", "crates/ameui-resident"]
+members = [".", "crates/ameui-color", "crates/ameui-locale", "crates/ameui-motion", "crates/ameui-platform-contracts", "crates/ameui-resident"]
 
 [workspace.dependencies]
 ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
 ameui-locale = { path = "crates/ameui-locale", version = "0.1.0" }
 ameui-motion = { path = "crates/ameui-motion", version = "0.1.0" }
+ameui-platform-contracts = { path = "crates/ameui-platform-contracts", version = "0.1.0" }
 ameui-resident = { path = "crates/ameui-resident", version = "0.1.0" }
 accesskit = "0.25"
 accesskit_winit = "0.34"
@@ -143,6 +144,7 @@ studio = ["aot-runtime", "compiler", "watch", "svg", "clipboard", "tray", "ffi",
 ameui-color = { workspace = true }
 ameui-locale = { workspace = true }
 ameui-motion = { workspace = true }
+ameui-platform-contracts = { workspace = true }
 ameui-resident = { workspace = true }
 accesskit = { workspace = true }
 accesskit_winit = { workspace = true }

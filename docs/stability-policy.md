@@ -35,7 +35,8 @@ modules must justify a root slot; internal pure-slice modules belong under
 ## 2. SemVer for the Rust crate
 
 From 1.0.0 onward the workspace crates (`ame-ui`, `ameui-color`,
-`ameui-locale`, `ameui-motion`, `ameui-resident`) follow Cargo SemVer:
+`ameui-locale`, `ameui-motion`, `ameui-platform-contracts`, `ameui-resident`)
+follow Cargo SemVer:
 
 - **Major** — removals or renames of Stable v1 items, changed default behavior
   or type signatures, removed/renamed Cargo features or presets.

@@ -23,6 +23,13 @@ All notable changes to AmeUI are recorded here. The format follows
 
 ### Changed
 
+- Pure window/display policy contracts (`aspect_ratio`, `cursor_visibility`,
+  `window_buttons`, `resize_increments`, `titlebar_action`, `window_shadow`,
+  `font_scale`, `text_aa`, `refresh_rate`, `hdr_output`, `wide_gamut`,
+  `window_backdrop`, `window_tabbing`, `window_placement`,
+  `window_ownership`, `skip_taskbar`) moved into the new
+  `crates/ameui-platform-contracts` workspace crate. `ame_ui::platform`
+  re-exports them unchanged.
 - `docs/web.md` content merged into [docs/web-wasm.md](docs/web-wasm.md);
   the duplicate page was removed.
 - Historical `docs/mvp-0.1.md`–`docs/mvp-0.8.md` snapshots moved under
