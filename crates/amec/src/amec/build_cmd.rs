@@ -3,7 +3,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use super::{build_profile, bundle, compile_headless, usage};
+use super::{build_profile, bundle, compile_headless, direct_apk, usage};
 use ame_ui::atomic_file::atomic_write;
 
 pub(super) fn run_bundle(args: impl Iterator<Item = String>) -> Result<(), String> {
@@ -67,6 +67,12 @@ pub(super) fn run_build(args: impl Iterator<Item = String>) -> Result<(), String
     let mut platform = build_profile::Platform::Native;
     let mut manifest_path: Option<String> = None;
     let remaining: Vec<String> = args.collect();
+    if remaining
+        .iter()
+        .any(|arg| arg == "--android" || arg == "--direct")
+    {
+        return direct_apk::run_direct(remaining);
+    }
     let mut iter = remaining.into_iter();
     while let Some(item) = iter.next() {
         match item.as_str() {

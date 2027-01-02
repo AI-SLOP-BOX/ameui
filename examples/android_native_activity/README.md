@@ -18,6 +18,24 @@ Play signing and AAB publishing are not included yet.
 
 To build from a terminal after SDK setup, run `./gradlew :app:assembleDebug`.
 
+## Opt-in Gradle-less direct APK build
+
+For framework-only apps (no Maven dependencies, no AAB), `amec` can assemble the
+APK directly from Android SDK CLI tools without Gradle or the Maven cache:
+
+```sh
+amec build --android --direct            # debug APK
+amec build --android --direct --release  # release APK (unsigned unless --keystore)
+```
+
+The pipeline runs `cargo ndk` → `aapt2 compile`/`link` → optional `javac`/`kotlinc`
+host → `d8` (or `r8` with `--minify`) → ZIP assembly → `zipalign -P 16 4` →
+`apksigner sign`/`verify`. It reads `package`/SDK versions/ABIs from
+`app/build.gradle.kts` and requires `ANDROID_HOME` (build-tools + platform
+`android.jar`), an NDK, `cargo-ndk`, and a JDK. Keep using the Gradle flow above
+when you add third-party Maven libraries, AAR resource merging, or Play AAB
+release bundles. See `amec build --android --direct --help` for options.
+
 The Kotlin sources under `app/src/main/java/dev/ameui/starter/` are the
 reference host bridges: `MainActivity.kt` (NativeActivity subclass that adds
 the soft-keyboard overlay and forwards permission results), `AmeHostBridge.kt`
