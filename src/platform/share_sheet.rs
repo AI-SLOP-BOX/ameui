@@ -247,7 +247,7 @@ fn ios_share(payload: &SharePayload) -> Result<(), String> {
         return Err("share payload produced no activity items".to_string());
     }
 
-    let activity_items = NSArray::from_vec(items);
+    let activity_items = NSArray::from_retained_slice(&items);
     // SAFETY: UIKit presentation and popover configuration run on the main
     // thread and the activity controller retains its items.
     unsafe {

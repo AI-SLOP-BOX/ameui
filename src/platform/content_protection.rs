@@ -55,9 +55,9 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         .or_else(|| unsafe { app.mainWindow() })
         .ok_or_else(|| "no active macOS window is available".to_string())?;
     let sharing = if protected {
-        NSWindowSharingType::NSWindowSharingNone
+        NSWindowSharingType::None
     } else {
-        NSWindowSharingType::NSWindowSharingReadOnly
+        NSWindowSharingType::ReadOnly
     };
     window.setSharingType(sharing);
     Ok(())
@@ -136,7 +136,7 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
     use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
-    use objc2_foundation::{CGRect, MainThreadMarker};
+    use objc2_foundation::{NSRect, MainThreadMarker};
     use objc2_ui_kit::UIApplication;
 
     let Some(mtm) = MainThreadMarker::new() else {
@@ -155,11 +155,11 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
         if !existing.is_null() {
             return Ok(());
         }
-        let Some(view_class) = AnyClass::get("UIView") else {
+        let Some(view_class) = AnyClass::get(c"UIView") else {
             return Err("UIView is unavailable".to_string());
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let bounds: CGRect = unsafe { msg_send![window, bounds] };
+        let bounds: NSRect = unsafe { msg_send![window, bounds] };
         let view: Retained<AnyObject> = unsafe {
             let raw: *mut AnyObject = msg_send![view_class, alloc];
             let raw: *mut AnyObject = msg_send![raw, initWithFrame: bounds];
@@ -168,7 +168,7 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
                 None => return Err("could not create iOS privacy overlay".to_string()),
             }
         };
-        if let Some(color_class) = AnyClass::get("UIColor") {
+        if let Some(color_class) = AnyClass::get(c"UIColor") {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             let black: *mut AnyObject = unsafe { msg_send![color_class, blackColor] };
             if !black.is_null() {

@@ -318,7 +318,7 @@ mod ios {
     }
 
     fn capture_status(media_type: &str) -> PermissionStatus {
-        let Some(cls) = AnyClass::get("AVCaptureDevice") else {
+        let Some(cls) = AnyClass::get(c"AVCaptureDevice") else {
             return PermissionStatus::NotDetermined;
         };
         let media = NSString::from_str(media_type);
@@ -328,7 +328,7 @@ mod ios {
     }
 
     fn request_capture(media_type: &str, map: fn(isize) -> PermissionStatus) -> PermissionStatus {
-        let Some(cls) = AnyClass::get("AVCaptureDevice") else {
+        let Some(cls) = AnyClass::get(c"AVCaptureDevice") else {
             return PermissionStatus::Denied;
         };
         let media = NSString::from_str(media_type);
@@ -353,7 +353,7 @@ mod ios {
     }
 
     fn photo_status() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("PHPhotoLibrary") else {
+        let Some(cls) = AnyClass::get(c"PHPhotoLibrary") else {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -370,7 +370,7 @@ mod ios {
     }
 
     fn request_photos() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("PHPhotoLibrary") else {
+        let Some(cls) = AnyClass::get(c"PHPhotoLibrary") else {
             return PermissionStatus::Denied;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -408,7 +408,7 @@ mod ios {
     }
 
     fn location_status() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("CLLocationManager") else {
+        let Some(cls) = AnyClass::get(c"CLLocationManager") else {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -419,7 +419,7 @@ mod ios {
     static LOCATION_MANAGER: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
 
     extern "C" fn request_location_on_main(_: *mut std::ffi::c_void) {
-        let Some(cls) = AnyClass::get("CLLocationManager") else {
+        let Some(cls) = AnyClass::get(c"CLLocationManager") else {
             return;
         };
         let mut slot = LOCATION_MANAGER
@@ -468,7 +468,7 @@ mod ios {
     }
 
     fn contacts_status() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("CNContactStore") else {
+        let Some(cls) = AnyClass::get(c"CNContactStore") else {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -477,7 +477,7 @@ mod ios {
     }
 
     fn request_contacts() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("CNContactStore") else {
+        let Some(cls) = AnyClass::get(c"CNContactStore") else {
             return PermissionStatus::Denied;
         };
         let (tx, rx) = mpsc::sync_channel::<bool>(1);
@@ -501,7 +501,7 @@ mod ios {
     }
 
     fn calendar_status() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("EKEventStore") else {
+        let Some(cls) = AnyClass::get(c"EKEventStore") else {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -510,7 +510,7 @@ mod ios {
     }
 
     fn request_calendar() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("EKEventStore") else {
+        let Some(cls) = AnyClass::get(c"EKEventStore") else {
             return PermissionStatus::Denied;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -557,7 +557,7 @@ mod ios {
     }
 
     fn notification_status() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("UNUserNotificationCenter") else {
+        let Some(cls) = AnyClass::get(c"UNUserNotificationCenter") else {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -590,7 +590,7 @@ mod ios {
     }
 
     fn request_notifications() -> PermissionStatus {
-        let Some(cls) = AnyClass::get("UNUserNotificationCenter") else {
+        let Some(cls) = AnyClass::get(c"UNUserNotificationCenter") else {
             return PermissionStatus::Denied;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.

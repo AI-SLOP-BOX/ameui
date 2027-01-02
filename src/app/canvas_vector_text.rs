@@ -80,14 +80,33 @@ fn build_parley_layout(
     }
     let mut layout = builder.build(text);
     let wrap_width = if style.multiline { max_width } else { None };
-    layout.break_all_lines(wrap_width);
     let parley_align = match style.align {
         CanvasTextAlign::Left => parley::Alignment::Start,
         CanvasTextAlign::Center => parley::Alignment::Center,
         CanvasTextAlign::Right => parley::Alignment::End,
     };
     layout.set_alignment(parley_align, parley::AlignmentOptions::default());
+    layout.break_all_lines(wrap_width);
     Some(layout)
+}
+
+/// Horizontal offset that aligns `content_width` inside `rect_width` for
+/// single-line layouts, where Parley has no finite max-advance to align to.
+fn horizontal_align_offset(
+    rect_width: f64,
+    content_width: f32,
+    align: CanvasTextAlign,
+    multiline: bool,
+) -> f64 {
+    if multiline {
+        return 0.0;
+    }
+    let content = f64::from(content_width);
+    match align {
+        CanvasTextAlign::Left => 0.0,
+        CanvasTextAlign::Center => (rect_width - content) * 0.5,
+        CanvasTextAlign::Right => rect_width - content,
+    }
 }
 
 fn draw_text_glyphs_into_scene(
@@ -201,7 +220,9 @@ impl CanvasContext<'_> {
             CanvasTextVAlign::Center => (height - total_h) * 0.5,
             CanvasTextVAlign::Bottom => height - total_h,
         };
-        let origin_x = x as f32;
+        let align_offset =
+            horizontal_align_offset(width, layout.width(), style.align, style.multiline);
+        let origin_x = (x + align_offset) as f32;
         let origin_y = (y + y_offset) as f32;
 
         for line in layout.lines() {
@@ -439,6 +460,60 @@ mod tests {
             .expect("default family builds");
         assert!((a.width() - b.width()).abs() < 0.01);
         assert!((a.height() - b.height()).abs() < 0.01);
+    }
+
+    fn first_run_offset(layout: &parley::Layout<[u8; 4]>) -> f32 {
+        layout
+            .lines()
+            .flat_map(|line| line.items())
+            .find_map(|item| match item {
+                parley::PositionedLayoutItem::GlyphRun(run) => Some(run.offset()),
+                _ => None,
+            })
+            .expect("glyph run")
+    }
+
+    #[test]
+    fn multiline_alignment_is_applied_when_lines_are_broken() {
+        let centered = CanvasTextStyle {
+            font_size: 14.0,
+            align: CanvasTextAlign::Center,
+            multiline: true,
+            ..Default::default()
+        };
+        let left = CanvasTextStyle {
+            align: CanvasTextAlign::Left,
+            ..centered
+        };
+        let centered_layout =
+            build_parley_layout("Hi", Some(200.0), &centered).expect("center layout");
+        let left_layout = build_parley_layout("Hi", Some(200.0), &left).expect("left layout");
+        assert!(
+            first_run_offset(&centered_layout) > first_run_offset(&left_layout) + 1.0,
+            "center={} left={}",
+            first_run_offset(&centered_layout),
+            first_run_offset(&left_layout)
+        );
+    }
+
+    #[test]
+    fn single_line_rect_alignment_offsets_within_width() {
+        assert_eq!(
+            horizontal_align_offset(100.0, 40.0, CanvasTextAlign::Left, false),
+            0.0
+        );
+        assert_eq!(
+            horizontal_align_offset(100.0, 40.0, CanvasTextAlign::Center, false),
+            30.0
+        );
+        assert_eq!(
+            horizontal_align_offset(100.0, 40.0, CanvasTextAlign::Right, false),
+            60.0
+        );
+        assert_eq!(
+            horizontal_align_offset(100.0, 40.0, CanvasTextAlign::Right, true),
+            0.0
+        );
     }
 
     #[test]

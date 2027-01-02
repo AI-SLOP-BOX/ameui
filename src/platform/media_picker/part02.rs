@@ -6,10 +6,7 @@ pub(crate) mod ios_backend {
     };
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
-    use objc2::{
-        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
-        mutability,
-    };
+    use objc2::{ClassType, define_class, extern_protocol, msg_send};
     use objc2_foundation::{MainThreadMarker, NSString};
     use objc2_ui_kit::UIApplication;
     use std::ffi::c_void;
@@ -41,29 +38,22 @@ pub(crate) mod ios_backend {
     }
 
     extern_protocol!(
+        #[name = "PHPickerViewControllerDelegate"]
         unsafe trait PHPickerDelegateProtocol: NSObjectProtocol {
-            #[method(picker:didFinishPicking:)]
+            #[unsafe(method(picker:didFinishPicking:))]
             fn picker_did_finish_picking(&self, picker: &AnyObject, results: &AnyObject);
-        }
-
-        unsafe impl ProtocolType for dyn PHPickerDelegateProtocol {
-            const NAME: &'static str = "PHPickerViewControllerDelegate";
         }
     );
 
-    declare_class!(
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "AmeUIPickerDelegate"]
         struct AmePickerDelegate;
 
-        unsafe impl ClassType for AmePickerDelegate {
-            type Super = NSObject;
-            type Mutability = mutability::InteriorMutable;
-            const NAME: &'static str = "AmeUIPickerDelegate";
-        }
-
-        impl DeclaredClass for AmePickerDelegate {}
+        unsafe impl NSObjectProtocol for AmePickerDelegate {}
 
         unsafe impl PHPickerDelegateProtocol for AmePickerDelegate {
-            #[method(picker:didFinishPicking:)]
+            #[unsafe(method(picker:didFinishPicking:))]
             fn picker_did_finish_picking(&self, picker: &AnyObject, results: &AnyObject) {
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe {
@@ -77,8 +67,6 @@ pub(crate) mod ios_backend {
             }
         }
     );
-
-    unsafe impl NSObjectProtocol for AmePickerDelegate {}
 
     fn send_error(message: impl Into<String>) {
         if let Some(sender) = PENDING.lock().ok().and_then(|mut slot| slot.take()) {
@@ -241,11 +229,11 @@ pub(crate) mod ios_backend {
                 send_error("PHPicker must be presented on the main thread");
                 return;
             };
-            let Some(config_cls) = AnyClass::get("PHPickerConfiguration") else {
+            let Some(config_cls) = AnyClass::get(c"PHPickerConfiguration") else {
                 send_error("PHPickerConfiguration is unavailable");
                 return;
             };
-            let Some(picker_cls) = AnyClass::get("PHPickerViewController") else {
+            let Some(picker_cls) = AnyClass::get(c"PHPickerViewController") else {
                 send_error("PHPickerViewController is unavailable");
                 return;
             };
@@ -303,7 +291,7 @@ pub(crate) mod ios_backend {
     }
 
     fn build_filter(kind: PickerFilterKind) -> *mut AnyObject {
-        let Some(filter_cls) = AnyClass::get("PHPickerFilter") else {
+        let Some(filter_cls) = AnyClass::get(c"PHPickerFilter") else {
             return std::ptr::null_mut();
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -314,7 +302,7 @@ pub(crate) mod ios_backend {
             PickerFilterKind::Images => images,
             PickerFilterKind::Videos => videos,
             PickerFilterKind::Both => {
-                let Some(array_cls) = AnyClass::get("NSMutableArray") else {
+                let Some(array_cls) = AnyClass::get(c"NSMutableArray") else {
                     return std::ptr::null_mut();
                 };
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.

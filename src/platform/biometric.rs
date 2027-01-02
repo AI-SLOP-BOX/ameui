@@ -115,7 +115,7 @@ fn ios_biometric_capability() -> BiometricCapability {
     use objc2_foundation::NSInteger;
     #[link(name = "LocalAuthentication", kind = "framework")]
     unsafe extern "C" {}
-    let Some(cls) = AnyClass::get("LAContext") else {
+    let Some(cls) = AnyClass::get(c"LAContext") else {
         return BiometricCapability::Unavailable;
     };
     // SAFETY: LAContext canEvaluatePolicy is safe to call from any thread.
@@ -150,7 +150,7 @@ fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
         // deadlock UI prompt delivery.
         return BiometricOutcome::Failed;
     }
-    let Some(cls) = AnyClass::get("LAContext") else {
+    let Some(cls) = AnyClass::get(c"LAContext") else {
         return BiometricOutcome::Unavailable;
     };
     let (tx, rx) = std::sync::mpsc::channel();

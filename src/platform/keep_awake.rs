@@ -26,6 +26,7 @@ impl KeepAwakeBackend for NativeKeepAwakeBackend {
 
 #[cfg(target_os = "macos")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
+    use core_foundation::base::TCFType;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU32, Ordering};
     #[link(name = "IOKit", kind = "framework")]

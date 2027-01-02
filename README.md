@@ -13,6 +13,12 @@ and C++ hosts can load that same source through the native runtime. The shared
 subset and current limits are documented in [docs/ame-language.md](docs/ame-language.md)
 and its integrated desktop product finish line is [Ame UI 1.0](docs/mvp-1.0.md).
 
+**Documentation entry point:** [docs/README.md](docs/README.md) routes every
+guide through eight canonical topics — Quickstart, Architecture, Widget
+Catalog, Layout & Motion, Canvas & Gestures, Testing with `amec`, Platform
+Embedding, and Migration & Stability Policy ([docs/stability-policy.md](docs/stability-policy.md)).
+Release notes live in [CHANGELOG.md](CHANGELOG.md).
+
 The current `.ame` counter is headless and does not open a window:
 
 ```sh

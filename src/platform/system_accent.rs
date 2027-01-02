@@ -124,8 +124,8 @@ pub fn parse_portal_accent_color_response(response: &str) -> Option<AccentColorR
 fn native_accent_color() -> Option<AccentColorRgba> {
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
-    let color_class = AnyClass::get("NSColor")?;
-    let space_class = AnyClass::get("NSColorSpace")?;
+    let color_class = AnyClass::get(c"NSColor")?;
+    let space_class = AnyClass::get(c"NSColorSpace")?;
     // SAFETY: Objective-C message send uses the validated receiver and selector types.
     let color: *mut AnyObject = unsafe { msg_send![color_class, controlAccentColor] };
     if color.is_null() {

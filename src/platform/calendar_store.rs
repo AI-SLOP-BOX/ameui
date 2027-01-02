@@ -183,7 +183,7 @@ mod apple {
     unsafe extern "C" {}
 
     pub(super) fn status() -> CalendarAccessStatus {
-        let Some(cls) = AnyClass::get("EKEventStore") else {
+        let Some(cls) = AnyClass::get(c"EKEventStore") else {
             return CalendarAccessStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
@@ -192,7 +192,7 @@ mod apple {
     }
 
     fn new_store() -> Option<Retained<AnyObject>> {
-        let cls = AnyClass::get("EKEventStore")?;
+        let cls = AnyClass::get(c"EKEventStore")?;
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
         unsafe {
             let store: *mut AnyObject = objc2::msg_send![cls, alloc];
@@ -243,7 +243,7 @@ mod apple {
     }
 
     fn ns_date(epoch_ms: i64) -> *mut AnyObject {
-        let Some(cls) = AnyClass::get("NSDate") else {
+        let Some(cls) = AnyClass::get(c"NSDate") else {
             return std::ptr::null_mut();
         };
         let seconds = epoch_ms as f64 / 1000.0;
@@ -255,7 +255,7 @@ mod apple {
         let Some(store) = new_store() else {
             return Err("EKEventStore is unavailable".to_string());
         };
-        let Some(event_cls) = AnyClass::get("EKEvent") else {
+        let Some(event_cls) = AnyClass::get(c"EKEvent") else {
             return Err("EKEvent is unavailable".to_string());
         };
         let event: *mut AnyObject =

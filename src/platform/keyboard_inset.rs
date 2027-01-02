@@ -240,7 +240,9 @@ fn android_native_soft_keyboard_inset() -> Option<SoftKeyboardInset> {
 #[cfg(target_os = "ios")]
 thread_local! {
     static IOS_KEYBOARD_OBSERVER: std::cell::RefCell<
-        Option<objc2::rc::Retained<objc2_foundation::NSObject>>,
+        Option<
+            objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+        >,
     > = std::cell::RefCell::new(None);
 }
 
@@ -285,7 +287,7 @@ pub fn install_ios_keyboard_observer() {
             if !frame_is_value.as_bool() {
                 return;
             }
-            let frame: objc2_foundation::CGRect =
+            let frame: objc2_foundation::NSRect =
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 unsafe { objc2::msg_send![frame_value, CGRectValue] };
             let duration_key = unsafe {

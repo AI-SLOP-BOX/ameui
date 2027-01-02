@@ -221,7 +221,7 @@ pub(crate) fn apply_native_csd(
     // NSColor.clearColor is a stable AppKit class method. Look the class up
     // dynamically (instead of `class!`) so a missing class returns early
     // rather than panicking; the feature-gated Rust binding is not needed.
-    if let Some(color_class) = AnyClass::get("NSColor") {
+    if let Some(color_class) = AnyClass::get(c"NSColor") {
         // SAFETY: `clearColor` is a valid class method on the live NSColor
         // class; it returns an autoreleased shared NSColor for this call.
         let clear: *mut AnyObject = unsafe { msg_send![color_class, clearColor] };

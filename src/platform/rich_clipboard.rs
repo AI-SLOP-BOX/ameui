@@ -386,7 +386,7 @@ fn read_native_rtf_unbounded() -> Result<Option<String>, String> {
             data.length(),
             MAX_RICH_CLIPBOARD_BYTES,
         )?;
-        let bytes = data.bytes().to_vec();
+        let bytes = data.to_vec();
         Ok(Some(rtf_bytes_to_string(&bytes)))
     }
     #[cfg(target_os = "windows")]

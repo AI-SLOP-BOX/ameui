@@ -13,7 +13,7 @@ pub(crate) mod ios_backend {
     unsafe extern "C" {}
 
     fn center() -> Option<*mut AnyObject> {
-        let cls = AnyClass::get("UNUserNotificationCenter")?;
+        let cls = AnyClass::get(c"UNUserNotificationCenter")?;
         // SAFETY: `UNUserNotificationCenter` is a valid framework class and `currentNotificationCenter` returns its shared singleton, checked non-null.
         let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         (!center.is_null()).then_some(center)
@@ -76,9 +76,9 @@ pub(crate) mod ios_backend {
     pub(crate) fn send(notification: &LocalNotification) -> Result<(), String> {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
-        let content_cls = AnyClass::get("UNMutableNotificationContent")
+        let content_cls = AnyClass::get(c"UNMutableNotificationContent")
             .ok_or_else(|| "UNMutableNotificationContent is unavailable".to_string())?;
-        let request_cls = AnyClass::get("UNNotificationRequest")
+        let request_cls = AnyClass::get(c"UNNotificationRequest")
             .ok_or_else(|| "UNNotificationRequest is unavailable".to_string())?;
         let identifier = NSString::from_str(&notification.id);
         let title = NSString::from_str(&notification.title);
@@ -133,7 +133,7 @@ pub(crate) mod ios_backend {
         let center =
             center().ok_or_else(|| "UNUserNotificationCenter is unavailable".to_string())?;
         let array_cls =
-            AnyClass::get("NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
+            AnyClass::get(c"NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
         let identifier = NSString::from_str(id);
         // SAFETY: `arrayWithObject` returns a valid autoreleased NSArray and `center` is a live non-null singleton.
         unsafe {

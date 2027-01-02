@@ -171,7 +171,7 @@ fn ios_synthesizer_pointer() -> Result<*mut objc2::runtime::AnyObject, String> {
     if let Some(ptr) = *guard {
         return Ok(ptr as *mut AnyObject);
     }
-    let cls = AnyClass::get("AVSpeechSynthesizer")
+    let cls = AnyClass::get(c"AVSpeechSynthesizer")
         .ok_or_else(|| "AVSpeechSynthesizer class unavailable".to_string())?;
     // SAFETY: AVSpeechSynthesizer is a main-thread AVFoundation class.
     let synth: *mut AnyObject = unsafe { msg_send![cls, new] };
@@ -191,7 +191,7 @@ fn ios_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
         return Err("AVSpeechSynthesizer must be used on the main thread".to_string());
     }
     let synth = ios_synthesizer_pointer()?;
-    let utterance_cls = AnyClass::get("AVSpeechUtterance")
+    let utterance_cls = AnyClass::get(c"AVSpeechUtterance")
         .ok_or_else(|| "AVSpeechUtterance class unavailable".to_string())?;
     // SAFETY: All calls are main-thread AVFoundation selector calls with
     // documented signatures.
@@ -206,7 +206,7 @@ fn ios_speak(text: &str, options: &SpeechOptions) -> Result<(), String> {
         let _: () = msg_send![utterance, setPitchMultiplier: options.pitch];
         let _: () = msg_send![utterance, setVolume: options.volume];
         if let Some(language) = options.language.as_deref() {
-            if let Some(voice_cls) = AnyClass::get("AVSpeechSynthesisVoice") {
+            if let Some(voice_cls) = AnyClass::get(c"AVSpeechSynthesisVoice") {
                 let ns_lang = NSString::from_str(language);
                 let voice: *mut AnyObject = msg_send![voice_cls, voiceWithLanguage: &*ns_lang];
                 if !voice.is_null() {

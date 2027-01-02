@@ -389,10 +389,7 @@ mod ios {
     };
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, NSObject, NSObjectProtocol};
-    use objc2::{
-        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
-        mutability,
-    };
+    use objc2::{ClassType, define_class, extern_protocol, msg_send};
     use objc2_foundation::NSString;
     use std::collections::VecDeque;
     use std::ffi::c_void;
@@ -421,11 +418,12 @@ mod ios {
     static CENTRAL: Mutex<Option<CentralState>> = Mutex::new(None);
 
     extern_protocol!(
+        #[name = "CBCentralManagerDelegate"]
         unsafe trait CentralDelegateProtocol: NSObjectProtocol {
-            #[method(centralManagerDidUpdateState:)]
+            #[unsafe(method(centralManagerDidUpdateState:))]
             fn central_manager_did_update_state(&self, central: &AnyObject);
 
-            #[method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:)]
+            #[unsafe(method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:))]
             fn central_manager_did_discover_peripheral(
                 &self,
                 central: &AnyObject,
@@ -434,32 +432,24 @@ mod ios {
                 rssi: &AnyObject,
             );
         }
-
-        unsafe impl ProtocolType for dyn CentralDelegateProtocol {
-            const NAME: &'static str = "CBCentralManagerDelegate";
-        }
     );
 
-    declare_class!(
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "AmeBleCentralDelegate"]
         struct AmeCentralDelegate;
 
-        unsafe impl ClassType for AmeCentralDelegate {
-            type Super = NSObject;
-            type Mutability = mutability::InteriorMutable;
-            const NAME: &'static str = "AmeBleCentralDelegate";
-        }
-
-        impl DeclaredClass for AmeCentralDelegate {}
+        unsafe impl NSObjectProtocol for AmeCentralDelegate {}
 
         unsafe impl CentralDelegateProtocol for AmeCentralDelegate {
-            #[method(centralManagerDidUpdateState:)]
+            #[unsafe(method(centralManagerDidUpdateState:))]
             fn central_manager_did_update_state(&self, central: &AnyObject) {
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 let raw: isize = unsafe { msg_send![central, state] };
                 update_state(raw);
             }
 
-            #[method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:)]
+            #[unsafe(method(centralManager:didDiscoverPeripheral:advertisementData:RSSI:))]
             fn central_manager_did_discover_peripheral(
                 &self,
                 _central: &AnyObject,
@@ -499,8 +489,6 @@ mod ios {
         }
     );
 
-    unsafe impl NSObjectProtocol for AmeCentralDelegate {}
-
     fn push_event(event: BleEvent) {
         if let Ok(mut guard) = EVENTS.lock() {
             guard.get_or_insert_with(VecDeque::new).push_back(event);
@@ -530,14 +518,14 @@ mod ios {
             let ctx = &mut *(context as *mut CreateContext);
             ctx.result = 0;
             ctx.delegate = 0;
-            let Some(delegate_cls) = AnyClass::get("AmeBleCentralDelegate") else {
+            let Some(delegate_cls) = AnyClass::get(c"AmeBleCentralDelegate") else {
                 return;
             };
             let delegate_raw: *mut AnyObject = msg_send![delegate_cls, new];
             let Some(delegate) = Retained::from_raw(delegate_raw) else {
                 return;
             };
-            let Some(central_cls) = AnyClass::get("CBCentralManager") else {
+            let Some(central_cls) = AnyClass::get(c"CBCentralManager") else {
                 return;
             };
             let allocated: *mut AnyObject = msg_send![central_cls, alloc];
@@ -623,7 +611,10 @@ mod ios {
         let services = if service_uuids.is_empty() {
             None
         } else {
-            match (AnyClass::get("NSMutableArray"), AnyClass::get("CBUUID")) {
+            match (
+                AnyClass::get(c"NSMutableArray"),
+                AnyClass::get(c"CBUUID"),
+            ) {
                 // SAFETY: Objective-C message send uses the validated receiver and selector types.
                 (Some(array_cls), Some(uuid_cls)) => unsafe {
                     let raw: *mut AnyObject = msg_send![array_cls, alloc];
