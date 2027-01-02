@@ -13,7 +13,7 @@ accesskit_winit = "0.34"
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
 base64 = "0.22"
 block2 = "0.6.2"
-core-foundation = "0.9"
+core-foundation = "0.10"
 core-foundation-sys = "0.8"
 getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
