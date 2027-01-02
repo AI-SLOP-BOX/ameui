@@ -122,10 +122,14 @@ pub fn js_resize_canvas(
     vec![w, h]
 }
 
-/// Retained WebGPU state for the browser canvas: the surface, device, Vello
-/// renderer, and the intermediate `Rgba8Unorm` target Vello computes into
-/// before blitting to the swapchain. Keeping it on the host lets `resize`
-/// reconfigure the surface and lets `paint_scene` present real frames.
+/// Browser host that owns a compiled runtime, a retained widget renderer, and
+/// DOM event dispatch state.
+///
+/// The DOM side creates one `WebHost` from `.ame` source, then routes canvas
+/// pointer/wheel/key events into its methods and asks it to paint the loaded
+/// view tree into a Vello scene.
+#[wasm_bindgen]
+pub struct WebHost {
     runtime: crate::lang::AmeRuntime,
     renderer: crate::widgets::WidgetRenderer,
     states: crate::state::ViewStateStore,
@@ -138,15 +142,6 @@ pub fn js_resize_canvas(
 }
 
 
-/// Browser host that owns a compiled runtime, a retained widget renderer, and
-/// DOM event dispatch state.
-///
-/// The DOM side creates one `WebHost` from `.ame` source, then routes canvas
-/// pointer/wheel/key events into its methods and asks it to paint the loaded
-/// view tree into a Vello scene. The renderer is retained so Taffy layout and
-/// paint caches stay warm across frames, exactly like the native window host.
-#[wasm_bindgen]
-pub struct WebHost {
 impl WebHost {
     /// Compile an app and create a host. Returns an error string on failure.
     #[wasm_bindgen(constructor)]
