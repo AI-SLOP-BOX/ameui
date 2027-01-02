@@ -2522,12 +2522,12 @@ Linux CI 確認予定（push 後ログ）。
   - `amec build` 静的例 → `Stack{axis: Vertical, spacing: 12}` を含む完全な `static_view()` 出力
   - `amec build` 動的例（`If(count > 0)`）→ `unsupported widget kind \`Conditional { branch: Then }\`` 診断で終了コード 1
 - ✅ Linux CI green: push `d1d7c5e`（03:54–03:58 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（aot_static_view_rust_* が UNIT TEST OK でカバー）。
-- 正直なスコープ（詳細は `docs/req-204-aot.md`）:
+- 正直なスコープ（詳細は `docs/history/req-204-aot.md`）:
   - サポートは static literal subset のみ。state-dependent 全般は明示的に拒否。
   - `.amec` bytecode / 本格 transpile pipeline / REQ-231本体支援は未着手。
   - 静的 emission は snapshot であって実行可能動作を含まない（ボタン press は dispatch を作らない）。
   - Badge emit はスコープ外（tone 変換のために型を増やさないと綺麗に出ない）。
-  - ドキュメントの `docs/req-204-aot.md` が今後の拡張（constant folding、emit-app skeleton、bytecode）のロードマップ。
+  - ドキュメントの `docs/history/req-204-aot.md` が今後の拡張（constant folding、emit-app skeleton、bytecode）のロードマップ。
 - Mac ローカルビルド禁止を継続（検証は全てリモート Linux + CI）。
 
 ## 2026-11-19 追加：REQ-055/BiDi — selection-pool split rendering verificaiton
@@ -2576,7 +2576,7 @@ Linux CI 確認予定（push 後ログ）。
   - `aspect_ratio_*`（View::aspect_ratio 削除）と `for_each_uses_the_axis_of_its_parent_stack`（If 側の方向が垂直方向強制となっており親 axis への追従はしない現行契約のため）、`rich_text_wrap_aligns_markdown_and_button_baselines`（RichTextBuilder 削除）を削除。
   - Dead orphan ファイル群（assets.rs / inspector.rs / text_edit.rs / layout/{adaptive_grid,scroll,sizing,split_pane,variable_height,virtual_list}.rs）は削除。到達不能な API に固定されており shipping unit として機能しない「死んだ仕様書」。git log 検出可能性のためファイル名を記録。
   - 検証: Linux remote lib **639 green**、CI で `tests::layout::*` が green。
-- ✅ **REQ-231 本体: docs/req-231-incremental-lowering.md を起こした** — 現状の partial re-lowering が解けない形のまま承認できるように named block を整理:
+- ✅ **REQ-231 本体: docs/history/req-231-incremental-lowering.md を起こした** — 現状の partial re-lowering が解けない形のまま承認できるように named block を整理:
   - Decision 1: `Arc<View>` + host reference embedding, or stable id pinning + host-side `AmeRuntime::invalidate_...` (slot authority)
   - Decision 2: VirtualList ordinal stability across rebuilds (anchor reset vs ordinal pinning contract)
   - memo-hit path で VirtualList ordinal になる invraise が保証されないため、owner 判断が要る。
@@ -2591,7 +2591,7 @@ Linux CI 確認予定（push 後ログ）。
 - 新テスト: `aot_static_view_rust_transpiles_wrap_and_aligned_stack`（Wrap / VStack(align_items: start) → ElevatedStack 出力を pin）。
 - 検証: Linux remote `cargo test --lib ..aot_` → **3 passed**。
 - 偽装が通ると勘違いされやすいので honest 注意: `Wrap` の最小・最大 spacing、`AlignedStack` の `baseline`、他 custom `line_spacing`/`item_spacing` はすべて transpile で round-trip。その他の widgets（Positioned / Offset / SplitPane / etc.）は引き続き拒否。
-- Doc `docs/req-204-aot.md` の "Path forward" を進捗どおり更新。
+- Doc `docs/history/req-204-aot.md` の "Path forward" を進捗どおり更新。
 - Linux CI 確認予定（push 後ログ）。
 
 ## 2026-11-19 追加：REQ-181 — local_state_two_way.ame example added

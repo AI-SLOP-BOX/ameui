@@ -8,7 +8,7 @@
 //! events, actions, slots, templates with expressions — is rejected with a
 //! diagnostic instead of being silently dropped.
 //!
-//! Non-goals for this slice (recorded honestly in docs/req-204-aot.md):
+//! Non-goals for this slice (recorded honestly in docs/history/req-204-aot.md):
 //! - no state expressions, no action callback closures are emitted — a
 //!   static snapshot of the lowered tree is produced instead of a runnable
 //!   app; pressing a button in the generated view dispatches nothing;

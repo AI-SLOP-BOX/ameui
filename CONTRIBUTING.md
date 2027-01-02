@@ -62,5 +62,5 @@ Run the gate matching what you changed:
 
 - [ACCEPTANCE.md](ACCEPTANCE.md) — definition of done (C1–C7)
 - [docs/testing-guide.md](docs/testing-guide.md) — `amec measure` audits & test targets
-- [docs/architecture-audit-2026-12.md](docs/architecture-audit-2026-12.md) — open cleanup plan & API surface notes
+- [docs/history/architecture-audit-2026-12.md](docs/history/architecture-audit-2026-12.md) — open cleanup plan & API surface notes
 - [editors/README.md](editors/README.md) — `amec lsp --stdio` setup for editors

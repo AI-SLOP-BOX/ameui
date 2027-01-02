@@ -83,6 +83,14 @@ All notable changes to AmeUI are recorded here. The format follows
   into `measure/run_inner.rs`, and the inline test modules moved to
   `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
   and `bundle_plan/tests.rs` (#3360).
+- `docs/ame-language.md` is now an index page; the former single-file
+  specification is split into topical pages under `docs/language/`
+  (`first-steps`, `grammar`, `state-and-actions`, `bidi`, `widgets`,
+  `types-and-components`, `layout-and-containers`, `controls-and-pickers`,
+  `effects-and-motion`, `runtime-and-compiler`, `window-and-accessibility`).
+  Dated audits and completed REQ specs (`architecture-audit-2026-12.md`,
+  `implementation-inventory-2026-11-22.md`, `req-204-aot.md`,
+  `req-231-incremental-lowering.md`) moved into `docs/history/` (#3371).
 
 ### Documentation
 
