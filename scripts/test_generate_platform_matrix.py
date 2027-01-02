@@ -60,6 +60,18 @@ pub fn register_host_bridge_backend() {}
             for entry in modules.values():
                 self.assertEqual(set(entry["targets"]), set(matrix.TARGETS))
 
+    def test_scans_platform_contracts_crate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write(
+                root,
+                "crates/ameui-platform-contracts/src/window_shadow.rs",
+                "pub struct NoopWindowShadowBackend;\n",
+            )
+            built = matrix.build_matrix(root)
+            self.assertIn("window_shadow", built["modules"])
+            self.assertEqual(built["modules"]["window_shadow"]["targets"]["linux"], "stub")
+
     def test_generate_and_check_detects_drift(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Generate the verified platform capability matrix (#3289).
 
-Scans `src/platform/` for modules that define a `Noop*Backend` fallback and
-classifies every target (`linux`, `macos`, `windows`, `android`, `ios`,
-`wasm32`) from source evidence:
+Scans `src/platform/` and `crates/ameui-platform-contracts/src/` for modules
+that define a `Noop*Backend` fallback and classifies every target (`linux`,
+`macos`, `windows`, `android`, `ios`, `wasm32`) from source evidence:
 
 * `native` — target-specific `cfg` code plus direct native API evidence.
 * `cli` — shells out to OS tooling (`Command::new(...)`).
@@ -26,6 +26,10 @@ import sys
 from pathlib import Path
 
 TARGETS = ("linux", "macos", "windows", "android", "ios", "wasm32")
+SCAN_ROOTS = (
+    "src/platform",
+    "crates/ameui-platform-contracts/src",
+)
 
 TARGET_PATTERNS = {
     "linux": r'target_os\s*=\s*"linux"',
@@ -78,24 +82,27 @@ def is_test_file(rel: Path) -> bool:
 
 def module_sources(root: Path) -> dict[str, dict]:
     """Map module name -> combined production source text plus test evidence."""
-    platform = root / "src" / "platform"
     sources: dict[str, list[str]] = {}
     has_tests: dict[str, bool] = {}
-    for path in sorted(platform.rglob("*.rs")):
-        rel = path.relative_to(platform)
-        head = rel.parts[0]
-        module = head[:-3] if head.endswith(".rs") else head
-        if is_test_file(rel):
+    for scan_root in SCAN_ROOTS:
+        platform = root / scan_root
+        if not platform.exists():
+            continue
+        for path in sorted(platform.rglob("*.rs")):
+            rel = path.relative_to(platform)
+            head = rel.parts[0]
+            module = head[:-3] if head.endswith(".rs") else head
+            if is_test_file(rel):
+                text = path.read_text(encoding="utf-8")
+                if "fn " in text:
+                    has_tests[module] = True
+                continue
             text = path.read_text(encoding="utf-8")
-            if "fn " in text:
+            if not NOOP_RE.search(text):
+                continue
+            sources.setdefault(module, []).append(text)
+            if TEST_RE.search(text):
                 has_tests[module] = True
-            continue
-        text = path.read_text(encoding="utf-8")
-        if not NOOP_RE.search(text):
-            continue
-        sources.setdefault(module, []).append(text)
-        if TEST_RE.search(text):
-            has_tests[module] = True
     return {
         module: {
             "text": "\n".join(parts),

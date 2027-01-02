@@ -69,6 +69,89 @@ class BenchRegressionTests(unittest.TestCase):
             self.write_estimate(criterion, "layout/flat_list_1000", 9_000.0)
             self.assertEqual(regression.main(args), 1)
 
+    def test_update_preserves_runner_and_tolerance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            criterion = root / "criterion"
+            self.write_estimate(criterion, "layout/flat_list_1000", 2_000.0)
+            baseline = root / "baselines.json"
+            baseline.write_text(
+                json.dumps(
+                    {
+                        "runner": "pinned-runner",
+                        "tolerance_ratio": 0.5,
+                        "budgets_ns": {"layout/flat_list_1000": 1_000},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out = root / "report.json"
+            args = [
+                "--criterion-dir",
+                str(criterion),
+                "--baseline",
+                str(baseline),
+                "--out",
+                str(out),
+                "--update",
+            ]
+            self.assertEqual(regression.main(args), 0)
+            updated = json.loads(baseline.read_text(encoding="utf-8"))
+            self.assertEqual(updated["runner"], "pinned-runner")
+            self.assertEqual(updated["tolerance_ratio"], 0.5)
+
+    def test_missing_baseline_file_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            criterion = root / "criterion"
+            self.write_estimate(criterion, "layout/flat_list_1000", 2_000.0)
+            self.assertEqual(
+                regression.main(
+                    [
+                        "--criterion-dir",
+                        str(criterion),
+                        "--baseline",
+                        str(root / "missing.json"),
+                        "--out",
+                        str(root / "report.json"),
+                    ]
+                ),
+                1,
+            )
+
+    def test_unmeasured_recorded_budget_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            criterion = root / "criterion"
+            self.write_estimate(criterion, "layout/flat_list_1000", 2_000.0)
+            baseline = root / "baselines.json"
+            baseline.write_text(
+                json.dumps(
+                    {
+                        "runner": "test",
+                        "tolerance_ratio": 0.15,
+                        "budgets_ns": {
+                            "layout/flat_list_1000": 5_000,
+                            "layout/renamed_benchmark": 1_000,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                regression.main(
+                    [
+                        "--criterion-dir",
+                        str(criterion),
+                        "--baseline",
+                        str(baseline),
+                        "--out",
+                        str(root / "report.json"),
+                    ]
+                ),
+                1,
+            )
+
     def test_missing_estimates_fail(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
