@@ -135,7 +135,7 @@ pub const IOS_PRIVACY_OVERLAY_TAG: isize = 0xA3E01;
 fn native_set_content_protected(protected: bool) -> Result<(), String> {
     use objc2::msg_send;
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::runtime::AnyObject;
     use objc2_foundation::{MainThreadMarker, NSRect};
     use objc2_ui_kit::UIApplication;
 
