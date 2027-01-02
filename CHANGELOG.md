@@ -23,6 +23,11 @@ All notable changes to AmeUI are recorded here. The format follows
 
 ### Changed
 
+- The seven standalone interaction state-machine modules (`drag_machine`,
+  `exit_retention_machine`, `hover_machine`, `ime_composition_machine`,
+  `interaction_fsm`, `press_machine`, `selection_machine`) moved from `src/`
+  root into `src/machines/`. `src/lib.rs` re-exports them unchanged, so
+  `ame_ui`'s public API is identical.
 - The `amec` CLI/bundler/measurement binary (`src/bin/amec.rs` + `src/bin/amec/`
   and its pure `build_profile` resolver) moved into the new workspace crate
   `crates/amec` (`amec` package, depending on `ame-ui`). Build/run it with

@@ -138,13 +138,11 @@ pub mod docking;
 // targets only its unit tests exercise it, so silence dead_code there.
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub(crate) use web::dom_event_map;
-pub(crate) mod drag_machine;
 // REQ-259 pure underdamped spring for the GPU drag-release stretch: release
 // velocity seeds the motion, which overshoots the rest target and settles.
 // Host event / paint / DSL wiring is still pending; tests consume this slice.
 pub(crate) use unstable::deck_switcher;
 pub mod event;
-pub(crate) mod exit_retention_machine;
 pub(crate) use unstable::input_shortcut;
 // REQ-505 pure modular Cargo feature/preset resolver + dependency-delta estimate.
 // The Cargo.toml features are declared with empty activation today (no module
@@ -229,7 +227,6 @@ pub mod inspect_hud;
 // scroll offsets and in-progress text across a recompile). The pure policy and
 // the method are pinned here; no host file-watch path calls the method yet.
 pub mod hot_reload;
-pub(crate) mod hover_machine;
 pub mod icons;
 pub(crate) use unstable::image;
 // REQ-511 pure Web-wasm32 × desktop IME bridge: compositionstart/update/end ->
@@ -237,7 +234,6 @@ pub(crate) use unstable::image;
 // DOM/JS and desktop host wiring is still pending; the pure core + its pins
 // are consumed here today.
 pub mod ime_bridge;
-pub(crate) mod ime_composition_machine;
 // REQ-205〜218 pure incremental lowering: dependency-driven rebuild planning
 // (only dependent view subtrees; unrelated changes yield an empty plan) plus
 // an LCS-minimal, ordered edit script for applying view-tree diffs. No view /
@@ -259,7 +255,6 @@ pub(crate) use unstable::input_consistency;
 // (0.96) and a caller-clock-driven selection-highlight pill that follows its
 // target through a ~0.08 s critically damped spring. No View/event/paint wiring;
 // only the pure API and its exact-value + settling pins are consumed today.
-pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted
@@ -297,6 +292,13 @@ pub mod lsp_server;
 // REQ-430 pure interactive micro-interaction math: eased press-scale transform
 // + pointer-as-light-source glow (2-D distance + radial falloff, finite-safe).
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
+// Interaction state machines live under `src/machines/`; re-exported here so
+// existing `crate::<machine>` paths keep working unchanged.
+pub(crate) mod machines;
+pub(crate) use machines::{
+    drag_machine, exit_retention_machine, hover_machine, ime_composition_machine,
+    interaction_fsm, press_machine, selection_machine,
+};
 pub mod micro_interaction;
 // REQ-507 pure byte-budget LRU shared by the raster/SVG caches.
 pub use infra::memory_budget;
@@ -372,7 +374,6 @@ pub mod record_scenario;
 // (`place_popover`), dismissal reasons and a focus-restore `PopoverSession`.
 // Real View/event/paint wiring and the open/close animation are pending; the
 // pure API and its pins are consumed today.
-pub(crate) mod press_machine;
 // REQ-576 pure continuous-quality gate: a fuzz-target registry, a coverage
 // baseline (percentage-point tolerance) and a hardware-bench regression check,
 // folded into one pass/fail GateDecision. No fuzzer/coverage/bench/CI runner is
@@ -405,7 +406,6 @@ pub use render::shaping_cache;
 // pending; only the pure API and its pins are consumed today.
 pub mod scroll_driven;
 pub(crate) use unstable::selection;
-pub(crate) mod selection_machine;
 // REQ-468 pure structured semantic-tree exporter; registered here so only
 // lib.rs needs touching for module wiring (host `semantic_tree()` API / CLI
 // option wiring is pending; tests consume the pure exporter today).
