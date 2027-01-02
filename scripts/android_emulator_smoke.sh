@@ -22,28 +22,58 @@ gpu_mode="${AME_ANDROID_GPU_MODE:-guest}"
 
 if ! avdmanager list avd 2>/dev/null | grep -q "Name: $avd_name$"; then
   echo "no" | avdmanager create avd --name "$avd_name" --package "$system_image" --force
-  sed -i.bak 's/^hw.ramSize=.*/hw.ramSize=2048M/' "${ANDROID_AVD_HOME:-$HOME/.android/avd}/$avd_name.avd/config.ini"
+  avd_config="${ANDROID_AVD_HOME:-$HOME/.android/avd}/$avd_name.avd/config.ini"
+  sed 's/^hw.ramSize=.*/hw.ramSize=2048M/' "$avd_config" >"$avd_config.tmp"
+  mv "$avd_config.tmp" "$avd_config"
 fi
-
-cp "$starter/rust/Cargo.toml.template" "$starter/rust/Cargo.toml"
-(cd "$starter" && ./gradlew --console=plain :app:assembleDebug)
 
 log_dir="${AME_ANDROID_SMOKE_LOGS:-$(mktemp -d)}"
 mkdir -p "$log_dir"
 emulator_log="$log_dir/emulator.log"
 logcat_log="$log_dir/logcat.txt"
+emulator_pid=""
+created_cargo_toml=0
+
+cleanup() {
+  if [ -n "$emulator_pid" ]; then
+    adb emu kill >/dev/null 2>&1 || true
+    wait "$emulator_pid" 2>/dev/null || true
+  fi
+  if [ "$created_cargo_toml" = 1 ]; then
+    rm -f "$starter/rust/Cargo.toml"
+  fi
+}
+trap cleanup EXIT INT TERM
+
+if [ ! -f "$starter/rust/Cargo.toml" ]; then
+  created_cargo_toml=1
+fi
+cp "$starter/rust/Cargo.toml.template" "$starter/rust/Cargo.toml"
+(cd "$starter" && ./gradlew --console=plain :app:assembleDebug)
 
 emulator -avd "$avd_name" -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data \
   -gpu "$gpu_mode" -memory 2048 >"$emulator_log" 2>&1 &
 emulator_pid=$!
 
-cleanup() {
-  adb emu kill >/dev/null 2>&1 || true
-  wait "$emulator_pid" 2>/dev/null || true
+wait_for_adb() {
+  attempts=0
+  while [ "$(adb get-state 2>/dev/null || true)" != "device" ]; do
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then
+      echo "emulator exited before adb connected" >&2
+      tail -40 "$emulator_log" >&2
+      return 1
+    fi
+    attempts=$((attempts + 1))
+    if [ "$attempts" -ge 120 ]; then
+      echo "timed out waiting for the emulator to appear in adb" >&2
+      tail -40 "$emulator_log" >&2
+      return 1
+    fi
+    sleep 5
+  done
 }
-trap cleanup EXIT INT TERM
 
-adb wait-for-device
+wait_for_adb || exit 1
 booted=""
 for _ in $(seq 1 120); do
   booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)

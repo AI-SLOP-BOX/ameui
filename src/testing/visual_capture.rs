@@ -75,9 +75,34 @@ impl<A: App> UiTestHarness<A> {
     /// Scroll-view content is excluded because extending beyond its viewport
     /// is the intended behavior there.
     pub fn layout_overflows(&self) -> Vec<LayoutOverflow> {
+        fn kind_action_id(kind: &crate::view::ViewKind) -> Option<String> {
+            let value = serde_json::to_value(kind).ok()?;
+            let fields = value.get("value")?;
+            ["action_id", "change_action_id", "submit_action_id"]
+                .into_iter()
+                .find_map(|key| {
+                    fields
+                        .get(key)
+                        .and_then(|id| id.as_str())
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned)
+                })
+        }
+        fn node_action_id(node: &crate::view::ViewNode) -> Option<String> {
+            kind_action_id(&node.kind)
+        }
+        fn first_action_descendant<'a>(
+            node: &'a crate::view::ViewNode,
+        ) -> Option<&'a crate::view::ViewNode> {
+            if node_action_id(node).is_some() {
+                return Some(node);
+            }
+            node.children.iter().find_map(first_action_descendant)
+        }
         fn visit<A: App>(
             harness: &UiTestHarness<A>,
             parent: &crate::view::ViewNode,
+            ancestor_action: Option<&str>,
             output: &mut Vec<LayoutOverflow>,
         ) {
             let parent_bounds = harness.renderer.layout_bounds(parent.id);
@@ -103,6 +128,12 @@ impl<A: App> UiTestHarness<A> {
                     let horizontal = overflow_x > 1.0;
                     let vertical = overflow_y > 1.0;
                     if horizontal || vertical {
+                        let identified = first_action_descendant(child);
+                        let identity_node = identified.unwrap_or(child);
+                        let action_id = identified
+                            .and_then(node_action_id)
+                            .or_else(|| node_action_id(parent))
+                            .or_else(|| ancestor_action.map(str::to_owned));
                         output.push(LayoutOverflow {
                             parent: parent.id,
                             node: child.id,
@@ -110,14 +141,26 @@ impl<A: App> UiTestHarness<A> {
                             vertical,
                             overflow_x,
                             overflow_y,
+                            action_id,
+                            label: Some(crate::widgets::inspector_node_label(identity_node)),
+                            kind: Some(
+                                crate::widgets::inspector_kind_name(&identity_node.kind)
+                                    .to_string(),
+                            ),
                         });
                     }
                 }
-                visit(harness, child, output);
+                let child_ancestor_action = node_action_id(parent);
+                visit(
+                    harness,
+                    child,
+                    child_ancestor_action.as_deref().or(ancestor_action),
+                    output,
+                );
             }
         }
         let mut output = Vec::new();
-        visit(self, &self.tree.root, &mut output);
+        visit(self, &self.tree.root, None, &mut output);
         output
     }
 

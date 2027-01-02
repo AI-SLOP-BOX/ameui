@@ -169,6 +169,46 @@ impl LayoutTree {
         Ok(())
     }
 
+    /// Clamps a child subtree's explicit height and minimum height to a
+    /// definite enclosing frame height so controls with a taller intrinsic
+    /// floor shrink to fit the frame instead of overflowing it.
+    pub fn clamp_frame_child_height(
+        &mut self,
+        node: NodeId,
+        frame_height: f32,
+    ) -> Result<(), LayoutError> {
+        let frame_height = non_negative_finite(frame_height);
+        let mut current = Some(node);
+        while let Some(child) = current {
+            let mut style = self.tree.style(child).map_err(LayoutError::from)?.clone();
+            let mut clamped = false;
+            if let Some(height) = style.size.height.into_option()
+                && height > frame_height
+            {
+                style.size.height = taffy::style::Dimension::length(frame_height);
+                clamped = true;
+            }
+            if let Some(min_height) = style
+                .min_size
+                .height
+                .resolve_to_option(0.0, |_, value| value)
+                && min_height > frame_height
+            {
+                style.min_size.height = taffy::style::LengthPercentageAuto::length(frame_height);
+                clamped = true;
+            }
+            if !clamped {
+                break;
+            }
+            self.tree
+                .set_style(child, style)
+                .map_err(LayoutError::from)?;
+            let children = self.tree.children(child).map_err(LayoutError::from)?;
+            current = (children.len() == 1).then(|| children[0]);
+        }
+        Ok(())
+    }
+
     /// Expands a direct `ScrollView` child to fill its enclosing definite-height
     /// frame, relative frame, or `Grow` slot (`#673`).
     pub fn fill_scroll_view_height(&mut self, node: NodeId) -> Result<(), LayoutError> {
