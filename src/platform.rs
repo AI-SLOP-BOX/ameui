@@ -296,48 +296,32 @@ pub use input_hints::*;
 #[path = "platform/mobile/keyboard_inset.rs"]
 mod keyboard_inset;
 pub use keyboard_inset::*;
-#[path = "platform/core/native_surface.rs"]
-mod native_surface;
-pub use native_surface::*;
+pub use ameui_platform_contracts::native_surface::{self, *};
 #[path = "platform/core/reduced_transparency.rs"]
 mod reduced_transparency;
 pub use reduced_transparency::*;
 #[path = "platform/core/font_hinting.rs"]
 mod font_hinting;
 pub use font_hinting::*;
-#[path = "platform/security/lock_keys.rs"]
-mod lock_keys;
-pub use lock_keys::*;
+pub use ameui_platform_contracts::lock_keys::{self, *};
 pub use ameui_platform_contracts::hdr_output::{self, *};
 pub use ameui_platform_contracts::text_aa::{self, *};
-#[path = "platform/core/gpu_recovery.rs"]
-mod gpu_recovery;
-pub use gpu_recovery::*;
+pub use ameui_platform_contracts::gpu_recovery::{self, *};
 #[path = "platform/core/primary_selection.rs"]
 mod primary_selection;
 pub use primary_selection::*;
 pub use ameui_platform_contracts::window_ownership::{self, *};
-#[path = "platform/core/font_fallback.rs"]
-mod font_fallback;
-pub use font_fallback::*;
-#[path = "platform/core/opentype_config.rs"]
-mod opentype_config;
-pub use opentype_config::*;
+pub use ameui_platform_contracts::font_fallback::{self, *};
+pub use ameui_platform_contracts::opentype_config::{self, *};
 pub use ameui_platform_contracts::window_tabbing::{self, *};
-#[path = "platform/core/keyboard_layout.rs"]
-mod keyboard_layout;
-pub use keyboard_layout::*;
-#[path = "platform/core/display_events.rs"]
-mod display_events;
-pub use display_events::*;
+pub use ameui_platform_contracts::keyboard_layout::{self, *};
+pub use ameui_platform_contracts::display_events::{self, *};
 pub use ameui_platform_contracts::aspect_ratio::{self, *};
 pub use ameui_platform_contracts::window_placement::{self, *};
 #[path = "platform/desktop/taskbar_overlay.rs"]
 mod taskbar_overlay;
 pub use taskbar_overlay::*;
-#[path = "platform/core/document_proxy.rs"]
-mod document_proxy;
-pub use document_proxy::*;
+pub use ameui_platform_contracts::document_proxy::{self, *};
 #[path = "platform/desktop/dock_visibility.rs"]
 mod dock_visibility;
 pub use dock_visibility::*;
@@ -362,34 +346,22 @@ pub use contacts_store::*;
 #[path = "platform/core/fractional_scale.rs"]
 mod fractional_scale;
 pub use fractional_scale::*;
-#[path = "platform/sensors/device_plugin.rs"]
-mod device_plugin;
-pub use device_plugin::*;
-#[path = "platform/desktop/app_menu.rs"]
-mod app_menu;
-pub use app_menu::*;
+pub use ameui_platform_contracts::device_plugin::{self, *};
+pub use ameui_platform_contracts::app_menu::{self, *};
 #[path = "platform/core/screen_capture_state.rs"]
 mod screen_capture_state;
 pub use screen_capture_state::*;
-#[path = "platform/core/increased_contrast.rs"]
-mod increased_contrast;
-pub use increased_contrast::*;
+pub use ameui_platform_contracts::increased_contrast::{self, *};
 #[path = "platform/core/user_attention.rs"]
 mod user_attention;
 pub use user_attention::*;
-#[path = "platform/core/gamepad_nav.rs"]
-mod gamepad_nav;
-pub use gamepad_nav::*;
+pub use ameui_platform_contracts::gamepad_nav::{self, *};
 pub use ameui_platform_contracts::window_shadow::{self, *};
 #[path = "platform/core/screen_reader_state.rs"]
 mod screen_reader_state;
 pub use screen_reader_state::*;
-#[path = "platform/notifications/live_activity.rs"]
-mod live_activity;
-pub use live_activity::*;
-#[path = "platform/notifications/home_widget.rs"]
-mod home_widget;
-pub use home_widget::*;
+pub use ameui_platform_contracts::live_activity::{self, *};
+pub use ameui_platform_contracts::home_widget::{self, *};
 #[path = "platform/mobile/in_app_purchase.rs"]
 mod in_app_purchase;
 pub use in_app_purchase::*;
@@ -418,9 +390,7 @@ pub use cursor_hittest::*;
 #[path = "platform/sensors/device_sensors.rs"]
 mod device_sensors;
 pub use device_sensors::*;
-#[path = "platform/security/webauthn.rs"]
-mod webauthn;
-pub use webauthn::*;
+pub use ameui_platform_contracts::webauthn::{self, *};
 #[path = "platform/sensors/ble.rs"]
 mod ble;
 pub use ble::*;
@@ -454,9 +424,7 @@ pub use taskbar_progress::*;
 #[path = "platform/core/auto_update.rs"]
 mod auto_update;
 pub use auto_update::*;
-#[path = "platform/core/system_proxy.rs"]
-mod system_proxy;
-pub use system_proxy::*;
+pub use ameui_platform_contracts::system_proxy::{self, *};
 #[path = "platform/core/crash_report.rs"]
 mod crash_report;
 pub use crash_report::*;
@@ -487,9 +455,7 @@ pub use system_fonts::*;
 #[path = "platform/sensors/screen_brightness.rs"]
 mod screen_brightness;
 pub use screen_brightness::*;
-#[path = "platform/core/os_dirs.rs"]
-mod os_dirs;
-pub use os_dirs::*;
+pub use ameui_platform_contracts::os_dirs::{self, *};
 #[path = "platform/media/text_to_speech.rs"]
 mod text_to_speech;
 pub use text_to_speech::*;
@@ -506,21 +472,15 @@ pub use ameui_platform_contracts::window_backdrop::{self, *};
 #[path = "platform/desktop/app_shortcuts.rs"]
 mod app_shortcuts;
 pub use app_shortcuts::*;
-#[path = "platform/core/frame_rate_hint.rs"]
-mod frame_rate_hint;
-pub use frame_rate_hint::*;
+pub use ameui_platform_contracts::frame_rate_hint::{self, *};
 #[path = "platform/core/state_restoration.rs"]
 mod state_restoration;
 pub use state_restoration::*;
 #[path = "platform/mobile/foldable.rs"]
 mod foldable;
 pub use foldable::*;
-#[path = "platform/mobile/predictive_back.rs"]
-mod predictive_back;
-pub use predictive_back::*;
-#[path = "platform/core/memory_warning.rs"]
-mod memory_warning;
-pub use memory_warning::*;
+pub use ameui_platform_contracts::predictive_back::{self, *};
+pub use ameui_platform_contracts::memory_warning::{self, *};
 #[path = "platform/core/locale.rs"]
 mod locale;
 pub use locale::*;
@@ -536,12 +496,8 @@ pub use content_protection::*;
 #[path = "platform/notifications/app_badge.rs"]
 mod app_badge;
 pub use app_badge::*;
-#[path = "platform/sensors/thermal_state.rs"]
-mod thermal_state;
-pub use thermal_state::*;
-#[path = "platform/notifications/splash_screen.rs"]
-mod splash_screen;
-pub use splash_screen::*;
+pub use ameui_platform_contracts::thermal_state::{self, *};
+pub use ameui_platform_contracts::splash_screen::{self, *};
 #[path = "platform/media/audio_session.rs"]
 mod audio_session;
 pub use audio_session::*;
@@ -572,9 +528,7 @@ pub use local_notification::*;
 #[path = "platform/security/biometric.rs"]
 mod biometric;
 pub use biometric::*;
-#[path = "platform/mobile/pull_to_refresh.rs"]
-mod pull_to_refresh;
-pub use pull_to_refresh::*;
+pub use ameui_platform_contracts::pull_to_refresh::{self, *};
 #[path = "platform/notifications/share_sheet.rs"]
 mod share_sheet;
 pub use share_sheet::*;
@@ -606,27 +560,17 @@ pub use timezone::*;
 #[path = "platform/core/app_device_info.rs"]
 mod app_device_info;
 pub use app_device_info::*;
-#[path = "platform/security/sso_auth.rs"]
-mod sso_auth;
-pub use sso_auth::*;
+pub use ameui_platform_contracts::sso_auth::{self, *};
 #[path = "platform/mobile/webview.rs"]
 mod webview;
 pub use webview::*;
 #[path = "platform/core/maps.rs"]
 mod maps;
 pub use maps::*;
-#[path = "platform/mobile/nfc.rs"]
-mod nfc;
-pub use nfc::*;
-#[path = "platform/mobile/health_data.rs"]
-mod health_data;
-pub use health_data::*;
-#[path = "platform/mobile/ar.rs"]
-mod ar;
-pub use ar::*;
-#[path = "platform/mobile/wallet_pay.rs"]
-mod wallet_pay;
-pub use wallet_pay::*;
+pub use ameui_platform_contracts::nfc::{self, *};
+pub use ameui_platform_contracts::health_data::{self, *};
+pub use ameui_platform_contracts::ar::{self, *};
+pub use ameui_platform_contracts::wallet_pay::{self, *};
 
 #[path = "platform/core/system_appearance.rs"]
 mod system_appearance;
@@ -650,9 +594,7 @@ pub use mobile_and_wasm_dialogs::{
 #[path = "platform/host/ios_scene_lifecycle.rs"]
 mod ios_scene_lifecycle;
 pub use ios_scene_lifecycle::*;
-#[path = "platform/core/carousel_snap.rs"]
-mod carousel_snap;
-pub use carousel_snap::*;
+pub use ameui_platform_contracts::carousel_snap::{self, *};
 
 #[path = "platform/notifications/push_notifications.rs"]
 mod push_notifications;
@@ -667,9 +609,7 @@ pub use billing::*;
 #[path = "platform/media/camera.rs"]
 mod camera;
 pub use camera::*;
-#[path = "platform/media/video_player.rs"]
-mod video_player;
-pub use video_player::*;
+pub use ameui_platform_contracts::video_player::{self, *};
 #[path = "platform/media/audio_media.rs"]
 mod audio_media;
 pub use audio_media::*;
@@ -701,11 +641,9 @@ pub use virtual_desktop::*;
 #[path = "platform/desktop/quick_look.rs"]
 mod quick_look;
 pub use quick_look::*;
-#[path = "platform/desktop/dock_menu.rs"]
-mod dock_menu;
 #[path = "platform/desktop/jump_list.rs"]
 pub mod jump_list;
-pub use dock_menu::*;
+pub use ameui_platform_contracts::dock_menu::{self, *};
 #[path = "platform/desktop/mpris2.rs"]
 mod mpris2;
 pub use mpris2::*;
@@ -715,46 +653,22 @@ pub use xdg_portal_adapters::*;
 #[path = "platform/security/secure_store_native.rs"]
 mod secure_store_native;
 pub use secure_store_native::*;
-#[path = "platform/media/webrtc.rs"]
-mod webrtc;
-pub use webrtc::*;
+pub use ameui_platform_contracts::webrtc::{self, *};
 
 #[path = "platform/core/smart_home.rs"]
 mod smart_home;
 pub use smart_home::*;
-#[path = "platform/mobile/car_platform.rs"]
-mod car_platform;
-pub use car_platform::*;
-#[path = "platform/mobile/wallet_pass.rs"]
-mod wallet_pass;
-pub use wallet_pass::*;
-#[path = "platform/mobile/tracking_transparency.rs"]
-mod tracking_transparency;
-pub use tracking_transparency::*;
-#[path = "platform/security/vpn.rs"]
-mod vpn;
-pub use vpn::*;
-#[path = "platform/media/text_recognition.rs"]
-mod text_recognition;
-pub use text_recognition::*;
-#[path = "platform/media/screen_recording.rs"]
-mod screen_recording;
-pub use screen_recording::*;
-#[path = "platform/dialogs/image_cropper.rs"]
-mod image_cropper;
-pub use image_cropper::*;
-#[path = "platform/sensors/geofence.rs"]
-mod geofence;
-pub use geofence::*;
-#[path = "platform/media/voip.rs"]
-mod voip;
-pub use voip::*;
-#[path = "platform/sensors/usb_serial.rs"]
-mod usb_serial;
-pub use usb_serial::*;
-#[path = "platform/sensors/wifi.rs"]
-mod wifi;
-pub use wifi::*;
+pub use ameui_platform_contracts::car_platform::{self, *};
+pub use ameui_platform_contracts::wallet_pass::{self, *};
+pub use ameui_platform_contracts::tracking_transparency::{self, *};
+pub use ameui_platform_contracts::vpn::{self, *};
+pub use ameui_platform_contracts::text_recognition::{self, *};
+pub use ameui_platform_contracts::screen_recording::{self, *};
+pub use ameui_platform_contracts::image_cropper::{self, *};
+pub use ameui_platform_contracts::geofence::{self, *};
+pub use ameui_platform_contracts::voip::{self, *};
+pub use ameui_platform_contracts::usb_serial::{self, *};
+pub use ameui_platform_contracts::wifi::{self, *};
 #[path = "platform/host/android_system.rs"]
 mod android_system;
 pub use android_system::*;
