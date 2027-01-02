@@ -60,6 +60,52 @@ pub fn register_host_bridge_backend() {}
             for entry in modules.values():
                 self.assertEqual(set(entry["targets"]), set(matrix.TARGETS))
 
+    def test_cfg_scopes_cli_evidence_per_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.write(
+                root,
+                "src/platform/xdg_portal.rs",
+                """
+pub struct NoopXdgPortalBackend;
+pub fn open() { let _ = super::cli_runner::CliCommand::new("gdbus"); }
+""",
+            )
+            self.write(
+                root,
+                "src/platform/timezone.rs",
+                """
+pub struct NoopTimezoneBackend;
+#[cfg(unix)]
+fn offset() { let _ = super::cli_runner::CliCommand::new("date"); }
+#[cfg(not(unix))]
+fn offset() -> Option<i32> { None }
+""",
+            )
+            built = matrix.build_matrix(root)
+            portal = built["modules"]["xdg_portal"]["targets"]
+            self.assertEqual(portal["linux"], "cli")
+            for target in ("ios", "android", "windows"):
+                self.assertNotEqual(portal[target], "cli")
+            timezone = built["modules"]["timezone"]["targets"]
+            self.assertEqual(timezone["linux"], "cli")
+            self.assertEqual(timezone["macos"], "cli")
+            self.assertEqual(timezone["ios"], "stub")
+            self.assertEqual(timezone["windows"], "stub")
+
+    def test_repository_matrix_has_no_ios_cli_entries(self):
+        repo_root = Path(__file__).resolve().parent.parent
+        built = matrix.build_matrix(repo_root)
+        ios_cli = [
+            module
+            for module, entry in built["modules"].items()
+            if entry["targets"]["ios"] == "cli"
+        ]
+        self.assertEqual(ios_cli, [])
+        self.assertNotEqual(
+            built["modules"]["xdg_portal"]["targets"]["ios"], "cli"
+        )
+
     def test_scans_platform_contracts_crate(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

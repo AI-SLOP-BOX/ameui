@@ -165,7 +165,6 @@ impl RetainedTree {
         stats: &mut ReconcileStats,
         dirty_leaves: &mut Vec<(RetainedNodeId, bool, bool)>,
     ) -> RetainedNodeId {
-        let fingerprint = view_kind_fingerprint(view);
         let relayout_boundary = is_relayout_boundary(&view.kind);
         let repaint_boundary = is_repaint_boundary(&view.kind, &view.identity);
         let exit_grace = has_exit_retention(&view.kind);
@@ -183,10 +182,14 @@ impl RetainedTree {
         let (node_id, mut props_changed) = if let Some(id) = existing_id {
             stats.reused += 1;
             let node = self.arena.get_mut(id).expect("existing node in arena");
-            let changed = node.props_fingerprint != fingerprint;
+            let changed = node.props_kind != view.kind
+                || node.props_modifiers != view.modifiers
+                || node.props_accessibility != view.accessibility;
             node.parent = parent;
             node.view_id = view.id;
-            node.identity = view.identity.clone();
+            if node.identity != view.identity {
+                node.identity = view.identity.clone();
+            }
             node.seen_epoch = epoch;
             node.exiting_until = None;
             node.lifecycle = NodeLifecycle::Active;
@@ -194,7 +197,9 @@ impl RetainedTree {
             node.is_relayout_boundary = relayout_boundary;
             node.is_repaint_boundary = repaint_boundary;
             if changed {
-                node.props_fingerprint = fingerprint;
+                node.props_kind = view.kind.clone();
+                node.props_modifiers = view.modifiers.clone();
+                node.props_accessibility = view.accessibility.clone();
                 node.dirty.insert(DirtyFlags::all_dirty());
                 node.cached_scene = None;
                 node.cached_boundary_meta = None;
@@ -214,7 +219,9 @@ impl RetainedTree {
                 local_id: local_id.clone(),
                 children: Vec::with_capacity(view.children.len()),
                 child_lookup: HashMap::with_capacity(view.children.len()),
-                props_fingerprint: fingerprint,
+                props_kind: view.kind.clone(),
+                props_modifiers: view.modifiers.clone(),
+                props_accessibility: view.accessibility.clone(),
                 seen_epoch: epoch,
                 exit_grace,
                 exiting_until: None,
