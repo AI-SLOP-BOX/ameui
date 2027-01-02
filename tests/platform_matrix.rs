@@ -95,11 +95,19 @@ fn platform_sources() -> BTreeMap<String, String> {
 
 fn has_target_cfg(text: &str, target: &str) -> bool {
     match target {
-        "linux" => text.contains("target_os = \"linux\""),
-        "macos" => text.contains("target_os = \"macos\""),
-        "windows" => text.contains("target_os = \"windows\""),
-        "android" => text.contains("target_os = \"android\""),
-        "ios" => text.contains("target_os = \"ios\""),
+        "linux" => {
+            text.contains("target_os = \"linux\"") || text.contains("cfg(unix)")
+        }
+        "macos" => {
+            text.contains("target_os = \"macos\"") || text.contains("cfg(unix)")
+        }
+        "windows" => {
+            text.contains("target_os = \"windows\"") || text.contains("cfg(windows)")
+        }
+        "android" => {
+            text.contains("target_os = \"android\"") || text.contains("cfg(unix)")
+        }
+        "ios" => text.contains("target_os = \"ios\"") || text.contains("cfg(unix)"),
         "wasm32" => {
             text.contains("target_arch = \"wasm32\"") || text.contains("target_os = \"emscripten\"")
         }

@@ -22,12 +22,12 @@
         "NoopOverlayWindowBackend"
       ],
       "targets": {
-        "linux": "bridge",
-        "macos": "bridge",
-        "windows": "bridge",
+        "linux": "stub",
+        "macos": "stub",
+        "windows": "stub",
         "android": "bridge",
-        "ios": "bridge",
-        "wasm32": "bridge"
+        "ios": "stub",
+        "wasm32": "stub"
       },
       "unit_tests": true
     },
@@ -106,10 +106,10 @@
         "NoopAudioMediaBackend"
       ],
       "targets": {
-        "linux": "stub",
+        "linux": "cli",
         "macos": "cli",
-        "windows": "stub",
-        "android": "stub",
+        "windows": "cli",
+        "android": "cli",
         "ios": "stub",
         "wasm32": "stub"
       },
@@ -415,7 +415,7 @@
       ],
       "targets": {
         "linux": "stub",
-        "macos": "native",
+        "macos": "stub",
         "windows": "stub",
         "android": "stub",
         "ios": "stub",
@@ -442,10 +442,10 @@
         "NoopFileAssociationBackend"
       ],
       "targets": {
-        "linux": "stub",
-        "macos": "stub",
+        "linux": "cli",
+        "macos": "cli",
         "windows": "cli",
-        "android": "stub",
+        "android": "cli",
         "ios": "stub",
         "wasm32": "stub"
       },
@@ -682,7 +682,7 @@
       "targets": {
         "linux": "stub",
         "macos": "native",
-        "windows": "stub",
+        "windows": "native",
         "android": "native",
         "ios": "native",
         "wasm32": "stub"
@@ -779,10 +779,10 @@
       ],
       "targets": {
         "linux": "cli",
-        "macos": "cli",
-        "windows": "cli",
-        "android": "cli",
-        "ios": "cli",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -822,7 +822,7 @@
       "targets": {
         "linux": "stub",
         "macos": "native",
-        "windows": "stub",
+        "windows": "native",
         "android": "stub",
         "ios": "stub",
         "wasm32": "stub"
@@ -905,9 +905,9 @@
       ],
       "targets": {
         "linux": "cli",
-        "macos": "stub",
-        "windows": "stub",
-        "android": "stub",
+        "macos": "cli",
+        "windows": "cli",
+        "android": "cli",
         "ios": "stub",
         "wasm32": "stub"
       },
@@ -1172,9 +1172,9 @@
       "targets": {
         "linux": "cli",
         "macos": "cli",
-        "windows": "cli",
+        "windows": "stub",
         "android": "cli",
-        "ios": "cli",
+        "ios": "stub",
         "wasm32": "stub"
       },
       "unit_tests": true
@@ -1437,10 +1437,10 @@
       ],
       "targets": {
         "linux": "cli",
-        "macos": "cli",
-        "windows": "cli",
-        "android": "cli",
-        "ios": "cli",
+        "macos": "stub",
+        "windows": "stub",
+        "android": "stub",
+        "ios": "stub",
         "wasm32": "stub"
       },
       "unit_tests": true

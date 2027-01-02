@@ -90,13 +90,13 @@ This table is generated from source evidence by
 
 | Module | Linux | macOS | Windows | Android | iOS | Wasm | Unit tests |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `android_system` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
+| `android_system` | stub | stub | stub | bridge | stub | stub | yes |
 | `app_badge` | stub | native | stub | stub | native | stub | yes |
 | `app_device_info` | stub | stub | stub | native | native | stub | yes |
 | `app_settings` | stub | stub | stub | native | native | stub | yes |
 | `app_shortcuts` | stub | stub | stub | stub | native | stub | yes |
 | `ar` | stub | stub | stub | stub | stub | stub | yes |
-| `audio_media` | stub | cli | stub | stub | stub | stub | yes |
+| `audio_media` | cli | cli | cli | cli | stub | stub | yes |
 | `audio_recorder` | stub | stub | stub | stub | stub | stub | yes |
 | `audio_route` | stub | stub | stub | native | native | stub | yes |
 | `audio_session` | bridge | bridge | bridge | bridge | native | bridge | yes |
@@ -118,9 +118,9 @@ This table is generated from source evidence by
 | `cursor_hittest` | stub | native | stub | stub | stub | stub | yes |
 | `device_sensors` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
 | `display_capture` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
-| `dock_menu` | stub | native | stub | stub | stub | stub | yes |
+| `dock_menu` | stub | stub | stub | stub | stub | stub | yes |
 | `external_url` | cli | cli | stub | native | native | native | yes |
-| `file_association` | stub | stub | cli | stub | stub | stub | yes |
+| `file_association` | cli | cli | cli | cli | stub | stub | yes |
 | `file_drag` | stub | stub | stub | stub | stub | stub | yes |
 | `frame_rate_hint` | stub | stub | stub | stub | stub | stub | yes |
 | `gallery_save` | stub | stub | stub | stub | stub | stub | yes |
@@ -137,23 +137,23 @@ This table is generated from source evidence by
 | `jump_list` | stub | stub | stub | stub | stub | stub | yes |
 | `keep_awake` | cli | native | native | native | native | native | yes |
 | `local_notification` | bridge | bridge | bridge | bridge | bridge | bridge | no |
-| `locale` | stub | native | stub | native | native | stub | yes |
+| `locale` | stub | native | native | native | native | stub | yes |
 | `maps` | stub | stub | stub | stub | stub | stub | yes |
 | `media_controls` | bridge | bridge | bridge | native | bridge | bridge | yes |
 | `media_picker` | cli | stub | stub | native | stub | stub | no |
 | `network_reachability` | stub | stub | stub | native | native | stub | yes |
 | `nfc` | stub | stub | stub | stub | stub | stub | yes |
 | `orientation_lock` | bridge | bridge | bridge | native | native | bridge | yes |
-| `pdf_render` | cli | cli | cli | cli | cli | stub | yes |
+| `pdf_render` | cli | stub | stub | stub | stub | stub | yes |
 | `permissions` | bridge | bridge | bridge | native | native | bridge | yes |
 | `picture_in_picture` | bridge | bridge | bridge | native | native | bridge | no |
-| `pointer_capture` | stub | native | stub | stub | stub | stub | yes |
+| `pointer_capture` | stub | native | native | stub | stub | stub | yes |
 | `preferences` | stub | stub | stub | native | native | stub | yes |
 | `print_dialog` | cli | cli | stub | stub | stub | stub | yes |
 | `push_notifications` | bridge | bridge | bridge | native | bridge | bridge | yes |
 | `quick_look` | stub | cli | stub | stub | stub | stub | yes |
 | `recent_docs` | stub | native | stub | stub | stub | stub | yes |
-| `reveal_file` | cli | stub | stub | stub | stub | stub | yes |
+| `reveal_file` | cli | cli | cli | cli | stub | stub | yes |
 | `screen_brightness` | stub | stub | stub | native | native | stub | yes |
 | `screen_capture_state` | stub | stub | stub | stub | native | stub | yes |
 | `screen_reader_state` | stub | stub | stub | native | native | stub | yes |
@@ -172,7 +172,7 @@ This table is generated from source evidence by
 | `taskbar_progress` | cli | native | stub | stub | stub | stub | yes |
 | `text_recognition` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
 | `text_to_speech` | stub | stub | stub | native | native | stub | yes |
-| `timezone` | cli | cli | cli | cli | cli | stub | yes |
+| `timezone` | cli | cli | stub | cli | stub | stub | yes |
 | `tracking_transparency` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
 | `trash` | stub | native | stub | stub | stub | stub | yes |
 | `usb_serial` | bridge | bridge | bridge | bridge | bridge | bridge | yes |
@@ -191,7 +191,7 @@ This table is generated from source evidence by
 | `window_backdrop` | stub | stub | stub | stub | stub | stub | yes |
 | `window_opacity` | stub | native | stub | stub | stub | stub | yes |
 | `window_shadow` | stub | stub | stub | stub | stub | stub | yes |
-| `xdg_portal` | cli | cli | cli | cli | cli | stub | yes |
+| `xdg_portal` | cli | stub | stub | stub | stub | stub | yes |
 
 ### Tier-1 dogfooding APIs
 

@@ -41,6 +41,17 @@ TARGET_PATTERNS = {
 }
 
 NOOP_RE = re.compile(r"struct\s+Noop[A-Za-z0-9_]*Backend")
+# Modules whose whole file is platform-scoped even without an explicit
+# `#[cfg]` attribute (the capability is only meaningful on the listed targets).
+MODULE_TARGET_SCOPES = {
+    "xdg_portal": frozenset({"linux"}),
+    "pdf_render": frozenset({"linux"}),
+    "android_system": frozenset({"android"}),
+}
+
+# Targets whose app sandbox forbids spawning arbitrary helper processes.
+CLI_TARGETS = frozenset({"linux", "macos", "windows", "android"})
+
 NATIVE_RE = re.compile(
     r"objc2|msg_send!|sel!|class!|jni::|JavaVM|JNIEnv|windows_sys|windows::Win32|"
     r"x11rb|zbus|ashpd|web_sys|wasm_bindgen|libc::|core_foundation|core_graphics|"
@@ -112,76 +123,222 @@ def module_sources(root: Path) -> dict[str, dict]:
     }
 
 
-def cfg_blocks(text: str, target: str) -> str:
-    """Concatenate the items guarded by a positive cfg for `target`.
+def _split_cfg_args(body: str) -> list[str]:
+    args = []
+    depth = 0
+    start = 0
+    for index, ch in enumerate(body):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(body[start:index].strip())
+            start = index + 1
+    tail = body[start:].strip()
+    if tail:
+        args.append(tail)
+    return [arg for arg in args if arg]
 
-    Handles the common `#[cfg(...)]` attribute forms by mirroring parens and
-    then taking the balanced `{...}` item that follows. `cfg(not(...))`
-    attributes are ignored because they exclude the target.
-    """
-    pattern = re.compile(TARGET_PATTERNS[target])
-    chunks = []
+
+def _unwrap_cfg_call(body: str, name: str) -> str | None:
+    body = body.strip()
+    if not body.startswith(name + "(") or not body.endswith(")"):
+        return None
+    return body[len(name) + 1 : -1]
+
+
+def cfg_enabled(expr: str, target: str) -> bool:
+    """Evaluate a `cfg(...)` predicate list against one supported target."""
+    expr = expr.strip()
+    inner = _unwrap_cfg_call(expr, "not")
+    if inner is not None:
+        return not cfg_enabled(inner, target)
+    inner = _unwrap_cfg_call(expr, "any")
+    if inner is not None:
+        return any(cfg_enabled(arg, target) for arg in _split_cfg_args(inner))
+    inner = _unwrap_cfg_call(expr, "all")
+    if inner is not None:
+        return all(cfg_enabled(arg, target) for arg in _split_cfg_args(inner))
+    match = re.fullmatch(r'target_os\s*=\s*"([^"]+)"', expr)
+    if match:
+        return match.group(1) == target or (
+            target == "wasm32" and match.group(1) == "emscripten"
+        )
+    match = re.fullmatch(r'target_arch\s*=\s*"([^"]+)"', expr)
+    if match:
+        return match.group(1) == target
+    match = re.fullmatch(r'target_family\s*=\s*"([^"]+)"', expr)
+    if match:
+        family = match.group(1)
+        if family == "unix":
+            return target in {"linux", "macos", "android", "ios"}
+        if family == "windows":
+            return target == "windows"
+        return target == "wasm32" and family == "wasm"
+    if expr == "unix":
+        return target in {"linux", "macos", "android", "ios"}
+    if expr == "windows":
+        return target == "windows"
+    if expr == "test":
+        return False
+    # Unknown predicates (e.g. feature flags) are kept so evidence is not lost.
+    return True
+
+
+def _cfg_attr_end(text: str, start: int) -> int:
+    bracket_depth = 0
+    pos = start
+    while pos < len(text):
+        if text[pos] == "[":
+            bracket_depth += 1
+        elif text[pos] == "]":
+            bracket_depth -= 1
+            if bracket_depth == 0:
+                return pos + 1
+        pos += 1
+    return len(text)
+
+
+def _item_end(text: str, pos: int) -> int:
+    """Index just past the item/statement that follows an attribute."""
+    cursor = pos
+    while True:
+        while cursor < len(text) and text[cursor].isspace():
+            cursor += 1
+        if text.startswith("#[", cursor):
+            cursor = _cfg_attr_end(text, cursor)
+            continue
+        break
+    depth = 0
+    while cursor < len(text):
+        ch = text[cursor]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0 and ch == "}":
+                return cursor + 1
+            if depth < 0:
+                return cursor
+        elif ch == ";" and depth == 0:
+            return cursor + 1
+        cursor += 1
+    return cursor
+
+
+def active_text(text: str, target: str) -> str:
+    """Return `text` with items whose `#[cfg(...)]` is false for `target` removed."""
+    chunks: list[str] = []
     index = 0
     while True:
         start = text.find("#[cfg(", index)
         if start == -1:
             break
-        open_paren = text.find("(", start)
-        depth = 0
-        pos = open_paren
-        while pos < len(text):
-            ch = text[pos]
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            pos += 1
-        attr = text[start : pos + 1]
-        index = pos + 1
-        if not pattern.search(attr) or re.match(r"#\[cfg\(\s*not\s*\(", attr):
+        if text.startswith("#![cfg(", start):
+            # Inner attribute handled by `module_cfg_enabled`.
+            index = start + 4
             continue
-        cursor = index
-        while cursor < len(text) and text[cursor].isspace():
-            cursor += 1
-        if cursor < len(text) and text[cursor] == "#":
-            # Another attribute follows; skip to the next attribute line.
-            cursor = index
-        brace = text.find("{", cursor)
-        if brace == -1:
-            continue
-        depth = 0
-        end = brace
-        while end < len(text):
-            if text[end] == "{":
-                depth += 1
-            elif text[end] == "}":
-                depth -= 1
-                if depth == 0:
-                    break
-            end += 1
-        chunks.append(text[cursor : end + 1])
-        index = end + 1
-    return "\n".join(chunks)
+        attr_end = _cfg_attr_end(text, start)
+        body = text[start + len("#[cfg(") : attr_end - 2]
+        chunks.append(text[index:start])
+        if cfg_enabled(body, target):
+            index = attr_end
+        else:
+            index = _item_end(text, attr_end)
+    chunks.append(text[index:])
+    return "".join(chunks)
 
 
-def classify(text: str, target: str) -> str:
-    guarded = cfg_blocks(text, target)
-    native = NATIVE_RE.search(guarded) is not None
-    cli = CLI_RE.search(guarded) is not None
-    if native:
+def module_cfg_enabled(text: str, target: str) -> bool:
+    """Check file-level inner `#![cfg(...)]` attributes."""
+    for match in re.finditer(r"#!\[cfg\(", text):
+        attr_end = _cfg_attr_end(text, match.start())
+        body = text[match.start() + len("#![cfg(") : attr_end - 2]
+        if not cfg_enabled(body, target):
+            return False
+    return True
+
+
+def strip_comments(text: str) -> str:
+    """Blank comments and string literals so prose/scripts cannot count as evidence."""
+    out: list[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        ch = text[index]
+        if ch == "/" and index + 1 < length and text[index + 1] == "/":
+            newline = text.find("\n", index)
+            index = length if newline == -1 else newline
+        elif ch == "/" and index + 1 < length and text[index + 1] == "*":
+            depth = 1
+            index += 2
+            while index < length and depth:
+                if text.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif text.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            out.append(" ")
+        elif ch == "r" and index + 1 < length and (
+            text[index + 1] == '"' or text[index + 1] == "#"
+        ):
+            cursor = index + 1
+            hashes = 0
+            while cursor < length and text[cursor] == "#":
+                hashes += 1
+                cursor += 1
+            if cursor < length and text[cursor] == '"':
+                closing = '"' + "#" * hashes
+                end = text.find(closing, cursor + 1)
+                index = length if end == -1 else end + len(closing)
+                out.append('""')
+                continue
+            out.append(ch)
+            index += 1
+        elif ch == '"':
+            index += 1
+            while index < length:
+                if text[index] == "\\" and index + 1 < length:
+                    index += 2
+                elif text[index] == '"':
+                    index += 1
+                    break
+                else:
+                    index += 1
+            out.append('""')
+        elif ch == "'" and index + 2 < length and (
+            text[index + 2] == "'" or text[index + 1] == "\\"
+        ):
+            index += 3
+            if index < length and text[index - 2] == "\\":
+                while index < length and text[index] != "'":
+                    index += 1
+                index += 1
+            out.append("''")
+        else:
+            out.append(ch)
+            index += 1
+    return "".join(out)
+
+
+def classify(text: str, target: str, module: str | None = None) -> str:
+    if module is not None:
+        scope = MODULE_TARGET_SCOPES.get(module)
+        if scope is not None and target not in scope:
+            return "stub"
+    if not module_cfg_enabled(text, target):
+        return "stub"
+    active = strip_comments(active_text(text, target))
+    if NATIVE_RE.search(active):
         return "native"
-    if cli:
+    if target in CLI_TARGETS and CLI_RE.search(active):
         return "cli"
-    if BRIDGE_RE.search(text):
+    if BRIDGE_RE.search(active):
         return "bridge"
-    if (
-        target != "wasm32"
-        and CLI_RE.search(text)
-        and not any(re.search(pattern, text) for pattern in TARGET_PATTERNS.values())
-    ):
-        return "cli"
     return "stub"
 
 
@@ -193,7 +350,7 @@ def build_matrix(root: Path) -> dict:
         text = info["text"]
         entries[module] = {
             "noop_backends": sorted(set(re.findall(r"struct\s+(Noop[A-Za-z0-9_]*Backend)", text))),
-            "targets": {target: classify(text, target) for target in TARGETS},
+            "targets": {target: classify(text, target, module) for target in TARGETS},
             "unit_tests": info["unit_tests"],
         }
     return {

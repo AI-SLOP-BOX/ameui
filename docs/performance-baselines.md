@@ -400,6 +400,31 @@ cargo bench --no-run
 cargo bench
 ```
 
+### Hotspot investigation (#3309)
+
+`retained_tree/reconcile_*` previously serialized every `ViewNode` kind,
+modifier bag, and accessibility block with `serde_json::to_vec` to build a
+per-node fingerprint on every reconcile pass. That dominated the pass and made
+1% churn slower than 100% churn. `RetainedNode` now stores the last reconciled
+`ViewKind`/modifiers/accessibility and compares them directly, cloning only on
+an actual change. On the 16-core Linux builder this reduced a 10,000-node
+reconcile from 5.47/5.44/6.26 ms (1%/10%/100%) to 1.95/2.01/2.61 ms, and 1%
+churn is once again cheaper than replacing the whole tree.
+
+`text_shaping/cold_cache_unique_text` measures 120 unique paragraphs per
+iteration (about 0.085 ms per paragraph, 10.2 ms total on the same builder)
+versus 0.022 ms for a warm repeated draw. The cost is Parley shaping and line breaking for every
+cache miss — the keys are content-addressed (`text + width + font size + wrap`),
+so unique strings cannot hit the cache. The renderer keeps at most 1,024 shaped
+text buffers and an 8 MiB text-measurement LRU; virtualized lists that recycle a
+window of stable string keys stay warm, while per-frame unique strings (clocks,
+counters, streaming logs) re-shape each frame. Treat the cold number as the
+budget for "N new paragraphs visible in one frame": keep the number of unique
+strings changing per frame small (batch/incremental shaping), prefer stable
+strings when only layout changes, and cap dynamic text rows below the frame
+budget. An incremental per-cluster shaping cache or glyph-atlas reuse across
+unique strings is a follow-up optimization, not part of this measurement.
+
 `.github/workflows/perf-baseline.yml` runs the suite on the pinned
 `[self-hosted, linux, x64, ameui-perf]` runner and checks each measurement
 against `benches/baselines.json` with the configured tolerance through
