@@ -83,6 +83,13 @@ All notable changes to AmeUI are recorded here. The format follows
   into `measure/run_inner.rs`, and the inline test modules moved to
   `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
   and `bundle_plan/tests.rs` (#3360).
+- Superseded historical schemas moved from `schemas/` root into
+  `schemas/archive/`: `ame-view-tree-v69`–`v79` and
+  `ame-host-protocol-v3`–`v9`. Only current contracts remain at the root
+  (`ame-view-tree.schema.json` + its v80 snapshot,
+  `ame-host-protocol-v10.schema.json`, and
+  `live-activity-payload.v1.schema.json`); historical snapshots in docs and
+  example includes now point at `schemas/archive/` (#3374).
 
 ### Documentation
 

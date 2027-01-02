@@ -115,7 +115,7 @@ doc_bad=0
 for doc in docs/*.md README.md kotlin/README.md; do
     [ -f "$doc" ] || continue
     for ref in $(grep -oE 'ame-view-tree-v[0-9]+\.schema\.json' "$doc" | sort -u); do
-        if [ ! -f "schemas/$ref" ] && [ ! -f "docs/history/schemas/$ref" ]; then
+        if [ ! -f "schemas/$ref" ] && [ ! -f "schemas/archive/$ref" ] && [ ! -f "docs/history/schemas/$ref" ]; then
             echo "  stale schema reference in $doc: $ref" >&2
             doc_bad=$((doc_bad + 1))
         fi

@@ -74,7 +74,7 @@ the documented per-capability feature names.
 | `.ame` language | 0.9 | [ame-language.md](ame-language.md); editions in `include/ame_ui.h` |
 
 - Every schema change increments `ViewTree::CURRENT_VERSION` and adds a
-  versioned snapshot; older snapshots stay under `schemas/` and
+  versioned snapshot; older snapshots stay under `schemas/archive/` and
   `docs/history/schemas/`. Compatibility rules are in
   [schema-compatibility.md](schema-compatibility.md).
 - Every host-protocol change increments `HOST_PROTOCOL_VERSION` and updates

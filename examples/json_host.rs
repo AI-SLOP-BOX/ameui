@@ -368,7 +368,7 @@ mod tests {
             serde_json::from_str(include_str!("../tests/fixtures/asset-responses-v3.json"))
                 .unwrap();
         let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../schemas/ame-host-protocol-v4.schema.json"))
+            serde_json::from_str(include_str!("../schemas/archive/ame-host-protocol-v4.schema.json"))
                 .unwrap();
         let validator = jsonschema::validator_for(&schema).unwrap();
         for case in fixtures["cases"].as_array().unwrap() {
@@ -390,7 +390,7 @@ mod tests {
         let fixtures: serde_json::Value =
             serde_json::from_str(include_str!("../tests/fixtures/host-protocol-v6.json")).unwrap();
         let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../schemas/ame-host-protocol-v6.schema.json"))
+            serde_json::from_str(include_str!("../schemas/archive/ame-host-protocol-v6.schema.json"))
                 .unwrap();
         let validator = jsonschema::validator_for(&schema).unwrap();
         for case in fixtures["cases"].as_array().unwrap() {

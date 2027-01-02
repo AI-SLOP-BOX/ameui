@@ -141,8 +141,8 @@ cargo test --release --test perf_baselines -- --ignored --nocapture
 ## 6. Adapter & schema gates
 
 - Versioned schema references in `docs/*.md`, `README.md`, and
-  `kotlin/README.md` must point at existing files in `schemas/` or
-  `docs/history/schemas/`.
+  `kotlin/README.md` must point at existing files in `schemas/`,
+  `schemas/archive/`, or `docs/history/schemas/`.
 - Shipped host adapters must match `ViewTree::CURRENT_VERSION` and
   `HOST_PROTOCOL_VERSION`:
   ```sh
