@@ -52,10 +52,15 @@ if [ ! -f "$starter/rust/Cargo.toml" ]; then
   created_cargo_toml=1
 fi
 cp "$starter/rust/Cargo.toml.template" "$starter/rust/Cargo.toml"
-CARGO_TARGET_DIR="$target_dir" cargo build \
-  --manifest-path "$starter/rust/Cargo.toml" --target "$target" 2>&1 |
-  tee "$log_dir/cargo-build.log"
 staticlib="$target_dir/$target/debug/libame_ios_starter.a"
+rm -f "$staticlib"
+if ! CARGO_TARGET_DIR="$target_dir" cargo build \
+  --manifest-path "$starter/rust/Cargo.toml" --target "$target" \
+  >"$log_dir/cargo-build.log" 2>&1; then
+  cat "$log_dir/cargo-build.log" >&2
+  echo "cargo build failed" >&2
+  exit 1
+fi
 if [ ! -f "$staticlib" ]; then
   echo "cargo build did not produce $staticlib" >&2
   exit 1

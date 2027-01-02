@@ -4,8 +4,10 @@
 Reads `target/criterion/<benchmark>/new/estimates.json` produced by
 `cargo bench`, joins it with the committed budgets in `benches/baselines.json`,
 and writes one consolidated report. Exits non-zero when a measurement exceeds
-its budget by more than the configured tolerance. Run with `--update` to
-re-record the budgets after an intentional performance change.
+its budget by more than the configured tolerance, when a recorded budget has no
+measurement, or when the baseline file is missing. Run with `--update` to
+re-record the budgets after an intentional performance change; the recorded
+runner and tolerance are preserved.
 """
 
 from __future__ import annotations
@@ -102,8 +104,14 @@ def main(argv: list[str] | None = None) -> int:
 
     baseline_path = Path(args.baseline)
     baseline: dict = {}
-    if baseline_path.exists() and not args.update:
+    if baseline_path.exists():
         baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    elif not args.update:
+        print(
+            f"bench regression: FAIL baseline not found at {baseline_path}",
+            file=sys.stderr,
+        )
+        return 1
 
     if args.update:
         next_baseline = {
@@ -131,8 +139,11 @@ def main(argv: list[str] | None = None) -> int:
         elif entry["status"] == "new":
             print(f"{name}: {entry['median_ns']} ns (no budget recorded)")
     for name in report["missing"]:
-        print(f"{name}: budget recorded but benchmark not measured", file=sys.stderr)
-    if report["failed"]:
+        print(
+            f"bench regression: FAIL recorded budget has no measurement: {name}",
+            file=sys.stderr,
+        )
+    if report["failed"] or report["missing"]:
         for failure in report["failed"]:
             print(f"bench regression: FAIL {failure}", file=sys.stderr)
         return 1

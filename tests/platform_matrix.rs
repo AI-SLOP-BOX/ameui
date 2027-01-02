@@ -46,41 +46,48 @@ fn defines_noop_backend(text: &str) -> bool {
     })
 }
 
+const SCAN_ROOTS: [&str; 2] = ["src/platform", "crates/ameui-platform-contracts/src"];
+
 fn platform_sources() -> BTreeMap<String, String> {
-    let platform = repo_root().join("src").join("platform");
     let mut modules: BTreeMap<String, String> = BTreeMap::new();
-    let mut stack = vec![platform.clone()];
-    while let Some(dir) = stack.pop() {
-        let entries = std::fs::read_dir(&dir)
-            .unwrap_or_else(|error| panic!("failed to read {}: {error}", dir.display()));
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-                continue;
+    for scan_root in SCAN_ROOTS {
+        let platform = repo_root().join(scan_root);
+        if !platform.is_dir() {
+            continue;
+        }
+        let mut stack = vec![platform.clone()];
+        while let Some(dir) = stack.pop() {
+            let entries = std::fs::read_dir(&dir)
+                .unwrap_or_else(|error| panic!("failed to read {}: {error}", dir.display()));
+            for entry in entries.filter_map(Result::ok) {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+                    continue;
+                }
+                let relative = path
+                    .strip_prefix(&platform)
+                    .expect("path under scan root")
+                    .to_path_buf();
+                if is_test_file(&relative) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
+                if !defines_noop_backend(&text) {
+                    continue;
+                }
+                let head = relative
+                    .components()
+                    .next()
+                    .and_then(|component| component.as_os_str().to_str())
+                    .expect("module component");
+                let module = head.strip_suffix(".rs").unwrap_or(head).to_owned();
+                modules.entry(module).or_default().push_str(&text);
             }
-            if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
-                continue;
-            }
-            let relative = path
-                .strip_prefix(&platform)
-                .expect("path under src/platform")
-                .to_path_buf();
-            if is_test_file(&relative) {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path)
-                .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
-            if !defines_noop_backend(&text) {
-                continue;
-            }
-            let head = relative
-                .components()
-                .next()
-                .and_then(|component| component.as_os_str().to_str())
-                .expect("module component");
-            let module = head.strip_suffix(".rs").unwrap_or(head).to_owned();
-            modules.entry(module).or_default().push_str(&text);
         }
     }
     modules
