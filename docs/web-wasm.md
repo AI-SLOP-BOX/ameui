@@ -9,9 +9,13 @@ module bindings.
 ## Build the browser package
 
 The wasm exports live in the `ame-ui` crate (`WebHost`, `js_canvas_size`,
-`js_resize_canvas`, `compile_program`). Build them from an AmeUI checkout:
+`js_resize_canvas`, `compile_program`). Install the WebAssembly target and a
+`wasm-bindgen-cli` matching the `wasm-bindgen` version pinned in `Cargo.lock`
+(0.2.130 today), then build from an AmeUI checkout:
 
 ```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
 cargo build --locked --lib --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir web/pkg \
     target/wasm32-unknown-unknown/debug/ame_ui.wasm
@@ -20,6 +24,9 @@ python3 -m http.server -d web 8080
 
 The repository's own host page is `web/index.html`; serve `web/` and open
 <http://127.0.0.1:8080/>. `web/pkg/` is generated output and is not committed.
+When `amec new --web` generates a project inside another checkout, rebuild
+`web/pkg` after pulling Ame UI changes. The ES module imports and wasm fetch
+require `http://` or `https://`, not `file://`; any static file server works.
 
 ## Start a project
 
@@ -33,9 +40,17 @@ NAME/
   web/main.ame
 ```
 
-The generated `web/index.html` loads `web/main.ame`, imports `./pkg/ame_ui.js`,
-and wires the same DOM events as the repository host page. `--output DIR`
-chooses the destination directory.
+- `ame.toml` — language manifest.
+- `web/main.ame` — the Ame program loaded by the host page.
+- `web/index.html` — framework-free host page. It imports `./pkg/ame_ui.js`,
+  the wasm-bindgen glue generated from the Ame UI crate, and wires pointer,
+  wheel, keyboard, IME composition, clipboard, and drag/drop events.
+- `README.md` — per-project build and serve instructions.
+
+`--output DIR` chooses the destination directory. Unlike the Android and iOS
+scaffolds, the web starter has no Rust crate of its own; it loads the wasm
+package built from an Ame UI checkout. `amec new --web` does not require a
+local Ame UI checkout to be present at runtime.
 
 ## Browser events and host API
 
@@ -62,21 +77,44 @@ The host page keeps a dirty flag and schedules repaints with
 `requestAnimationFrame` after any input event, so a burst of pointer moves,
 composition updates, or resizes produces one frame per animation tick.
 
+## Browser requirements
+
+- Rendering requires WebGPU (`navigator.gpu`). Browsers without WebGPU report
+  an error from `init_webgpu` instead of falling back to Canvas 2D; there is no
+  WebGL render path in the current host.
+- WebGPU generally requires a secure context: use `https://` in deployment or
+  `localhost`/`127.0.0.1` for local development.
+
 ## Verification
 
 - `cargo test --lib` runs `src/dom_event_map.rs` unit tests for IME, pointer
-  cancel, focus, wheel, and drag/drop mapping plus `src/testing/web_host_test.rs` static
-  pins for the host-page wiring.
+  cancel, focus, wheel, and drag/drop mapping plus `src/testing/web_host_test.rs`
+  static pins for the host-page wiring.
 - `python3 tools/webgpu_smoke.py` drives Chromium (or Firefox with `--gecko`)
-  through WebGPU acquisition, pointer, keyboard, text input, IME commit,
-  pointer cancel, blur, resize, and the page-level rAF redraw loop.
-- `cargo test --test cli_e2e amec_new_web` checks the generated template.
+  headlessly through WebGPU acquisition, compilation, pointer, keyboard, text
+  input, IME commit, pointer cancel, blur, resize, and the page-level rAF
+  redraw loop. It runs in CI as the `web-browser-smoke` job and requires
+  `wasm-bindgen` matching `Cargo.lock`, Playwright, and Chromium.
+- `cargo test --test cli_e2e amec_new_web` checks the generated starter template.
 
 ## Current limits
 
-- Rendering requires WebGPU (`BROWSER_WEBGPU`); browsers without it report an
-  error from `init_webgpu` instead of falling back to Canvas 2D.
-- File drag/drop carries browser file names only; a host that needs file bytes
-  must read them in the page and send the content itself.
-- The page is a single canvas host; multi-window apps and native menus remain
-  desktop-only.
+- File drag/drop carries browser file names only; the browser does not expose
+  local paths. A host that needs file bytes must read them in the page and send
+  the content itself.
+- File dialogs use the wasm platform dialog fallback (`web_sys` `<input
+  type="file">` / download prompts) or a custom host handler registered with
+  `set_platform_dialog_handler`; they cannot return arbitrary host filesystem
+  paths the way desktop dialogs do.
+- The page is a single canvas host; multi-window apps, native menus, and native
+  tray integration remain desktop-only.
+- Non-ASCII text rendering follows the same shared font pipeline as the native
+  hosts; verify CJK glyphs in your target browser before shipping.
+
+## Deployment notes
+
+- Publish the generated `pkg/` directory alongside `index.html` and the
+  compiled `.ame` source; set appropriate cache headers for the wasm binary.
+- Serve over HTTPS so `navigator.gpu` is available.
+- For packaged distributions, point the generated `README.md` and build scripts
+  at a published `ame-ui` release rather than a local checkout.
