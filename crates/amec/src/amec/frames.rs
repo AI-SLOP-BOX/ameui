@@ -467,3 +467,7 @@ pub(super) fn run(arguments: Vec<String>) -> Result<(), String> {
         ))
     }
 }
+
+#[cfg(test)]
+#[path = "frames/tests.rs"]
+mod tests;

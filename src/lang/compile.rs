@@ -430,6 +430,5 @@ pub fn compile_library_file(
         })
 }
 
-#[path = "compile_translations.rs"]
-mod compile_translations;
-pub(crate) use compile_translations::*;
+mod translations;
+pub(crate) use translations::*;

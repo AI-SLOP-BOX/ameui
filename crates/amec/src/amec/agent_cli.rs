@@ -19,19 +19,24 @@ use ame_ui::lang::ExternalTranslationSources;
 use ame_ui::view::{AccessibilityRole, ViewKind, ViewNode, ViewTree};
 use serde_json::{Value, json};
 
-mod agent_cli_batch;
-mod agent_cli_catalog;
-mod agent_cli_diagnostics;
-mod agent_cli_dry_run;
-mod agent_cli_targets;
+#[path = "agent_cli/batch.rs"]
+mod batch;
+#[path = "agent_cli/catalog.rs"]
+mod catalog;
+#[path = "agent_cli/diagnostics.rs"]
+mod diagnostics;
+#[path = "agent_cli/dry_run.rs"]
+mod dry_run;
+#[path = "agent_cli/targets.rs"]
+mod targets;
 
-use agent_cli_catalog::{
+use catalog::{
     ACCESSIBILITY_KEYS, MODIFIERS, THEME_KEYS, WIDGET_NAMES, WIDGET_SIGNATURES,
 };
-pub(crate) use agent_cli_dry_run::dry_run_command;
-pub(crate) use agent_cli_targets::build_list_targets_payload;
-pub(crate) use agent_cli_targets::collect_targets_with_state;
-pub(crate) use agent_cli_targets::collect_targets_with_view_ids;
+pub(crate) use dry_run::dry_run_command;
+pub(crate) use targets::build_list_targets_payload;
+pub(crate) use targets::collect_targets_with_state;
+pub(crate) use targets::collect_targets_with_view_ids;
 
 pub(super) fn print_json(value: &Value) {
     println!(
@@ -165,7 +170,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
             }
             return Err(message);
         }
-        return agent_cli_batch::check_multiple_files(
+        return batch::check_multiple_files(
             &paths,
             &format,
             &sources,
@@ -196,7 +201,7 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
         }
     };
 
-    let checked = match agent_cli_batch::check_single_file_result(
+    let checked = match batch::check_single_file_result(
         &path,
         &sources,
         strict_locales,

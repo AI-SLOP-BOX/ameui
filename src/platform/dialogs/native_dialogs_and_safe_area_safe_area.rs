@@ -1,0 +1,541 @@
+#![warn(clippy::undocumented_unsafe_blocks)]
+
+#[cfg(test)]
+use super::*;
+
+#[path = "safe_area_events.rs"]
+pub mod safe_area_events;
+pub use safe_area_events::{
+    SafeAreaChangeListener, ViewportInsetWakeListener, clear_window_safe_area_insets,
+    safe_area_insets_for_window, set_safe_area_change_listener, set_viewport_inset_wake_listener,
+    set_window_safe_area_insets,
+};
+
+pub(crate) fn notify_viewport_insets_changed() {
+    safe_area_events::notify_viewport_insets_changed();
+}
+
+static SAFE_AREA_OVERRIDE: std::sync::RwLock<Option<crate::view::EdgeInsets>> =
+    std::sync::RwLock::new(None);
+
+pub fn set_safe_area_insets(insets: crate::view::EdgeInsets) {
+    let changed = SAFE_AREA_OVERRIDE
+        .write()
+        .is_ok_and(|mut guard| guard.replace(insets) != Some(insets));
+    if changed {
+        safe_area_events::notify_safe_area_changed(None, insets);
+        notify_viewport_insets_changed();
+    }
+}
+
+pub fn clear_safe_area_insets_override() {
+    let removed = SAFE_AREA_OVERRIDE
+        .write()
+        .is_ok_and(|mut guard| guard.take().is_some());
+    if removed {
+        safe_area_events::notify_safe_area_changed(None, safe_area_insets());
+        notify_viewport_insets_changed();
+    }
+}
+
+pub fn set_keyboard_inset_height(height_logical: u32) {
+    crate::platform::set_soft_keyboard_inset(crate::platform::SoftKeyboardInset::new(
+        height_logical,
+        0,
+    ));
+}
+
+pub fn clear_keyboard_inset_height() {
+    crate::platform::clear_soft_keyboard_inset();
+}
+
+pub fn keyboard_inset_height() -> u32 {
+    crate::platform::soft_keyboard_inset().height
+}
+
+pub fn effective_bottom_inset(safe_bottom: u32, keyboard_bottom: u32) -> u32 {
+    safe_bottom.max(keyboard_bottom)
+}
+
+pub fn combine_viewport_insets(
+    host: crate::view::EdgeInsets,
+    safe: crate::view::EdgeInsets,
+) -> crate::view::EdgeInsets {
+    crate::view::EdgeInsets {
+        top: host.top.saturating_add(safe.top),
+        right: host.right.saturating_add(safe.right),
+        bottom: host.bottom.saturating_add(safe.bottom),
+        left: host.left.saturating_add(safe.left),
+    }
+}
+
+/// Composes host, safe-area, and soft-keyboard insets for the runtime layout.
+/// The keyboard height replaces the safe-area bottom when it is taller so the
+/// home-indicator band is never double-counted.
+pub fn compose_viewport_insets(
+    host: crate::view::EdgeInsets,
+    safe: crate::view::EdgeInsets,
+    keyboard_bottom: u32,
+) -> crate::view::EdgeInsets {
+    let safe =
+        crate::platform::SoftKeyboardInset::new(keyboard_bottom, 0).apply_to_viewport_insets(safe);
+    combine_viewport_insets(host, safe)
+}
+
+/// Current runtime viewport insets for the primary window: host insets plus
+/// discovered safe area and soft keyboard occlusion.
+pub fn runtime_viewport_insets(host: crate::view::EdgeInsets) -> crate::view::EdgeInsets {
+    crate::platform::refresh_soft_keyboard_inset_from_platform();
+    compose_viewport_insets(
+        host,
+        safe_area_insets(),
+        crate::platform::soft_keyboard_inset().height,
+    )
+}
+
+/// Current runtime viewport insets for a specific window, honouring its
+/// per-window safe-area override when present.
+pub fn runtime_viewport_insets_for_window(
+    window_id: u64,
+    host: crate::view::EdgeInsets,
+) -> crate::view::EdgeInsets {
+    crate::platform::refresh_soft_keyboard_inset_from_platform();
+    compose_viewport_insets(
+        host,
+        safe_area_insets_for_window(window_id),
+        crate::platform::soft_keyboard_inset().height,
+    )
+}
+
+#[cfg(test)]
+pub(crate) mod safe_area_test_hooks {
+    pub(crate) fn set_safe_area_insets(insets: Option<crate::view::EdgeInsets>) {
+        match insets {
+            Some(v) => super::set_safe_area_insets(v),
+            None => super::clear_safe_area_insets_override(),
+        }
+    }
+}
+
+/// OS-level safe area insets in logical pixels: the notch/Dynamic Island and
+/// home indicator bands on iOS, system bars / content rect insets on Android,
+/// or zero when unavailable. Ame adds these to [`crate::app::App::viewport_insets`]
+/// automatically, so hosts must not include the safe area in their own insets.
+pub fn safe_area_insets() -> crate::view::EdgeInsets {
+    if let Ok(guard) = SAFE_AREA_OVERRIDE.read()
+        && let Some(override_insets) = *guard
+    {
+        return override_insets;
+    }
+    #[cfg(target_os = "ios")]
+    {
+        crate::platform::ios::key_window_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(target_os = "android")]
+    {
+        crate::platform::android::content_rect_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        crate::platform::macos::main_screen_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "macos")))]
+    {
+        crate::view::EdgeInsets::default()
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn android_safe_area_from_content_rect(
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    win_w: i32,
+    win_h: i32,
+    density_dpi: Option<u32>,
+) -> Option<crate::view::EdgeInsets> {
+    if win_w <= 0 || win_h <= 0 {
+        return None;
+    }
+    // android-activity initializes the content rect to an empty rectangle until
+    // the first onContentRectChanged callback. Treat that as "not known yet"
+    // instead of computing full-window insets from (0, 0, 0, 0).
+    let left = left.clamp(0, win_w);
+    let right = right.clamp(0, win_w);
+    let top = top.clamp(0, win_h);
+    let bottom = bottom.clamp(0, win_h);
+    if right <= left || bottom <= top {
+        return None;
+    }
+    let density = density_dpi
+        .map(|dpi| {
+            let d = dpi as f32 / 160.0;
+            if d.is_finite() && d > 0.0 { d } else { 1.0 }
+        })
+        .unwrap_or(1.0);
+    let to_logical = |px: i32| -> u32 {
+        if px <= 0 {
+            0
+        } else {
+            (px as f32 / density).ceil() as u32
+        }
+    };
+    Some(crate::view::EdgeInsets {
+        top: to_logical(top),
+        right: to_logical(win_w - right),
+        bottom: to_logical(win_h - bottom),
+        left: to_logical(left),
+    })
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos", test))]
+fn platform_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+) -> crate::view::EdgeInsets {
+    let to_logical = |value: f64| {
+        if value.is_finite() {
+            value.ceil().max(0.0) as u32
+        } else {
+            0
+        }
+    };
+    crate::view::EdgeInsets {
+        top: to_logical(top),
+        right: to_logical(right),
+        bottom: to_logical(bottom),
+        left: to_logical(left),
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+pub(crate) fn ios_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+    _scale: f64,
+) -> crate::view::EdgeInsets {
+    // UIKit `UIWindow.safeAreaInsets` is already in logical points; dividing
+    // by `screen.scale` shrinks insets on 2x/3x Retina displays (#1240).
+    platform_safe_area_from_points(top, right, bottom, left)
+}
+
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn macos_safe_area_from_points(
+    top: f64,
+    right: f64,
+    bottom: f64,
+    left: f64,
+) -> crate::view::EdgeInsets {
+    // AppKit `NSScreen.safeAreaInsets` is already in logical points.
+    platform_safe_area_from_points(top, right, bottom, left)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) mod macos {
+    use crate::view::EdgeInsets;
+
+    /// Reads the main screen's safe area insets (0 on displays without a
+    /// camera housing; non-zero in fullscreen on notched Macs). Returns `None`
+    /// before AppKit is ready or on macOS versions without the selector.
+    pub(crate) fn main_screen_safe_area_insets() -> Option<EdgeInsets> {
+        use objc2::runtime::NSObjectProtocol;
+        use objc2::sel;
+        use objc2_app_kit::NSScreen;
+        use objc2_foundation::MainThreadMarker;
+
+        let marker = MainThreadMarker::new()?;
+        let screen = NSScreen::mainScreen(marker)?;
+        if !screen.respondsToSelector(sel!(safeAreaInsets)) {
+            return None;
+        }
+        // SAFETY: `safeAreaInsets` is a read-only NSScreen property queried on the main thread.
+        let insets = unsafe { screen.safeAreaInsets() };
+        Some(super::macos_safe_area_from_points(
+            insets.top,
+            insets.right,
+            insets.bottom,
+            insets.left,
+        ))
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    pub fn desktop_platforms_map_primary_and_word_modifiers() {
+        let command = KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        };
+        let control = KeyModifiers {
+            control: true,
+            ..Default::default()
+        };
+        let option = KeyModifiers {
+            alt: true,
+            ..Default::default()
+        };
+
+        assert!(DesktopPlatform::MacOs.is_primary_modifier(command));
+        assert!(!DesktopPlatform::MacOs.is_primary_modifier(control));
+        assert!(DesktopPlatform::MacOs.is_word_modifier(option));
+        for platform in [DesktopPlatform::Windows, DesktopPlatform::Linux] {
+            assert!(platform.is_primary_modifier(control));
+            assert!(!platform.is_primary_modifier(command));
+            assert!(platform.is_word_modifier(control));
+            assert!(!platform.is_word_modifier(option));
+        }
+    }
+
+    #[test]
+    pub fn desktop_scroll_profiles_have_os_specific_glide_decay() {
+        let mac = ScrollPhysics::for_platform(DesktopPlatform::MacOs);
+        let windows = ScrollPhysics::for_platform(DesktopPlatform::Windows);
+        let linux = ScrollPhysics::for_platform(DesktopPlatform::Linux);
+        assert!(mac.decay_seconds > linux.decay_seconds);
+        assert!(linux.decay_seconds > windows.decay_seconds);
+        assert!(mac.stop_velocity <= linux.stop_velocity);
+        assert!(linux.stop_velocity <= windows.stop_velocity);
+    }
+
+    #[test]
+    pub fn custom_scroll_physics_are_kept_inside_safe_ranges() {
+        let physics = ScrollPhysics {
+            delta_scale: f32::NAN,
+            velocity_blend: 4.0,
+            decay_seconds: -1.0,
+            stop_velocity: 0.0,
+            max_velocity: f32::INFINITY,
+        }
+        .normalized();
+        assert_eq!(physics.delta_scale, 1.0);
+        assert_eq!(physics.velocity_blend, 1.0);
+        assert_eq!(physics.decay_seconds, 0.05);
+        assert_eq!(physics.stop_velocity, 1.0);
+        assert_eq!(physics.max_velocity, 4500.0);
+    }
+
+    #[test]
+    pub fn file_dialog_builder_stores_properties() {
+        let dialog = NativeFileDialog::new()
+            .set_title("Open Project")
+            .set_directory(std::path::PathBuf::from("/tmp"))
+            .set_file_name("config.json")
+            .add_filter("JSON Files", &["json"]);
+        assert_eq!(dialog.title.as_deref(), Some("Open Project"));
+        assert_eq!(
+            dialog.directory.as_deref(),
+            Some(std::path::Path::new("/tmp"))
+        );
+        assert_eq!(dialog.file_name.as_deref(), Some("config.json"));
+        assert_eq!(dialog.filters.len(), 1);
+        assert_eq!(dialog.filters[0].name, "JSON Files");
+        assert_eq!(dialog.filters[0].extensions, vec!["json".to_string()]);
+    }
+
+    #[test]
+    pub fn test_hooks_inject_scripted_file_results() {
+        use std::path::PathBuf;
+        test_hooks::clear();
+        test_hooks::set_next_file_dialog(PathBuf::from("/tmp/scripted-open.ame"));
+        assert_eq!(
+            NativeFileDialog::new().pick_file(),
+            Some(PathBuf::from("/tmp/scripted-open.ame"))
+        );
+        // One-shot: the override is consumed.
+        assert_eq!(test_hooks::take_file(), None);
+        test_hooks::set_next_save_dialog(PathBuf::from("/tmp/scripted-save.ameproj"));
+        assert_eq!(
+            NativeFileDialog::new().save_file(),
+            Some(PathBuf::from("/tmp/scripted-save.ameproj"))
+        );
+        test_hooks::set_next_folder_dialog(PathBuf::from("/tmp/scripted-folder"));
+        assert_eq!(
+            NativeFileDialog::new().pick_folder(),
+            Some(PathBuf::from("/tmp/scripted-folder"))
+        );
+        test_hooks::clear();
+    }
+
+    #[test]
+    pub fn message_dialog_builder_stores_properties() {
+        let dialog = NativeMessageDialog::new("Are you sure?")
+            .set_title("Confirm Exit")
+            .set_level(MessageDialogLevel::Warning)
+            .set_buttons(MessageDialogButtons::OkCancel);
+        assert_eq!(dialog.message, "Are you sure?");
+        assert_eq!(dialog.title.as_deref(), Some("Confirm Exit"));
+        assert_eq!(dialog.level, MessageDialogLevel::Warning);
+        assert_eq!(dialog.buttons, MessageDialogButtons::OkCancel);
+    }
+}
+
+/// Detects whether the current OS theme requests high-contrast rendering.
+///
+/// On Linux/Freedesktop the signal is the `HighContrast` Xsettings property
+/// exposed by GTK-based environments; on KDE Plasma the `kdeglobals`
+/// `Contrast` value is ≥ 3 when high contrast is enabled. On Windows the
+/// registry flag under `HKCU\Control Panel\Accessibility\HighContrast` is
+/// checked via a shell-out to `reg query` (the public API surface winit does
+/// not yet expose). On macOS the `NSWorkspace.accessibilityDisplayShouldIncreaseContrast`
+/// flag is read through objc2. On iOS the contrast preference arrives through
+/// `system_appearance::prefers_increased_contrast`, recorded by the host.
+///
+/// The check is intentionally best-effort: any parse failure or missing
+/// configuration falls back to `false` (non-high-contrast), matching the
+/// default appearance.
+pub(crate) fn parse_high_contrast_override(value: &str) -> bool {
+    let normalized = value.trim().to_ascii_lowercase();
+    matches!(normalized.as_str(), "1" | "true" | "yes" | "on")
+}
+
+pub fn detect_os_high_contrast() -> bool {
+    use std::sync::OnceLock;
+    static CACHED: OnceLock<bool> = OnceLock::new();
+    if let Ok(value) = std::env::var("AMEUI_HIGH_CONTRAST") {
+        return parse_high_contrast_override(&value);
+    }
+    if let Some(cached) = CACHED.get() {
+        return *cached;
+    }
+    let detected = detect_os_high_contrast_uncached();
+    let _ = CACHED.set(detected);
+    detected
+}
+
+pub fn detect_os_high_contrast_uncached() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // 2) Xsettings property used by GTK-based desktops (GNOME/MATE/Cinnamon/Budgie).
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let xdg_config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| home.as_ref().map(|h| h.join(".config")));
+        if let Some(dir) = xdg_config {
+            if let Ok(contents) = std::fs::read_to_string(dir.join("gtk-3.0/settings.ini"))
+                && parse_gtk_settings_bool(&contents, "gtk-application-prefer-dark-theme")
+                    .unwrap_or(false)
+                && contents.contains("HighContrast")
+            {
+                return true;
+            }
+            // Plain settings.ini string used by many setups.
+            for candidate in [
+                dir.join("gtk-3.0/settings.ini"),
+                dir.join("gtk-4.0/settings.ini"),
+                dir.join("kdeglobals"),
+                dir.join("xsettingsd.conf"),
+            ] {
+                if let Ok(contents) = std::fs::read_to_string(&candidate) {
+                    if contents.contains("HighContrast")
+                        || contents.contains("High-Contrast")
+                        || contents.contains("HighContrastInverse")
+                    {
+                        return true;
+                    }
+                    // KDE Plasma: `[KDE]\nColorScheme=HighContrastWhite` etc.
+                    if let Some(line) = contents.lines().find_map(|l| {
+                        let trimmed = l.trim();
+                        if trimmed.starts_with("ColorScheme=") {
+                            Some(
+                                trimmed
+                                    .trim_start_matches("ColorScheme=")
+                                    .to_ascii_lowercase(),
+                            )
+                        } else {
+                            None
+                        }
+                    }) && (line.contains("highcontrast") || line.contains("high-contrast"))
+                    {
+                        return true;
+                    }
+                    // KDE Plasma stores contrast as an integer in kdeglobals
+                    // (1 = normal, 4 = maximum contrast).
+                    if candidate.ends_with("kdeglobals") {
+                        for line in contents.lines() {
+                            if let Some(value) = line.trim().strip_prefix("Contrast=")
+                                && let Ok(level) = value.trim().parse::<i32>()
+                                && level >= 3
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 3) Xsettings via xprop if available — best-effort, only when present.
+        if let Ok(output) = super::cli_runner::CliCommand::new("xprop")
+            .args(["-root", "_XSETTINGS_SETTINGS"])
+            .run()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+            if stdout.contains("highcontrast") {
+                return true;
+            }
+        }
+        false
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // HKCU\Control Panel\Accessibility\HighContrast\Flags — bit 0x1 set
+        // means high-contrast active. Shell out to `reg query` rather than
+        // adding a registry dependency. Gated behind `cfg(windows)`.
+        if let Ok(output) = super::cli_runner::CliCommand::new("reg")
+            .args([
+                "query",
+                r"HKCU\Control Panel\Accessibility\HighContrast",
+                "/v",
+                "Flags",
+            ])
+            .run()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Some(line) = stdout.lines().find(|l| l.contains("Flags")) {
+                let value = line
+                    .split("REG_")
+                    .nth(1)
+                    .and_then(|s| s.split_whitespace().nth(1));
+                if let Some(raw) = value
+                    && let Ok(flags) = u32::from_str_radix(raw.trim_start_matches("0x"), 16)
+                {
+                    return flags & 0x1 != 0;
+                }
+            }
+        }
+        false
+    }
+    #[cfg(target_os = "macos")]
+    {
+        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(&format!("{key}=")) {
+            let v = rest.trim().to_ascii_lowercase();
+            return Some(matches!(v.as_str(), "1" | "true" | "yes"));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+#[path = "native_dialogs_and_safe_area_safe_area/tests.rs"]
+mod safe_area_tests;

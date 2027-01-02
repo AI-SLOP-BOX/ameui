@@ -208,11 +208,11 @@ mod main_thread_tests {
     fn measure_help_documents_every_supported_measure_flag() {
         let help = super::measure_usage();
         let sources = [
-            include_str!("measure_args_parse.rs"),
-            include_str!("measure_args_parse/interactions.rs"),
-            include_str!("measure_args_parse/layout_assertions.rs"),
-            include_str!("measure_args.rs"),
-            include_str!("measure_ime_flags.rs"),
+            include_str!("measure/args_parse.rs"),
+            include_str!("measure/args_parse/interactions.rs"),
+            include_str!("measure/args_parse/layout_assertions.rs"),
+            include_str!("measure/args.rs"),
+            include_str!("measure/ime_flags.rs"),
             include_str!("measure/quality_audits.rs"),
             include_str!("measure/theme_override.rs"),
         ];

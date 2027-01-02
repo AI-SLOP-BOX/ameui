@@ -626,11 +626,9 @@ impl Default for Theme {
 }
 
 #[cfg(test)]
-#[path = "theme_default_palette_tests.rs"]
 mod default_palette_tests;
 
 #[cfg(test)]
-#[path = "theme_adaptive_theme_tests.rs"]
 mod adaptive_theme_tests;
 
 /// Semantic control role for unified interactive state resolution (`#612`).
@@ -786,9 +784,7 @@ impl Theme {
 }
 
 #[cfg(test)]
-#[path = "theme_title_bar_focus_tests.rs"]
 mod title_bar_focus_tests;
 
 #[cfg(test)]
-#[path = "theme_tests.rs"]
 mod interactive_state_tests;

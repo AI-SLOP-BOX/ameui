@@ -642,3 +642,7 @@ fn run_masked(args: VisualArgs) -> Result<(), String> {
     }
     if passed { Ok(()) } else { Err(reason) }
 }
+
+#[cfg(test)]
+#[path = "visual/tests.rs"]
+mod tests;

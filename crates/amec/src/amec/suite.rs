@@ -791,5 +791,5 @@ pub(crate) fn format_junit_xml(report: &SuiteReport) -> String {
 }
 
 #[cfg(test)]
-#[path = "suite_tests.rs"]
+#[path = "suite/tests.rs"]
 mod tests;

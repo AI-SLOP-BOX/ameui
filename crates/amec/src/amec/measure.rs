@@ -1,4 +1,4 @@
-#[path = "measure_helpers.rs"]
+#[path = "measure/helpers.rs"]
 pub(super) mod measure_helpers;
 #[path = "measure/source_spans.rs"]
 pub(super) mod source_spans;
@@ -7,7 +7,7 @@ use ame_ui::lang::AmeRuntime;
 use frame::{MeasureFrameRequest, measure_frame};
 use measure_helpers::*;
 use std::path::PathBuf;
-#[path = "measure_args.rs"]
+#[path = "measure/args.rs"]
 mod measure_args;
 use measure_args::{MeasureArgs, parse_measure_args};
 #[path = "measure/entry.rs"]
@@ -775,7 +775,7 @@ pub(super) fn run_inner(
     }
     Ok(())
 }
-#[path = "measure_tail.rs"]
+#[path = "measure/tail.rs"]
 mod measure_tail;
 pub(crate) use measure_tail::*;
 #[path = "measure/assertions.rs"]

@@ -23,9 +23,6 @@ mod doctor;
 mod doctor_env;
 #[path = "amec/frames.rs"]
 mod frames;
-#[cfg(test)]
-#[path = "amec/frames_tests.rs"]
-mod frames_tests;
 #[path = "amec/html_report.rs"]
 mod html_report;
 #[path = "amec/io_guard.rs"]
@@ -34,11 +31,11 @@ mod io_guard;
 mod lsp;
 #[path = "amec/measure.rs"]
 mod measure;
-#[path = "amec/measure_ime_assertions.rs"]
+#[path = "amec/measure/ime_assertions.rs"]
 mod measure_ime_assertions;
-#[path = "amec/measure_ime_flags.rs"]
+#[path = "amec/measure/ime_flags.rs"]
 mod measure_ime_flags;
-#[path = "amec/measure_render_parity.rs"]
+#[path = "amec/measure/render_parity.rs"]
 mod measure_render_parity;
 #[path = "amec/new_cmd.rs"]
 mod new_cmd;
@@ -67,9 +64,6 @@ mod usage_and_tests;
 mod verify_dump;
 #[path = "amec/visual.rs"]
 mod visual;
-#[cfg(test)]
-#[path = "amec/visual_tests.rs"]
-mod visual_tests;
 
 use ame_ui::{
     event::HOST_PROTOCOL_VERSION,
