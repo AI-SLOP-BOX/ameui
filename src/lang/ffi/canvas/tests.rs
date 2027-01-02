@@ -23,6 +23,7 @@ fn ffi_canvas_accessors_match_buffer() {
 
 #[test]
 fn canvas_rgba_upload_and_draw_commands_work() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and matching command-buffer lengths, freeing the canvas before the block returns.
     unsafe {
         assert!(ame_canvas_new(0, 10).is_null());
         assert!(ame_canvas_new(u32::MAX, u32::MAX).is_null());
@@ -105,6 +106,7 @@ fn canvas_rgba_upload_and_draw_commands_work() {
 
 #[test]
 fn canvas_resize_and_outline_commands_work() {
+    // SAFETY: test drives the exported canvas C ABI with a handle from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(4, 4);
         assert!(!canvas.is_null());
@@ -152,6 +154,7 @@ fn canvas_resize_and_outline_commands_work() {
 
 #[test]
 fn canvas_rounded_rect_outline_leaves_corners_and_center_clear() {
+    // SAFETY: test drives the exported canvas C ABI with a handle from `ame_canvas_new` and a single command struct, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(24, 24);
         assert!(!canvas.is_null());
@@ -184,6 +187,7 @@ fn canvas_rounded_rect_outline_leaves_corners_and_center_clear() {
 
 #[test]
 fn canvas_rounded_rect_line_and_alpha_blend_work() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(24, 24);
         assert!(!canvas.is_null());
@@ -245,6 +249,7 @@ fn canvas_rounded_rect_line_and_alpha_blend_work() {
 
 #[test]
 fn canvas_nested_clip_non_finite_and_null_handles_are_safe() {
+    // SAFETY: test exercises the exported canvas C ABI's null-handle and non-finite-input guards using valid buffer pointers and canvas handles from `ame_canvas_new`.
     unsafe {
         // Null handle guards
         ame_canvas_free(ptr::null_mut());
@@ -350,6 +355,7 @@ fn canvas_nested_clip_non_finite_and_null_handles_are_safe() {
 
 #[test]
 fn canvas_blit_rgba_clips_and_alpha_blends() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and blit buffers sized to the supplied dimensions, freeing the canvas before returning.
     unsafe {
         assert_eq!(
             ame_canvas_blit_rgba(ptr::null_mut(), 0, 0, 1, 1, [0u8; 4].as_ptr(), 4),
@@ -391,6 +397,7 @@ fn canvas_blit_rgba_clips_and_alpha_blends() {
 
 #[test]
 fn canvas_blit_rgba_region_crops_scales_and_validates() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and an atlas buffer matching the declared dimensions, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(8, 8);
         assert!(!canvas.is_null());
@@ -525,6 +532,7 @@ fn canvas_blit_rgba_region_crops_scales_and_validates() {
 
 #[test]
 fn canvas_blits_clip_destination_ranges_before_iterating() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and buffers matching the declared dimensions, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(8, 8);
         assert!(!canvas.is_null());
@@ -598,6 +606,7 @@ fn canvas_blits_clip_destination_ranges_before_iterating() {
 
 #[test]
 fn canvas_submit_commands_rejects_misaligned_and_oversized_pointer_ranges() {
+    // SAFETY: test drives the exported canvas C ABI with a handle from `ame_canvas_new` and deliberately misaligned or oversized ranges to cover its pointer validation.
     unsafe {
         let canvas = ame_canvas_new(4, 4);
         assert!(!canvas.is_null());
@@ -627,6 +636,7 @@ fn canvas_submit_commands_rejects_misaligned_and_oversized_pointer_ranges() {
 
 #[test]
 fn canvas_pathological_dash_and_dot_spans_terminate_and_clip() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and finite command buffers, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(32, 8);
         assert!(!canvas.is_null());

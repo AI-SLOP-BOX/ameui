@@ -88,50 +88,43 @@ fn native_set_content_protected(protected: bool) -> Result<(), String> {
 
 #[cfg(target_os = "android")]
 fn native_set_content_protected(protected: bool) -> Result<(), String> {
-    use jni::objects::{JObject, JValue};
+    use jni::objects::JValue;
     use jni::{jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
     const FLAG_SECURE: i32 = 0x0000_2000;
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
-    vm.attach_current_thread(
-        |env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
-            let result = (|| -> Result<(), jni::errors::Error> {
-                let window = env
-                    .call_method(
-                        &*activity,
-                        jni_str!("getWindow"),
-                        jni_sig!("()Landroid/view/Window;"),
-                        &[],
-                    )?
-                    .l()?;
-                let method = if protected {
-                    jni_str!("addFlags")
-                } else {
-                    jni_str!("clearFlags")
-                };
-                env.call_method(
-                    &window,
-                    method,
-                    jni_sig!("(I)V"),
-                    &[JValue::Int(FLAG_SECURE)],
-                )?;
-                Ok(())
-            })();
-            if result.is_err() {
-                let _ = crate::platform::clear_and_describe_exception(env);
-            }
-            result
-        },
-    )
+    };
+    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
+        let activity = crate::platform::android::activity_ref(env, act_ptr);
+        let result = (|| -> Result<(), jni::errors::Error> {
+            let window = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            let method = if protected {
+                jni_str!("addFlags")
+            } else {
+                jni_str!("clearFlags")
+            };
+            env.call_method(
+                &window,
+                method,
+                jni_sig!("(I)V"),
+                &[JValue::Int(FLAG_SECURE)],
+            )?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = crate::platform::clear_and_describe_exception(env);
+        }
+        result
+    })
     .map_err(|_| "could not update FLAG_SECURE".to_string())
 }
 

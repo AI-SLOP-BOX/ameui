@@ -146,18 +146,16 @@ impl CameraBackend for NoopCameraBackend {
 
 #[cfg(target_os = "ios")]
 mod ios {
-    use super::{
-        CameraError, CameraFacing, CameraState, ios_capture_position_for_facing,
-    };
+    use super::{CameraError, CameraFacing, CameraState, ios_capture_position_for_facing};
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{
-        declare_class, extern_protocol, msg_send, mutability, ClassType, DeclaredClass,
-        ProtocolType,
+        ClassType, DeclaredClass, ProtocolType, declare_class, extern_protocol, msg_send,
+        mutability,
     };
     use objc2_foundation::NSString;
-    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::sync::Mutex;
+    use std::sync::mpsc::{SyncSender, sync_channel};
     use std::time::Duration;
 
     #[link(name = "AVFoundation", kind = "framework")]
@@ -179,8 +177,7 @@ mod ios {
     static SESSION: Mutex<Option<usize>> = Mutex::new(None);
     static OUTPUT: Mutex<Option<usize>> = Mutex::new(None);
     static PHOTO_DELEGATE: Mutex<Option<usize>> = Mutex::new(None);
-    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> =
-        Mutex::new(None);
+    static PHOTO_SENDER: Mutex<Option<SyncSender<Result<Vec<u8>, CameraError>>>> = Mutex::new(None);
 
     extern_protocol!(
         unsafe trait PhotoCaptureDelegateProtocol: NSObjectProtocol {
@@ -330,9 +327,8 @@ mod ios {
         };
         let mut error: *mut AnyObject = std::ptr::null_mut();
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let input: *mut AnyObject = unsafe {
-            msg_send![input_cls, deviceInputWithDevice: device, error: &mut error]
-        };
+        let input: *mut AnyObject =
+            unsafe { msg_send![input_cls, deviceInputWithDevice: device, error: &mut error] };
         if input.is_null() {
             if let Some(description) = error_description(error) {
                 eprintln!("AVCaptureDeviceInput creation failed: {description}");
@@ -414,11 +410,7 @@ mod ios {
         if let Ok(mut slot) = PHOTO_SENDER.lock() {
             slot.take();
         }
-        if let Some(ptr) = PHOTO_DELEGATE
-            .lock()
-            .ok()
-            .and_then(|mut slot| slot.take())
-        {
+        if let Some(ptr) = PHOTO_DELEGATE.lock().ok().and_then(|mut slot| slot.take()) {
             // SAFETY: Objective-C message send uses the validated receiver and selector types.
             unsafe {
                 let _: () = msg_send![ptr as *mut AnyObject, release];
@@ -476,20 +468,14 @@ mod android {
     fn attach<R>(
         work: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject) -> Result<R, JniError>,
     ) -> Result<R, String> {
-        use jni::objects::JObject;
-        use std::mem::ManuallyDrop;
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return Err("Android JVM or activity pointer is null".to_string());
-        }
-        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-        let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+        };
         vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<R, JniError> {
             let result = (|| {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 work(env, &activity)
             })();
             if result.is_err() {

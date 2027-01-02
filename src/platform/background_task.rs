@@ -175,22 +175,18 @@ static NEXT_ANDROID_LEASE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::
 #[cfg(target_os = "android")]
 fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
     use jni::objects::{JObject, JValue};
-    use jni::{JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     let tag = format!("ame-ui:{name}");
     let lease = vm
         .attach_current_thread(
             |env| -> Result<jni::refs::Global<jni::objects::JObject<'static>>, jni::errors::Error> {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let power: JObject = env.new_string("power")?.into();
                 let pm = env
                     .call_method(
@@ -236,7 +232,7 @@ fn android_begin_task(name: &str) -> Result<BackgroundTaskHandle, String> {
 
 #[cfg(target_os = "android")]
 fn android_end_task(handle: &BackgroundTaskHandle) -> Result<(), String> {
-    use jni::{JavaVM, jni_sig, jni_str};
+    use jni::{jni_sig, jni_str};
 
     let lease = {
         let mut guard = ANDROID_LEASES
@@ -250,11 +246,9 @@ fn android_end_task(handle: &BackgroundTaskHandle) -> Result<(), String> {
     };
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    if vm_ptr.is_null() {
+    let Some(vm) = crate::platform::android::java_vm(app) else {
         return Err("Android JVM pointer is null".to_string());
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let lock = lease.as_obj();
         let is_held = env

@@ -4,8 +4,7 @@ pub(crate) mod android_backend {
         LocalNotification, LocalNotificationPermission, android_notification_channel_id,
     };
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     struct JniError(String);
 
@@ -26,15 +25,12 @@ pub(crate) mod android_backend {
     ) -> Result<R, String> {
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return Err("Android JVM or activity pointer is null".to_string());
-        }
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 work(env, &activity)
             })();
             if result.is_err() {

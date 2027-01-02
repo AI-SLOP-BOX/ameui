@@ -15,6 +15,20 @@ fn cstring(value: impl AsRef<str>) -> Option<CString> {
     CString::new(value.as_ref()).ok()
 }
 
+/// Converts a NUL-terminated C string argument into UTF-8.
+///
+/// Returns `None` when `ptr` is null or its bytes are not valid UTF-8. The C
+/// ABI contract guarantees a non-null pointer stays readable for the call.
+fn ffi_str<'a>(ptr: *const c_char) -> Option<&'a str> {
+    if ptr.is_null() {
+        return None;
+    }
+    // SAFETY: `ptr` is a non-null argument to an `extern "C"` entrypoint that
+    // the caller guarantees points to a NUL-terminated string readable for the
+    // duration of the call; `to_str` validates UTF-8.
+    unsafe { CStr::from_ptr(ptr) }.to_str().ok()
+}
+
 /// The C ABI requires initialized output slots: null or an Ame-owned string.
 /// Reusing an error slot releases its prior value before assigning a new one.
 fn clear_error(output: *mut *mut c_char) {

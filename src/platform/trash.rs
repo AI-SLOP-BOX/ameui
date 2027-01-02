@@ -288,8 +288,7 @@ mod linux {
         info: &str,
     ) -> Result<PathBuf, String> {
         let base = name.to_string_lossy();
-        if let Some(destination) = claim_trash_destination(files_dir, info_dir, &base, info)?
-        {
+        if let Some(destination) = claim_trash_destination(files_dir, info_dir, &base, info)? {
             return Ok(destination);
         }
         for suffix in 2..10_000u32 {
@@ -343,8 +342,7 @@ mod linux {
             percent_encode_path(&absolute),
             deletion_date_now()
         );
-        let destination =
-            allocate_trash_destination(&files_dir, &info_dir, file_name, &info)?;
+        let destination = allocate_trash_destination(&files_dir, &info_dir, file_name, &info)?;
         if let Err(error) = std::fs::rename(path, &destination) {
             if error.raw_os_error() != Some(EXDEV) {
                 remove_trash_info(&info_dir, &destination);
@@ -436,14 +434,17 @@ mod linux {
 #[cfg(target_os = "macos")]
 fn native_move_to_trash(path: &Path) -> Result<(), String> {
     use objc2::runtime::Bool;
-    use objc2_foundation::{NSFileManager, NSError, NSString, NSURL};
+    use objc2_foundation::{NSError, NSFileManager, NSString, NSURL};
     use std::ptr;
 
     let path_text = NSString::from_str(&path.to_string_lossy());
+    // SAFETY: `path_text` is a live NSString and `fileURLWithPath` returns an autoreleased NSURL.
     let url = unsafe { NSURL::fileURLWithPath(&path_text) };
+    // SAFETY: `defaultManager` returns the shared NSFileManager singleton on any thread.
     let manager = unsafe { NSFileManager::defaultManager() };
     let mut error: *mut NSError = ptr::null_mut();
     // `error:` returns an autoreleased NSError; never take ownership of it.
+    // SAFETY: `manager` and `url` are live Objective-C objects and the selector signature matches the msg_send arguments.
     let ok: Bool = unsafe {
         objc2::msg_send![
             &*manager,
@@ -614,8 +615,8 @@ mod tests {
         std::fs::write(&source, b"payload").unwrap();
         let files_dir = trash_root.join("files");
         std::fs::set_permissions(&files_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-        let err = crate::platform::trash::linux::move_to_trash_in(&trash_root, &source)
-            .unwrap_err();
+        let err =
+            crate::platform::trash::linux::move_to_trash_in(&trash_root, &source).unwrap_err();
         let _ = std::fs::set_permissions(&files_dir, std::fs::Permissions::from_mode(0o755));
         assert!(err.starts_with("cannot move path to trash: "), "{err}");
         assert!(source.exists());

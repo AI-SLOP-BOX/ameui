@@ -434,7 +434,6 @@ fn android_media_session(
 ) -> Option<jni::refs::Global<jni::objects::JObject<'static>>> {
     use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
 
     let slot = ANDROID_MEDIA_SESSION.get_or_init(|| std::sync::Mutex::new(None));
     let existing = slot.lock().ok().and_then(|g| {
@@ -449,7 +448,7 @@ fn android_media_session(
     if act_ptr.is_null() {
         return None;
     }
-    let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+    let activity = crate::platform::android::activity_ref(env, act_ptr);
     let name: JObject = env.new_string("ame-ui").ok()?.into();
     let session = env
         .new_object(
@@ -487,18 +486,14 @@ fn android_media_session(
 #[cfg(target_os = "android")]
 fn android_publish_metadata(metadata: &MediaMetadata) {
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     let Some(app) = crate::platform::android::android_app() else {
         return;
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -511,7 +506,7 @@ fn android_publish_metadata(metadata: &MediaMetadata) {
     let duration_ms = metadata.duration_ms.map(|v| v as i64).unwrap_or(-1);
     let _ = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let result = (|| -> Result<(), JniErr> {
-            let _activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let _activity = crate::platform::android::activity_ref(env, act_ptr);
             let Some(session) = android_media_session(env) else {
                 return Ok(());
             };
@@ -586,16 +581,14 @@ fn android_publish_metadata(metadata: &MediaMetadata) {
 #[cfg(target_os = "android")]
 fn android_publish_playback(state: MediaPlaybackState, position_ms: Option<u64>) {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
 
     let Some(app) = crate::platform::android::android_app() else {
         return;
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    if vm_ptr.is_null() {
+    let Some(vm) = crate::platform::android::java_vm(app) else {
         return;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {

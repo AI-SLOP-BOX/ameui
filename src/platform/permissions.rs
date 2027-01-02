@@ -472,9 +472,7 @@ mod ios {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let raw: isize = unsafe {
-            objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
-        };
+        let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         super::ios_contacts_status_from_raw(raw)
     }
 
@@ -507,9 +505,7 @@ mod ios {
             return PermissionStatus::NotDetermined;
         };
         // SAFETY: Objective-C message send uses the validated receiver and selector types.
-        let raw: isize = unsafe {
-            objc2::msg_send![cls, authorizationStatusForEntityType: 0isize]
-        };
+        let raw: isize = unsafe { objc2::msg_send![cls, authorizationStatusForEntityType: 0isize] };
         super::ios_calendar_status_from_raw(raw)
     }
 
@@ -631,9 +627,8 @@ mod android {
         android_permission_name,
     };
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
     use std::collections::HashMap;
-    use std::mem::ManuallyDrop;
     use std::sync::atomic::{AtomicI32, Ordering};
     use std::sync::{Arc, Condvar, Mutex, OnceLock};
     use std::time::Duration;
@@ -739,16 +734,12 @@ mod android {
 
     fn attach<R>(work: impl FnOnce(&mut Env<'_>, &JObject) -> Result<R, JniError>) -> Option<R> {
         let app = crate::platform::android::android_app()?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return None;
-        }
-        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<R, JniError> {
             let result = (|| {
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 work(env, &activity)
             })();
             if result.is_err() {
@@ -791,13 +782,9 @@ mod android {
         let Some(app) = crate::platform::android::android_app() else {
             return PermissionStatus::Denied;
         };
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return PermissionStatus::Denied;
-        }
-        // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         let outcome = vm
             .attach_current_thread(
                 |env: &mut Env<'_>| -> Result<Option<(i32, bool)>, JniError> {
@@ -806,9 +793,7 @@ mod android {
                         if android_permission_granted_by_default(permission, sdk) {
                             return Ok(None);
                         }
-                        let activity =
-                            // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
-                            ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                        let activity = crate::platform::android::activity_ref(env, act_ptr);
                         let current = check_with_env(env, &activity, permission)?;
                         if current == PermissionStatus::Granted {
                             return Ok(Some((0, true)));

@@ -265,8 +265,7 @@ pub(crate) mod android_backend {
     };
     use crate::platform::NativeFileDialog;
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
     use std::path::PathBuf;
 
     fn launch_saf_intent(
@@ -276,13 +275,9 @@ pub(crate) mod android_backend {
     ) -> Result<(), String> {
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-        if vm_ptr.is_null() || act_ptr.is_null() {
+        let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
             return Err("Android JVM or activity pointer is null".to_owned());
-        }
-        // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {
             fn from(error: jni::errors::Error) -> Self {
@@ -291,8 +286,7 @@ pub(crate) mod android_backend {
         }
         vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
             let result = (|| -> Result<(), JniErr> {
-                // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let action_name = match kind {
                     AndroidDialogKind::PickFile | AndroidDialogKind::PickFiles => {
                         "android.intent.action.OPEN_DOCUMENT"
@@ -387,12 +381,9 @@ pub(crate) mod android_backend {
     fn android_caller_is_main_thread() -> Result<bool, String> {
         let app = crate::platform::android::android_app()
             .ok_or_else(|| "AndroidApp is not registered".to_owned())?;
-        let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-        if vm_ptr.is_null() {
+        let Some(vm) = crate::platform::android::java_vm(app) else {
             return Err("Android JVM pointer is null".to_owned());
-        }
-        // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
-        let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+        };
         struct JniErr(String);
         impl From<jni::errors::Error> for JniErr {
             fn from(error: jni::errors::Error) -> Self {

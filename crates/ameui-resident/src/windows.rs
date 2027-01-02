@@ -225,6 +225,7 @@ struct ComGuard {
 
 impl ComGuard {
     unsafe fn init_apartment() -> Result<Self, i32> {
+        // SAFETY: COM is initialized on the current thread; the returned guard pairs it with a matching `CoUninitialize`.
         let hr = unsafe { CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED) };
         if hr == S_OK || hr == S_FALSE {
             Ok(Self {
@@ -244,6 +245,7 @@ impl ComGuard {
 impl Drop for ComGuard {
     fn drop(&mut self) {
         if self.should_uninit {
+            // SAFETY: this guard is only created after a successful `CoInitializeEx` on the same thread.
             unsafe { CoUninitialize() };
         }
     }
@@ -251,6 +253,7 @@ impl Drop for ComGuard {
 
 #[inline]
 unsafe fn com_vtable(obj: *mut c_void) -> *const *const c_void {
+    // SAFETY: `obj` is a live COM interface pointer whose first field is the vtable pointer.
     unsafe { *(obj as *const *const *const c_void) }
 }
 
@@ -258,6 +261,7 @@ unsafe fn com_release(obj: *mut c_void) {
     if obj.is_null() {
         return;
     }
+    // SAFETY: `obj` is a live COM interface pointer and the vtable slot is transmuted to the matching `IUnknown::Release` signature.
     unsafe {
         let release: unsafe extern "system" fn(*mut c_void) -> u32 =
             std::mem::transmute(*com_vtable(obj).add(com_slots::IUNKNOWN_RELEASE));
@@ -270,6 +274,7 @@ unsafe fn com_query_interface(obj: *mut c_void, iid: &Guid) -> Option<*mut c_voi
         return None;
     }
     let mut out: *mut c_void = null_mut();
+    // SAFETY: `obj` is a live COM interface pointer and the vtable slot is transmuted to the matching `QueryInterface` signature.
     let hr = unsafe {
         let qi: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32 =
             std::mem::transmute(*com_vtable(obj).add(com_slots::IUNKNOWN_QUERY_INTERFACE));
@@ -285,9 +290,11 @@ unsafe fn com_query_interface(obj: *mut c_void, iid: &Guid) -> Option<*mut c_voi
 /// UI Automation fallback for Chromium/Electron/VSCode/WinUI apps where
 /// `GetGUIThreadInfo` does not report a Win32 caret HWND.
 unsafe fn uia_caret_rect() -> Option<ScreenRect> {
+    // SAFETY: initializes COM on this thread for the duration of the UI Automation query.
     let _com = unsafe { ComGuard::init_apartment().ok()? };
 
     let mut uia: *mut c_void = null_mut();
+    // SAFETY: `CoCreateInstance` returns a valid +1 COM interface or an error HRESULT, checked below.
     let hr = unsafe {
         CoCreateInstance(
             &CLSID_CUI_AUTOMATION,
@@ -302,17 +309,20 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     }
 
     let mut focused: *mut c_void = null_mut();
+    // SAFETY: `uia` is a live COM interface pointer and the vtable slot matches `IUIAutomation::GetFocusedElement`.
     let hr_focus = unsafe {
         let get_focused: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
             std::mem::transmute(*com_vtable(uia).add(com_slots::IUIAUTOMATION_GET_FOCUSED_ELEMENT));
         get_focused(uia, &mut focused)
     };
+    // SAFETY: `uia` is a non-null +1 COM interface pointer released exactly once here.
     unsafe { com_release(uia) };
     if hr_focus < 0 || focused.is_null() {
         return None;
     }
 
     let mut pattern_unk: *mut c_void = null_mut();
+    // SAFETY: `focused` is a live COM element pointer and the vtable slot matches `GetCurrentPattern`.
     let hr_pat = unsafe {
         let get_pattern: unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32 =
             std::mem::transmute(
@@ -320,17 +330,21 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
             );
         get_pattern(focused, UIA_TEXT_PATTERN2_ID, &mut pattern_unk)
     };
+    // SAFETY: `focused` is a non-null +1 COM element pointer released exactly once here.
     unsafe { com_release(focused) };
     if hr_pat < 0 || pattern_unk.is_null() {
         return None;
     }
 
+    // SAFETY: `pattern_unk` is a live COM interface pointer and the IID is a valid static GUID.
     let text_pat2 = unsafe { com_query_interface(pattern_unk, &IID_IUI_AUTOMATION_TEXT_PATTERN2) };
+    // SAFETY: `pattern_unk` is a non-null +1 COM interface pointer released exactly once here.
     unsafe { com_release(pattern_unk) };
     let text_pat2 = text_pat2?;
 
     let mut is_active: i32 = 0;
     let mut range: *mut c_void = null_mut();
+    // SAFETY: `text_pat2` is a live COM interface pointer and the vtable slot matches `GetCaretRange`.
     let hr_caret = unsafe {
         let get_caret_range: unsafe extern "system" fn(
             *mut c_void,
@@ -341,12 +355,14 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
         );
         get_caret_range(text_pat2, &mut is_active, &mut range)
     };
+    // SAFETY: `text_pat2` is a non-null +1 COM interface pointer released exactly once here.
     unsafe { com_release(text_pat2) };
     if hr_caret < 0 || range.is_null() {
         return None;
     }
 
     let mut rects_sa: *mut c_void = null_mut();
+    // SAFETY: `range` is a live COM interface pointer and the vtable slot matches `GetBoundingRectangles`.
     let hr_rects = unsafe {
         let get_rects: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
             std::mem::transmute(
@@ -354,6 +370,7 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
             );
         get_rects(range, &mut rects_sa)
     };
+    // SAFETY: `range` is a non-null +1 COM interface pointer released exactly once here.
     unsafe { com_release(range) };
     if hr_rects < 0 || rects_sa.is_null() {
         return None;
@@ -363,6 +380,7 @@ unsafe fn uia_caret_rect() -> Option<ScreenRect> {
     let mut ubound = -1i32;
     let mut vartype = 0u16;
     let mut result = None;
+    // SAFETY: `rects_sa` is a live COM SAFEARRAY, bounds and vartype are validated before `SafeArrayAccessData` and paired with `SafeArrayUnaccessData`.
     unsafe {
         if SafeArrayGetLBound(rects_sa, 1, &mut lbound) >= 0
             && SafeArrayGetUBound(rects_sa, 1, &mut ubound) >= 0
@@ -399,6 +417,7 @@ impl WindowsResidentBackend {
 
 impl ResidentSystemBackend for WindowsResidentBackend {
     fn system_caret_rect(&self) -> Result<Option<ScreenRect>, BridgeError> {
+        // SAFETY: `GetGUIThreadInfo` writes to a zeroed struct with `cb_size` set and the reported caret handle is null-checked.
         unsafe {
             let mut info: GuiThreadInfo = std::mem::zeroed();
             info.cb_size = std::mem::size_of::<GuiThreadInfo>() as u32;
@@ -429,6 +448,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
     }
 
     fn cursor_screen_position(&self) -> Result<(f64, f64), BridgeError> {
+        // SAFETY: `GetCursorPos` writes into a valid stack POINT and its failure is checked.
         unsafe {
             let mut pt = Point::default();
             if GetCursorPos(&mut pt) == 0 {
@@ -439,6 +459,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
     }
 
     fn capture_display(&self, _display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        // SAFETY: `GetSystemMetrics` takes no pointers and the returned dimensions are checked positive.
         unsafe {
             let width = GetSystemMetrics(SM_CXSCREEN);
             let height = GetSystemMetrics(SM_CYSCREEN);
@@ -544,6 +565,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             key_event(VK_V, KEYEVENTF_KEYUP),
             key_event(VK_CONTROL, KEYEVENTF_KEYUP),
         ];
+        // SAFETY: `SendInput` reads a valid slice of INPUT structs with the matching struct size.
         unsafe {
             let sent = SendInput(
                 inputs.len() as u32,
@@ -564,6 +586,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
         let uri = Self::settings_uri(&pane)?;
         let op: Vec<u16> = "open\0".encode_utf16().collect();
         let file: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: `ShellExecuteW` receives NUL-terminated wide-string buffers that stay alive for the synchronous call.
         unsafe {
             let res = ShellExecuteW(
                 null_mut(),
@@ -589,11 +612,14 @@ impl ResidentSystemBackend for WindowsResidentBackend {
         }
 
         unsafe extern "system" fn enum_proc(hwnd: *mut c_void, l_param: isize) -> i32 {
+            // SAFETY: `l_param` is the `*mut SearchState` pointer passed to `EnumWindows` and is valid for the synchronous enumeration.
             let state = unsafe { &mut *(l_param as *mut SearchState) };
+            // SAFETY: `hwnd` is a live window handle supplied by `EnumWindows`.
             if unsafe { IsWindowVisible(hwnd) } == 0 {
                 return 1;
             }
             let mut buf = [0u16; 512];
+            // SAFETY: `hwnd` is live and the fixed 512-unit buffer is valid for the requested length.
             let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
             if len <= 0 {
                 return 1;
@@ -603,10 +629,12 @@ impl ResidentSystemBackend for WindowsResidentBackend {
                 return 1;
             }
             let mut rect = Rect::default();
+            // SAFETY: `hwnd` is live and `rect` is a valid out-pointer.
             if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
                 return 1;
             }
             let mut pid = 0u32;
+            // SAFETY: `hwnd` is live and `pid` is a valid out-pointer.
             unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
             let width = (i64::from(rect.right) - i64::from(rect.left)).max(0);
             let height = (i64::from(rect.bottom) - i64::from(rect.top)).max(0);
@@ -632,6 +660,7 @@ impl ResidentSystemBackend for WindowsResidentBackend {
             needle_lower,
             found: None,
         };
+        // SAFETY: `state` stays alive on the stack for the synchronous `EnumWindows` callback.
         unsafe {
             EnumWindows(enum_proc, (&mut state as *mut SearchState) as isize);
         }

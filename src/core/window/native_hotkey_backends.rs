@@ -84,6 +84,7 @@ impl NativeHotkeyMonitor {
         } {
             Some(token) => token,
             None => {
+                // SAFETY: `global_token` is the monitor token returned by `addLocalMonitorForEventsMatchingMask_handler` and has not been removed yet.
                 unsafe { NSEvent::removeMonitor(&global_token) };
                 return Err("AppKit refused to install a local hotkey monitor".to_owned());
             }
@@ -402,6 +403,7 @@ impl NativeHotkeyMonitor {
         let (tx, rx) = mpsc::channel::<Result<u32, String>>();
         let join = std::thread::Builder::new()
             .name("ame-win32-hotkey".to_owned())
+            // SAFETY: the spawned thread owns the Win32 message loop: it registers the hotkey on its own thread id and pumps messages until WM_QUIT.
             .spawn(move || unsafe {
                 let tid = GetCurrentThreadId();
                 if RegisterHotKey(core::ptr::null_mut(), HOTKEY_ID, mods, vk) == 0 {
@@ -441,6 +443,7 @@ impl Drop for NativeHotkeyMonitor {
         unsafe extern "system" {
             fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
         }
+        // SAFETY: `self.thread_id` is the live Win32 hotkey thread id recorded at monitor creation; posting WM_QUIT to it is thread-safe.
         unsafe {
             let _ = PostThreadMessageW(self.thread_id, 0x0012 /* WM_QUIT */, 0, 0);
         }

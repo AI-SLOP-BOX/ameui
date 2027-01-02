@@ -102,6 +102,7 @@ impl CFType {
 
 impl Drop for CFType {
     fn drop(&mut self) {
+        // SAFETY: `CFType` only wraps non-null CF pointers returned with +1 ownership and releases each once in `Drop`.
         unsafe { CFRelease(self.0) };
     }
 }
@@ -110,12 +111,14 @@ struct CGImage(*mut c_void);
 
 impl Drop for CGImage {
     fn drop(&mut self) {
+        // SAFETY: `CGImage` only wraps non-null `CGImageRef` values created with +1 ownership and releases each once in `Drop`.
         unsafe { CGImageRelease(self.0) };
     }
 }
 
 fn cf_str(c_str: &CStr) -> Option<CFType> {
     let ptr =
+        // SAFETY: `c_str` is a valid NUL-terminated C string and `CFStringCreateWithCString` returns a +1 CFString or null, checked by `CFType::new`.
         unsafe { CFStringCreateWithCString(null_mut(), c_str.as_ptr(), K_CF_STRING_ENCODING_UTF8) };
     CFType::new(ptr)
 }
@@ -128,6 +131,7 @@ impl MacOsResidentBackend {
     /// Returns whether the current process is trusted for macOS Accessibility APIs.
     #[must_use]
     pub fn has_accessibility_permission() -> bool {
+        // SAFETY: `AXIsProcessTrusted` takes no arguments and only reads process trust state.
         unsafe { AXIsProcessTrusted() }
     }
 
@@ -162,6 +166,7 @@ impl MacOsResidentBackend {
 
 impl ResidentSystemBackend for MacOsResidentBackend {
     fn system_caret_rect(&self) -> Result<Option<ScreenRect>, BridgeError> {
+        // SAFETY: accessibility calls receive live CoreFoundation objects wrapped in `CFType` for ownership and raw pointers are null-checked before use.
         unsafe {
             let Some(sys) = CFType::new(AXUIElementCreateSystemWide()) else {
                 return Ok(None);
@@ -237,6 +242,7 @@ impl ResidentSystemBackend for MacOsResidentBackend {
     }
 
     fn cursor_screen_position(&self) -> Result<(f64, f64), BridgeError> {
+        // SAFETY: `CGEventCreate` returns a +1 CGEvent or null (checked by `CFType::new`) and `CGEventGetLocation` accepts that live event.
         unsafe {
             let Some(event) = CFType::new(CGEventCreate(null_mut())) else {
                 return Err(BridgeError::Failed(
@@ -249,6 +255,7 @@ impl ResidentSystemBackend for MacOsResidentBackend {
     }
 
     fn capture_display(&self, display_id: Option<u32>) -> Result<CapturedDisplay, BridgeError> {
+        // SAFETY: `CGDisplayCreateImage` returns a +1 CGImage or null (checked) and the image is wrapped in `CGImage` for balanced release.
         unsafe {
             let did = display_id.unwrap_or_else(|| CGMainDisplayID());
             let image_ptr = CGDisplayCreateImage(did);
@@ -331,6 +338,7 @@ impl ResidentSystemBackend for MacOsResidentBackend {
     }
 
     fn paste_to_previous_app(&self) -> Result<(), BridgeError> {
+        // SAFETY: keyboard events are created with +1 ownership, null-checked via `CFType::new`, and posted with valid event pointers.
         unsafe {
             let Some(down) = CFType::new(CGEventCreateKeyboardEvent(null_mut(), K_VK_ANSI_V, true))
             else {
@@ -354,6 +362,7 @@ impl ResidentSystemBackend for MacOsResidentBackend {
 
     fn open_system_settings_pane(&self, pane: SystemSettingsPane) -> Result<(), BridgeError> {
         let url_string = Self::settings_url(&pane)?;
+        // SAFETY: `NSWorkspace` and `NSURL` are accessed from a live autoreleased Objective-C object graph on the current thread.
         unsafe {
             let ns_str = NSString::from_str(&url_string);
             let Some(url) = NSURL::URLWithString(&ns_str) else {

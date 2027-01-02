@@ -55,9 +55,11 @@ mod android_host {
         if vm_ptr.is_null() || act_ptr.is_null() {
             return Err("Android JVM or activity pointer is null".to_owned());
         }
+        // SAFETY: `vm_ptr` comes from the live AndroidApp handle's JavaVM and was null-checked above.
         let vm = unsafe { JavaVM::from_raw(vm_ptr) };
         vm.attach_current_thread(|env| -> Result<T, JniErr> {
             let result = (|| -> Result<T, JniErr> {
+                // SAFETY: `act_ptr` is the live activity jobject borrowed for the current JNI frame via `ManuallyDrop` without transferring ownership.
                 let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
                 f(env, &activity)
             })();

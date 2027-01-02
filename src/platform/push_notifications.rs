@@ -201,13 +201,11 @@ unsafe extern "C" {
 
 #[cfg(target_os = "android")]
 fn android_push_bridge(method: &str) -> Option<i32> {
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    if vm_ptr.is_null() {
+    let Some(vm) = crate::platform::android::java_vm(app) else {
         return None;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     let method = jni::strings::JNIString::from(method);
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<i32, jni::errors::Error> {
         let class = env.find_class(jni_str!("ui/ame/AmePushNotifications"))?;
@@ -259,6 +257,7 @@ pub extern "C" fn ame_push_report_token(token: *const std::os::raw::c_char) {
         if token.is_null() {
             return;
         }
+        // SAFETY: `token` is non-null and, per the C-ABI caller contract, points to a NUL-terminated string valid for this call; invalid UTF-8 is rejected by `to_str`.
         if let Ok(token) = unsafe { std::ffi::CStr::from_ptr(token) }.to_str() {
             report_push_token(token);
         }
@@ -272,6 +271,7 @@ pub extern "C" fn ame_push_report_registration_failed(reason: *const std::os::ra
         let reason = if reason.is_null() {
             "remote notification registration failed"
         } else {
+            // SAFETY: `reason` was checked non-null and points to a NUL-terminated C string owned by the caller for this call.
             unsafe { std::ffi::CStr::from_ptr(reason) }
                 .to_str()
                 .unwrap_or("remote notification registration failed")
@@ -293,6 +293,7 @@ pub extern "C" fn ame_push_deliver_payload(
             if ptr.is_null() {
                 return None;
             }
+            // SAFETY: `ptr` is checked non-null by the caller and points to a NUL-terminated C string valid for this call; invalid UTF-8 maps to `None`.
             unsafe { std::ffi::CStr::from_ptr(ptr) }
                 .to_str()
                 .ok()

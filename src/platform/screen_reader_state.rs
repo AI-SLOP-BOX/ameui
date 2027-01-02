@@ -118,18 +118,13 @@ pub fn is_native_screen_reader_active() -> bool {
 
 #[cfg(target_os = "android")]
 fn android_screen_reader_state() -> Option<ScreenReaderState> {
-    use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return None;
-    }
-    // SAFETY: the JVM pointer is owned by the live AndroidApp handle and remains valid for the call.
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -139,8 +134,7 @@ fn android_screen_reader_state() -> Option<ScreenReaderState> {
     vm.attach_current_thread(
         |env: &mut Env<'_>| -> Result<Option<ScreenReaderState>, JniErr> {
             let result = (|| -> Result<Option<ScreenReaderState>, JniErr> {
-                // SAFETY: the activity jobject pointer comes from the live AndroidApp handle.
-                let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
                 let service = env.new_string("accessibility")?;
                 let manager = env
                     .call_method(

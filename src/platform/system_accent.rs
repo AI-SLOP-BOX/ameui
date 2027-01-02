@@ -180,23 +180,17 @@ fn native_accent_color() -> Option<AccentColorRgba> {
 
 #[cfg(target_os = "android")]
 fn native_accent_color() -> Option<AccentColorRgba> {
-    use jni::objects::{JObject, JValue};
+    use jni::objects::JValue;
     use jni::{jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return None;
-    }
-    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    };
     let raw = vm
         .attach_current_thread(
             |env: &mut jni::Env<'_>| -> Result<i32, jni::errors::Error> {
                 let outcome = (|| -> Result<i32, jni::errors::Error> {
-                    // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
-                    let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+                    let activity = crate::platform::android::activity_ref(env, act_ptr);
                     let resources = env
                         .call_method(
                             &*activity,

@@ -698,7 +698,10 @@ impl KeycapView {
             .collect();
         let container = match caps.len() {
             0 => View::Caption(String::new()),
-            1 => caps.into_iter().next().unwrap(),
+            1 => caps
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| View::Caption(String::new())),
             _ => View::HStack(caps),
         };
         if fallback_label.is_empty() {

@@ -50,6 +50,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
         let assertion_type = core_foundation::string::CFString::new("PreventUserIdleDisplaySleep");
         let reason = core_foundation::string::CFString::new("AmeUI is keeping the screen awake");
         let mut id = 0u32;
+        // SAFETY: `IOPMAssertionCreateWithName` takes CFString references and a valid out-pointer for the assertion id; the CFStrings outlive the call.
         let result = unsafe {
             IOPMAssertionCreateWithName(
                 assertion_type.as_concrete_TypeRef().cast(),
@@ -67,6 +68,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     } else {
         let id = ASSERTION_ID.swap(0, Ordering::SeqCst);
         if id != 0 {
+            // SAFETY: `id` is a non-zero assertion id previously returned by `IOPMAssertionCreateWithName` and not yet released.
             unsafe {
                 IOPMAssertionRelease(id);
             }
@@ -88,6 +90,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     } else {
         ES_CONTINUOUS
     };
+    // SAFETY: `SetThreadExecutionState` takes only a flags word and has no pointer arguments.
     let previous = unsafe { SetThreadExecutionState(flags) };
     if previous == 0 {
         Err("SetThreadExecutionState failed".to_string())
@@ -184,6 +187,7 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
     let Some(mtm) = MainThreadMarker::new() else {
         return Err("keep-awake must be applied from the main thread on iOS".to_string());
     };
+    // SAFETY: `mtm` proves main-thread affinity required for UIApplication state mutation.
     unsafe {
         UIApplication::sharedApplication(mtm).setIdleTimerDisabled(enabled);
     }
@@ -192,20 +196,16 @@ fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
 
 #[cfg(target_os = "android")]
 fn native_set_keep_screen_on(enabled: bool) -> Result<(), String> {
-    use jni::objects::{JObject, JValue};
+    use jni::objects::JValue;
     use jni::{jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
     const FLAG_KEEP_SCREEN_ON: i32 = 0x0000_0080;
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    let vm = unsafe { jni::JavaVM::from_raw(vm_ptr) };
+    };
     vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<(), jni::errors::Error> {
-        let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+        let activity = crate::platform::android::activity_ref(env, act_ptr);
         let result = (|| -> Result<(), jni::errors::Error> {
             let window = env
                 .call_method(
@@ -397,7 +397,9 @@ mod tests {
             None
         );
         assert_eq!(
-            parse_portal_inhibitor_handle("   object path \"/org/freedesktop/portal/desktop/request/"),
+            parse_portal_inhibitor_handle(
+                "   object path \"/org/freedesktop/portal/desktop/request/"
+            ),
             None
         );
     }

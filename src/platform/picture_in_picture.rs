@@ -377,16 +377,12 @@ pub(crate) const fn android_auto_enter_supported(sdk_int: i32) -> bool {
 #[cfg(target_os = "android")]
 fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Option<bool> {
     use jni::objects::JObject;
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return None;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -395,7 +391,7 @@ fn android_call_boolean(method: &str, args: &[jni::objects::JValue<'_>]) -> Opti
     }
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, JniErr> {
         let result = (|| -> Result<bool, JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let value = match method {
                 "supported" => {
                     let pm = env
@@ -443,21 +439,17 @@ fn android_pip_supported() -> bool {
 
 #[cfg(target_os = "android")]
 fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
-    use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
 
     let Some((num, den)) = clamp_android_aspect_ratio(aspect_ratio.width, aspect_ratio.height)
     else {
         return Err(PipError::InvalidAspectRatio);
     };
     let app = crate::platform::android::android_app().ok_or(PipError::Unsupported)?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err(PipError::Unsupported);
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -467,7 +459,7 @@ fn android_enter_pip(aspect_ratio: PipAspectRatio) -> Result<(), PipError> {
     let auto_enter = auto_enter_enabled();
     let outcome = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<bool, JniErr> {
         let result = (|| -> Result<bool, JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let ratio = env.new_object(
                 jni_str!("android/util/Rational"),
                 jni_sig!("(II)V"),
@@ -546,18 +538,14 @@ fn android_exit_pip() -> Result<(), PipError> {
 #[cfg(target_os = "android")]
 fn android_set_auto_enter(enabled: bool) {
     use jni::objects::JValue;
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     let Some(app) = crate::platform::android::android_app() else {
         return;
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -576,8 +564,7 @@ fn android_set_auto_enter(enabled: bool) {
             if !android_auto_enter_supported(sdk) {
                 return Ok(());
             }
-            let activity =
-                ManuallyDrop::new(unsafe { jni::objects::JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let builder = env.new_object(
                 jni_str!("android/app/PictureInPictureParams$Builder"),
                 jni_sig!("()V"),

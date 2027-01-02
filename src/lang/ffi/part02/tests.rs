@@ -19,6 +19,7 @@ app FloatProbe {
     let mut err: *mut c_char = ptr::null_mut();
     let mut out = 0.0_f64;
 
+    // SAFETY: test drives exported C ABI entrypoints with valid CString pointers and matching out-params, freeing returned handles within the block.
     unsafe {
         assert_eq!(
             ame_runtime_get_float(ptr::null(), gain_name.as_ptr(), &mut out),
@@ -86,6 +87,7 @@ app AbiProbe {
     let new_label = CString::new("updated").unwrap();
     let mut err: *mut c_char = ptr::null_mut();
 
+    // SAFETY: test exercises exported C ABI null-pointer guards and string handles created from valid CStrings, freeing them at the end of the block.
     unsafe {
         // Null safety
         ame_runtime_free(ptr::null_mut());
@@ -213,6 +215,7 @@ app EventsProbe {
     let items_bad_type = CString::new(r#"[{"id":"nope","label":"Bad"}]"#).unwrap();
     let mut err: *mut c_char = ptr::null_mut();
 
+    // SAFETY: test exercises exported C ABI entrypoints with valid CString pointers and null handles, freeing returned handles within the block.
     unsafe {
         assert!(ame_runtime_app_name(ptr::null()).is_null());
         assert!(ame_runtime_window_json(ptr::null()).is_null());
@@ -343,6 +346,7 @@ app Edition2026Probe {
     let note_null = CString::new("null").unwrap();
     let mut err: *mut c_char = ptr::null_mut();
 
+    // SAFETY: test exercises exported C ABI null-pointer guards and valid CString argument pointers, freeing returned handles within the block.
     unsafe {
         assert_eq!(ame_ui_abi_version(), 2);
 

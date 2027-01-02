@@ -14,6 +14,7 @@ pub(crate) mod ios_backend {
 
     fn center() -> Option<*mut AnyObject> {
         let cls = AnyClass::get("UNUserNotificationCenter")?;
+        // SAFETY: `UNUserNotificationCenter` is a valid framework class and `currentNotificationCenter` returns its shared singleton, checked non-null.
         let center: *mut AnyObject = unsafe { objc2::msg_send![cls, currentNotificationCenter] };
         (!center.is_null()).then_some(center)
     }
@@ -27,11 +28,13 @@ pub(crate) mod ios_backend {
             let status = if settings.is_null() {
                 0
             } else {
+                // SAFETY: `settings` is checked non-null and is a live UNNotificationSettings object for the callback's duration.
                 unsafe { objc2::msg_send![settings, authorizationStatus] }
             };
             let _ = tx.send(status);
         });
         let block_ref: &block2::Block<dyn Fn(*mut AnyObject)> = &block;
+        // SAFETY: `center` is a live non-null singleton and `block_ref` stays alive until the completion callback fires.
         unsafe {
             let _: () = objc2::msg_send![
                 center,
@@ -55,6 +58,7 @@ pub(crate) mod ios_backend {
         let block_ref: &block2::Block<dyn Fn(Bool, *mut AnyObject)> = &block;
         // UNAuthorizationOptionBadge | Sound | Alert
         let options: usize = 7;
+        // SAFETY: `center` is a live non-null singleton and `block_ref` stays alive until the completion callback fires.
         unsafe {
             let _: () = objc2::msg_send![
                 center,
@@ -80,6 +84,7 @@ pub(crate) mod ios_backend {
         let title = NSString::from_str(&notification.title);
         let body = NSString::from_str(&notification.body);
         let (tx, rx) = mpsc::sync_channel::<Option<String>>(1);
+        // SAFETY: `content_cls` is a valid class; alloc/init returns a +1 object immediately wrapped in `Retained::from_raw` after a null check.
         unsafe {
             let content: *mut AnyObject = objc2::msg_send![content_cls, alloc];
             let content: *mut AnyObject = objc2::msg_send![content, init];
@@ -130,6 +135,7 @@ pub(crate) mod ios_backend {
         let array_cls =
             AnyClass::get("NSArray").ok_or_else(|| "NSArray is unavailable".to_string())?;
         let identifier = NSString::from_str(id);
+        // SAFETY: `arrayWithObject` returns a valid autoreleased NSArray and `center` is a live non-null singleton.
         unsafe {
             let array: *mut AnyObject = objc2::msg_send![array_cls, arrayWithObject: &*identifier];
             if array.is_null() {

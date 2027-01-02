@@ -188,19 +188,15 @@ fn ios_biometric_authenticate(reason: &str) -> BiometricOutcome {
 
 #[cfg(target_os = "android")]
 fn android_biometric_capability() -> BiometricCapability {
-    use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
 
     let Some(app) = crate::platform::android::android_app() else {
         return BiometricCapability::Unavailable;
     };
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return BiometricCapability::Unavailable;
-    }
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr;
     impl From<jni::errors::Error> for JniErr {
         fn from(_: jni::errors::Error) -> Self {
@@ -209,7 +205,7 @@ fn android_biometric_capability() -> BiometricCapability {
     }
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<BiometricCapability, JniErr> {
         let result = (|| -> Result<BiometricCapability, JniErr> {
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let sdk_int = env
                 .get_static_field(
                     jni_str!("android/os/Build$VERSION"),

@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn canvas_ellipse_and_triangle_render_and_clip() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(16, 16);
         assert!(!canvas.is_null());
@@ -75,6 +76,7 @@ fn canvas_ellipse_and_triangle_render_and_clip() {
 
 #[test]
 fn canvas_triangle_outline_and_arc_render_and_clip() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(24, 24);
         assert!(!canvas.is_null());
@@ -121,6 +123,7 @@ fn canvas_triangle_outline_and_arc_render_and_clip() {
 
 #[test]
 fn canvas_pie_and_quad_bezier_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(24, 24);
         assert!(!canvas.is_null());
@@ -167,6 +170,7 @@ fn canvas_pie_and_quad_bezier_render_correctly() {
 
 #[test]
 fn canvas_pie_outline_and_ring_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(24, 24);
         assert!(!canvas.is_null());
@@ -220,6 +224,7 @@ fn canvas_pie_outline_and_ring_render_correctly() {
 
 #[test]
 fn canvas_extended_primitives_19_to_24_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(32, 32);
         assert!(!canvas.is_null());
@@ -303,6 +308,7 @@ fn canvas_extended_primitives_19_to_24_render_correctly() {
 
 #[test]
 fn canvas_extended_primitives_25_to_30_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(48, 48);
         assert!(!canvas.is_null());
@@ -385,6 +391,7 @@ fn canvas_extended_primitives_25_to_30_render_correctly() {
 
 #[test]
 fn canvas_extended_primitives_31_to_36_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(64, 48);
         assert!(!canvas.is_null());
@@ -465,6 +472,7 @@ fn canvas_extended_primitives_31_to_36_render_correctly() {
 
 #[test]
 fn canvas_extended_primitives_37_to_42_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(64, 48);
         assert!(!canvas.is_null());
@@ -540,6 +548,7 @@ fn canvas_extended_primitives_37_to_42_render_correctly() {
 
 #[test]
 fn canvas_extended_primitives_43_to_48_render_correctly() {
+    // SAFETY: test drives the exported canvas C ABI with handles from `ame_canvas_new` and command buffers sized to the arrays, freeing the canvas before returning.
     unsafe {
         let canvas = ame_canvas_new(64, 48);
         assert!(!canvas.is_null());

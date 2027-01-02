@@ -270,21 +270,16 @@ fn ios_share(payload: &SharePayload) -> Result<(), String> {
 #[cfg(target_os = "android")]
 fn android_share(payload: &SharePayload) -> Result<(), String> {
     use jni::objects::{JObject, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
-    use std::mem::ManuallyDrop;
+    use jni::{Env, jni_sig, jni_str};
 
     let text = android_share_text(payload).ok_or_else(|| {
         "Android share_sheet file_path sharing requires host FileProvider configuration".to_string()
     })?;
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "AndroidApp is not registered".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    let act_ptr = app.activity_as_ptr().cast::<jni::sys::_jobject>();
-    if vm_ptr.is_null() || act_ptr.is_null() {
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
         return Err("Android JVM or activity pointer is null".to_string());
-    }
-    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     struct JniErr(String);
     impl From<jni::errors::Error> for JniErr {
         fn from(error: jni::errors::Error) -> Self {
@@ -293,8 +288,7 @@ fn android_share(payload: &SharePayload) -> Result<(), String> {
     }
     vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
         let outcome = (|| -> Result<(), JniErr> {
-            // SAFETY: the activity JNI pointer comes from the live AndroidApp handle and is borrowed without taking ownership.
-            let activity = ManuallyDrop::new(unsafe { JObject::from_raw(env, act_ptr) });
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
             let action = env.new_string("android.intent.action.SEND")?;
             let intent = env.new_object(
                 jni_str!("android/content/Intent"),

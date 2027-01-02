@@ -433,21 +433,13 @@ impl SecureStore for AndroidKeystoreSecureStore {
         validate_secure_store_key(key)?;
         validate_secure_store_value(value)?;
         let error = keystore_call("set", Some(key), Some(value))?;
-        if error.is_empty() {
-            Ok(())
-        } else {
-            Err(error)
-        }
+        if error.is_empty() { Ok(()) } else { Err(error) }
     }
 
     fn delete(&self, key: &str) -> Result<(), String> {
         validate_secure_store_key(key)?;
         let error = keystore_call("delete", Some(key), None)?;
-        if error.is_empty() {
-            Ok(())
-        } else {
-            Err(error)
-        }
+        if error.is_empty() { Ok(()) } else { Err(error) }
     }
 }
 
@@ -461,16 +453,13 @@ pub const ANDROID_KEYSTORE_ERROR_PREFIX: &str = "error:";
 #[cfg(target_os = "android")]
 fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result<String, String> {
     use jni::objects::{JString, JValue};
-    use jni::{Env, JavaVM, jni_sig, jni_str};
+    use jni::{Env, jni_sig, jni_str};
 
     let app = crate::platform::android::android_app()
         .ok_or_else(|| "secure_store bridge is not connected".to_string())?;
-    let vm_ptr = app.vm_as_ptr().cast::<jni::sys::JavaVM>();
-    if vm_ptr.is_null() {
+    let Some(vm) = crate::platform::android::java_vm(app) else {
         return Err("secure_store bridge is not connected".to_string());
-    }
-    // SAFETY: the JavaVM pointer comes from the live AndroidApp handle.
-    let vm = unsafe { JavaVM::from_raw(vm_ptr) };
+    };
     let key = key.map(str::to_owned);
     let value = value.map(str::to_owned);
     enum StoreError {
@@ -483,63 +472,59 @@ fn keystore_call(method: &str, key: Option<&str>, value: Option<&str>) -> Result
         }
     }
     let result = vm.attach_current_thread(|env: &mut Env<'_>| -> Result<String, StoreError> {
-            let outcome = (|| -> Result<String, jni::errors::Error> {
-                let class = env.find_class(jni_str!("ui/ame/AmeKeystoreStore"))?;
-                let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
-                let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
-                let returned = match method {
-                    "delete" => env
-                        .call_static_method(
-                            &class,
-                            jni_str!("delete"),
-                            jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                            &[JValue::Object(&key_string)],
-                        )?
-                        .l()?,
-                    "get" => env
-                        .call_static_method(
-                            &class,
-                            jni_str!("get"),
-                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                            &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                        )?
-                        .l()?,
-                    "set" => env
-                        .call_static_method(
-                            &class,
-                            jni_str!("set"),
-                            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
-                            &[JValue::Object(&key_string), JValue::Object(&value_string)],
-                        )?
-                        .l()?,
-                    _ => return Ok(String::new()),
-                };
-                if returned.is_null() {
-                    return Ok(String::new());
-                }
-                let java_string = JString::cast_local(env, returned)?;
-                let text = java_string.try_to_string(env)?;
-                Ok(text)
-            })();
-            match outcome {
-                Ok(value) => Ok(value),
-                Err(error) => {
-                    let exception = crate::platform::clear_and_describe_exception(env);
-                    Err(StoreError::Message(match exception {
-                        Some(description) => format!("{error}: {description}"),
-                        None => error.to_string(),
-                    }))
-                }
+        let outcome = (|| -> Result<String, jni::errors::Error> {
+            let class = env.find_class(jni_str!("ui/ame/AmeKeystoreStore"))?;
+            let key_string = env.new_string(key.as_deref().unwrap_or(""))?;
+            let value_string = env.new_string(value.as_deref().unwrap_or(""))?;
+            let returned = match method {
+                "delete" => env
+                    .call_static_method(
+                        &class,
+                        jni_str!("delete"),
+                        jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&key_string)],
+                    )?
+                    .l()?,
+                "get" => env
+                    .call_static_method(
+                        &class,
+                        jni_str!("get"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                    )?
+                    .l()?,
+                "set" => env
+                    .call_static_method(
+                        &class,
+                        jni_str!("set"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                        &[JValue::Object(&key_string), JValue::Object(&value_string)],
+                    )?
+                    .l()?,
+                _ => return Ok(String::new()),
+            };
+            if returned.is_null() {
+                return Ok(String::new());
             }
-        });
+            let java_string = JString::cast_local(env, returned)?;
+            let text = java_string.try_to_string(env)?;
+            Ok(text)
+        })();
+        match outcome {
+            Ok(value) => Ok(value),
+            Err(error) => {
+                let exception = crate::platform::clear_and_describe_exception(env);
+                Err(StoreError::Message(match exception {
+                    Some(description) => format!("{error}: {description}"),
+                    None => error.to_string(),
+                }))
+            }
+        }
+    });
     match result {
         Ok(value) => Ok(value),
-        Err(StoreError::Jni(error)) => {
-            Err(format!("secure_store bridge call failed: {error}"))
-        }
-        Err(StoreError::Message(error)) => {
-            Err(format!("secure_store bridge call failed: {error}"))
-        }
+        Err(StoreError::Jni(error)) => Err(format!("secure_store bridge call failed: {error}")),
+        Err(StoreError::Message(error)) => Err(format!("secure_store bridge call failed: {error}")),
     }
 }
 
