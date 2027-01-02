@@ -17,6 +17,8 @@ mod bundle;
 mod bundle_plan;
 #[path = "amec/dev.rs"]
 mod dev;
+#[path = "amec/direct_apk.rs"]
+mod direct_apk;
 #[path = "amec/doctor.rs"]
 mod doctor;
 #[path = "amec/doctor_env.rs"]
