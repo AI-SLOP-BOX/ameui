@@ -386,8 +386,9 @@ mod tests {
 /// `Contrast` value is ≥ 3 when high contrast is enabled. On Windows the
 /// registry flag under `HKCU\Control Panel\Accessibility\HighContrast` is
 /// checked via a shell-out to `reg query` (the public API surface winit does
-/// not yet expose). On macOS and iOS there is no public high-contrast API
-/// detectable at build time.
+/// not yet expose). On macOS the `NSWorkspace.accessibilityDisplayShouldIncreaseContrast`
+/// flag is read through objc2. On iOS the contrast preference arrives through
+/// `system_appearance::prefers_increased_contrast`, recorded by the host.
 ///
 /// The check is intentionally best-effort: any parse failure or missing
 /// configuration falls back to `false` (non-high-contrast), matching the
@@ -513,7 +514,11 @@ pub fn detect_os_high_contrast_uncached() -> bool {
         }
         false
     }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    #[cfg(target_os = "macos")]
+    {
+        objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         false
     }

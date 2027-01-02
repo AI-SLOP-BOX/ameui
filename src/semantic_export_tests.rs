@@ -196,3 +196,83 @@ fn declarative_media_are_exported_as_named_nodes() {
     assert_eq!(nodes[0]["label"], "Level meter (3 channels)");
     assert_eq!(nodes[1]["label"], "Meter");
 }
+
+#[test]
+fn knob_split_pane_pie_menu_and_color_picker_match_accesskit_roles() {
+    let knob = View::Knob(crate::view::KnobView::new(25.0, 0.0, 100.0).step(5.0).name("Gain"))
+        .build()
+        .expect("knob builds");
+    let nodes = semantic_tree(&knob.tree, 1.0);
+    let nodes = nodes.as_array().expect("array");
+    assert_eq!(nodes[0]["role"], "slider");
+    assert_eq!(nodes[0]["label"], "Gain");
+    assert_eq!(
+        nodes[0]["actions"],
+        json!(["focus", "increment", "decrement"])
+    );
+
+    let split = crate::view::SplitPane(
+        crate::view::StackAxis::Horizontal,
+        0.5,
+        View::Text("left".to_owned()),
+        View::Text("right".to_owned()),
+    )
+    .build()
+    .expect("split pane builds");
+    let nodes = semantic_tree(&split.tree, 1.0);
+    let nodes = nodes.as_array().expect("array");
+    assert_eq!(nodes[0]["role"], "splitter");
+    assert_eq!(nodes[0]["label"], "Split pane");
+    assert_eq!(
+        nodes[0]["actions"],
+        json!(["focus", "increment", "decrement"])
+    );
+
+    let pie = View::PieMenu(crate::view::PieMenuView::new(["Cut", "Copy"]))
+        .build()
+        .expect("pie menu builds");
+    let nodes = semantic_tree(&pie.tree, 1.0);
+    let nodes = nodes.as_array().expect("array");
+    assert_eq!(nodes[0]["role"], "menu");
+    assert_eq!(nodes[0]["label"], "Pie menu: Cut");
+
+    let picker = View::ColorPicker(crate::view::ColorPickerView::new("#336699"))
+        .build()
+        .expect("color picker builds");
+    let nodes = semantic_tree(&picker.tree, 1.0);
+    let nodes = nodes.as_array().expect("array");
+    assert_eq!(
+        nodes[0]["actions"],
+        json!(["focus", "increment", "decrement"]),
+        "screen-reader step actions are exposed even without an action_id"
+    );
+}
+
+#[test]
+fn reading_order_reorders_semantic_siblings_like_the_accesskit_tree() {
+    let first = View::Caption("Charlie".to_owned());
+    let alpha = View::accessible(
+        View::Caption("Alpha".to_owned()),
+        AccessibilityRole::Status,
+        "Alpha",
+    )
+    .with_reading_order(2);
+    let bravo = View::accessible(
+        View::Caption("Bravo".to_owned()),
+        AccessibilityRole::Status,
+        "Bravo",
+    )
+    .with_reading_order(1);
+    let last = View::Caption("Delta".to_owned());
+    let built = View::VStack(vec![first, alpha, bravo, last])
+        .build()
+        .expect("tree builds");
+    let nodes = semantic_tree(&built.tree, 1.0);
+    let labels: Vec<&str> = nodes
+        .as_array()
+        .expect("array")
+        .iter()
+        .filter_map(|node| node["label"].as_str())
+        .collect();
+    assert_eq!(labels, vec!["Bravo", "Alpha", "Charlie", "Delta"]);
+}

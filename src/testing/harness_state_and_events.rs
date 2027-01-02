@@ -136,6 +136,10 @@ impl<A: App> UiTestHarness<A> {
             .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
         self.renderer
             .set_presence_enabled(self.app.accessibility_adaptation().exit_retention);
+        self.renderer
+            .set_high_contrast(crate::system_appearance::effective_high_contrast(
+                self.app.accessibility_adaptation().high_contrast,
+            ));
         // Mirror the desktop window pump: drain queued toast proposals before
         // paint so pending overlays are visible in headless captures too.
         for toast in self.app.drain_toasts() {
@@ -412,6 +416,28 @@ mod tests {
                     app.ready.load(Ordering::Acquire)
                 },)
                 .expect("wait_until timeout")
+        );
+    }
+
+    #[test]
+    fn headless_frame_applies_increased_contrast_preference() {
+        let mut harness = UiTestHarness::from_view_factory(
+            || View::Text("hi".to_owned()),
+            Viewport {
+                width: 200,
+                height: 100,
+            },
+            1.0,
+        )
+        .expect("harness");
+        crate::system_appearance::set_prefers_increased_contrast(true);
+        let drawn = harness.draw_current();
+        let high_contrast = harness.renderer.high_contrast();
+        crate::system_appearance::set_prefers_increased_contrast(false);
+        drawn.expect("draw");
+        assert!(
+            high_contrast,
+            "a host reporting increased contrast must reach the renderer in headless frames too"
         );
     }
 }

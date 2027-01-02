@@ -66,9 +66,11 @@ impl MultiWindowHost {
         state
             .widgets
             .set_layout_motion_interpolation(app.layout_motion_interpolation());
-        state.widgets.set_high_contrast(
-            adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
-        );
+        state
+            .widgets
+            .set_high_contrast(crate::system_appearance::effective_high_contrast(
+                adaptation.high_contrast,
+            ));
         state
             .widgets
             .set_layout_inspector_enabled(app.show_layout_inspector_overlay());
