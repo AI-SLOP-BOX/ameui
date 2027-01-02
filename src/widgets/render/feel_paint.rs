@@ -176,15 +176,30 @@ impl WidgetRenderer {
                     .entry(node.identity.clone())
                     .or_insert(now);
                 let elapsed_ms = now.saturating_duration_since(started).as_millis() as u64;
-                let targets: &[crate::view::ViewNode] = if node.children.len() == 1
-                    && matches!(
-                        node.children[0].kind,
-                        crate::view::ViewKind::VStack | crate::view::ViewKind::HStack
-                    ) {
-                    &node.children[0].children
-                } else {
-                    &node.children
-                };
+                let mut container = node;
+                while container.children.len() == 1 {
+                    let child = &container.children[0];
+                    if child.children.is_empty()
+                        || !matches!(
+                            child.kind,
+                            crate::view::ViewKind::VStack
+                                | crate::view::ViewKind::HStack
+                                | crate::view::ViewKind::Stack { .. }
+                                | crate::view::ViewKind::AlignedStack { .. }
+                                | crate::view::ViewKind::Wrap { .. }
+                                | crate::view::ViewKind::ZStack
+                                | crate::view::ViewKind::Grid { .. }
+                                | crate::view::ViewKind::Frame { .. }
+                                | crate::view::ViewKind::RelativeFrame { .. }
+                                | crate::view::ViewKind::Center
+                                | crate::view::ViewKind::Padding { .. }
+                        )
+                    {
+                        break;
+                    }
+                    container = child;
+                }
+                let targets: &[crate::view::ViewNode] = &container.children;
                 let mut progress_values = Vec::with_capacity(targets.len());
                 for (index, child) in targets.iter().enumerate() {
                     let start = stagger_start(index, *interval_ms, 0);
