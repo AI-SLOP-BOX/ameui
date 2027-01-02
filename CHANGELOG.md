@@ -59,6 +59,12 @@ All notable changes to AmeUI are recorded here. The format follows
   the duplicate page was removed.
 - Historical `docs/mvp-0.1.md`–`docs/mvp-0.8.md` snapshots moved under
   `docs/history/`.
+- Split oversized `crates/amec/src/amec/` modules to restore the file-size
+  ratchet headroom: `new_cmd.rs` now delegates the Android, iOS, and web
+  scaffolds to `new_cmd/{android,ios,web}.rs`, `measure.rs` moves `run_inner`
+  into `measure/run_inner.rs`, and the inline test modules moved to
+  `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
+  and `bundle_plan/tests.rs` (#3360).
 
 ### Documentation
 
