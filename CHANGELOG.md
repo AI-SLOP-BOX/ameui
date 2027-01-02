@@ -60,6 +60,13 @@ All notable changes to AmeUI are recorded here. The format follows
   `inspector/`, `state/`, `media/`) and the eight standalone `*_tests.rs`
   files moved into each module's local `tests/` directory. Module paths and
   public re-exports from `src/widgets.rs` are unchanged.
+- `src/view/` family files grouped into subdirectories: `kind_a11y.rs`,
+  `kind_types.rs`, and `kind_view.rs` moved under `kind/`;
+  `validate_details.rs` and `validate_details_tail.rs` under `validate/`;
+  `builder_motion.rs` and `builder_tail.rs` under the existing `builder/`
+  directory; and `macros_children.rs` under `macros/`. The standalone
+  `widgets_tests.rs` moved into `tests/`. Module paths and re-exports from
+  `src/view.rs` are unchanged.
 - `docs/web.md` content merged into [docs/web-wasm.md](docs/web-wasm.md);
   the duplicate page was removed.
 - Historical `docs/mvp-0.1.md`–`docs/mvp-0.8.md` snapshots moved under

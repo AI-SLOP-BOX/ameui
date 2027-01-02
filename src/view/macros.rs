@@ -1,4 +1,4 @@
-#[path = "macros_children.rs"]
+#[path = "macros/macros_children.rs"]
 mod macros_children;
 
 /// Captures cloned handles before evaluating an expression or closure.
