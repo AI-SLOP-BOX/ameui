@@ -36,6 +36,20 @@ All notable changes to AmeUI are recorded here. The format follows
   `window_ownership`, `skip_taskbar`) moved into the new
   `crates/ameui-platform-contracts` workspace crate. `ame_ui::platform`
   re-exports them unchanged.
+- Second `ameui-platform-contracts` slice: pure backend policy/state modules
+  with no `crate::` dependencies moved out of `src/platform/` (`system_proxy`,
+  `gpu_recovery`, `gamepad_nav`, `native_surface`, `display_events`,
+  `increased_contrast`, `frame_rate_hint`, `document_proxy`, `keyboard_layout`,
+  `font_fallback`, `opentype_config`, `carousel_snap`, `memory_warning`,
+  `os_dirs`, `app_menu`, `dock_menu`, `wifi`, `usb_serial`, `geofence`,
+  `thermal_state`, `device_plugin`, `vpn`, `webauthn`, `sso_auth`, `lock_keys`,
+  `wallet_pay`, `wallet_pass`, `nfc`, `health_data`, `ar`,
+  `tracking_transparency`, `pull_to_refresh`, `predictive_back`,
+  `car_platform`, `home_widget`, `splash_screen`, `live_activity`, `webrtc`,
+  `text_recognition`, `voip`, `screen_recording`, `video_player`,
+  `image_cropper`). `ame_ui::platform` re-exports every module (path and glob)
+  unchanged, and the moved unit tests now run under
+  `cargo test -p ameui-platform-contracts`.
 - `docs/web.md` content merged into [docs/web-wasm.md](docs/web-wasm.md);
   the duplicate page was removed.
 - Historical `docs/mvp-0.1.md`–`docs/mvp-0.8.md` snapshots moved under
