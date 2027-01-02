@@ -733,5 +733,5 @@ mod date_parser_tests {
 }
 
 #[cfg(test)]
-#[path = "widgets_tests.rs"]
+#[path = "tests/widgets_tests.rs"]
 mod shortcut_hint_tests;

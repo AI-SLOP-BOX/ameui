@@ -1,14 +1,14 @@
 use super::*;
 
-#[path = "kind_types.rs"]
+#[path = "kind/kind_types.rs"]
 mod kind_types;
 pub use kind_types::{ModifierBag, ScrollbarVisibility, ViewId, ViewNode};
 use kind_types::{default_true, is_default_scrollbar};
-#[path = "kind_a11y.rs"]
+#[path = "kind/kind_a11y.rs"]
 mod kind_a11y;
 pub use kind_a11y::*;
 
-#[path = "kind_view.rs"]
+#[path = "kind/kind_view.rs"]
 mod kind_view;
 pub use kind_view::ViewKind;
 

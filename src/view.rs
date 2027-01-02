@@ -726,15 +726,15 @@ pub use multi_split::{MultiSplitPaneError, multi_split_pane, multi_split_pane_wi
 
 #[path = "view/builder.rs"]
 pub(crate) mod builder;
-#[path = "view/builder_motion.rs"]
+#[path = "view/builder/builder_motion.rs"]
 mod builder_motion;
-#[path = "view/builder_tail.rs"]
+#[path = "view/builder/builder_tail.rs"]
 mod builder_tail;
 #[path = "view/leaves.rs"]
 mod leaves;
 #[path = "view/validate.rs"]
 mod validate;
-#[path = "view/validate_details.rs"]
+#[path = "view/validate/validate_details.rs"]
 mod validate_details;
 
 pub use constructors::*;
