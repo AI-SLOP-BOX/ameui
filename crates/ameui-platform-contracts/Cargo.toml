@@ -1,0 +1,12 @@
+[package]
+name = "ameui-platform-contracts"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+description = "Pure window, display, and input policy contracts for AmeUI with no OS FFI."
+license = "MIT OR Apache-2.0"
+
+[lints]
+workspace = true
+
+[dependencies]

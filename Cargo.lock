@@ -176,6 +176,7 @@ dependencies = [
  "ameui-color",
  "ameui-locale",
  "ameui-motion",
+ "ameui-platform-contracts",
  "ameui-resident",
  "arboard",
  "base64 0.22.1",
@@ -234,6 +235,10 @@ version = "0.1.0"
 
 [[package]]
 name = "ameui-motion"
+version = "0.1.0"
+
+[[package]]
+name = "ameui-platform-contracts"
 version = "0.1.0"
 
 [[package]]
