@@ -228,17 +228,14 @@ Rust examples with `cargo run --example <name>`.
 
 ## Regression repros
 
-- `branch_virtual_list_repro.ame` — REQ-374 repro: If/else branches containing VirtualLists that read the same
-- `button_cjk_width_repro.ame` — REQ-378 repro: CJK button labels must not measure wider than the paint
-- `click_latency_repro.ame` — ClickLatencyRepro
-- `conditional_overlay_overflow_repro.ame` — ConditionalOverlayOverflowRepro
-- `drag_value_and_horizontal_scroll_overflow_repro.ame` — DragValueAndHorizontalScrollOverflowRepro
 - `lazy_if_lowering.ame` — REQ-379 repro: hidden `If` branches are never lowered
-- `surface_hover_static_repro.ame` — SurfaceHoverStaticRepro
 - `tree_sort_filter.ame` — REQ-303/Tree `where:` (ancestors kept) + sibling `sort_by:`/`sort_order:`
-- `canvas_modifiers_repro.ame` — REQ-543 repro: declarative named canvas cursor and locked-drag pointer lock.
 - `cjk_tracking.ame` — REQ-540 repro: CJK label tracking and width measurement.
-- `ime_focus_repro.ame` — REQ-547 repro: headless IME caret boundary and Escape focus-return.
+
+Older `*_repro.ame` cases that are pinned by unit tests (`branch_virtual_list`,
+`button_cjk_width`, `canvas_modifiers`, `click_latency`, `conditional_overlay_overflow`,
+`drag_value_and_horizontal_scroll_overflow`, `ime_focus`, `surface_hover_static`)
+now live under `tests/fixtures/repro/` instead of this directory.
 
 ## Selection & search
 
