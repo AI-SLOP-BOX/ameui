@@ -26,7 +26,7 @@ that is linked from this page. The product boundary is
 - [codebase-map.md](codebase-map.md) — directory and module map.
 - [schema-compatibility.md](schema-compatibility.md) — `ViewTree` and host
   protocol versioning rules.
-- [architecture-audit-2026-12.md](architecture-audit-2026-12.md) — PR stack
+- [history/architecture-audit-2026-12.md](history/architecture-audit-2026-12.md) — PR stack
   order, open designs, and the cleanup plan.
 - [../DESIGN.md](../DESIGN.md) — visual system design notes.
 - [../ACCEPTANCE.md](../ACCEPTANCE.md) — acceptance criteria (C1–C7).
@@ -112,10 +112,10 @@ that is linked from this page. The product boundary is
 
 ## Reference & project records
 
-- [implementation-inventory-2026-11-22.md](implementation-inventory-2026-11-22.md)
+- [history/implementation-inventory-2026-11-22.md](history/implementation-inventory-2026-11-22.md)
   — earlier implementation snapshot.
-- [req-204-aot.md](req-204-aot.md) — AOT design note.
-- [req-231-incremental-lowering.md](req-231-incremental-lowering.md) —
+- [history/req-204-aot.md](history/req-204-aot.md) — AOT design note.
+- [history/req-231-incremental-lowering.md](history/req-231-incremental-lowering.md) —
   incremental lowering design note.
 - [licensing.md](licensing.md) — licensing overview.
 - [supply-chain.md](supply-chain.md) — dependency and build records.

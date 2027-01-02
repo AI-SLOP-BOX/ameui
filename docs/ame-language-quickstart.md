@@ -28,7 +28,7 @@ cargo run -p amec -- measure app.ame
 ## Notes on selected widgets & layout (verified in repo docs)
 
 - **`VStack` / `ZStack` / alignment**: `ZStack` children with absolute fill center their content by default; `.align(start)` pins to the top-left, while regular-flow `.align(center)` preserves stretch. `align_items: baseline` aligns mixed-size text (e.g. Japanese + Latin) on one baseline (`ACCEPTANCE.md`, REQ-712).
-- **`Markdown(template)`**: inline `**strong**`, `*emphasis*`, `` `code` ``, and `[label](target)` spans in a single wrapping text node. Block syntax and nested markup are not interpreted, and links are styled rather than auto-launched (`docs/ame-language.md:709-713`).
+- **`Markdown(template)`**: inline `**strong**`, `*emphasis*`, `` `code` ``, and `[label](target)` spans in a single wrapping text node. Block syntax and nested markup are not interpreted, and links are styled rather than auto-launched ([`docs/language/widgets.md`](language/widgets.md)).
 - **`theme` tokens**: `selection`, `focus_ring`, `accent_hover`, `accent_pressed`, and `accent_text` can be overridden from `.ame` (`ACCEPTANCE.md`, REQ-711).
 - **Locale formatting**: numeric and date/time values format per locale (e.g. Japanese, German, English) (`ACCEPTANCE.md`, REQ-695).
 - **Lazy virtual lists (`lazy: true`)**: rely on a host-pushed window and are skipped by `scripts/check_examples.sh`'s headless `measure` pass.
