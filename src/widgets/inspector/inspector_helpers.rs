@@ -2,11 +2,11 @@ use super::*;
 
 // `.transformable(...)` renderer adapter (pure marker -> clamped handle state
 // lives in `dsl_runtime_parity`; this module only paints the affordances).
-#[path = "transform_handle_paint.rs"]
+#[path = "../draw/transform_handle_paint.rs"]
 pub mod transform_handle_paint;
 // `.shared_element(...)` -> hero flight paint bridge (pure model in
 // `hero_transition`). Public so a host draw hook can call one function.
-#[path = "hero_flight.rs"]
+#[path = "../animation/hero_flight.rs"]
 pub mod hero_flight;
 
 pub(crate) fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {

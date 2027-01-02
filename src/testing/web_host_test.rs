@@ -67,7 +67,7 @@ mod host_page_tests {
             compile.contains("target_arch = \"wasm32\""),
             "wasm inline parser branch lost"
         );
-        let pool = include_str!("../widgets/state_types.rs");
+        let pool = include_str!("../widgets/state/state_types.rs");
         assert!(
             pool.contains("not(target_arch = \"wasm32\")"),
             "wasm thread guard lost"

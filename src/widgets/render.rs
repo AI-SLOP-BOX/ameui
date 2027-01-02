@@ -353,7 +353,7 @@ pub(crate) mod text_decoration_cpu;
 pub(crate) mod text_ink_center;
 // Pure (token, ordinal) matcher for REQ-360 reflow; paint interpolation is
 // not wired up yet, so the module currently serves the algorithm + its pins.
-#[path = "text_reflow.rs"]
+#[path = "text/text_reflow.rs"]
 pub(crate) mod text_reflow;
 
 #[path = "render/table.rs"]

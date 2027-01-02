@@ -24,7 +24,7 @@ use vello::{
 #[cfg(test)]
 use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
-#[path = "widgets/font_and_text.rs"]
+#[path = "widgets/text/font_and_text.rs"]
 mod font_and_text;
 pub use font_and_text::*;
 
@@ -42,27 +42,28 @@ use crate::{
         TextWeight, ViewId, ViewKind, ViewNode, ViewTree,
     },
 };
+#[path = "widgets/state/state_types.rs"]
 mod state_types;
 pub use state_types::*;
-#[path = "widgets/backdrop_blur.rs"]
+#[path = "widgets/draw/backdrop_blur.rs"]
 pub(crate) mod backdrop_blur;
-#[path = "widgets/bounds.rs"]
+#[path = "widgets/interaction/bounds.rs"]
 pub(crate) mod bounds;
-#[path = "widgets/control_motion.rs"]
+#[path = "widgets/animation/control_motion.rs"]
 pub(crate) mod control_motion;
-#[path = "widgets/interaction_polish.rs"]
+#[path = "widgets/interaction/interaction_polish.rs"]
 pub(crate) mod interaction_polish;
-#[path = "widgets/magnetic.rs"]
+#[path = "widgets/animation/magnetic.rs"]
 pub(crate) mod magnetic;
-#[path = "widgets/magnify_spring.rs"]
+#[path = "widgets/animation/magnify_spring.rs"]
 mod magnify_spring;
-#[path = "widgets/optical_typography.rs"]
+#[path = "widgets/draw/optical_typography.rs"]
 pub(crate) mod optical_typography;
-#[path = "widgets/overlay_transitions.rs"]
+#[path = "widgets/animation/overlay_transitions.rs"]
 pub(crate) mod overlay_transitions;
-#[path = "widgets/table_reorder.rs"]
+#[path = "widgets/interaction/table_reorder.rs"]
 pub(crate) mod table_reorder;
-#[path = "widgets/thumbnail_cancel.rs"]
+#[path = "widgets/interaction/thumbnail_cancel.rs"]
 pub(crate) mod thumbnail_cancel;
 /// Innermost named cursor under `(x, y)`; later matches win in reverse order.
 pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) -> Option<String> {
@@ -80,123 +81,123 @@ pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) ->
         .map(|bounds| bounds.name.clone())
 }
 pub(crate) use bounds::*;
-#[path = "widgets/accessibility.rs"]
+#[path = "widgets/a11y/accessibility.rs"]
 pub(super) mod accessibility;
-#[path = "widgets/hover.rs"]
+#[path = "widgets/interaction/hover.rs"]
 pub(crate) mod hover;
-#[path = "widgets/interaction_helpers.rs"]
+#[path = "widgets/interaction/interaction_helpers.rs"]
 pub(crate) mod interaction_helpers;
 pub(crate) use interaction_helpers::*;
 #[doc(hidden)]
 pub use interaction_helpers::{palette_command_accessible_name, palette_visible_layout};
-#[path = "widgets/virtual_and_assets.rs"]
+#[path = "widgets/state/virtual_and_assets.rs"]
 pub(crate) mod virtual_and_assets;
 pub(crate) use virtual_and_assets::*;
-#[path = "widgets/text_helpers.rs"]
+#[path = "widgets/text/text_helpers.rs"]
 pub(super) mod text_helpers;
 use text_helpers::*;
-#[path = "widgets/bottom_sheet.rs"]
+#[path = "widgets/overlays/bottom_sheet.rs"]
 pub(crate) mod bottom_sheet;
 #[path = "widgets/control_interactions.rs"]
 pub(crate) mod control_interactions;
-#[path = "widgets/deck_switcher.rs"]
+#[path = "widgets/overlays/deck_switcher.rs"]
 pub(crate) mod deck_switcher;
-#[path = "widgets/drag_drop.rs"]
+#[path = "widgets/interaction/drag_drop.rs"]
 pub(crate) mod drag_drop;
-#[path = "widgets/draw_pipeline.rs"]
+#[path = "widgets/draw/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
 pub use draw_pipeline::{effect_dispatch, media_dispatch};
 #[path = "widgets/focus.rs"]
 pub(crate) mod focus;
 pub use focus::FocusStateSnapshot;
-#[path = "widgets/hit_index.rs"]
+#[path = "widgets/interaction/hit_index.rs"]
 pub(crate) mod hit_index;
 pub(crate) use hit_index::*;
-#[path = "widgets/hit_test.rs"]
+#[path = "widgets/interaction/hit_test.rs"]
 pub(super) mod hit_test;
 use hit_test::*;
-#[path = "widgets/cache.rs"]
+#[path = "widgets/state/cache.rs"]
 pub(crate) mod cache;
 #[path = "widgets/init.rs"]
 pub(crate) mod init;
-#[path = "widgets/target_queries.rs"]
+#[path = "widgets/state/target_queries.rs"]
 pub(crate) mod target_queries;
 pub(crate) use init::*;
 pub use target_queries::ScrollContainerSnapshot;
-#[path = "widgets/timeline_interaction.rs"]
+#[path = "widgets/timeline/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
-#[path = "widgets/timeline_marker_range.rs"]
+#[path = "widgets/timeline/timeline_marker_range.rs"]
 mod timeline_marker_range;
 pub(crate) use cache::*;
 // REQ-442 pure baseline/tabular math (tests consume the helpers).
-#[path = "widgets/animated_number.rs"]
+#[path = "widgets/animation/animated_number.rs"]
 pub(crate) mod animated_number;
-#[path = "widgets/animation_sampling.rs"]
+#[path = "widgets/animation/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
-#[path = "widgets/audio_meter.rs"]
+#[path = "widgets/media/audio_meter.rs"]
 pub(crate) mod audio_meter;
-#[path = "widgets/baseline.rs"]
+#[path = "widgets/draw/baseline.rs"]
 pub(crate) mod baseline;
-#[path = "widgets/caret_motion.rs"]
+#[path = "widgets/text/caret_motion.rs"]
 pub(crate) mod caret_motion;
-#[path = "widgets/eyedropper.rs"]
+#[path = "widgets/overlays/eyedropper.rs"]
 pub(crate) mod eyedropper;
-#[path = "widgets/feel.rs"]
+#[path = "widgets/animation/feel.rs"]
 pub(crate) mod feel;
-#[path = "widgets/hero_driver.rs"]
+#[path = "widgets/animation/hero_driver.rs"]
 pub(crate) mod hero_driver;
-#[path = "widgets/inspector_helpers.rs"]
+#[path = "widgets/inspector/inspector_helpers.rs"]
 pub(crate) mod inspector_helpers;
-#[path = "widgets/layout_motion.rs"]
+#[path = "widgets/animation/layout_motion.rs"]
 pub(crate) mod layout_motion;
-#[path = "widgets/magnetic_snap.rs"]
+#[path = "widgets/animation/magnetic_snap.rs"]
 pub(crate) mod magnetic_snap;
-#[path = "widgets/marquee.rs"]
+#[path = "widgets/interaction/marquee.rs"]
 pub(crate) mod marquee;
-#[path = "widgets/property_transitions.rs"]
+#[path = "widgets/animation/property_transitions.rs"]
 pub(crate) mod property_transitions;
 // REQ-443 renderer adapter: applies the pure alpha-mask profile to a recorded
 // RGBA8 scene buffer. Registration only; owned slice is render/mask_apply.rs.
 #[path = "widgets/render/mask_apply.rs"]
 pub(crate) mod mask_apply;
-#[path = "widgets/micro_interaction.rs"]
+#[path = "widgets/animation/micro_interaction.rs"]
 pub(crate) mod micro_interaction;
 // REQ-451 pure overscroll/snap math (tests consume the helpers).
-#[path = "widgets/overscroll.rs"]
+#[path = "widgets/interaction/overscroll.rs"]
 pub(crate) mod overscroll;
-#[path = "widgets/pane_ops.rs"]
+#[path = "widgets/interaction/pane_ops.rs"]
 pub(crate) mod pane_ops;
-#[path = "widgets/pie_menu.rs"]
+#[path = "widgets/overlays/pie_menu.rs"]
 pub(crate) mod pie_menu;
 // REQ-436 pure anchored-popover morph math (tests consume the helpers).
-#[path = "widgets/popover_motion.rs"]
+#[path = "widgets/animation/popover_motion.rs"]
 pub(crate) mod popover_motion;
-#[path = "widgets/presence.rs"]
+#[path = "widgets/animation/presence.rs"]
 pub(crate) mod presence;
-#[path = "widgets/quality.rs"]
+#[path = "widgets/draw/quality.rs"]
 pub(crate) mod quality;
-#[path = "widgets/scroll_progress.rs"]
+#[path = "widgets/interaction/scroll_progress.rs"]
 pub(crate) mod scroll_progress;
-#[path = "widgets/scroll_sync.rs"]
+#[path = "widgets/interaction/scroll_sync.rs"]
 pub(crate) mod scroll_sync;
-#[path = "widgets/spring_interrupt.rs"]
+#[path = "widgets/animation/spring_interrupt.rs"]
 pub(crate) mod spring_interrupt;
 // REQ-429 pure appearance/stagger math (tests consume the helpers).
-#[path = "widgets/stagger.rs"]
+#[path = "widgets/animation/stagger.rs"]
 pub(crate) mod stagger;
 // REQ-445: renderer-side matched-geometry glide for a `.ame` Tabs indicator.
-#[path = "widgets/tab_indicator.rs"]
+#[path = "widgets/animation/tab_indicator.rs"]
 pub(crate) mod tab_indicator;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 // REQ-446: renderer-wide tooltip warmup plus viewport edge-flip placement.
-#[path = "widgets/tooltip.rs"]
+#[path = "widgets/overlays/tooltip.rs"]
 pub(crate) mod tooltip;
-#[path = "widgets/zoom_lod.rs"]
+#[path = "widgets/draw/zoom_lod.rs"]
 pub(crate) mod zoom_lod;
 pub(crate) use inspector_helpers::*;
 pub(crate) use render::text_leaf::is_table_cell_paint_centered;
-#[path = "widgets/bidi.rs"]
+#[path = "widgets/text/bidi.rs"]
 mod bidi;
 #[path = "widgets/inspector_overlay.rs"]
 pub(crate) mod inspector_overlay;
@@ -231,7 +232,7 @@ pub mod reflow_paint;
 pub mod anim_paint;
 // REQ-578: real rotary knob — public Vello paint adapter + pure drag/key/focus
 // model, both consumed by the headless measurement pin.
-#[path = "widgets/knob_interaction.rs"]
+#[path = "widgets/interaction/knob_interaction.rs"]
 pub mod knob_interaction;
 #[path = "widgets/render/pie_menu.rs"]
 mod pie_menu_paint;
@@ -243,7 +244,7 @@ pub mod knob_render;
 pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
-#[path = "widgets/transform_drag.rs"]
+#[path = "widgets/interaction/transform_drag.rs"]
 pub(crate) mod transform_drag;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -831,12 +832,12 @@ pub(crate) fn tree_contains_backdrop_blur(tree: &crate::view::ViewTree) -> bool 
     walk(&tree.root)
 }
 
-#[path = "widgets/offscreen_readback.rs"]
+#[path = "widgets/draw/offscreen_readback.rs"]
 mod offscreen_readback;
 pub use offscreen_readback::{render_canvas_offscreen, render_scene_offscreen, save_png_rgba};
-#[path = "widgets/dirty_tracking.rs"]
+#[path = "widgets/state/dirty_tracking.rs"]
 mod dirty_tracking;
-#[path = "widgets/scrollbar_interaction.rs"]
+#[path = "widgets/interaction/scrollbar_interaction.rs"]
 mod scrollbar_interaction;
-#[path = "widgets/time_picker.rs"]
+#[path = "widgets/overlays/time_picker.rs"]
 pub mod time_picker;

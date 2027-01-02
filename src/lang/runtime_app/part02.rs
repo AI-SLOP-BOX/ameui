@@ -553,7 +553,7 @@ impl AmeRuntime {
     }
 
     /// Opt in to layout-move interpolation for this runtime's windows. See
-    /// `src/widgets/layout_motion.rs` for the contract (opt-in, off by default,
+    /// `src/widgets/animation/layout_motion.rs` for the contract (opt-in, off by default,
     /// no layout tree / hit testing changes).
     pub fn set_layout_motion_interpolation(&mut self, enabled: bool) {
         self.layout_motion_interpolation = enabled;

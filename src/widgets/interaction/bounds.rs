@@ -487,5 +487,5 @@ mod bounds_overlay;
 pub(crate) use bounds_overlay::*;
 
 #[cfg(test)]
-#[path = "bounds_tests.rs"]
+#[path = "tests/bounds_tests.rs"]
 mod tests;

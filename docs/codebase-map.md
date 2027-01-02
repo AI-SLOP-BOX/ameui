@@ -43,7 +43,7 @@ flowchart LR
 | `src/core/window.rs`、`src/core/window/` | winitのイベントループと`AmeApplication`、1ウィンドウ分のランタイム状態。`event_handler.rs`と`event_dispatch*.rs`がOSイベントの受け口、`event_keys*.rs`・`pointer*.rs`・`secondary_*`が入力経路、`multi_window_host.rs`が複数窓のルーティング、`controls.rs`/`actions.rs`がWidget操作の実行、`clipboard.rs`がOSクリップボード | OSイベントの結果がWidgetRenderer・ActionRegistry・Appへどう届くか追うとき |
 | `src/app.rs`、`src/app/` | `traits.rs`が`App` traitと起動関数、`canvas*.rs`がCanvas統合、`window_manager*.rs`が複数窓のopen/close/message request、`config.rs`/`menu_config.rs`がnative window・メニュー・トレイ設定 | アプリtrait、Canvas統合、複数窓管理、window/menu/tray設定を変えるとき |
 | `src/view.rs`、`src/view/` | Viewの公開構築API。`kind.rs`が共有ノード種別`ViewKind`、`spec.rs`が共有値型、`builder.rs`が`View`から`ViewNode`へのLoweringとコールバック登録、`tree.rs`がViewTree本体と差分、`validate.rs`がホストツリー検証、`macros.rs`が`view!`/`clone!`、`controls/`・`constructors/`・`modifiers/`・`leaves/`が各View | Rust画面記述APIやViewTree境界を変えるとき |
-| `src/widgets.rs`、`src/widgets/` | `WidgetRenderer`の共有状態と入力状態の入口。`render/`がレイアウトと描画（`render/layout_nodes.rs`がTaffyツリー構築、`render/controls.rs`・`render/text*.rs`・`render/input_controls/`・`render/scroll.rs`などがノード描画）、`init`/`cache`/`virtual_and_assets.rs`が計測・キャッシュ・アセット、`text_edit/`・`text_helpers.rs`・`bidi.rs`・`hit_test.rs`がテキスト編集、`focus/`・`hover.rs`・`control_interactions/`・`drag_drop*.rs`が操作、`accessibility.rs`・`a11y_*.rs`がAccessKit、`menu/`・`popover_motion.rs`・`toast_overlay/`・`inspector_overlay/`がポップアップ/オーバーレイ | 特定の見た目・文字・操作・フォーカスを直すとき |
+| `src/widgets.rs`、`src/widgets/` | `WidgetRenderer`の共有状態と入力状態の入口。`render/`がレイアウトと描画（`render/layout_nodes.rs`がTaffyツリー構築、`render/controls.rs`・`render/text*.rs`・`render/input_controls/`・`render/scroll.rs`などがノード描画）、`init`/`state/`（`cache`・`virtual_and_assets.rs`・`state_types.rs`・`target_queries.rs`）が計測・キャッシュ・アセット、`text_edit/`・`text/`（`text_helpers.rs`・`bidi.rs`・`caret_motion.rs`）・`interaction/hit_test.rs`がテキスト編集、`focus/`・`interaction/`（`hover.rs`・`scrollbar_interaction.rs`・`transform_drag.rs`）・`control_interactions/`・`interaction/drag_drop*.rs`が操作、`a11y/`（`accessibility.rs`・`a11y_nodes.rs`）がAccessKit、`animation/`がスプリング・トランジション、`draw/`が描画パイプライン補助、`overlays/`・`menu/`・`toast_overlay/`・`inspector_overlay/`がポップアップ/オーバーレイ、`timeline/`・`inspector/`・`media/` | 特定の見た目・文字・操作・フォーカスを直すとき |
 | `src/lang.rs`、`src/lang/` | `.ame`コンパイラ／ランタイムの公開入口。`parser/`が字句解析と構文（`lexer.rs`, `expressions.rs`, `declarations.rs`, `widgets/`）、`ast.rs`がAST、`lower/`がView・ランタイム値へのLoweringと型検証（`validation/`）、`eval/`が式評価、`ame_runtime*.rs`・`runtime_app/`・`list_binding/`が実行時State・Action・バインド（`list_binding/state_lookup.rs`）、`aot/`がAOT、`ffi.rs`がC ABI、`codegen.rs`がTypeScript/Python宣言生成 | `.ame`構文、型検証、実行時動作、ホスト連携を直すとき |
 | `src/layout.rs` | Taffyラッパー、AdaptiveGrid・VirtualList等の共通計算 | 複数Viewで共有するレイアウト計算を直すとき |
 
@@ -129,7 +129,7 @@ flowchart LR
 1. 公開型とViewKindを`src/view/kind.rs`・`src/view/spec.rs`・`src/view.rs`に加える。
 2. Treeの検証・シリアライズ経路（`src/view/validate.rs`, `src/view/tree.rs`）を確認する。
 3. `src/widgets/render/layout_nodes.rs`で必要な寸法を配置し、`src/widgets/render/`の該当ノード描画で描く。
-4. 操作があるなら`src/widgets/hit_test.rs`・`control_interactions/`・`drag_drop*.rs`、キーボードなら`src/widgets/focus/`、読み上げ対応なら`src/widgets/accessibility.rs`もつなぐ。
+4. 操作があるなら`src/widgets/interaction/`（`hit_test.rs`・`drag_drop*.rs`）、キーボードなら`src/widgets/focus/`、読み上げ対応なら`src/widgets/a11y/accessibility.rs`もつなぐ。
 5. `.ame`から使わせる場合はParserとLoweringもつなぐ。Rust専用APIなら言語変更は不要。
 
 ### OS入力・ウィンドウ機能を追加
