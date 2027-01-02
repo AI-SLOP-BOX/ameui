@@ -15,7 +15,7 @@ integration contracts, not stable compatibility promises.
 
 ## 2. Schema contract
 
-- Current schema: `schemas/ame-view-tree.schema.json` (versioned snapshots in `schemas/` and `docs/history/schemas/`).
+- Current schema: `schemas/ame-view-tree.schema.json` (current snapshots in `schemas/`; historical snapshots in `schemas/archive/` and `docs/history/schemas/`).
 - Compatibility notes: [docs/schema-compatibility.md](schema-compatibility.md).
 
 ## 3. Keeping adapter versions in sync

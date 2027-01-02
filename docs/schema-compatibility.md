@@ -8,9 +8,9 @@ version.
 ## Current pre-1.0 policy
 
 - View tree **v80 is the only version accepted by the current runtime**. v80 is additive over v79: the v79 surface is carried unchanged and v80 adds five optional style properties to the `slider` value object (`track_color`, `active_color`, `thumb_color` as `#RRGGBB` strings; `track_thickness` 2–24; `height` 16–96). They were already accepted by the Rust `View::Slider` API since REQ-661/REQ-714; v80 puts them on the wire so a JSON host can style a slider without forking the theme. v79 is additive over v78: the v78 surface is carried unchanged and v79 adds the `backdrop_blur` container kind (a REQ-273 frosted-panel marker: a unit kind-with-`value` whose `radius` integer names the blur radius; the renderer captures the scene behind the panel, blurs it on a downsampled grid, and composites it under the panel's content). v78 is additive over v77: the v77 surface is carried unchanged and v78 adds the `gesture_surface` container kind (a REQ-397 range-based gesture claim whose optional `{pinch, pan_x, pan_y}` payload names `.ame` Float bindings). v77 adds the `animated_visibility` container kind (a unit kind with exactly one child that opts a vanished branch into the REQ-357 exit-presence ghost path). v76 is additive over v74: the v74 surface is carried unchanged. v74 added the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal). v76 adds `debounce_ms?: integer` to the TextField value object so hosts can coalesce rapid keystrokes into a single action dispatch, and the `keep_alive` container kind that mounts every child while displaying the `selected` slot only — hidden children stay in the tree so the view-state store keeps their state across tab switches (REQ-234).
-- v72 remains in-tree for reference; it is not accepted by the current runtime.
-- The v1-v72 schema files are historical records of development and live in `schemas/ame-view-tree-v72.schema.json` or
-  `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
+- v72 is archived under `schemas/archive/` for reference; it is not accepted by the current runtime.
+- The v1-v79 schema files are historical records of development and live under `schemas/archive/` (v69-v79) or
+  `docs/history/schemas/` (v1-v68). They are not supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and
   the compatibility notes together.
@@ -212,7 +212,7 @@ Protocol v4 adds structured values for same-window drop actions. A drop target's
 their previous scalar forms. The `ready.protocol_version` must be `4`. Hosts
 that parse drop actions should accept this object and use the stable
 `target_path` to identify the destination. Protocol v3 remains documented by
-`ame-host-protocol-v3.schema.json` and retains its scalar-only action contract.
+[`schemas/archive/ame-host-protocol-v3.schema.json`](../schemas/archive/ame-host-protocol-v3.schema.json) and retains its scalar-only action contract.
 
 ## Host protocol v4 to v5
 
