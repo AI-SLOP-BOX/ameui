@@ -1,7 +1,6 @@
-pub mod alpha_mask_gpu;
 pub mod engine;
-pub mod gpu_timer;
-pub mod hdr_overlay;
-pub mod shader_effect_gpu;
-pub mod text_decoration_gpu;
 pub mod window;
+
+pub use crate::render::{
+    alpha_mask_gpu, gpu_timer, hdr_overlay, shader_effect_gpu, text_decoration_gpu,
+};
