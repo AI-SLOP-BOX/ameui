@@ -83,6 +83,7 @@ All notable changes to AmeUI are recorded here. The format follows
   into `measure/run_inner.rs`, and the inline test modules moved to
   `new_cmd/tests.rs`, `usage_and_tests/{main_thread_tests,drag_cli_tests}.rs`,
   and `bundle_plan/tests.rs` (#3360).
+- Split the monolithic 37 KB `dotnet/AmeUI.cs` binding into domain files: `dotnet/AmeDraw.cs` (`AmeDrawKind`, `AmeDrawCmd`), `dotnet/AmeNative.cs` (P/Invoke declarations), `dotnet/SafeHandles.cs` (`SafeRuntimeHandle`, `SafeCanvasHandle`), `dotnet/Canvas.cs` (`Canvas`), and `dotnet/AmeUI.cs` (`Runtime`), all in namespace `AmeUI` with an unchanged public API. `dotnet/smoke/AmeUI.Smoke.csproj` now compiles all binding sources (#3376).
 
 ### Documentation
 
