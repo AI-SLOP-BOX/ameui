@@ -8,6 +8,11 @@ Ame runtime. Mirror of the Go, Java, JavaScript, and Kotlin adapters:
 - `sendTree` / `sendTheme` / `sendBinding`
 - `sendAsset` / `failAsset` with bounded assets and a MIME allowlist
 - `AmeHostTestHelper` as a test process for self-tests
+- `AmeMobile` library product exposing the iOS reference adapters under
+  `swift/Mobile/` (audio route observation, background task coordinator,
+  barcode scanning, home widget bridge, Now Playing, PiP controller, push
+  notifications, share extension handoff, and splash screen) so apps can add
+  the package instead of copying Swift files
 
 ## Usage
 

@@ -54,7 +54,10 @@ pub struct NativeTalkBackBridge;
 
 impl TalkBackBridge for NativeTalkBackBridge {
     fn announce(&self, text: &str) -> bool {
-        host_talkback_bridge().is_some_and(|bridge| bridge.announce(text))
+        if let Some(bridge) = host_talkback_bridge() {
+            return bridge.announce(text);
+        }
+        platform_announce(text)
     }
 
     fn update_nodes(&self, nodes: &[TalkBackNode]) -> usize {
@@ -64,6 +67,33 @@ impl TalkBackBridge for NativeTalkBackBridge {
     fn perform_action(&self, node_id: u64, action: TalkBackAction) -> bool {
         host_talkback_bridge().is_some_and(|bridge| bridge.perform_action(node_id, action))
     }
+}
+
+#[cfg(target_os = "ios")]
+fn platform_announce(text: &str) -> bool {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::NSString;
+
+    if text.is_empty() {
+        return false;
+    }
+    // SAFETY: NSString is an Objective-C object and the cast preserves the object.
+    let argument = unsafe { Retained::cast_unchecked::<AnyObject>(NSString::from_str(text)) };
+    // SAFETY: UIAccessibilityPostNotification with the announcement constant
+    // accepts an NSString argument; the static constant is read-only.
+    unsafe {
+        objc2_ui_kit::UIAccessibilityPostNotification(
+            objc2_ui_kit::UIAccessibilityAnnouncementNotification,
+            Some(&*argument),
+        );
+    }
+    true
+}
+
+#[cfg(not(target_os = "ios"))]
+fn platform_announce(_text: &str) -> bool {
+    false
 }
 
 #[derive(Debug, Default)]

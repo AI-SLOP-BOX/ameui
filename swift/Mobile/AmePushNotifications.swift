@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS APNs adapter for AmeUI (#2609).
 //
 // Requirements:
@@ -144,3 +145,4 @@ public final class AmePushNotifications: NSObject, UNUserNotificationCenterDeleg
         completionHandler()
     }
 }
+#endif

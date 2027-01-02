@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS QR / barcode scanner adapter for AmeUI (#2608).
 //
 // Uses `AVCaptureSession` + `AVCaptureMetadataOutput` (no third-party SDK).
@@ -139,3 +140,4 @@ public final class AmeBarcodeScanner: NSObject, AVCaptureMetadataOutputObjectsDe
         }
     }
 }
+#endif

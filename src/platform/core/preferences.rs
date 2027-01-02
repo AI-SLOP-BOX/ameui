@@ -377,6 +377,319 @@ impl PreferencesBackend for FilePreferencesBackend {
     }
 }
 
+/// Native preferences backend.
+///
+/// - iOS: stores values in `NSUserDefaults.standardUserDefaults` under the
+///   `ame.prefs.<file_name>.` namespace.
+/// - Android: stores the JSON preferences file under the app's private
+///   `Context.getFilesDir()` directory.
+/// - Other targets: report [`PreferencesError::Unsupported`].
+#[derive(Clone, Copy, Debug)]
+pub struct NativePreferencesBackend {
+    file_name: &'static str,
+}
+
+impl NativePreferencesBackend {
+    /// Creates a backend scoped to `file_name`.
+    #[must_use]
+    pub const fn new(file_name: &'static str) -> Self {
+        Self { file_name }
+    }
+
+    /// Returns the backing file name.
+    #[must_use]
+    pub const fn file_name(&self) -> &'static str {
+        self.file_name
+    }
+}
+
+impl Default for NativePreferencesBackend {
+    fn default() -> Self {
+        Self::new("preferences")
+    }
+}
+
+impl PreferencesBackend for NativePreferencesBackend {
+    fn get(&self, key: &str) -> Result<Option<PreferencesValue>, PreferencesError> {
+        validate_preferences_key(key)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_defaults::get(self.file_name, key)
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.android_file()?.get(key)
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            Err(PreferencesError::Unsupported)
+        }
+    }
+
+    fn set(&self, key: &str, value: PreferencesValue) -> Result<(), PreferencesError> {
+        validate_preferences_key(key)?;
+        validate_preferences_value(&value)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_defaults::set(self.file_name, key, value)
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.android_file()?.set(key, value)
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            let _ = value;
+            Err(PreferencesError::Unsupported)
+        }
+    }
+
+    fn remove(&self, key: &str) -> Result<bool, PreferencesError> {
+        validate_preferences_key(key)?;
+        #[cfg(target_os = "ios")]
+        {
+            ios_defaults::remove(self.file_name, key)
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.android_file()?.remove(key)
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            Ok(false)
+        }
+    }
+
+    fn keys(&self) -> Result<Vec<String>, PreferencesError> {
+        #[cfg(target_os = "ios")]
+        {
+            ios_defaults::keys(self.file_name)
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.android_file()?.keys()
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            Ok(Vec::new())
+        }
+    }
+
+    fn clear(&self) -> Result<(), PreferencesError> {
+        #[cfg(target_os = "ios")]
+        {
+            ios_defaults::clear(self.file_name)
+        }
+        #[cfg(target_os = "android")]
+        {
+            self.android_file()?.clear()
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            Err(PreferencesError::Unsupported)
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl NativePreferencesBackend {
+    fn android_file(&self) -> Result<FilePreferencesBackend, PreferencesError> {
+        let dir = android_files_dir().ok_or_else(|| {
+            PreferencesError::Io("Android app files directory is unavailable".to_string())
+        })?;
+        Ok(FilePreferencesBackend::new(
+            dir.join(self.file_name).with_extension("json"),
+        ))
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_files_dir() -> Option<PathBuf> {
+    use jni::objects::JString;
+    use jni::{Env, jni_sig, jni_str};
+
+    let app = crate::platform::android::android_app()?;
+    let (vm, act_ptr) = crate::platform::android::jni_vm_and_activity(app)?;
+    vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Option<PathBuf>, jni::errors::Error> {
+            let result = (|| -> Result<Option<PathBuf>, jni::errors::Error> {
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
+                let file = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getFilesDir"),
+                        jni_sig!("()Ljava/io/File;"),
+                        &[],
+                    )?
+                    .l()?;
+                if file.is_null() {
+                    return Ok(None);
+                }
+                let path = env
+                    .call_method(
+                        &file,
+                        jni_str!("getAbsolutePath"),
+                        jni_sig!("()Ljava/lang/String;"),
+                        &[],
+                    )?
+                    .l()?;
+                if path.is_null() {
+                    return Ok(None);
+                }
+                let path = JString::cast_local(env, path)?.try_to_string(env)?;
+                Ok(Some(PathBuf::from(path)))
+            })();
+            if result.is_err() {
+                let _ = crate::platform::clear_and_describe_exception(env);
+            }
+            result
+        },
+    )
+    .ok()
+    .flatten()
+}
+
+#[cfg(target_os = "ios")]
+mod ios_defaults {
+    use super::*;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSArray, NSNumber, NSString, NSUserDefaults};
+
+    fn prefix(file_name: &str) -> String {
+        format!("ame.prefs.{file_name}.")
+    }
+
+    fn ns_key(file_name: &str, key: &str) -> Retained<NSString> {
+        NSString::from_str(&format!("{}{key}", prefix(file_name)))
+    }
+
+    fn decode(obj: Retained<AnyObject>) -> Option<PreferencesValue> {
+        match obj.downcast::<NSNumber>() {
+            Ok(number) => {
+                // SAFETY: `objCType` returns a NUL-terminated C string owned by the NSNumber.
+                let encoding = unsafe { *number.objCType().as_ptr() } as u8;
+                Some(match encoding {
+                    b'c' | b'B' => PreferencesValue::Bool(number.boolValue()),
+                    b'd' | b'f' => PreferencesValue::F64(number.doubleValue()),
+                    _ => PreferencesValue::I64(number.longLongValue()),
+                })
+            }
+            Err(obj) => match obj.downcast::<NSString>() {
+                Ok(text) => Some(PreferencesValue::String(text.to_string())),
+                Err(obj) => {
+                    let array = obj.downcast::<NSArray>().ok()?;
+                    let mut values = Vec::new();
+                    for item in array.iter() {
+                        values.push(item.downcast_ref::<NSString>()?.to_string());
+                    }
+                    Some(PreferencesValue::StringList(values))
+                }
+            },
+        }
+    }
+
+    pub(super) fn get(
+        file_name: &str,
+        key: &str,
+    ) -> Result<Option<PreferencesValue>, PreferencesError> {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let ns_key = ns_key(file_name, key);
+        Ok(defaults.objectForKey(&ns_key).and_then(decode))
+    }
+
+    pub(super) fn set(
+        file_name: &str,
+        key: &str,
+        value: PreferencesValue,
+    ) -> Result<(), PreferencesError> {
+        validate_preferences_value(&value)?;
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let ns_key = ns_key(file_name, key);
+        match value {
+            PreferencesValue::Bool(value) => defaults.setBool_forKey(value, &ns_key),
+            PreferencesValue::I64(value) => {
+                let object = NSNumber::numberWithLongLong(value);
+                // SAFETY: NSNumber is an Objective-C object and the cast preserves the object.
+                let object = unsafe { Retained::cast_unchecked::<AnyObject>(object) };
+                // SAFETY: the key is an NSString and the value is an NSNumber.
+                unsafe { defaults.setObject_forKey(Some(&*object), &ns_key) };
+            }
+            PreferencesValue::F64(value) => {
+                let object = NSNumber::numberWithDouble(value);
+                // SAFETY: NSNumber is an Objective-C object and the cast preserves the object.
+                let object = unsafe { Retained::cast_unchecked::<AnyObject>(object) };
+                // SAFETY: the key is an NSString and the value is an NSNumber.
+                unsafe { defaults.setObject_forKey(Some(&*object), &ns_key) };
+            }
+            PreferencesValue::String(value) => {
+                let object = NSString::from_str(&value);
+                // SAFETY: NSString is an Objective-C object and the cast preserves the object.
+                let object = unsafe { Retained::cast_unchecked::<AnyObject>(object) };
+                // SAFETY: the key is an NSString and the value is an NSString.
+                unsafe { defaults.setObject_forKey(Some(&*object), &ns_key) };
+            }
+            PreferencesValue::StringList(values) => {
+                let items: Vec<Retained<NSString>> =
+                    values.iter().map(|item| NSString::from_str(item)).collect();
+                let object = NSArray::from_retained_slice(&items);
+                // SAFETY: NSArray is an Objective-C object and the cast preserves the object.
+                let object = unsafe { Retained::cast_unchecked::<AnyObject>(object) };
+                // SAFETY: the key is an NSString and the value is an NSArray of NSString.
+                unsafe { defaults.setObject_forKey(Some(&*object), &ns_key) };
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn remove(file_name: &str, key: &str) -> Result<bool, PreferencesError> {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let ns_key = ns_key(file_name, key);
+        let existed = defaults.objectForKey(&ns_key).is_some();
+        if existed {
+            defaults.removeObjectForKey(&ns_key);
+        }
+        Ok(existed)
+    }
+
+    pub(super) fn keys(file_name: &str) -> Result<Vec<String>, PreferencesError> {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let prefix = prefix(file_name);
+        let dictionary = defaults.dictionaryRepresentation();
+        let mut keys: Vec<String> = dictionary
+            .keys()
+            .filter_map(|key| key.to_string().strip_prefix(&prefix).map(str::to_owned))
+            .filter(|key| validate_preferences_key(key).is_ok())
+            .collect();
+        keys.sort();
+        keys.dedup();
+        Ok(keys)
+    }
+
+    pub(super) fn clear(file_name: &str) -> Result<(), PreferencesError> {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let prefix = prefix(file_name);
+        let dictionary = defaults.dictionaryRepresentation();
+        let full_keys: Vec<Retained<NSString>> = dictionary
+            .keys()
+            .filter_map(|key| {
+                let text = key.to_string();
+                text.starts_with(&prefix).then(|| NSString::from_str(&text))
+            })
+            .collect();
+        for key in full_keys {
+            defaults.removeObjectForKey(&key);
+        }
+        Ok(())
+    }
+}
+
+/// Returns the native preferences backend for `file_name`.
+#[must_use]
+pub fn native_preferences_backend(file_name: &'static str) -> NativePreferencesBackend {
+    NativePreferencesBackend::new(file_name)
+}
+
 #[cfg(test)]
 #[path = "preferences/tests.rs"]
 mod tests;

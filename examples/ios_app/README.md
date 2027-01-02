@@ -57,10 +57,11 @@ let status = AmeHostBridge.shared.runStarter() // returns 0 on success
 ```
 
 Add `swift/AmeHostBridge.swift` to the target so the Swift half of the ABI
-(`ame_ios_request_permission`, `ame_ios_begin_background_task`,
-`ame_ios_end_background_task`, `ame_ios_accessibility_announce`) is present,
-and wire `AmeSceneDelegate` / `AmeRootViewController` as described in
-[`docs/ios.md`](../../docs/ios.md).
+(`ame_ios_request_permission`) is present, and wire `AmeSceneDelegate` /
+`AmeRootViewController` as described in
+[`docs/ios.md`](../../docs/ios.md). Background task leases and VoiceOver
+announcements are implemented directly in Rust (objc2), so they do not need
+Swift host stubs.
 
 ## Safe area and keyboard inset
 
@@ -88,8 +89,8 @@ usually needs at startup and shows the exact call sequence:
 | Scene lifecycle | `register_host_scene_lifecycle_backend` | `UISceneDelegate` phase callbacks |
 | Splash screen | `register_host_splash_screen_backend` | Launch storyboard splash view |
 | Runtime permissions | `register_host_permission_backend` | `AVCaptureDevice` / `PHPhotoLibrary` / `CLLocationManager` / `UNUserNotificationCenter` |
-| Background tasks | `register_host_background_task_backend` | `UIApplication.beginBackgroundTask` |
-| VoiceOver | `register_host_talkback_bridge` | `UIAccessibility.post(.announcement)` |
+| Background tasks | `register_host_background_task_backend` | Native Rust `objc2` (`UIApplication.beginBackgroundTask`) |
+| VoiceOver | `register_host_talkback_bridge` | Native Rust `objc2` (`UIAccessibility.post(.announcement)`) |
 
 `rust/src/lib.rs` already forwards these hooks to the Swift reference bridge
 through the C ABI described above; replace the placeholder splash adapter with

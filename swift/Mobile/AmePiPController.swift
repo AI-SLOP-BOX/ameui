@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS Picture-in-Picture adapter for AmeUI (#2605).
 //
 // Link with `AVKit`. The host app must declare `UIBackgroundModes: audio` in
@@ -10,11 +11,6 @@
 
 import AVKit
 import UIKit
-
-@_cdecl("ame_ios_pip_is_supported")
-public func ame_ios_pip_is_supported() -> Bool {
-    AVPictureInPictureController.isPictureInPictureSupported()
-}
 
 @_cdecl("ame_ios_pip_set_auto_enter")
 public func ame_ios_pip_set_auto_enter(_ enabled: Bool) {
@@ -122,3 +118,4 @@ public final class AmePiPController: NSObject, AVPictureInPictureControllerDeleg
         ame_pip_report_state(0)
     }
 }
+#endif

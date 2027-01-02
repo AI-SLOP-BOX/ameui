@@ -1,3 +1,4 @@
+#if os(iOS)
 // Reference iOS background task lease adapter for AmeUI (#2607).
 //
 // Note: the Rust runtime also implements `beginBackgroundTaskWithName:` via
@@ -66,3 +67,4 @@ public final class AmeBackgroundTaskCoordinator {
         }
     }
 }
+#endif

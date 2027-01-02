@@ -84,6 +84,225 @@ impl VolumeControllerBackend for NoopVolumeControllerBackend {
     }
 }
 
+/// Native media-volume backend.
+///
+/// - Android: reads/writes `AudioManager.STREAM_MUSIC` via JNI.
+/// - Other targets: reports [`VolumeError::Unsupported`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeVolumeControllerBackend;
+
+impl VolumeControllerBackend for NativeVolumeControllerBackend {
+    fn get_volume(&self) -> Result<f32, VolumeError> {
+        #[cfg(target_os = "android")]
+        {
+            android_get_volume()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err(VolumeError::Unsupported)
+        }
+    }
+
+    fn set_volume(&self, volume: f32) -> Result<(), VolumeError> {
+        let volume = normalize_volume(volume)?;
+        #[cfg(target_os = "android")]
+        {
+            android_set_volume(volume)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = volume;
+            Err(VolumeError::Unsupported)
+        }
+    }
+
+    fn is_muted(&self) -> Result<bool, VolumeError> {
+        #[cfg(target_os = "android")]
+        {
+            android_get_volume().map(|volume| volume == 0.0)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            Err(VolumeError::Unsupported)
+        }
+    }
+
+    fn set_muted(&self, muted: bool) -> Result<(), VolumeError> {
+        #[cfg(target_os = "android")]
+        {
+            android_set_muted(muted)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = muted;
+            Err(VolumeError::Unsupported)
+        }
+    }
+}
+
+/// Default native volume controller for the current platform.
+pub fn native_volume_controller() -> NativeVolumeControllerBackend {
+    NativeVolumeControllerBackend
+}
+
+#[cfg(target_os = "android")]
+const ANDROID_STREAM_MUSIC: i32 = 3;
+
+#[cfg(target_os = "android")]
+fn android_with_audio_manager<T>(
+    f: impl FnOnce(&mut jni::Env<'_>, &jni::objects::JObject<'_>) -> Result<T, String>,
+) -> Result<T, VolumeError> {
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
+
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| VolumeError::Backend("AndroidApp is not registered".to_string()))?;
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
+        return Err(VolumeError::Backend(
+            "Android JVM or activity pointer is null".to_string(),
+        ));
+    };
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+    vm.attach_current_thread(|env: &mut jni::Env<'_>| -> Result<T, JniErr> {
+        let outcome = (|| -> Result<T, JniErr> {
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
+            let service = env.new_string("audio")?;
+            let manager = env
+                .call_method(
+                    &*activity,
+                    jni_str!("getSystemService"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"),
+                    &[JValue::Object(&service)],
+                )?
+                .l()?;
+            if manager.is_null() {
+                return Err(JniErr("Android AudioManager is unavailable".to_string()));
+            }
+            f(env, &manager).map_err(JniErr)
+        })();
+        if outcome.is_err() {
+            let _ = crate::platform::clear_and_describe_exception(env);
+        }
+        outcome
+    })
+    .map_err(|error| VolumeError::Backend(error.0))
+}
+
+#[cfg(target_os = "android")]
+fn android_get_volume() -> Result<f32, VolumeError> {
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
+
+    android_with_audio_manager(|env, manager| {
+        let volume = env
+            .call_method(
+                manager,
+                jni_str!("getStreamVolume"),
+                jni_sig!("(I)I"),
+                &[JValue::Int(ANDROID_STREAM_MUSIC)],
+            )
+            .map_err(|error| error.to_string())?
+            .i()
+            .map_err(|error| error.to_string())?;
+        let max = env
+            .call_method(
+                manager,
+                jni_str!("getStreamMaxVolume"),
+                jni_sig!("(I)I"),
+                &[JValue::Int(ANDROID_STREAM_MUSIC)],
+            )
+            .map_err(|error| error.to_string())?
+            .i()
+            .map_err(|error| error.to_string())?;
+        if max <= 0 {
+            return Err("Android stream max volume is not positive".to_string());
+        }
+        Ok((volume as f32 / max as f32).clamp(0.0, 1.0))
+    })
+}
+
+#[cfg(target_os = "android")]
+fn android_set_stream_volume(volume: f32) -> Result<(), VolumeError> {
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
+
+    let volume = normalize_volume(volume)?;
+    android_with_audio_manager(|env, manager| {
+        let max = env
+            .call_method(
+                manager,
+                jni_str!("getStreamMaxVolume"),
+                jni_sig!("(I)I"),
+                &[JValue::Int(ANDROID_STREAM_MUSIC)],
+            )
+            .map_err(|error| error.to_string())?
+            .i()
+            .map_err(|error| error.to_string())?;
+        if max <= 0 {
+            return Err("Android stream max volume is not positive".to_string());
+        }
+        let target = ((volume * max as f32).round() as i32).clamp(0, max);
+        env.call_method(
+            manager,
+            jni_str!("setStreamVolume"),
+            jni_sig!("(III)V"),
+            &[
+                JValue::Int(ANDROID_STREAM_MUSIC),
+                JValue::Int(target),
+                JValue::Int(0),
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(())
+    })
+}
+
+#[cfg(target_os = "android")]
+fn android_set_volume(volume: f32) -> Result<(), VolumeError> {
+    android_set_stream_volume(volume)
+}
+
+#[cfg(target_os = "android")]
+fn android_set_muted(muted: bool) -> Result<(), VolumeError> {
+    if muted {
+        return android_set_stream_volume(0.0);
+    }
+    use jni::objects::JValue;
+    use jni::{jni_sig, jni_str};
+
+    android_with_audio_manager(|env, manager| {
+        let current = env
+            .call_method(
+                manager,
+                jni_str!("getStreamVolume"),
+                jni_sig!("(I)I"),
+                &[JValue::Int(ANDROID_STREAM_MUSIC)],
+            )
+            .map_err(|error| error.to_string())?
+            .i()
+            .map_err(|error| error.to_string())?;
+        if current == 0 {
+            env.call_method(
+                manager,
+                jni_str!("setStreamVolume"),
+                jni_sig!("(III)V"),
+                &[
+                    JValue::Int(ANDROID_STREAM_MUSIC),
+                    JValue::Int(1),
+                    JValue::Int(0),
+                ],
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })
+}
+
 /// Thread-safe in-memory reference backend used by tests and host shims.
 #[derive(Debug, Default)]
 pub struct MemoryVolumeControllerBackend {
@@ -222,6 +441,18 @@ mod tests {
     }
 
     #[test]
+    fn native_backend_validates_and_reports_platform_support() {
+        let backend = NativeVolumeControllerBackend;
+        assert!(backend.set_volume(f32::NAN).is_err());
+        if !cfg!(target_os = "android") {
+            assert_eq!(backend.get_volume(), Err(VolumeError::Unsupported));
+            assert_eq!(backend.set_volume(0.5), Err(VolumeError::Unsupported));
+            assert_eq!(backend.is_muted(), Err(VolumeError::Unsupported));
+            assert_eq!(backend.set_muted(true), Err(VolumeError::Unsupported));
+        }
+    }
+
+    #[test]
     fn noop_backend_reports_unsupported() {
         let backend = NoopVolumeControllerBackend;
         assert_eq!(backend.get_volume(), Err(VolumeError::Unsupported));
@@ -257,7 +488,10 @@ mod tests {
 
     #[test]
     fn memory_backend_sanitizes_nan_and_allows_reentrant_listeners() {
-        assert_eq!(MemoryVolumeControllerBackend::new(f32::NAN).get_volume(), Ok(0.0));
+        assert_eq!(
+            MemoryVolumeControllerBackend::new(f32::NAN).get_volume(),
+            Ok(0.0)
+        );
         assert_eq!(
             MemoryVolumeControllerBackend::new(f32::INFINITY).get_volume(),
             Ok(0.0)
@@ -277,9 +511,6 @@ mod tests {
             .unwrap();
         backend.set_volume(0.25).unwrap();
         backend.simulate_external_change(0.75).unwrap();
-        assert_eq!(
-            *observed.lock().unwrap(),
-            vec![(0.25, 0.25), (0.75, 0.75)]
-        );
+        assert_eq!(*observed.lock().unwrap(), vec![(0.25, 0.25), (0.75, 0.75)]);
     }
 }

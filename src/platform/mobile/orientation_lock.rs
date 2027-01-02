@@ -99,13 +99,77 @@ impl OrientationBackend for NativeOrientationBackend {
             if let Some(handler) = host_orientation_handler() {
                 return handler(orientation);
             }
-            if orientation == ScreenOrientation::Auto {
-                Ok(())
-            } else {
-                Err("orientation locking is not supported on this platform".to_string())
+            #[cfg(target_os = "android")]
+            {
+                match android_set_orientation(orientation) {
+                    Ok(()) => Ok(()),
+                    Err(error) => {
+                        if orientation == ScreenOrientation::Auto {
+                            Ok(())
+                        } else {
+                            Err(error)
+                        }
+                    }
+                }
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                if orientation == ScreenOrientation::Auto {
+                    Ok(())
+                } else {
+                    Err("orientation locking is not supported on this platform".to_string())
+                }
             }
         }
     }
+}
+
+#[cfg(target_os = "android")]
+fn android_requested_orientation(orientation: ScreenOrientation) -> i32 {
+    // android.content.pm.ActivityInfo SCREEN_ORIENTATION_* constants.
+    match orientation {
+        ScreenOrientation::Auto => -1,     // SCREEN_ORIENTATION_UNSPECIFIED
+        ScreenOrientation::Portrait => 1,  // SCREEN_ORIENTATION_PORTRAIT
+        ScreenOrientation::Landscape => 6, // SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        ScreenOrientation::LandscapeLeft => 0, // SCREEN_ORIENTATION_LANDSCAPE
+        ScreenOrientation::LandscapeRight => 8, // SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+    }
+}
+
+#[cfg(target_os = "android")]
+fn android_set_orientation(orientation: ScreenOrientation) -> Result<(), String> {
+    use jni::objects::JValue;
+    use jni::{Env, jni_sig, jni_str};
+
+    let requested = android_requested_orientation(orientation);
+    let app = crate::platform::android::android_app()
+        .ok_or_else(|| "AndroidApp is not registered".to_string())?;
+    let Some((vm, act_ptr)) = crate::platform::android::jni_vm_and_activity(app) else {
+        return Err("Android JVM or activity pointer is null".to_string());
+    };
+    struct JniErr(String);
+    impl From<jni::errors::Error> for JniErr {
+        fn from(error: jni::errors::Error) -> Self {
+            Self(error.to_string())
+        }
+    }
+    vm.attach_current_thread(|env: &mut Env<'_>| -> Result<(), JniErr> {
+        let result = (|| -> Result<(), JniErr> {
+            let activity = crate::platform::android::activity_ref(env, act_ptr);
+            env.call_method(
+                &*activity,
+                jni_str!("setRequestedOrientation"),
+                jni_sig!("(I)V"),
+                &[JValue::Int(requested)],
+            )?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = crate::platform::clear_and_describe_exception(env);
+        }
+        result
+    })
+    .map_err(|error| format!("could not set Android requested orientation: {}", error.0))
 }
 
 /// Returns `Ok(())` only when the iOS 16+ geometry API is available at runtime.
@@ -251,6 +315,30 @@ mod tests {
         tracker.reset();
         assert_eq!(tracker.apply(ScreenOrientation::Auto, &b), Ok(true));
         assert_eq!(b.calls.get(), 3);
+    }
+
+    #[test]
+    fn android_orientation_mapping_covers_every_variant() {
+        #[cfg(target_os = "android")]
+        {
+            assert_eq!(android_requested_orientation(ScreenOrientation::Auto), -1);
+            assert_eq!(
+                android_requested_orientation(ScreenOrientation::Portrait),
+                1
+            );
+            assert_eq!(
+                android_requested_orientation(ScreenOrientation::Landscape),
+                6
+            );
+            assert_eq!(
+                android_requested_orientation(ScreenOrientation::LandscapeLeft),
+                0
+            );
+            assert_eq!(
+                android_requested_orientation(ScreenOrientation::LandscapeRight),
+                8
+            );
+        }
     }
 
     #[test]

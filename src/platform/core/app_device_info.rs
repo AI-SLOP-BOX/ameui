@@ -166,52 +166,63 @@ impl SystemDeviceInfoBackend {
 
 impl DeviceInfoBackend for SystemDeviceInfoBackend {
     fn device_info(&self) -> Result<DeviceInfo, DeviceInfoError> {
-        let (os_name, os_version, manufacturer, model, form_factor) = if cfg!(target_os = "macos") {
+        let (os_name, os_version, manufacturer, model, form_factor): (
+            &str,
+            String,
+            String,
+            String,
+            DeviceFormFactor,
+        ) = if cfg!(target_os = "macos") {
             (
                 "macOS",
                 os_version_from_env("MACOS_VERSION").unwrap_or_else(|| "unknown".to_string()),
-                "Apple",
-                "Mac",
+                "Apple".to_string(),
+                "Mac".to_string(),
                 DeviceFormFactor::Desktop,
             )
         } else if cfg!(target_os = "windows") {
             (
                 "Windows",
                 os_version_from_env("OS").unwrap_or_else(|| "unknown".to_string()),
-                "Generic",
-                "PC",
+                "Generic".to_string(),
+                "PC".to_string(),
                 DeviceFormFactor::Desktop,
             )
         } else if cfg!(target_os = "android") {
-            (
-                "Android",
-                "unknown".to_string(),
-                "Generic",
-                "Android device",
-                DeviceFormFactor::Phone,
-            )
+            let (os_version, manufacturer, model, form_factor) = android_platform_device_info()
+                .unwrap_or_else(|| {
+                    (
+                        "unknown".to_string(),
+                        "Generic".to_string(),
+                        "Android device".to_string(),
+                        DeviceFormFactor::Phone,
+                    )
+                });
+            ("Android", os_version, manufacturer, model, form_factor)
         } else if cfg!(target_os = "ios") {
-            (
-                "iOS",
-                "unknown".to_string(),
-                "Apple",
-                "iPhone",
-                DeviceFormFactor::Phone,
-            )
+            let (os_version, model, form_factor) =
+                ios_platform_device_info().unwrap_or_else(|| {
+                    (
+                        "unknown".to_string(),
+                        "iPhone".to_string(),
+                        DeviceFormFactor::Phone,
+                    )
+                });
+            ("iOS", os_version, "Apple".to_string(), model, form_factor)
         } else {
             (
                 "Linux",
                 os_version_from_env("VERSION_ID").unwrap_or_else(|| "unknown".to_string()),
-                "Generic",
-                "Linux",
+                "Generic".to_string(),
+                "Linux".to_string(),
                 DeviceFormFactor::Desktop,
             )
         };
         Ok(DeviceInfo {
             os_name: os_name.to_string(),
             os_version,
-            manufacturer: manufacturer.to_string(),
-            model: model.to_string(),
+            manufacturer,
+            model,
             is_physical_device: !cfg!(debug_assertions),
             form_factor,
         })
@@ -221,6 +232,119 @@ impl DeviceInfoBackend for SystemDeviceInfoBackend {
         self.package.validate()?;
         Ok(self.package.clone())
     }
+}
+
+#[cfg(target_os = "android")]
+fn jstring_text(env: &mut jni::Env<'_>, value: jni::objects::JObject<'_>) -> Option<String> {
+    if value.is_null() {
+        return None;
+    }
+    let text = jni::objects::JString::cast_local(env, value).ok()?;
+    text.try_to_string(env).ok()
+}
+
+#[cfg(target_os = "android")]
+fn android_platform_device_info() -> Option<(String, String, String, DeviceFormFactor)> {
+    use jni::{Env, jni_sig, jni_str};
+
+    let app = crate::platform::android::android_app()?;
+    let (vm, act_ptr) = crate::platform::android::jni_vm_and_activity(app)?;
+    vm.attach_current_thread(
+        |env: &mut Env<'_>| -> Result<Option<(String, String, String, DeviceFormFactor)>, jni::errors::Error> {
+            let result = (|| -> Result<Option<(String, String, String, DeviceFormFactor)>, jni::errors::Error> {
+                let manufacturer = env
+                    .get_static_field(
+                        jni_str!("android/os/Build"),
+                        jni_str!("MANUFACTURER"),
+                        jni_sig!("Ljava/lang/String;"),
+                    )?
+                    .l()?;
+                let model = env
+                    .get_static_field(
+                        jni_str!("android/os/Build"),
+                        jni_str!("MODEL"),
+                        jni_sig!("Ljava/lang/String;"),
+                    )?
+                    .l()?;
+                let os_version = env
+                    .get_static_field(
+                        jni_str!("android/os/Build$VERSION"),
+                        jni_str!("RELEASE"),
+                        jni_sig!("Ljava/lang/String;"),
+                    )?
+                    .l()?;
+                let manufacturer = jstring_text(env, manufacturer).unwrap_or_default();
+                let model = jstring_text(env, model).unwrap_or_default();
+                let os_version = jstring_text(env, os_version).unwrap_or_default();
+                if os_version.is_empty() && manufacturer.is_empty() && model.is_empty() {
+                    return Ok(None);
+                }
+                let activity = crate::platform::android::activity_ref(env, act_ptr);
+                let resources = env
+                    .call_method(
+                        &*activity,
+                        jni_str!("getResources"),
+                        jni_sig!("()Landroid/content/res/Resources;"),
+                        &[],
+                    )?
+                    .l()?;
+                let mut form_factor = DeviceFormFactor::Phone;
+                if !resources.is_null() {
+                    let config = env
+                        .call_method(
+                            &resources,
+                            jni_str!("getConfiguration"),
+                            jni_sig!("()Landroid/content/res/Configuration;"),
+                            &[],
+                        )?
+                        .l()?;
+                    if !config.is_null() {
+                        let screen_layout = env
+                            .get_field(&config, jni_str!("screenLayout"), jni_sig!("I"))?
+                            .i()?;
+                        // Configuration.SCREENLAYOUT_SIZE_LARGE (3) and XLANGE (4).
+                        if (screen_layout & 0x0f) >= 3 {
+                            form_factor = DeviceFormFactor::Tablet;
+                        }
+                    }
+                }
+                Ok(Some((os_version, manufacturer, model, form_factor)))
+            })();
+            if result.is_err() {
+                let _ = crate::platform::clear_and_describe_exception(env);
+            }
+            result
+        },
+    )
+    .ok()
+    .flatten()
+}
+
+#[cfg(target_os = "ios")]
+fn ios_platform_device_info() -> Option<(String, String, DeviceFormFactor)> {
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::{UIDevice, UIUserInterfaceIdiom};
+
+    let marker = MainThreadMarker::new()?;
+    let device = UIDevice::currentDevice(marker);
+    let os_version = device.systemVersion().to_string();
+    let model = device.model().to_string();
+    let form_factor = match device.userInterfaceIdiom() {
+        UIUserInterfaceIdiom::Pad => DeviceFormFactor::Tablet,
+        UIUserInterfaceIdiom::Phone => DeviceFormFactor::Phone,
+        _ => DeviceFormFactor::Unknown,
+    };
+    Some((os_version, model, form_factor))
+}
+
+#[cfg(not(target_os = "android"))]
+fn android_platform_device_info() -> Option<(String, String, String, DeviceFormFactor)> {
+    None
+}
+
+#[cfg(not(target_os = "ios"))]
+fn ios_platform_device_info() -> Option<(String, String, DeviceFormFactor)> {
+    None
 }
 
 fn os_version_from_env(key: &str) -> Option<String> {
