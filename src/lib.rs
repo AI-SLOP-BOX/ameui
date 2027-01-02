@@ -67,7 +67,6 @@ pub(crate) use unstable::caret_scroll;
 // semantics, 1/2/5 "nice" ticks, value<->normalized round-trips and multi-series
 // bounds. No paint / widget / `.ame` wiring; hosts feed values in and read
 // normalized positions and tick values back out.
-#[doc(hidden)]
 // REQ-172..184 pure DSL foundation: canonical module paths + import graph with
 // cycle rejection, typed composite component args with defaults, action
 // signatures/control descriptors and text templates with escaped delimiters.
@@ -83,7 +82,6 @@ pub mod dsl_runtime_parity;
 // sync. No .ame parser or real OS tray wiring here; hosts apply the diff.
 pub use window::dynamic_tray;
 // REQ-545: generic typed-port graph model with connect validation.
-#[doc(hidden)]
 // REQ-500 centralized default safety caps for untrusted input (paste length,
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
 pub use infra::cap_policy;
@@ -156,7 +154,6 @@ pub use infra::feature_presets;
 // coords with edge flip/clamp, a semi-transparent drag ghost with a count badge,
 // and a scroll-driven sticky backdrop-blur header policy. No View/event/paint or
 // `.ame` wiring here; only the pure API and its discriminating pins are present.
-#[doc(hidden)]
 #[doc(hidden)]
 pub mod filer_model;
 #[doc(hidden)]
@@ -245,7 +242,6 @@ pub(crate) mod ime_composition_machine;
 // (only dependent view subtrees; unrelated changes yield an empty plan) plus
 // an LCS-minimal, ordered edit script for applying view-tree diffs. No view /
 // renderer / I/O wiring here; hosts feed recorded deps and binding deltas in.
-#[doc(hidden)]
 // REQ-519 pure GoodNotes-style ink canvas: stable-id vector strokes, continuous
 // input with duplicate-sample coalescing, anchor-preserving infinite zoom/pan,
 // resident-page virtualization and cross-page undo/redo. No pointer/paint/DSL
@@ -321,7 +317,6 @@ pub(crate) use unstable::net_image;
 // REQ-558 View-facing projection of net_image loader states: placeholder /
 // loading / ready / failed+retry with a pure bridge and transition pins. No
 // real View variant, Vello paint or DSL wiring here yet.
-#[doc(hidden)]
 // REQ-544 pure shared numeric value model (linear/log/curve scales, units,
 // precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
 // only the pure API and its pins are consumed today.
@@ -539,8 +534,6 @@ pub use audio::midi_clock;
 pub use infra::pkg_manager;
 #[doc(hidden)]
 pub(crate) use unstable::rle_codec;
-#[doc(hidden)]
-#[doc(hidden)]
 #[doc(hidden)]
 pub(crate) use unstable::syntax_highlight;
 pub use infra::telemetry;
