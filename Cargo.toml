@@ -35,7 +35,7 @@ resvg = "0.51.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 swash = "0.2"
-taffy = "0.15"
+taffy = "0.17"
 toml_edit = "0.25.17"
 tray-icon = { version = "0.26.1", default-features = false }
 unicode-bidi = "0.3"
