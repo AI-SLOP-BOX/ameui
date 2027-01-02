@@ -224,8 +224,9 @@ fn nested_card_caption_uses_its_constrained_wrapped_height() {
         .layout_tree
         .layout(renderer.layout_nodes[&caption_id])
         .unwrap();
+    // The card's content box is 280 - 2 * panel_padding_x (20) = 240 wide.
     assert!(
-        bounds.size.width <= 232.0,
+        bounds.size.width <= 240.0,
         "scroll content exceeded card width: {bounds:?}"
     );
     assert!(

@@ -72,5 +72,11 @@ succeeds; it does not boot a simulator or device. The
 `android-emulator-smoke` job (`scripts/android_emulator_smoke.sh`) covers the
 equivalent runtime check for Android: it builds the starter APK, boots a
 headless emulator, launches `MainActivity`, and fails when the process crashes
-or the activity never reaches the foreground. Record simulator/device runs in
-the release notes with the simulator/device model and iOS version.
+or the activity never reaches the foreground. For iOS,
+`ios-simulator-smoke` (`scripts/ios_simulator_smoke.sh`) builds the starter
+static library for `aarch64-apple-ios-sim`, compiles a minimal Swift host
+(`examples/ios_app/swift/AmeSmokeApp.swift`) into a simulator app bundle, boots
+a simulator, launches `dev.ameui.starter`, and fails when the process crashes,
+returns from the Ame runtime early, or stops heartbeating. It only runs on
+macOS runners with Xcode installed. Record simulator/device runs in the
+release notes with the simulator/device model and iOS version.

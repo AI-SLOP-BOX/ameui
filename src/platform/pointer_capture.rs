@@ -379,11 +379,10 @@ mod windows_impl {
     };
     use windows_sys::Win32::Foundation::{HWND, POINT};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+        GetAsyncKeyState, GetCapture, ReleaseCapture, SetCapture, VK_LBUTTON, VK_MBUTTON,
+        VK_RBUTTON,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetCapture, GetCursorPos, ReleaseCapture, SetCapture,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
     #[derive(Default)]
     pub struct NativePointerCaptureBackend {

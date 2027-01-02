@@ -9,3 +9,6 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 ame-ui = { path = "../../.." }
+
+# Keep the starter self-contained when materialized inside the AmeUI checkout.
+[workspace]
