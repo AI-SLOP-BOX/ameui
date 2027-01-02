@@ -123,5 +123,23 @@ mod scroll_fling_regression_tests {
             slow_motion.get().offset
         );
     }
+
+    #[test]
+    fn active_scroll_fling_schedules_followup_animation_ticks() {
+        let (renderer, motion) = setup(100.0, 1000.0);
+        assert!(
+            renderer.has_active_animations(),
+            "an in-flight scroll fling must keep the animation loop ticking"
+        );
+        let current = motion.get();
+        motion.set(ScrollMotion {
+            velocity: 0.0,
+            ..current
+        });
+        assert!(
+            !renderer.has_active_animations(),
+            "a stopped scroll must stop requesting animation ticks"
+        );
+    }
 }
 

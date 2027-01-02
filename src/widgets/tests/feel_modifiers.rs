@@ -273,3 +273,73 @@ fn rolling_number_paints_fixed_width_animated_number_frames() {
         "settled roll shows the target value at fixed width"
     );
 }
+
+#[test]
+fn stagger_keeps_requesting_frames_until_every_child_finishes() {
+    let tree = View::VStack(vec![
+        View::Text("one".to_owned()),
+        View::Text("two".to_owned()),
+        View::Text("three".to_owned()),
+    ])
+    .frame(Some(160), Some(160))
+    .stagger(100, 200, crate::feel_modifiers::StaggerEase::Linear, 12.0)
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = crate::wasm_time::Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(renderer.last_stagger_progress(), &[0.0, 0.0, 0.0]);
+    assert!(
+        renderer.has_active_animations(),
+        "the first stagger frame must request follow-up frames or the children stay hidden"
+    );
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(150),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert!(renderer.has_active_animations());
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(600),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert!(
+        !renderer.has_active_animations(),
+        "a settled stagger must stop requesting frames"
+    );
+}
+
+#[test]
+fn text_stagger_keeps_animating_while_last_character_fades_in() {
+    let tree = View::Text("hello".to_owned())
+        .frame(Some(200), Some(40))
+        .text_stagger(50, 100, 6.0)
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let start = crate::wasm_time::Instant::now();
+    renderer.set_animation_time_override(Some(start));
+    draw(&mut renderer, &mut states, &tree);
+    assert!(renderer.has_active_animations());
+    // 210ms: the last character started at 200ms and is only 10% faded in.
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(210),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert_eq!(renderer.last_text_stagger_revealed(), 5);
+    assert!(
+        renderer.has_active_animations(),
+        "a partially faded last character must keep the animation running"
+    );
+    renderer.set_animation_time_override(Some(
+        start + std::time::Duration::from_millis(400),
+    ));
+    draw(&mut renderer, &mut states, &tree);
+    assert!(!renderer.has_active_animations());
+}

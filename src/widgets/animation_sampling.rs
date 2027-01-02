@@ -284,6 +284,7 @@ impl WidgetRenderer {
             || self.presence_records_active()
             || self.reentry_records_active()
             || self.active_animated_images
+            || self.has_active_scroll_animation()
             || self.active_time_animations.get()
             || self
                 .split_pane_tweens
