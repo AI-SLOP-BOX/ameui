@@ -1,4 +1,4 @@
-//! Lint guard: `src/bin/amec/` production code must use the shared bounded
+//! Lint guard: `src/amec/` production code must use the shared bounded
 //! I/O, image-decoding, and private temp-dir helpers instead of raw calls.
 
 use std::path::{Path, PathBuf};
@@ -60,7 +60,7 @@ fn amec_sources(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn amec_production_io_goes_through_shared_bounded_helpers() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/bin/amec");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/amec");
     let mut paths = Vec::new();
     amec_sources(&root, &mut paths);
     assert!(!paths.is_empty(), "no amec sources found under {root:?}");

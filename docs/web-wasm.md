@@ -95,7 +95,7 @@ composition updates, or resizes produces one frame per animation tick.
   input, IME commit, pointer cancel, blur, resize, and the page-level rAF
   redraw loop. It runs in CI as the `web-browser-smoke` job and requires
   `wasm-bindgen` matching `Cargo.lock`, Playwright, and Chromium.
-- `cargo test --test cli_e2e amec_new_web` checks the generated starter template.
+- `cargo test -p amec --test cli_e2e amec_new_web` checks the generated starter template.
 
 ## Current limits
 

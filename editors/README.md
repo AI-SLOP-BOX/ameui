@@ -5,7 +5,7 @@
 Build or install `amec` first:
 
 ```sh
-cargo build --release --bin amec
+cargo build --release -p amec --bin amec
 # binary: target/release/amec
 ```
 

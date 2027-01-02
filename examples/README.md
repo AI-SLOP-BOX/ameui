@@ -11,7 +11,7 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 
 ## Showcase apps & feature tours
 
-Run a `.ame` screen with `cargo run --bin amec -- run examples/<name>.ame`; run
+Run a `.ame` screen with `cargo run -p amec -- run examples/<name>.ame`; run
 Rust examples with `cargo run --example <name>`.
 
 - `ameui_showcase.ame` — Daily-use AmeUI showcase: inspector scrubbing, two-way table selection, and the dark Linear-style theme.

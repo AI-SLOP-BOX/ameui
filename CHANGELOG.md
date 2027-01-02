@@ -23,6 +23,12 @@ All notable changes to AmeUI are recorded here. The format follows
 
 ### Changed
 
+- The `amec` CLI/bundler/measurement binary (`src/bin/amec.rs` + `src/bin/amec/`
+  and its pure `build_profile` resolver) moved into the new workspace crate
+  `crates/amec` (`amec` package, depending on `ame-ui`). Build/run it with
+  `cargo build -p amec --bin amec` / `cargo run -p amec -- <command>`; CLI
+  integration tests now live in `crates/amec/tests/`. The binary name, flags,
+  and output are unchanged.
 - Pure window/display policy contracts (`aspect_ratio`, `cursor_visibility`,
   `window_buttons`, `resize_increments`, `titlebar_action`, `window_shadow`,
   `font_scale`, `text_aa`, `refresh_rate`, `hdr_output`, `wide_gamut`,
@@ -55,5 +61,5 @@ been published; see [docs/stability-policy.md](docs/stability-policy.md).
   (v2), and host adapters for Go, Java, JavaScript, Kotlin, Python, Swift,
   dotnet, Ruby, and Zig.
 - Mobile hosts (iOS, Android) and a browser/WASM host.
-- Dedicated workspace crates: `ameui-color`, `ameui-locale`, `ameui-motion`,
-  `ameui-resident`.
+- Dedicated workspace crates: `amec`, `ameui-color`, `ameui-locale`,
+  `ameui-motion`, `ameui-platform-contracts`, `ameui-resident`.

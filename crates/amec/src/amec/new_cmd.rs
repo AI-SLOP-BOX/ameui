@@ -155,67 +155,67 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
     let files = [
         (
             "ame.toml",
-            include_str!("../../../examples/android_native_activity/ame.toml"),
+            include_str!("../../../../examples/android_native_activity/ame.toml"),
         ),
         (
             "README.md",
-            include_str!("../../../examples/android_native_activity/README.md"),
+            include_str!("../../../../examples/android_native_activity/README.md"),
         ),
         (
             "settings.gradle.kts",
-            include_str!("../../../examples/android_native_activity/settings.gradle.kts"),
+            include_str!("../../../../examples/android_native_activity/settings.gradle.kts"),
         ),
         (
             "build.gradle.kts",
-            include_str!("../../../examples/android_native_activity/build.gradle.kts"),
+            include_str!("../../../../examples/android_native_activity/build.gradle.kts"),
         ),
         (
             "gradle.properties",
-            include_str!("../../../examples/android_native_activity/gradle.properties"),
+            include_str!("../../../../examples/android_native_activity/gradle.properties"),
         ),
         (
             "gradle/wrapper/gradle-wrapper.properties",
             include_str!(
-                "../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.properties"
+                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.properties"
             ),
         ),
         (
             "gradle/wrapper/gradle-wrapper.jar.sha256",
             include_str!(
-                "../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar.sha256"
+                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar.sha256"
             ),
         ),
         (
             "gradlew",
-            include_str!("../../../examples/android_native_activity/gradlew"),
+            include_str!("../../../../examples/android_native_activity/gradlew"),
         ),
         (
             "gradlew.bat",
-            include_str!("../../../examples/android_native_activity/gradlew.bat"),
+            include_str!("../../../../examples/android_native_activity/gradlew.bat"),
         ),
         (
             "app/build.gradle.kts",
-            include_str!("../../../examples/android_native_activity/app/build.gradle.kts"),
+            include_str!("../../../../examples/android_native_activity/app/build.gradle.kts"),
         ),
         (
             "app/src/main/AndroidManifest.xml",
             include_str!(
-                "../../../examples/android_native_activity/app/src/main/AndroidManifest.xml"
+                "../../../../examples/android_native_activity/app/src/main/AndroidManifest.xml"
             ),
         ),
         // Keep this as a template file: Cargo excludes nested package roots
         // from published crates, but `amec new` must embed the manifest.
         (
             "rust/Cargo.toml",
-            include_str!("../../../examples/android_native_activity/rust/Cargo.toml.template"),
+            include_str!("../../../../examples/android_native_activity/rust/Cargo.toml.template"),
         ),
         (
             "rust/src/lib.rs",
-            include_str!("../../../examples/android_native_activity/rust/src/lib.rs"),
+            include_str!("../../../../examples/android_native_activity/rust/src/lib.rs"),
         ),
         (
             "rust/src/main.ame",
-            include_str!("../../../examples/android_native_activity/rust/src/main.ame"),
+            include_str!("../../../../examples/android_native_activity/rust/src/main.ame"),
         ),
     ];
     fs::create_dir(&temp).map_err(|error| format!("{}: {error}", temp.display()))?;
@@ -277,25 +277,25 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
             (
                 "AmeHostBridge.kt",
                 include_str!(
-                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt"
+                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeHostBridge.kt"
                 ),
             ),
             (
                 "AmeImeOverlay.kt",
                 include_str!(
-                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt"
+                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeImeOverlay.kt"
                 ),
             ),
             (
                 "AmeOptionalStarters.kt",
                 include_str!(
-                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt"
+                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/AmeOptionalStarters.kt"
                 ),
             ),
             (
                 "MainActivity.kt",
                 include_str!(
-                    "../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/MainActivity.kt"
+                    "../../../../examples/android_native_activity/app/src/main/java/dev/ameui/starter/MainActivity.kt"
                 ),
             ),
         ] {
@@ -306,7 +306,7 @@ pub(super) fn new_project(arguments: Vec<String>) -> Result<(), String> {
         fs::write(
             temp.join("gradle/wrapper/gradle-wrapper.jar"),
             include_bytes!(
-                "../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar"
+                "../../../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar"
             ),
         )
         .map_err(|error| format!("{}: {error}", temp.display()))?;
@@ -800,7 +800,7 @@ fn scaffold_ios_project(
         "app {app_ident} {{\n  window {{ title: \"{display_name}\" size: 390, 844 }}\n  view {{ Text(\"Hello from AmeUI on iOS\") }}\n}}\n"
     );
     let slug = name.to_ascii_lowercase().replace('-', "_");
-    let cargo = include_str!("../../../examples/ios_app/rust/Cargo.toml.template")
+    let cargo = include_str!("../../../../examples/ios_app/rust/Cargo.toml.template")
         .replace(
             "ame-ios-starter",
             &format!("ame-ios-{}", slug.replace('_', "-")),
@@ -817,7 +817,7 @@ fn scaffold_ios_project(
         ("rust/Cargo.toml", cargo),
         (
             "rust/src/lib.rs",
-            include_str!("../../../examples/ios_app/rust/src/lib.rs").to_owned(),
+            include_str!("../../../../examples/ios_app/rust/src/lib.rs").to_owned(),
         ),
         ("rust/src/main.ame", main_ame),
     ];
@@ -853,13 +853,13 @@ fn scaffold_web_project(
         "app {app_ident} {{\n  window {{\n    title: \"{display_name}\"\n    size: 480, 240\n    min_size: 240, 160\n  }}\n\n  view {{\n    VStack(spacing: 12) {{\n      Title(\"{display_name}\")\n      Text(\"Running in the browser through the AmeUI wasm host.\")\n    }}\n  }}\n}}\n"
     );
     let index_html =
-        include_str!("../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);
+        include_str!("../../../../examples/web_starter/web/index.html").replace("AmeWebStarter", name);
     let readme =
-        include_str!("../../../examples/web_starter/README.md").replace("AmeWebStarter", name);
+        include_str!("../../../../examples/web_starter/README.md").replace("AmeWebStarter", name);
     let files = [
         (
             "ame.toml",
-            include_str!("../../../examples/web_starter/ame.toml").to_owned(),
+            include_str!("../../../../examples/web_starter/ame.toml").to_owned(),
         ),
         ("README.md", readme),
         ("web/index.html", index_html),

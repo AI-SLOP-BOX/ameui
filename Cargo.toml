@@ -1,7 +1,8 @@
 [workspace]
-members = [".", "crates/ameui-color", "crates/ameui-locale", "crates/ameui-motion", "crates/ameui-platform-contracts", "crates/ameui-resident"]
+members = [".", "crates/amec", "crates/ameui-color", "crates/ameui-locale", "crates/ameui-motion", "crates/ameui-platform-contracts", "crates/ameui-resident"]
 
 [workspace.dependencies]
+ame-ui = { path = ".", version = "0.1.0" }
 ameui-color = { path = "crates/ameui-color", version = "0.1.0" }
 ameui-locale = { path = "crates/ameui-locale", version = "0.1.0" }
 ameui-motion = { path = "crates/ameui-motion", version = "0.1.0" }
