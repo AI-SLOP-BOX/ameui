@@ -6,10 +6,10 @@ launched, the real window is screenshotted with ImageMagick, and the resulting
 PNG is measured with Pillow. Every assertion is derived from actual pixels.
 
 Usage (from the Mac, driving Linux over SSH -- Pillow stays Mac-side):
-    python3 tools/filer_visual_e2e.py
-    python3 tools/filer_visual_e2e.py --binary /home/aislopbox/work/ameui-verify/target/debug/examples/filer
-    python3 tools/filer_visual_e2e.py --local          # run directly on Linux
-    python3 tools/filer_visual_e2e.py --frame /tmp/filer_live_screen.png
+    python3 scripts/e2e/filer_visual_e2e.py
+    python3 scripts/e2e/filer_visual_e2e.py --binary /home/aislopbox/work/ameui-verify/target/debug/examples/filer
+    python3 scripts/e2e/filer_visual_e2e.py --local          # run directly on Linux
+    python3 scripts/e2e/filer_visual_e2e.py --frame /tmp/filer_live_screen.png
 
 stdout lines are [PASS]/[FAIL]/[INFO] with measured numbers; final line is
 VISUAL_E2E: PASS|FAIL (exit 0/1). Annotated montage: /tmp/filer_visual_report.png.
@@ -41,7 +41,7 @@ from PIL import Image, ImageDraw
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "filer")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_DISPLAY = ":99"

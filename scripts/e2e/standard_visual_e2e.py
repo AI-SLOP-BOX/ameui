@@ -16,7 +16,7 @@ and draws it through wgpu/Vello that a native window uses. Run ON the Linux
 host or drive it over SSH.
 
 Usage:
-    python3 tools/standard_visual_e2e.py --ssh \
+    python3 scripts/e2e/standard_visual_e2e.py --ssh \
         --binary /home/aislopbox/work/ameui-verify/target/debug/examples/render_ame
 
 stdout lines are [PASS]/[FAIL]/[INFO]; final line is
@@ -31,7 +31,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "render_ame")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_AME = "examples/settings_row.ame"

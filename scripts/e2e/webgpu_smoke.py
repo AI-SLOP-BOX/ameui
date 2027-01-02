@@ -34,7 +34,7 @@ from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-WEB = Path(__file__).resolve().parents[1] / "web"
+WEB = Path(__file__).resolve().parents[2] / "web"
 SOURCE = (
     'app WebSmoke { window { title: "W" size: 320, 200 min_size: 240, 160 } '
     'view { Text("WebGPU OK") } }'

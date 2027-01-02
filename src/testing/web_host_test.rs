@@ -119,7 +119,7 @@ mod host_page_tests {
     }
 
     /// REQ-385: the host page resize path reconfigured the retained surface, and
-    /// `tools/webgpu_smoke.py` rejects missing draws, blank canvases, and JS panics.
+    /// `scripts/e2e/webgpu_smoke.py` rejects missing draws, blank canvases, and JS panics.
     #[test]
     fn web_host_resize_and_smoke_script_are_hardened() {
         let runner = include_str!("../web/wasm_runner.rs");
@@ -132,7 +132,7 @@ mod host_page_tests {
             "WebHost::resize must reconfigure the retained WebGPU surface"
         );
 
-        let smoke = include_str!("../../tools/webgpu_smoke.py");
+        let smoke = include_str!("../../scripts/e2e/webgpu_smoke.py");
         for marker in [
             "pageerror",
             "AMEUI PANIC:",

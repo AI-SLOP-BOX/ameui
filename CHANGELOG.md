@@ -23,6 +23,14 @@ All notable changes to AmeUI are recorded here. The format follows
 
 ### Changed
 
+- Verification scripts consolidated under `scripts/`: the former top-level
+  `tools/` directory was removed. The app E2E/smoke runners
+  (`control_center_mac_e2e.py`, `filer_e2e.py`, `filer_actions_e2e.py`,
+  `filer_visual_e2e.py`, `standard_visual_e2e.py`, `webgpu_smoke.py`) live in
+  `scripts/e2e/`, and `lint_invariants.py` sits alongside the `check_*.py`
+  linters in `scripts/`. `scripts/acceptance.sh`, `scripts/preflight.sh`,
+  Cargo's package `include` list, the `web-browser-smoke` CI job, and the
+  docs/README references were updated to the new paths.
 - The seven standalone interaction state-machine modules (`drag_machine`,
   `exit_retention_machine`, `hover_machine`, `ime_composition_machine`,
   `interaction_fsm`, `press_machine`, `selection_machine`) moved from `src/`

@@ -34,7 +34,7 @@ and obvious; keep advanced options discoverable but quiet.
 - **P9 · Consent names action, data and risk.** A confirmation says exactly
   what will happen, to what, and what is reversible — in one state line.
 - **P10 · Evidence or it didn't ship.** Changed UI needs a real-size screenshot
-  in the change record. No screenshot, no review. (See `tools/filer_visual_e2e.py`.)
+  in the change record. No screenshot, no review. (See `scripts/e2e/filer_visual_e2e.py`.)
 - **P11 · Continuity over lifecycle.** A user action produces the object they
   asked for; internal steps are not UI states. Keep the object and layout on
   screen while work continues. "Preparing…"/"Loading…" interstitials built

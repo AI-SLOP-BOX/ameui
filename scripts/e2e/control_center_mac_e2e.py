@@ -14,7 +14,7 @@ ImageMagick. Guards the visual traits the user demanded from the reference:
 Run ON the Linux host or drive it over SSH.
 
 Usage:
-    python3 tools/control_center_mac_e2e.py --ssh \
+    python3 scripts/e2e/control_center_mac_e2e.py --ssh \
         --binary /home/aislopbox/work/ameui-verify/target/debug/examples/control_center_mac
 
 stdout lines are [PASS]/[FAIL]/[INFO]; final line is
@@ -31,7 +31,7 @@ import subprocess
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "control_center_mac")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_DISPLAY = ":203"  # 1400x1200 Xvfb so the 620x1082 reference window fits; :103 was stale
