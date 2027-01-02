@@ -23,6 +23,199 @@ fn take_secondary_view_state(
         .unwrap_or_else(|| state_context.view_state_store())
 }
 
+/// Resolved AccessKit target inside a secondary window's view tree.
+///
+/// Secondary windows share the primary renderer's stable semantic NodeIds
+/// (a hash of the node's logical `NodePath`) and its synthetic-but-high-bit
+/// namespaces for options, palette rows and password reveal buttons, so the
+/// raw NodeId is never a `ViewId`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SecondaryA11yTarget {
+    View(crate::view::ViewId),
+    SelectOption {
+        view_id: crate::view::ViewId,
+        option_index: usize,
+    },
+    PaletteQuery {
+        view_id: crate::view::ViewId,
+    },
+    PaletteCommand {
+        view_id: crate::view::ViewId,
+        row_index: usize,
+    },
+    PasswordReveal(crate::view::ViewId),
+}
+
+pub(super) fn resolve_secondary_a11y_target(
+    tree: &crate::view::ViewTree,
+    node_id: accesskit::NodeId,
+) -> Option<SecondaryA11yTarget> {
+    if node_id.0 & (1_u64 << 63) != 0 {
+        use crate::widgets::accessibility::{
+            SyntheticAccessibilityTarget, decode_synthetic_accessibility_target,
+        };
+        if let Some(target) = decode_synthetic_accessibility_target(node_id) {
+            return Some(match target {
+                SyntheticAccessibilityTarget::SelectOption {
+                    view_id,
+                    option_index,
+                } => SecondaryA11yTarget::SelectOption {
+                    view_id,
+                    option_index,
+                },
+                SyntheticAccessibilityTarget::PaletteQuery { view_id } => {
+                    SecondaryA11yTarget::PaletteQuery { view_id }
+                }
+                SyntheticAccessibilityTarget::PaletteCommand { view_id, row_index } => {
+                    SecondaryA11yTarget::PaletteCommand { view_id, row_index }
+                }
+            });
+        }
+        let raw_id = (node_id.0 & !(1_u64 << 63)).checked_sub(1)?;
+        return Some(SecondaryA11yTarget::PasswordReveal(crate::view::ViewId(
+            raw_id,
+        )));
+    }
+    super::actions::find_view_by_stable_a11y_id(&tree.root, node_id)
+        .map(|node| SecondaryA11yTarget::View(node.id))
+}
+
+fn handle_secondary_a11y_action<A: App>(
+    state: &mut SecondaryWindowState,
+    app: &mut A,
+    target: SecondaryA11yTarget,
+    request: accesskit::ActionRequest,
+) {
+    use accesskit::Action;
+    match target {
+        SecondaryA11yTarget::View(target_id) => match request.action {
+            Action::Focus => {
+                if state.widgets.focus_accessibility_node(target_id) {
+                    super::secondary_interactions::notify_secondary_text_focus_transitions(state);
+                    sync_secondary_ime_cursor_area(state, app);
+                    state.window.request_redraw();
+                }
+            }
+            Action::Click => {
+                if let Some((cx, cy)) = state.widgets.accessibility_node_center(target_id) {
+                    if let Some((id, value)) = state.widgets.commit_preedit() {
+                        state.ime_composing = false;
+                        notify_secondary_text_change(state, app, id, value);
+                    }
+                    state.widgets.set_focus_at(cx, cy);
+                    let _ = state.widgets.begin_button_press(cx, cy);
+                    if let Some(clicked_id) = state.widgets.end_button_press(cx, cy) {
+                        state
+                            .actions
+                            .invoke(clicked_id, PressEvent { x: cx, y: cy });
+                        app.on_event(&AmeEvent::ButtonClicked(clicked_id));
+                    }
+                    sync_secondary_ime_cursor_area(state, app);
+                    state.window.request_redraw();
+                }
+            }
+            Action::SetValue => {
+                if let Some(accesskit::ActionData::Value(val)) = request.data
+                    && state.widgets.focus_accessibility_node(target_id)
+                {
+                    state.ime_composing = false;
+                    if let Some((id, next)) =
+                        state.widgets.replace_focused_text(&val.into_string())
+                    {
+                        notify_secondary_text_change(state, app, id, next);
+                    }
+                    let _ = state.widgets.select_search_clear_preedit();
+                    let _ = state.widgets.palette_clear_preedit();
+                    state.widgets.cancel_preedit();
+                    state.widgets.reset_caret_blink();
+                    state.window.request_redraw();
+                }
+            }
+            _ => {}
+        },
+        SecondaryA11yTarget::SelectOption {
+            view_id,
+            option_index,
+        } => match request.action {
+            Action::Click => {
+                if let Some((id, value)) = state.widgets.commit_select_option(view_id, option_index)
+                {
+                    state.actions.invoke_select_change(id, value.clone());
+                    super::secondary_interactions::emit_action(
+                        state,
+                        app,
+                        id,
+                        event::ActionKind::SelectChange,
+                        Some(event::ActionValue::Text(value)),
+                    );
+                    state.window.request_redraw();
+                }
+            }
+            Action::Focus => {
+                if state.widgets.focus_accessibility_node(view_id) {
+                    super::secondary_interactions::notify_secondary_text_focus_transitions(state);
+                    sync_secondary_ime_cursor_area(state, app);
+                    state.window.request_redraw();
+                }
+            }
+            _ => {}
+        },
+        SecondaryA11yTarget::PaletteQuery { view_id } => match request.action {
+            Action::Focus => {
+                if state.widgets.focus_palette_by_id(view_id) {
+                    state.widgets.reset_caret_blink();
+                    state.window.request_redraw();
+                }
+            }
+            Action::SetValue => {
+                if let Some(accesskit::ActionData::Value(text)) = request.data
+                    && let Some(view_state) = state.view_state.as_mut()
+                    && state
+                        .widgets
+                        .palette_set_query(view_state, view_id, &text.to_string())
+                {
+                    if let Some((id, query)) = state.widgets.focused_palette_query(view_state) {
+                        state.actions.invoke_palette_query(id, query);
+                    }
+                    state.window.request_redraw();
+                }
+            }
+            _ => {}
+        },
+        SecondaryA11yTarget::PaletteCommand { view_id, row_index } => match request.action {
+            Action::Click => {
+                if let Some(view_state) = state.view_state.as_mut()
+                    && let Some((id, command_id)) =
+                        state.widgets.palette_activate_row(view_state, view_id, row_index)
+                {
+                    state
+                        .actions
+                        .invoke_palette_selection(id, command_id.clone());
+                    super::secondary_interactions::emit_action(
+                        state,
+                        app,
+                        id,
+                        event::ActionKind::CommandSelect,
+                        Some(event::ActionValue::Text(command_id)),
+                    );
+                    state.window.request_redraw();
+                }
+            }
+            Action::Focus => {
+                if state.widgets.focus_palette_by_id(view_id) {
+                    state.window.request_redraw();
+                }
+            }
+            _ => {}
+        },
+        SecondaryA11yTarget::PasswordReveal(view_id) => {
+            if request.action == Action::Click && state.widgets.toggle_password_reveal_for(view_id) {
+                state.window.request_redraw();
+            }
+        }
+    }
+}
+
 impl MultiWindowHost {
     pub(crate) fn handle_accessibility_event<A: App>(
         &mut self,
@@ -52,57 +245,13 @@ impl MultiWindowHost {
                 if super::secondary_canvas::handle_a11y_action(state, app, &request) {
                     return true;
                 }
-                let Some(raw_id) = request.target_node.0.checked_sub(1) else {
+                let Some(tree) = state.last_view_tree.clone() else {
                     return true;
                 };
-                let target_id = crate::view::ViewId(raw_id);
-                match request.action {
-                    accesskit::Action::Focus => {
-                        if state.widgets.focus_accessibility_node(target_id) {
-                            super::secondary_interactions::notify_secondary_text_focus_transitions(
-                                state,
-                            );
-                            sync_secondary_ime_cursor_area(state, app);
-                            state.window.request_redraw();
-                        }
-                    }
-                    accesskit::Action::Click => {
-                        if let Some((cx, cy)) = state.widgets.accessibility_node_center(target_id) {
-                            if let Some((id, value)) = state.widgets.commit_preedit() {
-                                state.ime_composing = false;
-                                notify_secondary_text_change(state, app, id, value);
-                            }
-                            state.widgets.set_focus_at(cx, cy);
-                            let _ = state.widgets.begin_button_press(cx, cy);
-                            if let Some(clicked_id) = state.widgets.end_button_press(cx, cy) {
-                                state
-                                    .actions
-                                    .invoke(clicked_id, PressEvent { x: cx, y: cy });
-                                app.on_event(&AmeEvent::ButtonClicked(clicked_id));
-                            }
-                            sync_secondary_ime_cursor_area(state, app);
-                            state.window.request_redraw();
-                        }
-                    }
-                    accesskit::Action::SetValue => {
-                        if let Some(accesskit::ActionData::Value(val)) = request.data
-                            && state.widgets.focus_accessibility_node(target_id)
-                        {
-                            state.ime_composing = false;
-                            if let Some((id, next)) =
-                                state.widgets.replace_focused_text(&val.into_string())
-                            {
-                                notify_secondary_text_change(state, app, id, next);
-                            }
-                            let _ = state.widgets.select_search_clear_preedit();
-                            let _ = state.widgets.palette_clear_preedit();
-                            state.widgets.cancel_preedit();
-                            state.widgets.reset_caret_blink();
-                            state.window.request_redraw();
-                        }
-                    }
-                    _ => {}
-                }
+                let Some(target) = resolve_secondary_a11y_target(&tree, request.target_node) else {
+                    return true;
+                };
+                handle_secondary_a11y_action(state, app, target, request);
             }
         }
         true
@@ -643,5 +792,92 @@ impl MultiWindowHost {
             _ => {}
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod secondary_a11y_target_tests {
+    use super::*;
+
+    fn find_button<'a>(
+        node: &'a crate::view::ViewNode,
+        label: &str,
+    ) -> Option<&'a crate::view::ViewNode> {
+        if let crate::view::ViewKind::Button {
+            label: button_label, ..
+        } = &node.kind
+            && button_label == label
+        {
+            return Some(node);
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_button(child, label))
+    }
+
+    #[test]
+    fn secondary_a11y_targets_resolve_stable_view_ids_not_raw_node_ids() {
+        let tree = crate::view::View::VStack(vec![
+            crate::view::View::Button(crate::view::ButtonView::new("Save").action_id("save")),
+            crate::view::View::Button(crate::view::ButtonView::new("Open").action_id("open")),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree;
+        let save = find_button(&tree.root, "Save").expect("save button");
+        let node_id = crate::widgets::accessibility::stable_accesskit_id(&save.identity);
+        assert_eq!(
+            resolve_secondary_a11y_target(&tree, node_id),
+            Some(SecondaryA11yTarget::View(save.id)),
+            "a screen-reader action on the button's semantic NodeId must reach the view"
+        );
+        assert_ne!(
+            node_id.0.checked_sub(1),
+            Some(save.id.0),
+            "the semantic NodeId is a hash, not ViewId + 1"
+        );
+    }
+
+    #[test]
+    fn secondary_a11y_targets_decode_synthetic_namespaces() {
+        let tree = crate::view::View::Text("x".to_owned())
+            .build()
+            .expect("tree builds")
+            .tree;
+        let view_id = crate::view::ViewId(7);
+        assert_eq!(
+            resolve_secondary_a11y_target(
+                &tree,
+                crate::widgets::accessibility::select_option_accesskit_id(view_id, 2)
+            ),
+            Some(SecondaryA11yTarget::SelectOption {
+                view_id,
+                option_index: 2,
+            })
+        );
+        assert_eq!(
+            resolve_secondary_a11y_target(
+                &tree,
+                crate::widgets::accessibility::palette_query_accesskit_id(view_id)
+            ),
+            Some(SecondaryA11yTarget::PaletteQuery { view_id })
+        );
+        assert_eq!(
+            resolve_secondary_a11y_target(
+                &tree,
+                crate::widgets::accessibility::palette_command_accesskit_id(view_id, 3)
+            ),
+            Some(SecondaryA11yTarget::PaletteCommand {
+                view_id,
+                row_index: 3,
+            })
+        );
+        assert_eq!(
+            resolve_secondary_a11y_target(
+                &tree,
+                crate::widgets::accessibility::password_reveal_accesskit_id(view_id)
+            ),
+            Some(SecondaryA11yTarget::PasswordReveal(view_id))
+        );
     }
 }

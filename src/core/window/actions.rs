@@ -703,7 +703,7 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
-fn find_view_by_stable_a11y_id(
+pub(super) fn find_view_by_stable_a11y_id(
     node: &crate::view::ViewNode,
     target: accesskit::NodeId,
 ) -> Option<&crate::view::ViewNode> {

@@ -120,9 +120,10 @@ impl<A: App> AmeApplication<A> {
             .set_text_direction(self.app.window_config().text_direction);
         self.widgets
             .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
-        self.widgets.set_high_contrast(
-            adaptation.high_contrast || crate::platform::detect_os_high_contrast(),
-        );
+        self.widgets
+            .set_high_contrast(crate::system_appearance::effective_high_contrast(
+                adaptation.high_contrast,
+            ));
         self.widgets
             .set_layout_inspector_enabled(self.app.show_layout_inspector_overlay());
         let insets = crate::platform::runtime_viewport_insets_for_window(

@@ -189,6 +189,14 @@ pub fn set_prefers_increased_contrast(enabled: bool) {
     PREFERS_INCREASED_CONTRAST.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// Resolves the effective high-contrast paint flag from the app's declared
+/// adaptation, the host-reported increased-contrast preference, and the
+/// OS-level high-contrast detection.
+#[must_use]
+pub fn effective_high_contrast(declared: bool) -> bool {
+    declared || prefers_increased_contrast() || crate::platform::detect_os_high_contrast()
+}
+
 pub fn set_prefers_reduced_motion(enabled: bool) {
     PREFERS_REDUCED_MOTION.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
@@ -336,5 +344,13 @@ mod unified_reduced_transparency_tests {
         assert!(crate::system_appearance::prefers_increased_contrast());
         crate::system_appearance::set_prefers_increased_contrast(false);
         assert!(!crate::system_appearance::prefers_increased_contrast());
+    }
+
+    #[test]
+    fn increased_contrast_preference_enables_effective_high_contrast() {
+        crate::system_appearance::set_prefers_increased_contrast(true);
+        assert!(crate::system_appearance::effective_high_contrast(false));
+        crate::system_appearance::set_prefers_increased_contrast(false);
+        assert!(crate::system_appearance::effective_high_contrast(true));
     }
 }
