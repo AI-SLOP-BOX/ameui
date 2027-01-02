@@ -6,6 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../AmeUI.cs" Link="AmeUI.cs" />
+    <Compile Include="../*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
